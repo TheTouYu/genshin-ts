@@ -1,6 +1,6 @@
 import fs from 'node:fs'
-import { parseWireMessage } from '/home/h/genshin-ts/src/cli/static_assembly/wire.js'
-import { readTransform, setTransform } from '/home/h/genshin-ts/src/cli/gil_entities.js'
+import { parseWireMessage } from '../../../src/cli/static_assembly/wire.js'
+import { readTransform, setTransform } from '../../../src/cli/gil_entities.js'
 
 const args = process.argv.slice(2)
 const write = args.includes('--write')

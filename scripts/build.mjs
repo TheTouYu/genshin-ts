@@ -61,14 +61,13 @@ rmSync(STAGING, { force: true })
 if (existsSync(COMMITTED)) copyFileSync(COMMITTED, STAGING)
 
 // ④ 编译
-const tscBin = path.join(
-  ROOT,
-  'node_modules/.bin',
-  process.platform === 'win32' ? 'tsc.cmd' : 'tsc'
-)
+// Run the JS entry with the current Node runtime. Windows cannot spawn a .cmd
+// shim without a shell (EINVAL); invoking Node also works with Linux-installed
+// node_modules on the shared volume and needs no shell quoting.
+const tscBin = path.join(ROOT, 'node_modules/typescript/bin/tsc')
 const tsc = spawnSync(
-  tscBin,
-  ['-p', 'tsconfig.json', '--outDir', TMP, '--tsBuildInfoFile', STAGING],
+  process.execPath,
+  [tscBin, '-p', 'tsconfig.json', '--outDir', TMP, '--tsBuildInfoFile', STAGING],
   { stdio: 'inherit', cwd: ROOT }
 )
 

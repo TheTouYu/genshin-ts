@@ -18,12 +18,12 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseWireMessage } from '/home/h/genshin-ts/src/cli/static_assembly/wire.js'
+import { parseWireMessage } from '../../../src/cli/static_assembly/wire.js'
 import {
   readEntityAuxIds,
   readTransform,
   setTransform
-} from '/home/h/genshin-ts/src/cli/gil_entities.js'
+} from '../../../src/cli/gil_entities.js'
 
 const ERROR_TOLERANCE = 1e-4
 
