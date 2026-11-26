@@ -33,6 +33,7 @@
 import { g } from 'genshin-ts/runtime/core'
 
 import { chanIncr, chanSendState6 } from '../../client-kit/channels.js'
+import { DT_DEFAULT, DT_MAX, DT_MIN, FORCE_PULSE_TICKS, G_DEFAULT, G_MIN } from './physics-step.js'
 import { KitSignal } from './signals.js'
 
 // ═════════════════════ 技能变量槽（段 1207959553..568 自持 16 槽全满）═════════════════
@@ -56,7 +57,7 @@ const S_SPINSIGN = 1207959570n // 弧线球侧旋方向（±1，逐次翻转；0
 // 外力脉冲门控（测试台图已删，569/571 两槽空出来给生产用）
 const S_FSEQ = 1207959569n  // 已消费的 fb_f_seq
 const S_FWIN = 1207959571n  // 剩余脉冲拍数
-const PULSE_TICKS = 3n // 一次施力持续几拍
+const PULSE_TICKS = FORCE_PULSE_TICKS // 与施力面板换算共用一次施力的拍数
 
 // 物理参数槽（首拍从球实体读一次，之后只用技能变量）
 const S_P_G = 1207959572n
@@ -86,8 +87,6 @@ const POST_R = 0.06 // 门柱半径（视觉柱径 0.12）
 const WALL_E = 0.6 // 边界/门柱反弹保留系数
 
 // ═════════════════════ 默认参数（实体变量缺失时的兜底，绝不让 0 生效）═════════════════════
-const DT_DEFAULT = 0.06666666666666667 // 1/15 s：客户端造物图稳定拍频
-const G_DEFAULT = 9.8
 const E_DEFAULT = 0.5 // 触地法向反弹
 const MU_DEFAULT = 0.8 // 库仑摩擦系数（草皮量级）
 const ROLL_DEFAULT = 0.06 // 滚动阻力系数：减速度 = 0.06·g ≈ 0.59 m/s²
@@ -138,9 +137,8 @@ const PLAYER_SPEED_CAP = 8.0 // 玩家速度上限（超过视为瞬移，置 0�
 const PLAYER_JUMP = 1.5 // 单拍玩家位移超过此值 = 瞬移（不产生速度）
 const CARRIER_GUID = 1082130445n
 const BALL_GUID = 1077936163n
-const CARRIER_Y = -3.25 // 载体停放高度（2026-11-17 二修：地基 6161 板顶已至 -3.54（用户编辑器抬高），
-// 贴板静止位=板顶+0.29 半模高（旧 -4.21 vs 旧板顶 -4.5 反推）。前值 -2.21 悬空 1.04m：每次瞬移后
-// 自由下落 0.5s+落地 → 运动状态打断施放链 → 3.3s 周期断流（日志 3484：12 个等距 3.3s 洞，票 27）。
+const CARRIER_RESCUE_DISTANCE = 2.0 // 平面救援门限，待真机量频调参，非已证实的节流边界
+const CARRIER_PLAYER_OFFSET_X = 0.8 // 放玩家旁边；y/旋转始终保留载体当前实值
 
 // 五种出球：[水平速度, 上挑, 侧旋]
 const K1_SPD = 10.0
@@ -171,7 +169,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     f.lessThan(f.dataTypeConversion(f.querySkillVariableValue(S_P_INIT), 'int'), 1n),
     () => {
       const pG = f.getCustomVariable(ballE, 'fb_g').asType('float')
-      f.doubleBranch(f.greaterThan(pG, 0.1), () => { f.setSkillVariable(S_P_G, pG) }, () => { f.setSkillVariable(S_P_G, G_DEFAULT) })
+      f.doubleBranch(f.greaterThan(pG, G_MIN), () => { f.setSkillVariable(S_P_G, pG) }, () => { f.setSkillVariable(S_P_G, G_DEFAULT) })
       const pE = f.getCustomVariable(ballE, 'fb_e').asType('float')
       f.doubleBranch(f.greaterThan(pE, 0.01), () => { f.setSkillVariable(S_P_E, pE) }, () => { f.setSkillVariable(S_P_E, E_DEFAULT) })
       const pMu = f.getCustomVariable(ballE, 'fb_mu').asType('float')
@@ -201,7 +199,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   const dtRaw = f.getCustomVariable(ballE, 'fb_dt').asType('float')
   const dt = f.localVariable('float')
   f.doubleBranch(
-    f.logicalAndOperation(f.greaterThan(dtRaw, 0.02), f.lessThan(dtRaw, 0.2)),
+    f.logicalAndOperation(f.greaterThan(dtRaw, DT_MIN), f.lessThan(dtRaw, DT_MAX)),
     () => { dt.set(dtRaw) },
     () => { dt.set(DT_DEFAULT) }
   )
@@ -1374,22 +1372,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   f.setSkillVariable(S_WZ, wz.value)
   f.setSkillVariable(S_MODE, f.dataTypeConversion(mode.value, 'float'))
 
-  // ═════════════ 20. 载体跟随（只当算力中心，永不入镜）═════════════════════════════════
-  const carrierNow = f.split3dVector(f.getEntityLocation(f.getSelfEntity()))
-  const carrierLag = f._3dVectorModuloOperation(
-    f.create3dVector(
-      f.subtraction(pPxV.value, carrierNow.xComponent),
-      0.0,
-      f.subtraction(pPzV.value, carrierNow.zComponent)
-    )
-  )
-  // 2026-11-17 载体跟随整体迁出本图（用户令：瞬移打断施放要修）：complexCreationTeleport
-  // 瞬移=运动状态突变打断 20008 施放链（日志 3484/3496 的 3.3-4.2s 周期断流、内核
-  // 13.9→2/s 根因）；定点位移节点编译实证不在造物图白名单；写自定义变量被 20008 拒
-  // （客户端只读硬规则）⇒ 跟随逻辑搬到服务端 kit-listen（每拍 'B' 都在跑，用线性
-  // 运动设备 0.25s 段温和拖动载体）。本图从此不再移动载体。
-
-  // ═════════════ 21. 回传（S3：静止跳发 + 15 拍心跳；进球额外一条 'G'）═════════════════
+  // ═════════════ 20. 回传（S3：静止跳发 + 15 拍心跳；进球额外一条 'G'）═════════════════
   // 心跳不是可选项：kit-listen 的 'B' 处理体里住着 fbc_e 解析、fb_yaw、玩家位置兜底三件事，
   // 完全断发 ⇒ 开局（球静止）解析不到角色实体 ⇒ 踢球死锁。每 15 拍（≈2s）一条保时钟。
   const hbV = f.localVariable('int')
@@ -1442,6 +1425,42 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
         f.create3dVector(vx.value, vy.value, vz.value),
         f.create3dVector(wx.value, wy.value, wz.value),
         mode.value
+      )
+    },
+    () => {}
+  )
+
+  // ═════════════ 21. 算力载体远距救援（在本拍回传之后，暖机/静止拍同样执行）═══════════
+  // 只接受本拍在场角色的真实位置（§3 的 posSrc=1）；服务端镜像/上一拍冻结值不用于移动。
+  // 造物三层均无 basicMotion，旧服务端 fb_movex 虽执行却不移动（3513 的 297 个回包位置恒定）。
+  // 使用已有位置生效实证的造物原生瞬移，不依赖服务端 B 回包；远距低频时仍须等下一次施放。
+  // 支撑高度与朝向取载体当前真值，不重放旧场地的固定 CARRIER_Y。历史证据与复测边界见
+  // design/CARRIER-FOLLOW-DESIGN.md；瞬移是否影响施放连续性仍待本轮游戏日志，不能先定谳。
+  f.doubleBranch(
+    f.equal(posSrc.value, 1n),
+    () => {
+      const selfE = f.getSelfEntity()
+      const carrierPosition = f.localVariable('vec3')
+      carrierPosition.set(f.getEntityLocation(selfE))
+      const carrierNow = f.split3dVector(carrierPosition.value)
+      const carrierLag = f._3dVectorModuloOperation(f.create3dVector(
+        f.subtraction(pPxV.value, carrierNow.xComponent),
+        0.0,
+        f.subtraction(pPzV.value, carrierNow.zComponent)
+      ))
+      f.doubleBranch(
+        f.greaterThan(carrierLag, CARRIER_RESCUE_DISTANCE),
+        () => {
+          f.complexCreationTeleport(
+            f.create3dVector(
+              f.addition(pPxV.value, CARRIER_PLAYER_OFFSET_X),
+              carrierNow.yComponent,
+              pPzV.value
+            ),
+            f.getEntityRotation(selfE)
+          )
+        },
+        () => {}
       )
     },
     () => {}

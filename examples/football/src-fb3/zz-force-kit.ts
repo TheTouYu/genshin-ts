@@ -9,22 +9,22 @@
 //   7 = 施力（读镜像 + 玩家位 fbvx/fbvz + 球位 fb_rpx/fb_rpz → 世界系力 → fb_f_seq 脉冲）
 //   8 = 清力（fb_fx/fy/fz 归零，不脉冲）    9 = 镜像复位 (1,0,0,1) 步进×1
 //
-// 量纲（设计 §1）：Δv = 0.12 × F_net（内核 PULSE_TICKS=3 × dt=0.04）
-//   1 单位 x·s=1 ⇒ 10 m/s 沿连线（H_SCALE=83.33）；1 单位 y·s=1 ⇒ 5 m/s 净上（V_SCALE=41.67，
-//   fb_fy 写 G_COMP+净值，内核 accY=extFy−G 抵消重力）；1 单位 z·s=1 ⇒ 10 m/s 侧向。
-// ⚠️ G_COMP=9.8 与内核 G_DEFAULT 一致；若用户改球实体 S_P_G，此处不跟随（设计 §9 裁决项）。
+// 量纲（设计 §1）：Δv = (FORCE_PULSE_TICKS × 有效 fb_dt) × F_net。
+//   1 单位 x/z·s=1 ⇒ 10 m/s；1 单位 y·s=1 ⇒ 5 m/s 净上（接触/阻力/限速前）。
+//   施力前读球参数，按内核同源有效范围回退；不再假定 dt=0.04、g=9.8。
+//   fb_g 是内核开局缓存参数，编辑器改重力后须重载地图，两个消费方才使用同一值。
 // ⚠️ clamp（x/y/z ±100，s 0.1~10）必须与 fb-input.lua 的 FK 镜像完全一致（aimPanel 漂移教训）。
 import { g } from 'genshin-ts/runtime/core'
 
 import { KitSignal } from './signals.js'
+import { DT_DEFAULT, DT_MAX, DT_MIN, FORCE_PULSE_TICKS, G_DEFAULT, G_MIN } from './physics-step.js'
 
 const CARRIER = 1082130445n
 const BALL = 1077936163n
 
-// 量纲换算常数（设计 §1；手感调整改这里重注入）
-const H_SCALE = 83.33 // 水平/侧向：1 单位×s=1 ⇒ Δv≈10 m/s
-const V_SCALE = 41.67 // 垂直净值：1 单位×s=1 ⇒ Δvy≈5 m/s
-const G_COMP = 9.8 // 重力预补偿（内核 accY = extFy − G）
+// 面板输入的目标速度增量；加速度由本次脉冲模拟时长反算。
+const H_DELTA_V = 10.0
+const V_DELTA_V = 5.0
 
 // 镜像硬边界（与 Lua 一致）
 const XYZ_LIM = 100.0
@@ -109,6 +109,24 @@ function applyForce(f: any): void {
     f.lessThan(len, 0.05),
     () => { /* 球贴脚：方向无意义，跳过（防御） */ },
     () => {
+      const dtRaw = f.getCustomVariable(ball, 'fb_dt').asType('float')
+      const dt = f.localVariable('float')
+      f.doubleBranch(
+        f.logicalAndOperation(f.greaterThan(dtRaw, DT_MIN), f.lessThan(dtRaw, DT_MAX)),
+        () => { dt.set(dtRaw) },
+        () => { dt.set(DT_DEFAULT) }
+      )
+      const gravityRaw = f.getCustomVariable(ball, 'fb_g').asType('float')
+      const gravity = f.localVariable('float')
+      f.doubleBranch(
+        f.greaterThan(gravityRaw, G_MIN),
+        () => { gravity.set(gravityRaw) },
+        () => { gravity.set(G_DEFAULT) }
+      )
+      const pulseDuration = f.multiplication(dt.value, Number(FORCE_PULSE_TICKS))
+      const hScale = f.localVariable('float')
+      hScale.set(f.division(H_DELTA_V, pulseDuration))
+      const vScale = f.division(V_DELTA_V, pulseDuration)
       const ux = f.division(dx, len)
       const uz = f.division(dz, len)
       const sx = f.division(f.multiplication(dz, -1.0), len)
@@ -121,9 +139,9 @@ function applyForce(f: any): void {
       const fwdZ = f.multiplication(kx, uz)
       const sideX = f.multiplication(kz, sx)
       const sideZ = f.multiplication(kz, sz)
-      const fx = f.multiplication(H_SCALE, f.multiplication(ks, f.addition(fwdX, sideX)))
-      const fz = f.multiplication(H_SCALE, f.multiplication(ks, f.addition(fwdZ, sideZ)))
-      const fy = f.addition(G_COMP, f.multiplication(V_SCALE, f.multiplication(ky, ks)))
+      const fx = f.multiplication(hScale.value, f.multiplication(ks, f.addition(fwdX, sideX)))
+      const fz = f.multiplication(hScale.value, f.multiplication(ks, f.addition(fwdZ, sideZ)))
+      const fy = f.addition(gravity.value, f.multiplication(vScale, f.multiplication(ky, ks)))
       pulse(f, fx, fy, fz)
     }
   )

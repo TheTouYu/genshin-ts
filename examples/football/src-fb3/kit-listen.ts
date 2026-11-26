@@ -13,9 +13,7 @@
 //   · tag='P' → kit_carrier/kit_has_carrier/kit_votes/kit_dup（无生产者）
 //   · key<0 Lua 时间同步 → fb_dt（内核时间改为固定 1/15 s + 球实体 fb_dt，不再读 Lua 帧长）
 import { g } from 'genshin-ts/runtime/core'
-import { str, float } from 'genshin-ts/runtime/value'
-
-import { fbDriveBall, fbMirrorBall, fbWritePlayerPos } from './fb-composites.js'
+import { fbMirrorBall, fbWritePlayerPos } from './fb-composites.js'
 import { KitSignal } from './signals.js'
 
 // B 方案（2026-11-14 定谳「到达抖动是真凶」后用户裁决）：渲染图自主节拍（fb_rtick
@@ -38,6 +36,7 @@ const graph = g
     const owner = f.getSelfEntity()
     const playerGuid = f.getPlayerGuidByPlayerId(1n)
     const playerE = f.queryEntityByGuid(playerGuid)
+    f.setWhetherPlayerSCursorIsPersistent(playerE, true)
     const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(playerE)
     f.doubleBranch(
       f.greaterThan(f.getListLength(chars), 0n),
@@ -57,13 +56,14 @@ const graph = g
         // ———— 玩家角色实体：开局解析一次，之后缓存（一局内不会变）————
         // 解析链（抄奇域资产中心复合节点「玩家，角色，关卡」）：
         //   getPlayerGuidByPlayerId(1) → queryEntityByGuid → getAllCharacterEntitiesOfSpecifiedPlayer → [0]
-        // 失效判据 = queryGuidByEntity(缓存) == 0（角色倒下销毁/换人时自动重解析）
+        // 角色运行期 GUID 可以为 0；有效性与客户端内核一致，查「实体是否在场」。
         const cached = f.getCustomVariable(owner, 'fb_char_e').asType('entity')
         f.doubleBranch(
-          f.equal(f.queryGuidByEntity(cached), 0n),
+          f.logicalNotOperation(f.queryIfEntityIsOnTheField(cached)),
           () => {
             const playerGuid = f.getPlayerGuidByPlayerId(1n)
             const playerE = f.queryEntityByGuid(playerGuid)
+            f.setWhetherPlayerSCursorIsPersistent(playerE, true)
             const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(playerE)
             f.doubleBranch(
               f.greaterThan(f.getListLength(chars), 0n),
@@ -81,7 +81,10 @@ const graph = g
         )
         // ———— 每拍写玩家位置（内核下一拍差分算速度）————
         // 位置写回交给复合（名字即契约）：读角色实体位置 → 写 fbvx/fbvz/fbvy/fb_pos_tick
-        f.callComposite(fbWritePlayerPos, { owner, char: cached, tick: evt.params.tick })
+        // 重建缓存后明确读回，防止消费旧表达式再次解析或拿到旧句柄。
+        const activeChar = f.localVariable('entity')
+        activeChar.set(f.getCustomVariable(owner, 'fb_char_e').asType('entity'))
+        f.callComposite(fbWritePlayerPos, { owner, char: activeChar.value, tick: evt.params.tick })
         // ———— B 方案：球状态镜像 + 渲染时钟续命（2026-11-14）————
         const ballE = f.queryEntityByGuid(BALL_GUID)
         const tRecv = f.getCurrentGlobalTimerTime(ballE, 'fb_clk')
@@ -94,51 +97,7 @@ const graph = g
           tRecv
         })
         f.startGlobalTimer(ballE, 'fb_rtick')
-        // ———— 载体温和跟随（2026-11-17，票 27 #4）：替代内核 complexCreationTeleport
-        // 瞬移（打断 20008 施放链=3.3-4.2s 周期断流根因）。本图挂载体 1082130445，
-        // 每拍 'B' 时读自身位置 vs 玩家位（fbWritePlayerPos 刚写的 fbvx/fbvz），
-        // lag>0.8 就用线性运动设备 0.25s 段拖动自己——服务端设备驱动（球同款，
-        // 已验证节点），不触碰客户端施放链。
-        const cNow = f.getEntityLocationAndRotation(f.getSelfEntity()).location
-        const cLag = f._3dVectorModuloOperation(f._3dVectorSubtraction(
-          f.create3dVector(
-            f.getCustomVariable(owner, 'fbvx').asType('float'),
-            0.0,
-            f.getCustomVariable(owner, 'fbvz').asType('float')
-          ),
-          cNow
-        ))
-        f.doubleBranch(
-          f.greaterThan(cLag, 0.8),
-          () => {
-            // 复用生产复合 fbDriveBall（spin=0+spinEps=1 ⇒ 只发线性设备，设备名
-            // fb_movex 同球——每实体独立设备槽互不干扰；直接 registerExecNode 在
-            // 图主体上下文会被 generic 匹配拒绝，复合内物化路径已生产验证）
-            const selfL = f.localVariable('entity')
-            selfL.set(f.getSelfEntity())
-            const gap = f._3dVectorSubtraction(
-              f.create3dVector(
-                f.getCustomVariable(owner, 'fbvx').asType('float'),
-                0.0,
-                f.getCustomVariable(owner, 'fbvz').asType('float')
-              ),
-              cNow
-            )
-            const velCmd = f.create3dVector(
-              f.multiplication(f.split3dVector(gap).xComponent, 4.0),
-              0.0,
-              f.multiplication(f.split3dVector(gap).zComponent, 4.0)
-            )
-            f.callComposite(fbDriveBall, {
-              ball: selfL.value,
-              dur: 0.25,
-              vel: velCmd,
-              spin: f.create3dVector(0.0, 0.0, 0.0),
-              spinEps: new float(1.0)
-            })
-          },
-          () => {}
-        )
+        // 载体远距救援在客户端施放末尾执行，不依赖本信号回包。
         // 整链通判据：日志里出现一次 kit-listener-armed + 至少一条 kit-p1
         f.doubleBranch(
           f.equal(evt.params.tick, 1n),
@@ -184,6 +143,10 @@ const graph = g
         f.doubleBranch(
           f.equal(key, 0n),
           () => {
+            // Lua 初始化时玩家已进入关卡，重申常驻配置，覆盖载体先于玩家创建的时序。
+            const playerGuid = f.getPlayerGuidByPlayerId(1n)
+            const playerE = f.queryEntityByGuid(playerGuid)
+            f.setWhetherPlayerSCursorIsPersistent(playerE, true)
             // 心跳自检码：state<100 = 成功注册的键数；state>=100 = 100+HUD 控件命中数
             const st = evt.params.state
             f.doubleBranch(
