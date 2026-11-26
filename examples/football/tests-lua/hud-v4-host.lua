@@ -1,0 +1,86 @@
+-- Small host for real Lua execution. Coordinates and cursor event handlers are retained for inspection.
+HUD = { controls = {}, order = {}, sent = {}, listeners = {}, logs = {}, audio = {}, nextId = 2000 }
+local names = { 'hud_title', 'hud_score', 'hud_timer', 'hud_toast', 'hud_state',
+  'hud_k1', 'hud_k2', 'hud_k3', 'hud_k4', 'hud_k5', 'hud_k6', 'fk_title', 'fk_status',
+  'fk_vx', 'fk_vy', 'fk_vz', 'fk_vs', 'fk_xm', 'fk_xp', 'fk_ym', 'fk_yp', 'fk_zm', 'fk_zp', 'fk_sm', 'fk_sp',
+  'fk_p1', 'fk_p2', 'fk_p3', 'fk_p4', 'fk_p5', 'fk_apply', 'fk_clear', 'fk_reset', 'fk_step',
+  'fk_az_xm', 'fk_az_xp', 'fk_az_ym', 'fk_az_yp', 'fk_az_zm', 'fk_az_zp', 'fk_az_sm', 'fk_az_sp',
+  'fk_az_p1', 'fk_az_p2', 'fk_az_p3', 'fk_az_p4', 'fk_az_p5', 'fk_az_apply', 'fk_az_clear', 'fk_az_reset', 'fk_az_step',
+  'fk_kick1', 'fk_kick2', 'fk_kick3', 'fk_kick4', 'fk_kick5', 'fk_kick6', 'hud_plate_template' }
+local function move(c, first)
+  for i = #HUD.order, 1, -1 do if HUD.order[i] == c then table.remove(HUD.order, i) end end
+  table.insert(HUD.order, first and 1 or (#HUD.order + 1), c)
+end
+local function control(name, kind, prefab)
+  local c = { name = name, kind = kind, prefabIndex = prefab, events = {}, text = '', fontSize = 0, fontColor = 0 }
+  function c:SetSizeDelta(w, h) self.w, self.h = w, h end
+  function c:SetAnchoredPosition(x, y) self.x, self.y = x, y end
+  function c:SetAnchorMin(x, y) self.anchorMinX, self.anchorMinY = x, y end
+  function c:SetAnchorMax(x, y) self.anchorMaxX, self.anchorMaxY = x, y end
+  function c:SetPivot(x, y) self.pivotX, self.pivotY = x, y end
+  function c:SetImage(source, id) assert(self.kind == 'image'); self.imageSource, self.imageId = source, id end
+  function c:SetAsFirstSibling() move(self, true) end
+  function c:SetAsLastSibling() move(self, false) end
+  function c:AddCursorEventListener(ev, fn)
+    assert(self.kind == 'cursor', 'only cursor areas support pointer listeners')
+    self.events[ev] = self.events[ev] or {}; table.insert(self.events[ev], fn)
+  end
+  -- Official per-type fields are sealed. In particular image/text do not own raycastTarget.
+  setmetatable(c, { __newindex = function(t, k, v)
+    if k == 'raycastTarget' then assert(kind == 'cursor', 'raycastTarget is cursor-only') end
+    if k == 'fontSize' then assert(type(v) == 'number' and v == math.floor(v), 'fontSize requires integer') end
+    rawset(t, k, v)
+  end })
+  HUD.order[#HUD.order + 1] = c
+  return c
+end
+for i, name in ipairs(names) do
+  local kind = name == 'hud_plate_template' and 'image' or ((name:find('fk_az_', 1, true) or name:find('fk_kick', 1, true)) and 'cursor' or 'text')
+  HUD.controls[name] = control(name, kind, i)
+end
+HUD.host = { showCursor = false }
+function HUD.host:GetChild(name) return HUD.controls[name] end
+function HUD.host:AddKeyEventListener(ev, fn) HUD.listeners[ev] = fn end
+script = { object = HUD.host }
+Enum = { TextHorizontalAlignment = { Left = 'Left', Middle = 'Middle' }, TextVerticalAlignment = { Middle = 'Middle' },
+  ImageSource = { StaticReference = 'StaticReference' }, CursorEventType = {}, KeyEventType = {} }
+for _, name in ipairs({ 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }) do Enum.CursorEventType[name] = name end
+for i = 1, 28 do local name = 'KeyboardCraftspersonKey' .. i .. 'Down'; Enum.KeyEventType[name] = name end
+game = {}
+function game.GetUICanvasSize() return WIDTH, HEIGHT end
+function game.InstantiateClientUIControl(index)
+  local source
+  for _, c in pairs(HUD.controls) do if c.prefabIndex == index then source = c; break end end
+  assert(source, 'unknown prototype')
+  HUD.nextId = HUD.nextId + 1
+  local c = control('instance' .. HUD.nextId, source.kind, index)
+  return c
+end
+function game.DestroyClientUIControl(c) move(c, false); c.destroyed = true end
+function game.PlayAudio2D(id) HUD.audio[#HUD.audio + 1] = id end
+function game.ServerSignal(name)
+  local signal = { name = name, values = {} }
+  function signal:AddInt(v) table.insert(self.values, v) end
+  function signal:SendSignal() table.insert(HUD.sent, self) end
+  return signal
+end
+function print(msg) HUD.logs[#HUD.logs + 1] = tostring(msg) end
+function hudClick(c, event)
+  assert(c, 'missing click control')
+  for _, fn in ipairs(c.events[event or 'CursorClick'] or {}) do fn() end
+end
+function hudFindText(value)
+  for _, c in ipairs(HUD.order) do if c.kind == 'text' and c.text == value then return c end end
+end
+local function quote(v) return '"' .. tostring(v):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '') .. '"' end
+function hudExport()
+  local arr = {}
+  for _, c in ipairs(HUD.order) do
+    if c.x and c.y and c.x > -5000 and c.y > -5000 and c.kind ~= 'cursor' then
+      arr[#arr + 1] = '{"kind":' .. quote(c.kind) .. ',"name":' .. quote(c.name) .. ',"text":' .. quote(c.text) ..
+        ',"x":' .. c.x .. ',"y":' .. c.y .. ',"w":' .. (c.w or 0) .. ',"h":' .. (c.h or 0) .. ',"fs":' .. c.fontSize ..
+        ',"color":' .. (c.kind == 'image' and (c.imageColor or 0) or c.fontColor) .. ',"align":' .. quote(c.horizontalAlignment or 'Middle') .. '}'
+    end
+  end
+  return '{"width":' .. WIDTH .. ',"height":' .. HEIGHT .. ',"controls":[' .. table.concat(arr, ',') .. ']}'
+end

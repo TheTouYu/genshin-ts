@@ -18,7 +18,7 @@
 | ① | **形状** | 胶囊 = 中段矩形 + 左右两个半圆（引擎没有圆角矩形图元），三块同色同高 | 直角面板混在圆角体系里 = "这质量能交付吗" |
 | ② | **文字** | 框高 ≥ `⌊fontSize×1.45+6⌋`；`fits=false` 时引擎**整条不画** | 按钮上是空的 / 只有一半字 |
 | ③ | **键帽** | 小圆角块 + 按键字母（PC 玩家要知道按什么） | PC 玩家看着卡片不知道按哪个键 |
-| ④ | **热区** | cursor 实例，**坐标 y 取负**（cursor 的 y 轴与图片相反） | 看得见点不到 / 点上面选中下面 |
+| ④ | **热区** | cursor 与视觉件同父、使用同一份 `x,y`；`SetAnchoredPosition(x, y)`（2026-10-30 真机/网页实证，见模板对应注释） | y 额外取负会把热区镜像到画布另一侧 |
 | ⑤ | **命中注册** | `UI4.regAdd(名字, 热区, w, h)`，`ctl dump` 里能看到 `ctl <名字> px=.. py=..` | **画得漂亮但完全点不动**（本工程真实事故） |
 | ⑥ | **三态 + 音效** | Enter/Exit/Down/Up/Click 五个回调；hover 抬起 4px+升温，press 下沉 2px+压深；进入播 hover 音、按下播 press 音 | "鼠标经过没有音效和高亮" |
 
@@ -65,7 +65,7 @@ btn.style('hover')   -- 需要时手动置态（键盘聚焦等）
 
 1. **漏 `UI4.regAdd` = 按钮不存在**。命中派发走 UI4 注册表，不是控件本身。
    判据：`ctl dump screen=menu n=7` 里有没有 `ctl menu.entryRoster px=1320 py=148 w=290 h=96`。
-2. **cursor 热区 y 轴与图片相反**。摆位写 `SetAnchoredPosition(x, -y)`；写错的表现是"点第 3 行中第 1 行"。
+2. **同父 cursor 与视觉件使用相同坐标**。摆位写 `SetAnchoredPosition(x, y)`；2026-10-30 真机/网页实证中，额外取负使顶部卡片的热区跑到屏幕底部。来源为 `templates/controls.lua` 热区摆位旁的实证记录；新的父子层级先换算到同一坐标系再核验。
 3. **不能给控件挂自定义字段**。控件是带严格 metatable 的 userdata：`c.__bx = 1` 会抛
    `cannot set __bx, no such field`，而它在 `pcall` 里 → **整个 build 函数被静默中断**，
    后面的零件（包括热区）全都不建。基准坐标一律记 side table。

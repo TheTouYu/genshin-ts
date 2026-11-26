@@ -1,5 +1,5 @@
 --[[==========================================================================
-fb-input.lua v3 —— 真实足球 v3 · 客户端 Lua（HUD 面板 + 按键 → 服务器信号 + 力输入套件）
+fb-input.lua v4 —— 真实足球 v3 · 客户端训练仪表板（HUD + 按键 + 力输入套件）
 职责四件：
   ①HUD 排版：11 个 client-textbox 的字号/颜色/对齐/文案全部在运行时设
     （.gil 只管控件存在与初始位置尺寸；client-textbox 的文案/字号 CLI 改不了）
@@ -8,14 +8,11 @@ fb-input.lua v3 —— 真实足球 v3 · 客户端 Lua（HUD 面板 + 按键 �
   ④力输入套件（2026-11-17，design/FORCE-KIT-DESIGN.md）：fk_* 面板渲染 +
     23 个 cursor 热区（含 6 个叠在 hud_k1..k6 上的踢球热区=按键按钮化）→ fb_input；
     FK 本地镜像与服务端 zz-force-kit.ts 双端同 clamp（aimPanel 漂移教训）
-【数据边界】比分写 hud_score，来源两路（都在 pcall 里，缺就不生效）：
-  a) 全局自定义变量 fb_score_a / fb_score_b（Enum.CustomVariableEntityType.PlayerSelf）
-     —— 服务端图「设置自定义变量」写玩家变量后，变化回调即刷新（待真机验证）
-  b) 外部调用 setScore(a, b)（等通道接上后由事件驱动）
+【数据边界】比分只保留 setScore(a,b) 外部入口，服务端计分通道尚未接线；不轮询不存在的变量。
 【真机事实】AddKeyEventListener 收 Enum.KeyEventType 枚举；Lua 无 try/catch，
   一句抛错整段中断 ⇒ 全部 pcall + 带名日志；写文本 = 字段赋值 c.text（无 SetText）；
   字号/颜色/对齐同为字段赋值（真机形态见 workspace/hmlt-qixia 霜华纪，已跑通）。
-【文字判据】框高 ≥ 字号×1.45+4 —— 本文件只调字号不改尺寸，尺寸表见 design/HUD-v1.md。
+【文字判据】框高 ≥ 字号×1.45+4；v4 几何真源 UI.plan，设计与验证见 design/HUD-v4.md。
 ==========================================================================]]
 
 local SIGNAL = 'fb_input'
@@ -140,7 +137,7 @@ local function setStyle(name, fs, color)
   if c == nil then return end
   -- 每条属性单独 pcall：一条失败不挡其余（真机属性名/类型按版本有差异）
   if fs ~= nil then
-    local ok, err = pcall(function() c.fontSize = fs end)
+    local ok, err = pcall(function() c.fontSize = math.max(1, math.floor(fs + 0.5)) end)
     if not ok then log('pcall fail fontSize ' .. name .. ' ' .. tostring(err)) end
   end
   if color ~= nil then
@@ -208,7 +205,7 @@ end
 -- ⚠️ clamp 必须与 zz-aim-panel.ts 的 POW_MIN/POW_MAX/ANG_MAX/OFF_LIM 完全一致，漂移教训见上。
 local PANEL = { pow = 1.0, ang = 0, up = 0 }
 local function panelText()
-  return string.format('⚙ 力度 %d%% · 角 %+d° · 上 %+d', math.floor(PANEL.pow * 100 + 0.5), PANEL.ang, PANEL.up)
+  return string.format('踢球 %d%% · 偏角 %+d° · 上偏 %+d', math.floor(PANEL.pow * 100 + 0.5), PANEL.ang, PANEL.up)
 end
 local function panelApply(entry)
   if entry.panel == 'reset' then
@@ -226,7 +223,7 @@ local function panelApply(entry)
     if PANEL.up > 8 then PANEL.up = 8 end
     if PANEL.up < -8 then PANEL.up = -8 end
   end
-  setText(STYLE.k6.name, panelText())
+  setText('_kick_tuning', panelText())
 end
 
 -- —— 力输入套件（v3，design/FORCE-KIT-DESIGN.md §3/§5）——
@@ -269,11 +266,18 @@ local function fkClamp(v, lo, hi)
   return v
 end
 
+local function fkNumber(v, signed)
+  if math.abs(v) < 0.005 then v = 0 end
+  local s = string.format('%.2f', v):gsub('0+$', ''):gsub('%.$', '')
+  if signed and v >= 0 then s = '+' .. s end
+  return s
+end
+
 local function fkRender()
-  setText(FKSTYLE.vx.name, string.format('%s %+.1f', FK_AXIS.x, FK.x))
-  setText(FKSTYLE.vy.name, string.format('%s %+.1f', FK_AXIS.y, FK.y))
-  setText(FKSTYLE.vz.name, string.format('%s %+.1f', FK_AXIS.z, FK.z))
-  setText(FKSTYLE.vs.name, string.format('%s %.1f', FK_AXIS.s, FK.s))
+  setText(FKSTYLE.vx.name, fkNumber(FK.x, true))
+  setText(FKSTYLE.vy.name, fkNumber(FK.y, true))
+  setText(FKSTYLE.vz.name, fkNumber(FK.z, true))
+  setText(FKSTYLE.vs.name, '×' .. fkNumber(FK.s))
   setText(FKSTYLE.step.name, '步进×' .. tostring(FK_STEPS[FK.step + 1]))
 end
 
@@ -289,7 +293,7 @@ local function fkFire(key)
     local lo, hi = -100, 100
     if axis == 's' then lo, hi = 0.1, 10 end
     FK[axis] = fkClamp(FK[axis] + FK_STEPS[FK.step + 1] * sign, lo, hi)
-    fkStatus(string.format('%s %+0.1f（步进×%s）', FK_AXIS[axis], FK[axis], tostring(FK_STEPS[FK.step + 1])))
+    fkStatus(FK_AXIS[axis] .. ' ' .. fkNumber(FK[axis], true) .. '（步进×' .. tostring(FK_STEPS[FK.step + 1]) .. '）')
   elseif key == 39 then
     FK.step = (FK.step + 1) % 3
     fkStatus('步进 → ×' .. tostring(FK_STEPS[FK.step + 1]))
@@ -300,6 +304,10 @@ local function fkFire(key)
   elseif key == 9 then
     FK.x, FK.y, FK.z, FK.s, FK.step = 1.0, 0.0, 0.0, 1.0, 1
     fkStatus('套件复位 (1, 0, 0, s=1)')
+  elseif key == 7 then
+    fkStatus('力 (' .. fkNumber(FK.x, true) .. ', ' .. fkNumber(FK.y, true) .. ', ' .. fkNumber(FK.z, true) .. ') ×' .. fkNumber(FK.s))
+  elseif key == 8 then
+    fkStatus('已请求清除自由力')
   end
   fkRender()
   send(key, 1)
@@ -373,6 +381,11 @@ end
 -- 统一开火：键盘 handler 与踢球热区共用（同一条日志/横幅/状态行路径）
 local function fireEntry(entry)
   log('key ' .. tostring(entry.id))
+  if entry.id >= 7 and entry.id <= 9 then
+    fkFire(entry.id)
+    showToast(entry.line, 1.0, COL.gold)
+    return
+  end
   if entry.panel ~= nil then
     panelApply(entry)
     showToast(entry.line, 0.8, COL.gold)
@@ -392,9 +405,6 @@ local function armForceKit()
   local armed = 0
   for _, b in ipairs(FKZONES) do
     if armZone(b.z, function()
-      if b.k == 7 then
-        fkStatus(string.format('施力 (%+.1f, %+.1f, %+.1f, s=%.1f) → 沿连线', FK.x, FK.y, FK.z, FK.s))
-      end
       fkFire(b.k)
     end) then armed = armed + 1 end
   end
@@ -455,12 +465,181 @@ local function countHud()
   return n
 end
 
+-- v4 训练仪表板：复用本图的 textbox/cursor，底板从具名 image 模板实例化。
+-- 控件不挂自定义字段；几何只存于 UI.plan，折叠/分辨率变化共用同一写入口。
+local UI = { plan = {}, dynamic = {}, buttons = {}, w = 1600, h = 900, s = 1, folded = false, poll = 0 }
+local THEME = {
+  plate = C(255, 30, 45, 44), row = C(255, 37, 54, 52), button = C(255, 49, 67, 63),
+  hover = C(255, 68, 91, 80), down = C(255, 25, 41, 37), white = C(255, 232, 236, 220),
+  gray = C(255, 161, 179, 167), gold = C(255, 211, 186, 126), main = C(255, 164, 191, 140),
+  ink = C(255, 31, 49, 36)
+}
+local function uiCall(c, method, a, b)
+  if not c then return false end
+  local ok, err
+  if b ~= nil then ok, err = pcall(function() c[method](c, a, b) end)
+  elseif a ~= nil then ok, err = pcall(function() c[method](c, a) end)
+  else ok, err = pcall(function() c[method](c) end) end
+  if not ok then log('layout fail ' .. method .. ' ' .. tostring(err)) end
+  return ok
+end
+local function uiSet(c, field, value)
+  if not c then return false end
+  local ok, err = pcall(function() c[field] = value end)
+  if not ok then log('layout fail ' .. field .. ' ' .. tostring(err)) end
+  return ok
+end
+local function uiInstance(source, name)
+  if ref[name] then return ref[name] end
+  local tpl = getCtl(source)
+  if not tpl then UI.problem = source; return nil end
+  local ok, c = pcall(function() return game.InstantiateClientUIControl(tpl.prefabIndex, host()) end)
+  if not ok or not c then UI.problem = source; log('layout fail instance ' .. name .. ' source=' .. source .. ' ' .. tostring(c)); return nil end
+  ref[name] = c; UI.dynamic[#UI.dynamic + 1] = { c = c, name = name }
+  return c
+end
+local function uiNode(c, name, x, y, w, h, force)
+  local n = { c = c, name = name, x = x, y = y, w = w, h = h, force = force }
+  if name:find('hud_k', 1, true) or name:find('fk_kick', 1, true) or name == '_plate_keys' or name == '_keys_title' or name == '_kick_tuning' then n.dock = 'rb'
+  elseif name == 'hud_state' or name == '_plate_status' then n.dock = 'cb'
+  elseif name == '_plate_score' or name == 'hud_title' or name == 'hud_score' or name == 'hud_timer' or name == 'hud_toast' then n.dock = 'ct' end
+  UI.plan[#UI.plan + 1] = n
+  return n
+end
+local function uiPlace(n, dy)
+  local s, hidden = UI.s, UI.folded and n.force
+  local x, y = n.x, n.y
+  local dw, dh = UI.w / s - UI.baseW, UI.h / s - UI.baseH
+  if n.dock == 'rb' then x, y = x + dw, y + dh
+  elseif n.dock == 'cb' then x, y = x + dw / 2, y + dh
+  elseif n.dock == 'ct' then x = x + dw / 2 end
+  uiCall(n.c, 'SetAnchorMin', 0.5, 0.5); uiCall(n.c, 'SetAnchorMax', 0.5, 0.5)
+  uiCall(n.c, 'SetPivot', 0.5, 0.5); uiCall(n.c, 'SetSizeDelta', n.w * s, n.h * s)
+  -- 官方父中心坐标系，Y 向上；真机 10-30 已证 cursor 与视觉件的 y 同号。
+  uiCall(n.c, 'SetAnchoredPosition', hidden and -10000 or (x * s - UI.w / 2), hidden and -10000 or (UI.h / 2 - (y + (dy or 0)) * s))
+  if n.fs then uiSet(n.c, 'fontSize', math.max(1, math.floor(n.fs * s + 0.5))) end
+end
+local function uiRect(name, x, y, w, h, color, force)
+  local c = uiInstance('hud_plate_template', name)
+  local source; pcall(function() source = Enum.ImageSource.StaticReference end)
+  uiCall(c, 'SetImage', source or 'StaticReference', 100001)
+  uiSet(c, 'imageColor', color)
+  local n = uiNode(c, name, x, y, w, h, force); n.image = true
+  return n
+end
+local function uiText(name, value, x, y, w, h, fs, color, force, dynamic, left)
+  local c = dynamic and uiInstance('hud_title', name) or getCtl(name)
+  if value ~= nil then uiSet(c, 'text', value) end
+  setStyle(name, fs * UI.s, color or THEME.white)
+  if left then local a; pcall(function() a = Enum.TextHorizontalAlignment.Left end); uiSet(c, 'horizontalAlignment', a or 'Left') end
+  local n = uiNode(c, name, x, y, w, math.max(h, fs * 1.45 + 6), force); n.fs = fs
+  return n
+end
+local function uiEvent(c, eventName, fn)
+  local e; pcall(function() e = Enum.CursorEventType[eventName] end)
+  return uiCall(c, 'AddCursorEventListener', e or eventName, fn)
+end
+local function uiSound()
+  -- 官方库：按钮点击_轻_卡通_03，0.151s，避免步进连点时长音拖尾。
+  local ok, err = pcall(function() game.PlayAudio2D(50884) end)
+  if not ok and not UI.audioFailed then UI.audioFailed = true; log('audio fail ' .. tostring(err)) end
+end
+local function uiButton(name, zone, label, x, y, w, h, force, primary)
+  local normal = primary and THEME.main or THEME.button
+  local bg = uiRect('_bg_' .. name, x, y, w, h, normal, force)
+  local tx = uiText(name, label, x, y, w - 6, h, 14, primary and THEME.ink or THEME.white, force)
+  local hit = uiNode(getCtl(zone), zone, x, y, w, h, force)
+  local function style(state)
+    local dy = state == 'hover' and -2 or (state == 'down' and 1 or 0)
+    uiSet(bg.c, 'imageColor', state == 'hover' and THEME.hover or (state == 'down' and THEME.down or normal))
+    uiPlace(bg, dy); uiPlace(tx, dy)
+  end
+  uiSet(hit.c, 'raycastTarget', true)
+  -- 点击动作仍由 armForceKit 唯一注册；此处只注册交互反馈，不重复发送信号。
+  uiEvent(hit.c, 'CursorEnter', function() style('hover') end)
+  uiEvent(hit.c, 'CursorExit', function() style('normal') end)
+  uiEvent(hit.c, 'CursorDown', function() style('down') end)
+  uiEvent(hit.c, 'CursorUp', function() style('hover') end)
+  uiEvent(hit.c, 'CursorClick', uiSound)
+  UI.buttons[#UI.buttons + 1] = { bg = bg, text = tx, hit = hit, style = style }
+  log('ctl ' .. zone .. ' px=' .. math.floor(x * UI.s) .. ' py=' .. math.floor(y * UI.s) .. ' w=' .. math.floor(w * UI.s) .. ' h=' .. math.floor(h * UI.s))
+end
+local function uiRelayout()
+  for _, n in ipairs(UI.plan) do uiPlace(n) end
+  for i = #UI.plan, 1, -1 do local n = UI.plan[i]; if n.image then uiCall(n.c, 'SetAsFirstSibling') end end
+  for _, n in ipairs(UI.plan) do if not n.image then uiCall(n.c, 'SetAsLastSibling') end end
+end
+local function uiBuild(w, h)
+  UI.w, UI.h, UI.s = w, h, math.min(w / 1280, h / 720, 1.25)
+  local W, H = w / UI.s, h / UI.s
+  UI.baseW, UI.baseH = W, H
+  local L, T, KX, KY = 18, 166, W - 175, H - 148
+  -- 只在初次构造；分辨率变化只重排 UI.plan，不重新实例化或重复注册事件。
+  UI.plan, UI.buttons = {}, {}
+  uiRect('_plate_score', W / 2, 51, 326, 72, THEME.plate)
+  uiRect('_plate_force', L + 151, T + 194, 302, 388, THEME.plate, true)
+  uiRect('_plate_force_head', L + 151, T + 22, 302, 44, THEME.row)
+  uiRect('_plate_keys', KX, KY + 42, 314, 194, THEME.plate)
+  uiRect('_plate_status', W / 2, H - 38, 510, 32, THEME.plate)
+  uiText('hud_title', '真实足球  /  训练场', W / 2 - 64, 32, 174, 24, 13, THEME.gray)
+  uiText('hud_score', nil, W / 2 - 64, 63, 174, 40, 27, THEME.white)
+  uiText('hud_timer', nil, W / 2 + 94, 51, 100, 34, 20, THEME.gold)
+  uiText('hud_toast', nil, W / 2, 120, 500, 40, 21, THEME.gold)
+  uiText('hud_state', '训练中 · 数字键或点击按钮踢球', W / 2, H - 38, 480, 30, 13, THEME.gray)
+  uiText('fk_title', '自由施力', L + 84, T + 22, 136, 30, 18, THEME.white, false, false, true)
+  uiText('_force_help', '连线坐标 · 从玩家指向足球', L + 151, T + 62, 266, 26, 12, THEME.gray, true, true, true)
+  local axes = { { 'x', 'X  前后' }, { 'y', 'Y  上下' }, { 'z', 'Z  侧向' }, { 's', 'S  倍率' } }
+  for i, axis in ipairs(axes) do
+    local y, a = T + 100 + (i - 1) * 40, axis[1]
+    uiRect('_plate_row_' .. a, L + 151, y, 270, 36, THEME.row, true)
+    uiText('_axis_' .. a, axis[2], L + 60, y, 86, 30, 13, THEME.gray, true, true, true)
+    uiText('fk_v' .. a, nil, L + 150, y, 90, 32, 18, THEME.gold, true)
+    uiButton('fk_' .. a .. 'm', 'fk_az_' .. a .. 'm', '−', L + 219, y, 34, 32, true)
+    uiButton('fk_' .. a .. 'p', 'fk_az_' .. a .. 'p', '+', L + 259, y, 34, 32, true)
+  end
+  for i, p in ipairs(FK_PRESETS) do uiButton('fk_p' .. i, 'fk_az_p' .. i, i == 5 and '侧向' or p[5], L + 39 + (i - 1) * 56, T + 256, 50, 32, true) end
+  uiButton('fk_apply', 'fk_az_apply', '7  施力', L + 65, T + 302, 98, 38, true, true)
+  uiButton('fk_clear', 'fk_az_clear', '8  清力', L + 174, T + 302, 98, 38, true)
+  uiButton('fk_reset', 'fk_az_reset', '9  复位', L + 260, T + 302, 60, 38, true)
+  uiButton('fk_step', 'fk_az_step', nil, L + 79, T + 346, 126, 30, true)
+  uiText('_force_limit', '力参数 ≠ 球速 · 上限 22m/s', L + 219, T + 346, 144, 28, 10, THEME.gray, true, true)
+  uiText('fk_status', '调整参数后按 7 施力', L + 151, T + 375, 274, 26, 11, THEME.gray, true, false, true)
+  uiText('_keys_title', '控球与射门', KX - 78, KY - 32, 132, 26, 14, THEME.gold, false, true, true)
+  local labels = { '推射 / 抢断', '抽射 / 解围', '吊射 / 停球', '地滚球短传', '弧线射门', '球放回身前' }
+  for i = 1, 6 do uiButton('hud_k' .. i, 'fk_kick' .. i, i .. '  ' .. labels[i], KX - 76 + ((i - 1) % 2) * 152, KY + 4 + math.floor((i - 1) / 2) * 36, 144, 32) end
+  uiText('_kick_tuning', panelText(), KX, KY + 114, 294, 26, 11, THEME.gray, false, true)
+  -- 折叠控件也从现有模板取 prefabIndex，不依赖编辑器重编号后的数字。
+  uiInstance('hud_title', '_fold')
+  local foldHit = uiInstance('fk_az_step', '_fold_hit')
+  uiText('_fold', UI.folded and '展开' or '收起', L + 264, T + 22, 56, 28, 13, THEME.gray)
+  uiNode(foldHit, '_fold_hit', L + 264, T + 22, 56, 28)
+  uiSet(foldHit, 'raycastTarget', true)
+  if not UI.foldArmed and foldHit then
+    UI.foldArmed = true
+    uiEvent(foldHit, 'CursorClick', function()
+  UI.folded = not UI.folded; setText('_fold', UI.folded and '展开' or '收起'); uiRelayout(); uiSound()
+    end)
+  end
+  uiCall(getCtl('hud_plate_template'), 'SetAnchoredPosition', -10000, -10000)
+  fkRender(); uiRelayout()
+  if UI.problem then fkStatus('界面资源未就绪：' .. UI.problem); setText(STYLE.state.name, '界面加载不完整 · 请重新加载地图并查脚本日志') end
+  log('hud layout canvas=' .. math.floor(w) .. 'x' .. math.floor(h) .. ' nodes=' .. #UI.plan)
+end
+local function uiCanvas()
+  local ok, w, h = pcall(function() return game.GetUICanvasSize() end)
+  if ok and type(w) == 'number' and type(h) == 'number' and w > 0 and h > 0 then return w, h end
+  return 1600, 900
+end
+
 function OnStart()
-  log('onstart v3')
+  log('onstart v4.20261126')
   applyStyles()
   setStatic()
   fkRender()
   fkStatus('x/y/z 连线系 · z 侧向 · s 倍率')
+  uiSet(host(), 'showCursor', true)
+  local w, h = uiCanvas()
+  uiBuild(w, h)
   send(0, 100 + countHud())       -- 心跳 1：100+HUD 命中数（34 = 全部找到）
   local n = 0
   for _, k in ipairs(KEYS) do if listen(k) then n = n + 1 end end
@@ -471,10 +650,20 @@ function OnStart()
 end
 
 function OnUpdate(dt)
-  local step = tonumber(dt) or 0
+  local step = math.max(0, tonumber(dt) or 0)
   G.t = G.t + step
-  -- 时间同步已删除（2026-10-31 用户口径）：客户端造物图稳定 15 次/秒，内核步长 = 1/15s，
-  -- 时间参数在**球实体变量 fb_dt** 上调；服务端渲染用自己的 fb_dur。Lua 不再上报帧时长。
+  UI.poll = UI.poll + step
+  if UI.poll >= 1 then
+    UI.poll = 0
+    local w, h = uiCanvas()
+    if math.abs(w - UI.w) > 1 or math.abs(h - UI.h) > 1 then
+      UI.w, UI.h, UI.s = w, h, math.min(w / 1280, h / 720, 1.25)
+      uiRelayout()
+      log('hud resize canvas=' .. math.floor(w) .. 'x' .. math.floor(h))
+    end
+  end
+  -- 时间同步已删除（2026-10-31 用户口径）：Lua 不再上报帧时长。
+  -- 内核积分步长读取球实体变量 fb_dt；服务端渲染使用 fb_dur，不由 UI 帧率推导。
   local s = math.floor(G.t)
   if s ~= G.sec then
     G.sec = s
@@ -490,4 +679,5 @@ function OnUpdate(dt)
 end
 
 function OnDestroy()
+  for _, part in ipairs(UI.dynamic) do pcall(function() game.DestroyClientUIControl(part.c) end) end
 end
