@@ -3,6 +3,7 @@ import type {
   GstsStaticColor
 } from '../../compiler/gsts_config.js'
 import {
+  findWireInstanceForDefinition,
   packedWireIds,
   parseWireMessage as parse,
   printableWireText as printable,
@@ -253,7 +254,7 @@ export function exportStaticAssemblies(bytes: Uint8Array): ExportedStaticAssembl
     const name = definitionName(definition)
     const resourceId = templateResourceId(definition)
     if (!name || resourceId === undefined) continue
-    const instance = instances.find((record) => recordId(record) === prefabId)
+    const instance = findWireInstanceForDefinition(instances, prefabId)
     if (!instance) continue
     const main = readTransform(instance, 6)
     const items: ExportedStaticAssemblyItem[] = []
@@ -275,7 +276,7 @@ export function exportStaticAssemblies(bytes: Uint8Array): ExportedStaticAssembl
       prefabId,
       templateResourceId: resourceId,
       templatePrefabId: prefabId,
-      templateInstanceId: prefabId,
+      templateInstanceId: recordId(instance)!,
       templateName: name,
       ...main,
       items,

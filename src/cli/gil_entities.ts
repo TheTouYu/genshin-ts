@@ -12,6 +12,7 @@ import { removeStaticAssemblyComponents } from './gil_static_assemblies.js'
 import {
   emitWireMessage as emit,
   findWireRecord as findRecord,
+  findWireInstanceForDefinition,
   parseWireMessage as parse,
   printableWireText as printable,
   wireMessage as message,
@@ -223,7 +224,8 @@ function carryAuxSlot(from: Uint8Array, to: Uint8Array): Uint8Array {
 }
 
 /**
- * 把 definition 的 instance-side aux（root27.f2 中 f502=definitionId 的记录）
+ * 按 root8 实例 f2.f1 的定义引用找到 instance-side aux（root27.f2 的 owner=实例ID）。
+ * 旧的无 root8 工件保留 owner=definitionId 的兼容路径。
  * 复制一套挂到实体：新 aux ID（root27 最大 ID+1 起）、f502/f12 指向实体、
  * 实体 f5{t=40}.f50.f501 写新 aux ID 列表。无可用 aux 时返回 undefined。
  * 真实样本（1073741862 足球）：definition 与实体各有 132 条 instance-side
@@ -236,10 +238,17 @@ function attachDefinitionAuxes(
   entityId: number
 ): Uint8Array | undefined {
   let root27 = top.find((field) => field.number === 27 && field.wire === 2)
+  const root8 = top.find((field) => field.number === 8 && field.wire === 2)
+  const instances = (root8 ? message(root8) : [])
+    .filter((field) => field.number === 1 && field.wire === 2)
+    .map((field) => field.value as Uint8Array)
+  const instance = findWireInstanceForDefinition(instances, definitionId)
+  const ownerId = instance ? recordId(instance) : instances.length === 0 ? definitionId : undefined
+  if (ownerId === undefined) return undefined
   const donors = (root27 ? message(root27) : [])
     .filter((field) => field.number === 2 && field.wire === 2)
     .map((field) => field.value as Uint8Array)
-    .filter((record) => auxOwnerOf(record) === definitionId)
+    .filter((record) => auxOwnerOf(record) === ownerId)
   if (donors.length === 0) return undefined
   let nextId = 0x40000001
   if (root27) {

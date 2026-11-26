@@ -165,4 +165,28 @@ assert.deepEqual(assembly.components, [
   { type: 'tabBar', regionName: '区域1', options: ['U', 'R', 'F'] }
 ])
 
+// 页面实例 ID 和 definition ID 不相同；同编号实例引用别的定义时不能误配。
+const distinctPageMap = buildFile(emit([
+  msg(4, [{ number: 1, wire: 2, value: defRecord(5100, '独立定义', []) }]),
+  msg(8, [
+    { number: 1, wire: 2, value: instRecord(5100, '同号干扰实例', 5300, []) },
+    { number: 1, wire: 2, value: instRecord(5200, '独立定义页面', 5100, []) }
+  ]),
+  msg(27, [{ number: 1, wire: 2, value: auxiliaryRecord(6100, 5100) }])
+]), { schema: 1, headTag: 2, fileType: 3, tailTag: 4 })
+const distinctExported = exportStaticAssemblies(distinctPageMap)
+assert.equal(distinctExported.length, 1)
+assert.equal(distinctExported[0].prefabId, 5100)
+assert.equal(distinctExported[0].templateInstanceId, 5200)
+assert.equal(distinctExported[0].items.length, 1)
+const ambiguousPageMap = buildFile(emit([
+  msg(4, [{ number: 1, wire: 2, value: defRecord(5100, '独立定义', []) }]),
+  msg(8, [
+    { number: 1, wire: 2, value: instRecord(5200, '页面A', 5100, []) },
+    { number: 1, wire: 2, value: instRecord(5201, '页面B', 5100, []) }
+  ]),
+  msg(27, [{ number: 1, wire: 2, value: auxiliaryRecord(6100, 5100) }])
+]), { schema: 1, headTag: 2, fileType: 3, tailTag: 4 })
+assert.throws(() => exportStaticAssemblies(ambiguousPageMap), /page instances; template is ambiguous/)
+
 console.log('static assembly export tests passed')

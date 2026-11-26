@@ -72,6 +72,27 @@ export function wireRecordId(record: Uint8Array): number | undefined {
   return first?.number === 1 && first.wire === 0 ? (first.value as number) : undefined
 }
 
+/** root8/root5 实例通过 f2.f1 引用定义；实例 ID 不保证与定义 ID 相同。 */
+export function wireInstanceDefinitionId(record: Uint8Array): number | undefined {
+  const reference = parseWireMessage(record)?.find((field) => field.number === 2 && field.wire === 2)
+  if (!reference) return undefined
+  const id = parseWireMessage(reference.value as Uint8Array)?.find(
+    (field) => field.number === 1 && field.wire === 0
+  )
+  return typeof id?.value === 'number' ? id.value : undefined
+}
+
+/** 按定义引用选择唯一页面实例，歧义时不擅自取第一条模板。 */
+export function findWireInstanceForDefinition(
+  instances: readonly Uint8Array[],
+  definitionId: number
+): Uint8Array | undefined {
+  const matches = instances.filter((record) => wireInstanceDefinitionId(record) === definitionId)
+  if (matches.length > 1)
+    throw new Error(`[error] definition ${definitionId} has ${matches.length} page instances; template is ambiguous`)
+  return matches[0]
+}
+
 export function wireRecords(
   top: readonly WireField[],
   topNumber: number,

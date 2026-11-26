@@ -541,6 +541,80 @@ assert.equal(
   2
 )
 
+// 2026-11-26 真实足球_2.1：root8 ID=1077936162 引用 definition=1077936164。
+// aux owner 跟随页面实例 ID；同 ID 的另一个实例可能引用完全不同的定义。
+const auxPageId = auxDefId + 8
+const associatedDonorFields = parseWireMessage(donorAux)!
+associatedDonorFields.find((field) => field.number === 1 && field.wire === 0)!.value = donorAuxId + 2
+associatedDonorFields.find((field) => field.number === 2 && field.wire === 0)!.value = 20002124
+const associatedOwner = associatedDonorFields.find(
+  (field) => field.number === 4 && field.wire === 2 &&
+    parseWireMessage(field.value as Uint8Array)?.some(
+      (child) => child.number === 1 && child.wire === 0 && child.value === 40
+    )
+)!
+associatedOwner.value = emit([
+  { number: 1, wire: 0, value: 40 },
+  { number: 50, wire: 2, value: emit([{ number: 502, wire: 0, value: auxPageId }]) }
+])
+associatedDonorFields.find((field) => field.number === 12 && field.wire === 2)!.value =
+  emit([{ number: 1, wire: 0, value: auxPageId }])
+const associatedDonor = emit(associatedDonorFields)
+function pageReference(id: number, definitionId: number) {
+  return {
+    number: 1, wire: 2,
+    value: emit([
+      { number: 1, wire: 0, value: id },
+      { number: 2, wire: 2, value: emit([{ number: 1, wire: 0, value: definitionId }]) }
+    ])
+  }
+}
+const distinctPageTop = parseWireMessage(miniWithAux.slice(20, -4))!
+distinctPageTop.push({
+  number: 8, wire: 2,
+  value: emit([pageReference(auxDefId, auxDefId + 30), pageReference(auxPageId, auxDefId)])
+})
+distinctPageTop.find((field) => field.number === 27 && field.wire === 2)!.value = emit([
+  { number: 2, wire: 2, value: donorAux },
+  { number: 2, wire: 2, value: associatedDonor }
+])
+const distinctPageMap = buildFile(emit(distinctPageTop), { schema: 1, headTag: 2, fileType: 3, tailTag: 4 })
+const distinctPageApplied = applyEntities({
+  bytes: distinctPageMap,
+  definitions: [auxDefinition],
+  entities: [{ name: '正确页面模板实体', id: auxEntityId, definitionId: auxDefId }]
+})
+const distinctPageEntity = exportEntities(distinctPageApplied).find((entity) => entity.id === auxEntityId)!
+assert.deepEqual(distinctPageEntity.auxIds, [donorAuxId + 3])
+const distinctPageResultTop = parseWireMessage(distinctPageApplied.slice(20, -4))!
+const distinctPageAux = wireMessage(distinctPageResultTop.find((field) => field.number === 27)!)
+  .filter((field) => field.number === 2 && field.wire === 2)
+  .map((field) => field.value as Uint8Array)
+assert.equal(distinctPageAux.length, 3)
+assert.deepEqual(distinctPageAux.slice(0, 2), [donorAux, associatedDonor])
+const distinctClone = parseWireMessage(distinctPageAux[2])!
+assert.equal(distinctClone.find((field) => field.number === 2 && field.wire === 0)?.value, 20002124)
+assert.equal(
+  parseWireMessage(distinctClone.find((field) => field.number === 12)!.value as Uint8Array)![0].value,
+  auxEntityId
+)
+const distinctReApplied = applyEntities({
+  bytes: distinctPageApplied,
+  definitions: [auxDefinition],
+  entities: [{ name: '正确页面模板实体', id: auxEntityId, definitionId: auxDefId }]
+})
+assert.deepEqual(exportEntities(distinctReApplied).find((entity) => entity.id === auxEntityId)?.auxIds,
+  [donorAuxId + 3])
+// 多个关联实例时拒绝任选一个，避免克隆另一版元件的装饰物。
+distinctPageTop.find((field) => field.number === 8)!.value = emit([
+  pageReference(auxPageId, auxDefId), pageReference(auxPageId + 1, auxDefId)
+])
+assert.throws(() => applyEntities({
+  bytes: buildFile(emit(distinctPageTop), { schema: 1, headTag: 2, fileType: 3, tailTag: 4 }),
+  definitions: [auxDefinition],
+  entities: [{ id: auxEntityId, definitionId: auxDefId }]
+}), /page instances; template is ambiguous/)
+
 // removeEntityComponents：从场景实体移除指定类型码组件槽。
 // 用带 lightSource(38) 的 definition 生成实体，再移除并回读。
 const lightDefinition = setStaticAssemblyComponents(

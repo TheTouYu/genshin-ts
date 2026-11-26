@@ -1,7 +1,9 @@
 # GIL 静态资源与场景实体结构语义
 
 > 状态：部分已验证
-> 来源：真实 GIL 相邻快照 + 用户编辑器说明（各节自带证据标签与样本）
+> 来源：真实 GIL 相邻快照 + 用户编辑器说明 + 当前代码实现/自动回归（各节自带证据标签与样本）
+> 最近校验：2026-11-26（补录 root8 定义引用与复杂元件装饰物宿主关联）
+> 适用范围：各节已限定的真实 GIL 样本与当前 CLI；结构回读不代表游戏行为已验证
 > 拆分自：`gil-structure-semantics.md`（2026-09-04 按域拆分，内容原样迁移未改写）
 
 ## 静态资源与场景实体容器
@@ -63,6 +65,33 @@
 `CONFIRMED`：在这两个相邻样本中，编辑器元件 ID 对应 `4.1` definition；编辑器同步创建一个 `8.1` instance，其 definition 引用回指该元件，并在 field `6` 登记 instance ID。两轮均未改变 root `10/27`。
 
 `INSUFFICIENT`：其他元件类型是否使用相同链路，以及 `4/6/8` 的完整正式 schema。
+
+#### 复杂元件的页面实例关联与装饰物宿主（2026-11-26）
+
+**真实 GIL 观察**：地图 `1073741827`「真实足球v3」源 SHA-256
+`26b63bae0085ab15f9d0bde9d7d98ca4cb6f215536df141cb2be7ab02b1d8180` 中，
+root4 定义 `1077936164`「足球_2.1」关联 root8 页面实例 `1077936162`。
+该实例 `f2` message 的 raw hex 为 `08a480808204`，即 `f1=1077936164`；
+其 120 条 root27.f2 装饰物的 `f4{f1=40}.f50.f502` owner 均为页面实例
+`1077936162`。同编号的 root4 定义 `1077936162` 是「篮球」，不能按 ID 相等配对。
+这与上方两份箭头指示牌的 definition≠instance 样本一致。
+
+**生产规则**：从定义选择页面实例时读取 `root8.1[*].f2.f1=definitionId`；
+从该页面复制 instance-side aux 时按实际实例 ID 匹配 owner。导出配置的
+`templateInstanceId` 也应写实际页面实例 ID。不得用定义 ID 代替页面实例 ID，
+不得把多个关联页面的装饰物合并；多个匹配时当前 CLI 报歧义并停止。
+只有完全没有 root8 实例的旧工件保留 `owner=definitionId` 的兼容路径。
+
+**当前代码与自动回归**：`src/cli/static_assembly/wire.ts` 的
+`wireInstanceDefinitionId` / `findWireInstanceForDefinition` 统一读取关联；
+`gil_entities.ts` 用该关联选择 aux donor，`static_assembly/export.ts` 用它选择页面 Transform。
+`tests/gil_entities.ts` 和 `tests/static_assembly_export.ts` 覆盖不同 ID、同号干扰、歧义拒绝；
+实体测试还覆盖 donor 保留、owner/backlink 重挂与重复导入幂等。
+
+本轮只读证据及候选位于 `.scratch/football-v2/evidence/2026-11-26-repair/`：
+`prefab-6164-evidence.json` 保存两侧 120 条装饰物及 Transform；
+`assemblies-before.json` / `assemblies-after-tool-fix.json` 记录修复前后导出。
+真实 CLI 候选回读确认新实体携带 120 条 aux，尚未据此声称编辑器渲染或游戏运动已验证。
 
 #### 从两个已有元件新增场景实体
 

@@ -369,7 +369,7 @@ python3 .agents/skills/static-gil-model-builder/references/root-diff-summary.py 
 
 **根因（2026-08-10 闭合）**：import 只写 root 5 实体记录 + root 6 登记，从不复制装饰物。真实样本（1073741862 足球）显示 definition 与实体**各有一套** instance-side aux（root27.f2，f502 owner=宿主）：definition 有 132 条、实体有 132 条，除 f1/f502/f12 外逐字节一致；而 definition 记录本身不带 f5{t=40} 挂接槽（挂接只存在于 root27），因此 import 生成的实体既无 f501 列表也无 27.2 aux 记录。
 
-**修复**：`applyEntities` 生成实体时自动复制 definition 的 instance-side aux（root27.f2 中 f502=definitionId 的记录）并重挂：新 aux ID（root27 最大 ID+1 起）、f502/f12{f1} 改为实体 ID、实体 f5{t=40}.f50.f501 写新 aux ID 列表；更新既有实体时保留旧挂接槽（覆盖 definition 自带空 t=40 槽），重复 import 幂等。
+**当前修复（2026-11-26 关联补正）**：先以 `root8.1[*].f2.f1=definitionId` 找到元件页面实例，再复制 root27.f2 中 `f502=页面实例ID` 的 instance-side aux 并重挂：新 aux ID（root27 最大 ID+1 起）、f502/f12{f1} 改为实体 ID、实体 f5{t=40}.f50.f501 写新 aux ID 列表；更新既有实体时保留旧挂接槽（覆盖 definition 自带空 t=40 槽），重复 import 幂等。页面实例 ID 与定义 ID 可不同：真实“足球_2.1”定义 `1077936164` 由页面实例 `1077936162` 引用，120 条 aux 的 owner 都是后者；同号 root4 定义 `1077936162` 却是“篮球”。当前 CLI 对多个关联页面报歧义；完全无 root8 的旧工件才兼容 `owner=definitionId`。导出配置的 `templateInstanceId` 同样保留实际页面实例 ID。原始证据、适用范围和回归入口见 [静态场景语义](../../../../docs/game-engine-knowledge/gil-static-scene-semantics.md#复杂元件的页面实例关联与装饰物宿主2026-11-26)；本次关联补正已通过自动回归与120条clone的逐记录候选核对，尚未做新的游戏验证。
 
 **证据分层（2026-08-10 全部通过）**：
 - 单测（`tests/gil_entities.ts`）：新建挂接/双向引用/更新幂等/无 aux 不挂——通过；
