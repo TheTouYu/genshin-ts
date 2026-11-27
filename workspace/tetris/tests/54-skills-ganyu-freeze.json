@@ -1,18 +1,17 @@
 {
- "format": "qxqy-autotest",
- "version": 1,
- "name": "54 v4.0 ③ 甘雨冰封：解锁 → 换到甘雨 → Z 施放 → 冻结生效（skill freeze rows/sec）+ 倒计时归零 skill freeze end",
- "dt": 0.016666666666666666,
- "canvasId": "pc-16-9",
- "events": [
-  { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
-  { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
-  { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
-  { "t": 1.8, "kind": "key", "typeName": "KeyboardCraftspersonKey12Down" }
- ],
- "asserts": [
-  { "at": 2.3, "kind": "log", "contains": "skill cast slot=1 role=ganyu ok=true effect=freeze", "source": "client" },
-  { "at": 2.3, "kind": "log", "contains": "skill freeze rows=3 sec=3", "source": "client" },
-  { "at": 6.5, "kind": "log", "contains": "skill freeze end", "source": "client" }
- ]
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "54 v6.37 敬请期待：调试键解不开甘雨 → Y 换前台原地不动 → Z 施放的仍是纳西妲（接管），不是冰封",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
+    { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
+    { "t": 1.8, "kind": "key", "typeName": "KeyboardCraftspersonKey12Down" }
+  ],
+  "asserts": [
+    { "at": 2.3, "kind": "log", "contains": "skill cast slot=1 role=nahida ok=true effect=ai-takeover", "source": "client" },
+    { "at": 2.3, "kind": "lua", "source": "assert(not query.logContains('role=ganyu'),'出现了甘雨的技能日志') assert(not query.logContains('effect=freeze'),'出现了冰封') return 'nahida only'" }
+  ],
+  "note": "v6.37（用户 2026-11-27）：甘雨敬请期待、本版不可上场。v6.36 版此用例断言调试解锁后施放甘雨冰封。"
 }

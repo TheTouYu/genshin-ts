@@ -282,6 +282,10 @@ function M.new(env)
       lv = (st.lv and st.lv[role]) or 1, cnt = (st.cnt or {}),
       cd = d.cd or 0, partyMax = (SKILLS.NUM and SKILLS.NUM.PARTY_MAX) or 2,
       skillDesc = d.durTxt or nil, open = open,
+      -- v6.37：本版未上线的角色（skills.NUM.COMING_SOON）⇒ 页面标「敬请期待」、不出解锁条件
+      comingSoonOf = function(r)
+        return (SKILLS.isComingSoon and SKILLS.isComingSoon(r)) or false
+      end,
       onTab = function(i) if actions['charTab' .. i .. 'Hit'] then actions['charTab' .. i .. 'Hit']() end end,
       onClose = actions['charCloseHit'],
       onSwap = function(i) actions['charRow' .. i .. 'Hit']() end,

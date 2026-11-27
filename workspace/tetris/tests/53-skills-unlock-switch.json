@@ -1,62 +1,60 @@
 {
- "format": "qxqy-autotest",
- "version": 1,
- "name": "53 v4.0 ③ 解锁与换人：Key30 调试解锁全部角色 → 队伍满编 → Y 换前台 → Z 施放刻晴（雷楔瞬闪）",
- "dt": 0.016666666666666666,
- "canvasId": "pc-16-9",
- "events": [
-  {
-   "t": 0.6,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey30Down"
-  },
-  {
-   "t": 1.0,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey13Down"
-  },
-  {
-   "t": 1.9,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey12Down"
-  },
-  {
-   "t": 1.94,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey12Up"
-  }
- ],
- "asserts": [
-  {
-   "at": 0.9,
-   "kind": "log",
-   "contains": "skill unlock role=keqing ok=true",
-   "source": "client"
-  },
-  {
-   "at": 0.9,
-   "kind": "log",
-   "contains": "skill debug unlock all party=4",
-   "source": "client"
-  },
-  {
-   "at": 1.3,
-   "kind": "log",
-   "contains": "skill switch ok=true",
-   "source": "client"
-  },
-  {
-   "at": 2.4,
-   "kind": "log",
-   "contains": "skill cast slot=1 role=keqing ok=true effect=blink",
-   "source": "client"
-  },
-  {
-   "at": 2.4,
-   "kind": "log",
-   "contains": "skill blink col=",
-   "source": "client"
-  }
- ],
- "note": "| v6：刻晴的 Z 改为松手施放（长按=跨地形），用例补 Key12Up"
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "53 v6.37 敬请期待：Key30 调试解锁对刻晴/甘雨/少女无效（队伍仍只有纳西妲）→ Y 换前台原地不动 → Z 施放的仍是纳西妲",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    {
+      "t": 0.6,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey30Down"
+    },
+    {
+      "t": 1.0,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey13Down"
+    },
+    {
+      "t": 1.9,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey12Down"
+    },
+    {
+      "t": 1.94,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey12Up"
+    }
+  ],
+  "asserts": [
+    {
+      "at": 0.9,
+      "kind": "log",
+      "contains": "skill debug unlock all party=1 active=nahida",
+      "source": "client"
+    },
+    {
+      "at": 0.9,
+      "kind": "lua",
+      "source": "for _,l in ipairs(query.logs()) do for _,r in ipairs({'keqing','ganyu','columbina'}) do assert(not l:find('skill unlock role='..r,1,true),'调试键把 '..r..' 解锁了：'..l) end end return 'no unlock for coming-soon roles'"
+    },
+    {
+      "at": 1.3,
+      "kind": "log",
+      "contains": "skill switch ok=true active=1 role=nahida",
+      "source": "client"
+    },
+    {
+      "at": 2.4,
+      "kind": "log",
+      "contains": "skill cast slot=1 role=nahida ok=true effect=ai-takeover",
+      "source": "client"
+    },
+    {
+      "at": 2.4,
+      "kind": "lua",
+      "source": "for _,l in ipairs(query.logs()) do assert(not l:find('role=keqing',1,true) and not l:find('role=ganyu',1,true) and not l:find('role=columbina',1,true),'出现了未上线角色的技能日志：'..l) end return 'only nahida cast'"
+    }
+  ],
+  "note": "v6.37（用户 2026-11-27）：刻晴/甘雨/少女标「敬请期待」，本版不可解锁上场——skills.NUM.COMING_SOON 在 tryUnlock 最前面拦成 coming-soon，调试键 Key30 走同一条路所以也解不开。v6.36 版此用例断言 Key30 解锁全部并施放刻晴雷楔。"
 }

@@ -50,11 +50,11 @@
    "source": "local logs=query.logs() local idx=nil for i,l in ipairs(logs) do if l:find('skill ai start',1,true) then idx=i end end assert(idx,'无 ai start') local n=0 for i=idx+1,#logs do if logs[i]:find('demo act',1,true) then n=n+1 end end assert(n>=3, 'cast 之后没有落子动作 n='..n) return true"
   },
   {
-   "at": 13.2,
+   "at": 18.2,
    "kind": "log",
    "contains": "skill ai end role=nahida",
    "source": "client"
   }
  ],
- "note": "时序实测：Key2@0.8 → Key5(未映射键=anyKeyStart)@1.4 → 倒计时 → guide stage=1 @5.33 → Z@6.2 → ai start mode=ai-battle；demo act 在 ai-battle 里对手盘也会打（单看它不排他），skill ai end 才是接管被逐帧消费的硬证据"
+ "note": "时序实测：Key2@0.8 → Key5(未映射键=anyKeyStart)@1.4 → 倒计时 → guide stage=1 @5.33 → Z@6.2 → ai start mode=ai-battle；demo act 在 ai-battle 里对手盘也会打（单看它不排他），skill ai end 才是接管被逐帧消费的硬证据 | v6.37（2026-11-27）：接管 Lv1 约 10.5 秒（原 7 秒）⇒ ai end 的断言窗口 13.2 → 18.2"
 }

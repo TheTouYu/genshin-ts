@@ -2,6 +2,7 @@
  "format": "qxqy-autotest",
  "version": 1,
  "name": "73 移动端档案页文字不被裁（charPanelL1/L4/S 的引擎 textLayout.fits=true，1280×720）",
+ "note": "v6.37（2026-11-27）：框高读数按共享文字合同（view_kit.textMinH = 1.45×字号 + 6）与两行副标更新——L1 13 号 / 高 25（requiredHeight 22.85），S 12 号 / 2 行 / 高 48（requiredHeight 35.8）。v6.36 改文字合同之后这几条读数就已过期。",
  "dt": 0.016666666666666666,
  "canvasId": "mobile-16-9",
  "events": [
@@ -72,7 +73,7 @@
    "kind": "control",
    "name": "charPanelS",
    "field": "textLayout.visibleLineCount",
-   "equals": 1
+   "equals": 2
   },
   {
    "at": 1.2,
@@ -86,21 +87,21 @@
    "kind": "control",
    "name": "charPanelS",
    "field": "textLayout.requiredHeight",
-   "equals": 21.4
+   "equals": 35.8
   },
   {
    "at": 1.2,
    "kind": "control",
    "name": "charPanelL1",
    "field": "sizeDeltaY",
-   "equals": 23
+   "equals": 25
   },
   {
    "at": 1.2,
    "kind": "control",
    "name": "charPanelS",
    "field": "sizeDeltaY",
-   "equals": 22
+   "equals": 48
   },
   {
    "at": 2.6,

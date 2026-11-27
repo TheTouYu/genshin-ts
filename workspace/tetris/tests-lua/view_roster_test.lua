@@ -489,7 +489,10 @@ do
   local frozen = {
     '角色档案 · 契约与技能',            -- title
     '合上',                            -- close
-    '与四位角色缔结契约',              -- foot 前缀
+    -- v6.37（用户 2026-11-27）：页脚从「与四位角色缔结契约」改写——本版只有纳西妲可上场，
+    -- 其余三位敬请期待。旧句留档在这里一行，便于与 git 历史对照：
+    --   '与四位角色缔结契约，她们会在你手忙脚乱时替你守住棋盘——按名册键随时回来看看。'
+    '纳西妲已与你缔结契约',            -- foot 前缀（v6.37）
     '已缔结 · 后台',                   -- stateBack
     '未缔结 · 点开看解锁条件',         -- stateLocked
     '台前 · Lv',                       -- stateFront 的可见前缀
@@ -642,6 +645,93 @@ do
   local hit = V.get(d, 'charDetailHit')
   ok(hit ~= nil and hit.role == 'hit' and d[#d].key == 'charDetailHit',
     'H4 关闭热区存在且排在最后（同层里不会被自己的卡片判 L5）')
+end
+
+print('== I. 敬请期待（v6.37：本版只有纳西妲可上场，用户 2026-11-27）==')
+
+local SOON_OF = function(r) return r ~= 'nahida' end
+local function shown(n) return n ~= nil and n.visible ~= false end
+
+-- I1 左列：未上线角色副标写「敬请期待」，纳西妲（台前）不受影响；旧路径（不接 comingSoonOf）仍是旧句
+--    （生产里未上线角色不可能已解锁——skills.tryUnlock 一律拒；这里会话状态按生产口径只解锁纳西妲）
+local SOON_STATE = { unlocked = { nahida = true }, party = { 'nahida' } }
+do
+  local nodes = build('pc', nil, { comingSoonOf = SOON_OF, unlocked = SOON_STATE.unlocked,
+    party = SOON_STATE.party })
+  local bad = nil
+  for i = 2, 4 do
+    local sub = V.get(nodes, 'charRow' .. i .. 'S').text
+    if sub ~= M.PAGE.stateSoon or sub ~= '敬请期待' then bad = '第' .. i .. '行副标=' .. tostring(sub) end
+  end
+  if not V.get(nodes, 'charRow1S').text:find('台前', 1, true) then bad = '纳西妲行不再是台前' end
+  local legacy = V.get(build('pc'), 'charRow4S').text
+  ok(bad == nil and legacy == M.PAGE.stateLocked,
+    'I1 左列三人副标 =「敬请期待」；没接 comingSoonOf 时仍是旧句（' .. tostring(legacy) .. '）', bad)
+end
+
+-- I2 中栏角标：未上线角色显示胶囊 + 文字，纳西妲隐藏；节点常驻（切角色不增删）
+do
+  local bad = nil
+  for _, dev in ipairs({ 'pc', 'mobile' }) do
+    local on = build(dev, nil, { role = 'keqing', comingSoonOf = SOON_OF,
+      unlocked = SOON_STATE.unlocked, party = SOON_STATE.party })
+    local off = build(dev, nil, { role = 'nahida', comingSoonOf = SOON_OF,
+      unlocked = SOON_STATE.unlocked, party = SOON_STATE.party })
+    if #on ~= #off then bad = dev .. ' 节点数随角色变化 ' .. #on .. '/' .. #off end
+    for _, key in ipairs({ 'charSoonA', 'charSoonB', 'charSoonC1', 'charSoonC4', 'charSoonT' }) do
+      if not shown(V.get(on, key)) then bad = dev .. ' ' .. key .. ' 该显示却隐藏' end
+      if shown(V.get(off, key)) then bad = dev .. ' ' .. key .. ' 该隐藏却显示' end
+    end
+    if V.get(on, 'charSoonT').text ~= '敬请期待' then bad = dev .. ' 角标文字不对' end
+    local sub = V.get(on, 'charPanelS').text
+    if not sub:find('敬请期待', 1, true) then bad = dev .. ' 中栏副标缺「敬请期待」：' .. sub end
+    if #V.lint(on) > 0 then bad = dev .. ' lint ' .. #V.lint(on) .. ' issue：' .. tostring(V.lint(on)[1].msg) end
+    -- 角标必须整块落在中栏面板内（右上角圆弧内侧）
+    local bB, pB, pA = V.get(on, 'charSoonB'), V.get(on, 'charPanelB'), V.get(on, 'charPanelA')
+    local rightEdge = bB.pos[1] + bB.size[1] / 2
+    local panelRight = pB.pos[1] + pB.size[1] / 2
+    local topEdge = bB.pos[2] + bB.size[2] / 2
+    local panelTop = pB.pos[2] + pB.size[2] / 2 + (pA.size[2] - pB.size[2]) / 2
+    if rightEdge > panelRight or topEdge > panelTop then
+      bad = dev .. string.format(' 角标出面板 右%.0f/%.0f 上%.0f/%.0f', rightEdge, panelRight, topEdge, panelTop)
+    end
+  end
+  ok(bad == nil, 'I2 中栏「敬请期待」角标：未上线角色显示、纳西妲隐藏、节点常驻、lint 0、落在面板内', bad)
+end
+
+-- I3 「解锁」页签：未上线角色不再出现条件与进度；「数值」页台前值与「规则」页也换成上线版口径
+do
+  local d = {
+    e = copy.of('keqing'), role = 'keqing', open = false, inParty = false, soon = true,
+    lv = 1, cnt = { lines = 999, games = 99 }, partyMax = 2,
+    skill = copy.of('keqing').skill, cd = 7.5,
+    help = copy.help('keqing'), tips = copy.tips('keqing'),
+    skillDesc = tostring(copy.of('keqing').skillDesc or ''),
+  }
+  local bad = nil
+  local t4 = M.entriesFor(4, d)
+  if not (#t4 == 2 and t4[1].nm == '敬请期待' and t4[2].nm == M.PAGE.soonNext) then bad = '解锁页条目不对' end
+  for i = 1, #t4 do
+    for _, key in ipairs({ 'nm', 'desc', 'val' }) do
+      local s = tostring(t4[i][key] or '')
+      if s:find('累计', 1, true) or s:find('40', 1, true) or s:find('3 局', 1, true) then
+        bad = '解锁页仍泄露条件/进度：' .. s
+      end
+    end
+  end
+  local t3 = M.entriesFor(3, d)
+  if t3[1].val ~= '敬请期待' then bad = bad or ('数值页台前值=' .. tostring(t3[1].val)) end
+  local t5 = M.entriesFor(5, d)
+  if t5[1].desc ~= M.PAGE.partyRule or t5[1].desc:find('%%d', 1, true) then
+    bad = bad or ('规则页首条=' .. tostring(t5[1].desc))
+  end
+  -- 可解锁角色（未接 soon）的解锁页保持旧内容
+  local d2 = {}
+  for k, v in pairs(d) do d2[k] = v end
+  d2.soon = false
+  local t4b = M.entriesFor(4, d2)
+  if not (t4b[1].nm == M.PAGE.unjoined and t4b[2].nm == '累计进度') then bad = bad or '旧路径解锁页变了' end
+  ok(bad == nil, 'I3 解锁页只说明「敬请期待」（不出条件与进度）；旧路径的解锁页原样保留', bad)
 end
 
 print('')

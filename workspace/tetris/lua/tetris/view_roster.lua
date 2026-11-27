@@ -110,18 +110,26 @@ M.PAGE = {
   hintPC = '左边点角色 · 右边切页签　·　I / F 关闭 · 右上角「合上」也行',   -- 锚 "charHint"
   hintTouch = '左边点角色 · 右边切页签　·　右上角「合上」返回',
   close = '合上',                                       -- 锚 "roster.close"
-  foot = '与四位角色缔结契约，她们会在你手忙脚乱时替你守住棋盘——按名册键随时回来看看。',  -- 锚 "charFoot"
+  -- v6.37（用户 2026-11-27）：本版只有纳西妲可上场，其余三位「敬请期待」
+  foot = '纳西妲已与你缔结契约，手忙脚乱时她替你守住棋盘——其余三位敬请期待，按名册键随时回来看看。',
+  soon = '敬请期待',
+  soonDesc = '她还在准备中，这一版先由纳西妲陪你守盘。',
+  soonNext = '上线之后',
+  soonNote = '会在这里写她的解锁条件与进度。',
   tabs = { '技能', '机制', '数值', '解锁', '规则' },    -- 锚 'local CHAR_TAB_NAME'
-  subFmt = '%s元素 · %s　｜　本局 Lv%s　%s',             -- 锚 "subtitle = (e.element"
+  -- v6.37：状态段（已缔结 / 敬请期待）单独成行。原来四段连排，PC 与手机都会在最后一个词
+  -- 中间折行（v6.36 出图实测「…本局 Lv1　已缔 / 结」）；显式换行后两行都干净，行数不变。
+  subFmt = '%s元素 · %s　｜　本局 Lv%s\n%s',
   skillFmt = '技能「%s」　冷却 %s 秒',                   -- 锚 "footer = '技能「'"
   skillPlain = '技能「%s」',                          -- 冷却数值未注入时用（不写死「0 秒」）
   stateFront = '台前 · Lv%s',                           -- 锚 "inParty and ('台前 · Lv'"
   stateBack = '已缔结 · 后台',                          -- 锚 "'已缔结 · 后台'"
-  stateLocked = '未缔结 · 点开看解锁条件',               -- 锚 "'未缔结 · 点开看解锁条件'"
+  stateLocked = '未缔结 · 点开看解锁条件',               -- 锚 "'未缔结 · 点开看解锁条件'"（可解锁但还没解锁的角色）
+  stateSoon = '敬请期待',                               -- 本版未上线的角色（comingSoonOf(role) 为真）
   joined = '已缔结',
   unjoined = '未缔结',
   partyMark = ' ▲',                                     -- 锚 "(inParty and ' ▲' or '')"
-  partyRule = '一局最多 %d 个可前台发力的主动角色；初始只有纳西妲。',      -- 锚 "编成规则"
+  partyRule = '本版可上场的只有纳西妲；其余三位敬请期待。',
   progressRule = '每个角色独立计经验：施放 +10、有效收益 +25、前台每 10 块 +15、后台每 10 块 +5。',
   entryTitles = { '技能', '使用要点', '机制', '数值', '解锁', '规则' },
 }
@@ -181,16 +189,23 @@ local function entriesFor(tab, d)
     end
   elseif tab == 3 then
     push('本局等级', 'Lv' .. tostring(d.lv or 1),
-      '台前 ' .. tostring(d.inParty and 1 or 0) .. '/' .. tostring(d.partyMax or M.DEFAULT_PARTY_MAX))
+      d.open and ('台前 ' .. tostring(d.inParty and 1 or 0) .. '/' .. tostring(d.partyMax or M.DEFAULT_PARTY_MAX))
+      or (d.soon and (page.stateSoon or M.PAGE.stateSoon) or '未上场'))
     push('累计计数', countsLine(d.cnt), nil)
   elseif tab == 4 then
-    push(d.open and (page.joined or M.PAGE.joined) or (page.unjoined or M.PAGE.unjoined),
-      d.open and '可以在局内直接使用她的技能。' or '满足条件后自动缔结，不需要额外操作。',
-      d.inParty and '台前' or (d.open and (page.stateBack or M.PAGE.stateBack)
-        or (page.stateLocked or M.PAGE.stateLocked)))
-    push('累计进度', countsLine(d.cnt), nil)
+    -- v6.37：本版未上线的角色不显示解锁条件与进度，只说明「敬请期待」
+    if d.soon then
+      push(page.soon or M.PAGE.soon, page.soonDesc or M.PAGE.soonDesc, nil)
+      push(page.soonNext or M.PAGE.soonNext, page.soonNote or M.PAGE.soonNote, nil)
+    else
+      push(d.open and (page.joined or M.PAGE.joined) or (page.unjoined or M.PAGE.unjoined),
+        d.open and '可以在局内直接使用她的技能。' or '满足条件后自动缔结，不需要额外操作。',
+        d.inParty and '台前' or (d.open and (page.stateBack or M.PAGE.stateBack)
+          or (page.stateLocked or M.PAGE.stateLocked)))
+      push('累计进度', countsLine(d.cnt), nil)
+    end
   else
-    push(T[6] or '规则', string.format(M.PAGE.partyRule, tonumber(d.partyMax) or M.DEFAULT_PARTY_MAX), nil)
+    push(T[6] or '规则', page.partyRule or M.PAGE.partyRule, nil)
     push('局外与养成', M.PAGE.progressRule, nil)
   end
   return out
@@ -421,6 +436,10 @@ M.new = function(spec)
     local cnt = cntOf(opts)
     local e = roleEntry(selRole)
     local open = isUnlocked(opts, selRole)
+    -- v6.37：本版未上线的角色（skills.NUM.COMING_SOON）。接线方用 opts.comingSoonOf(role) 告知；
+    -- 没接线时一律按「可解锁」处理（旧行为：未缔结 · 点开看解锁条件）。
+    local soonOf = opts.comingSoonOf or function() return false end
+    local soon = (opts.comingSoon == true) or (soonOf(selRole) == true)
     local lv = lvOf(opts, selRole)
     local roleColor = e.color or K.C(255, 127, 207, 106)
     local roleColor2 = e.color2 or THEME.textMain
@@ -462,11 +481,14 @@ M.new = function(spec)
       local er = roleEntry(rr)
       local idx = inParty(party, rr)
       local rOpen = isUnlocked(opts, rr)
+      local rSoon = (not rOpen) and (soonOf(rr) == true)
       local nm = tostring(er.name or rr) .. (idx > 0 and (page.partyMark or M.PAGE.partyMark) or '')
       local stateTxt
       if rOpen then
         stateTxt = (idx > 0) and string.format(M.PAGE.stateFront, lvOf(opts, rr))
           or (page.stateBack or M.PAGE.stateBack)
+      elseif rSoon then
+        stateTxt = page.stateSoon or M.PAGE.stateSoon
       else
         stateTxt = page.stateLocked or M.PAGE.stateLocked
       end
@@ -496,7 +518,8 @@ M.new = function(spec)
     rrect('charPanel', M.ROLE.panel, M.LAYER.surface, midCx, midY, u(M.MID.W), midH, u(M.MID.R), midFill)
     local midW = u(M.MID.W)
     local subTxt = string.format(M.PAGE.subFmt, tostring(e.element or ''), tostring(e.title or ''),
-      tostring(lv), open and (page.joined or M.PAGE.joined) or (page.unjoined or M.PAGE.unjoined))
+      tostring(lv), open and (page.joined or M.PAGE.joined)
+      or (soon and (page.stateSoon or M.PAGE.stateSoon) or (page.unjoined or M.PAGE.unjoined)))
     local titleFont, subFont = fs(M.MID.TITLE_FONT), fs(M.MID.SUB_FONT)
     local nameTxt = tostring(e.name or selRole)
     local titleW, subW = midW - u(M.MID.TITLE_INSET), midW - u(M.MID.TITLE_INSET)
@@ -508,6 +531,17 @@ M.new = function(spec)
     text('charPanelT', M.ROLE.heading, nameTxt, midCx, titleY, titleW, M.MID.TITLE_FONT,
       roleColor2, 'Middle')
     text('charPanelS', M.ROLE.subheading, subTxt, midCx, subY, subW, M.MID.SUB_FONT, SUB, 'Middle')
+    -- v6.37「敬请期待」角标（用户 2026-11-27）：面板右上角的小胶囊，只给本版未上线的角色显示。
+    -- 节点常驻、靠 visible 开关——切角色时不增删控件（render.apply 的 diff 语义，见下方条目卡的说明）。
+    do
+      local bw, bh = u(112), u(34)
+      local bx = midCx + midW / 2 - bw / 2 - u(18)
+      local by = midTop - u(24)
+      rrect('charSoon', M.ROLE.cardVal, M.LAYER.text, bx, by, bw, bh, bh / 2, roleColor2, soon)
+      local bt = text('charSoonT', M.ROLE.cardVal, page.soon or M.PAGE.soon, bx, by + 1,
+        bw - u(14), 15, WHITE, 'Middle')
+      if not soon then bt.visible = false end
+    end
     shape('charPanelR', M.ROLE.rule, M.LAYER.surface, midCx, ruleY, midW - u(56), u(2), accent)
     local says = linesOf(COPY.sayList, selRole, linesOf(COPY.help, selRole, {}))
     local ly = ruleY - u(16)
@@ -522,9 +556,11 @@ M.new = function(spec)
     local cd = tonumber(opts.cd) or tonumber(ROSTER.cd)
     local footTxt = cd and string.format(M.PAGE.skillFmt, skill, tostring(cd))
       or string.format(M.PAGE.skillPlain or M.PAGE.skillFmt, skill)
+    -- v6.37：页脚字色从 accent（嫩芽黄绿，压在浅绿面板上几乎看不见——v6.36 出图实测）
+    -- 改成角色深色（roleColor2），与标题同色。
     text('charPanelF', M.ROLE.cardVal, footTxt,
       midCx, midY - midH / 2 + u(M.MID.FOOT_DY), midW - u(M.MID.TITLE_INSET),
-      M.MID.FOOT_FONT, accent, 'Middle')
+      M.MID.FOOT_FONT, roleColor2, 'Middle')
 
     -- ===== ⑤ 右列：页签（选中=角色色实底）+ 条目卡 =====
     local tabNames = page.tabs or M.PAGE.tabs
@@ -542,6 +578,7 @@ M.new = function(spec)
 
     local items = opts.entries or entriesFor(tab, {
       e = e, role = selRole, open = open, inParty = inParty(party, selRole) > 0,
+      soon = soon,
       lv = lv, cnt = cnt, partyMax = partyMax, skill = skill, cd = cd,
       help = linesOf(COPY.help, selRole, {}), tips = linesOf(COPY.tips, selRole, {}),
       skillDesc = tostring(e.skillDesc or ''), page = page,

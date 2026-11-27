@@ -139,7 +139,7 @@ noThrow(function() M.tick({}) end, '2.08 tick 缺字段的 state 不抛错')
 local S3 = M.newState()
 local p1 = M.params(S3, 'nahida')
 eq(p1.aiTier, 1, '3.01 lv1 → AI 档 1')
-eq(p1.aiDur, 6, '3.02 lv1 「接手」时长 6s（N1 Lv1）')
+eq(p1.aiDur, 10, '3.02 lv1 「接手」时长 10s（N1 Lv1；v6.37 用户定 10/15/20 秒）')
 
 S3.lv.nahida = 3
 eq(M.params(S3, 'nahida').aiTier, 2, '3.03 lv3 → AI 档 2')
@@ -222,12 +222,12 @@ eq(c3.effect, 'ai-takeover', '6.06 首技能=AI 接管')
 eq(c3.n, 1, '6.07 n = 当前 AI 档位 1')
 eq(c3.tier, 1, '6.08 tier 回传 1')
 eq(c3.why, nil, '6.09 成功时 why=nil')
-near(S6.cd.nahida, 25, '6.10 成功施放后 CD 起算 25s')
+near(S6.cd.nahida, 18, '6.10 成功施放后 CD 起算 18s（v6.37）')
 
 local c4 = M.cast(S6, 'nahida', { mode = 'casual' })
 eq(c4.ok, false, '6.11 CD 未好时二次施放被拒（CD 门禁）')
 eq(c4.why, 'cd', '6.12 why=cd')
-near(c4.n, 25, '6.13 n=剩余 CD 25s')
+near(c4.n, 18, '6.13 n=剩余 CD 18s（v6.37）')
 
 -- 少女：双人在场 + 对手模式
 local S6b = M.newState({ startRoles = { 'nahida', 'columbina' } })
@@ -264,7 +264,28 @@ noThrow(function() M.cast(S6d, 'nahida', nil) end, '6.31 cast ctx=nil 不抛错'
 
 -- ===========================================================================
 -- 组 7：tryUnlock —— 条件 / 幂等 / 队伍上限
+-- v6.37（用户 2026-11-27）：上线版刻晴/甘雨/少女「敬请期待」——NUM.COMING_SOON 里的角色
+-- **条件满足也不解锁**（7S 组，调试解锁键走的也是同一个 tryUnlock）。下面的 7.01~7.18 是
+-- 「放开之后原样生效」的解锁规则留档：跑的时候临时把 COMING_SOON 清空（只在本测试进程内，
+-- 不改生产数值），跑完立刻还原。
 -- ===========================================================================
+local CS_SAVED = M.NUM.COMING_SOON
+do
+  eq(M.isComingSoon('keqing'), true, '7S.01 刻晴在本版敬请期待名单里')
+  eq(M.isComingSoon('ganyu'), true, '7S.02 甘雨在名单里')
+  eq(M.isComingSoon('columbina'), true, '7S.03 少女在名单里')
+  eq(M.isComingSoon('nahida'), false, '7S.04 纳西妲不在名单里（可上场）')
+  local S7s = M.newState()
+  for _, role in ipairs({ 'keqing', 'ganyu', 'columbina' }) do
+    local okU, whyU = M.tryUnlock(S7s, role,
+      'lines:99999,games:99999,tetris:99999,pvp:99999,time:99999')
+    eq(okU, false, '7S.05 ' .. role .. ' 计数全满也不解锁')
+    eq(whyU, 'coming-soon', '7S.06 ' .. role .. ' why=coming-soon')
+    eq(S7s.unlocked[role], false, '7S.07 ' .. role .. ' 仍是未解锁')
+  end
+  eq(#S7s.party, 1, '7S.08 队伍始终只有纳西妲')
+end
+M.NUM.COMING_SOON = {}
 local S7 = M.newState()
 
 local u1, w1 = M.tryUnlock(S7, 'keqing', 'lines:10,games:1')
@@ -298,6 +319,7 @@ eq(u6, true, '7.16 OR 语义：仅 3 局也能解锁刻晴')
 
 noThrow(function() M.tryUnlock(nil, 'keqing', nil) end, '7.17 tryUnlock(nil) 不抛错')
 noThrow(function() M.tryUnlock(S7b, 'ganyu', nil) end, '7.18 reason=nil 不抛错')
+M.NUM.COMING_SOON = CS_SAVED        -- 还原：后面的组按生产数值（三人敬请期待）继续
 
 -- ===========================================================================
 -- 组 8：snapshot —— HUD 快照
@@ -314,7 +336,7 @@ eq(sp.unlockedCount, 1, '8.07 snapshot.unlockedCount=1（只开了纳西妲）')
 
 M.cast(S8, 'nahida', {})
 local sp2 = M.snapshot(S8)
-near(sp2.cd, 25, '8.08 snapshot 能读到 CD 变化')
+near(sp2.cd, 18, '8.08 snapshot 能读到 CD 变化（18s，v6.37）')
 
 noThrow(function() M.snapshot(nil) end, '8.09 snapshot(nil) 不抛错')
 noThrow(function() M.params(nil, nil) end, '8.10 params(nil) 不抛错')

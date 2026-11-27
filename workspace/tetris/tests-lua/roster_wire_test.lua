@@ -5,7 +5,8 @@
  病根是移动端字号不缩放而框宽缩放 ⇒ 引擎 fits=false ⇒ **整条文字一个字都不画**
  （charPanelL1/L4 需 51.7、charPanelS 需 46.4，实测逐字吻合）。新路径改成
  「view_roster 出纯描述 → 独立 render 实例 apply」，本条测试把三件事钉在 headless：
-   ① 应用后节点数恒定（切 5 个页签都是 111，不再每次重建 135 实例）；
+   ① 应用后节点数恒定（切 5 个页签都是 118，不再每次重建 135 实例；
+       v6.37 起多 7 个常驻节点 = 「敬请期待」角标胶囊 6 块 + 文字 1，靠 visible 开关不增删）；
    ② 每个文字控件的框高 ≥ 引擎公式 requiredHeight（fits 的结构前提）；
    ③ 页签 2/3/4 内容签名两两不同（现网三页同质）；
    ④ 热区能点击并真的切页/关页，悬停只写字段不重建（色值变化可读）。
@@ -77,7 +78,7 @@ RN = FN.rosterV2R()
 ok(built == true, 'A1 FN.rosterV2Build() 起来（能力齐时走 view_roster 描述）', built)
 local function cnt() local n = 0 for _ in pairs(RN.controls()) do n = n + 1 end return n end
 local live0 = cnt()
-ok(live0 == 111, 'A2 应用后实例数 111（描述整页节点数）', live0)
+ok(live0 == 118, 'A2 应用后实例数 118（描述整页节点数；v6.37 +7 = 敬请期待角标）', live0)
 ok(#RN.issues() == 0, 'A3 render 0 issue（层序/实例化都干净）', #RN.issues())
 local nreg = #REG
 ok(nreg >= 12, 'A4 UI4.regAdd 注册了 ' .. nreg .. ' 个热区（≥12：4 行 + 5 页签 + 关闭 + 3 卡）', nreg)
@@ -143,8 +144,8 @@ do
     sigs[tab] = table.concat(parts, '|')
   end
   local same = true
-  for i = 1, #counts do if counts[i] ~= 111 then same = false end end
-  ok(same, 'C1 五个页签各自 apply 后实例数都恒为 111（切页签不增删控件）',
+  for i = 1, #counts do if counts[i] ~= 118 then same = false end end
+  ok(same, 'C1 五个页签各自 apply 后实例数都恒为 118（切页签不增删控件）',
     table.concat(counts, ','))
   local dup = nil
   for a = 1, 5 do
@@ -165,7 +166,7 @@ do
   ok(hit3 ~= nil and type(hit3.__cursors) == 'table' and hit3.__cursors['CursorClick'] ~= nil,
     'D1 charTab3Hit 挂上了 CursorClick（P.onCursor 注册成功）')
   if hit3 and hit3.__cursors['CursorClick'] then hit3.__cursors['CursorClick']() end
-  ok(FN.charTab == 3 and cnt() == 111, 'D2 点页签 3 ⇒ charTab=3 且实例数仍 111',
+  ok(FN.charTab == 3 and cnt() == 118, 'D2 点页签 3 ⇒ charTab=3 且实例数仍 118',
     tostring(FN.charTab) .. '/' .. tostring(cnt()))
 
   local row1 = RN.get('charRow1Hit')
@@ -176,7 +177,7 @@ do
     string.format('%08X → %08X', base, hov))
   if row1 and row1.__cursors['CursorExit'] then row1.__cursors['CursorExit']() end
   ok(RN.get('charRow1B').imageColor == base, 'D4 移出后颜色复位')
-  ok(cnt() == 111, 'D5 三态全程实例数不变（111）', cnt())
+  ok(cnt() == 118, 'D5 三态全程实例数不变（118）', cnt())
 
   local closeHit = RN.get('charCloseHit')
   if closeHit and closeHit.__cursors['CursorClick'] then closeHit.__cursors['CursorClick']() end

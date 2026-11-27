@@ -1,56 +1,62 @@
 {
- "format": "qxqy-autotest",
- "version": 1,
- "name": "52 v4.0 ③ 小草神技能化：Z 施放「接手」→ AI 代打接管（skill ai start）；再按 Z 撞 CD 被拒",
- "dt": 0.016666666666666666,
- "canvasId": "pc-16-9",
- "events": [
-  {
-   "t": 0.8,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey12Down"
-  },
-  {
-   "t": 1.2,
-   "kind": "key",
-   "typeName": "KeyboardCraftspersonKey12Down"
-  },
-  {
-   "t": 8.0,
-   "kind": "key",
-   "typeName": "KeyboardJumpKeyDown"
-  }
- ],
- "asserts": [
-  {
-   "at": 1.1,
-   "kind": "log",
-   "contains": "effect=ai-takeover",
-   "source": "client"
-  },
-  {
-   "at": 1.1,
-   "kind": "log",
-   "contains": "skill ai start tier=",
-   "source": "client"
-  },
-  {
-   "at": 1.7,
-   "kind": "log",
-   "contains": "ok=false effect=",
-   "source": "client"
-  },
-  {
-   "at": 1.7,
-   "kind": "log",
-   "contains": "why=cd",
-   "source": "client"
-  },
-  {
-   "at": 7.6,
-   "kind": "log",
-   "contains": "skill ai end",
-   "source": "client"
-  }
- ]
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "52 v6.37 小草神技能：Z 施放「接手」→ AI 代打接管（Lv1 约 10.5 秒，用户 2026-11-27 定 10/15/20 秒）；再按 Z 撞 CD（18 秒）被拒；到点自动 ai end",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    {
+      "t": 0.8,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey12Down"
+    },
+    {
+      "t": 1.2,
+      "kind": "key",
+      "typeName": "KeyboardCraftspersonKey12Down"
+    }
+  ],
+  "asserts": [
+    {
+      "at": 1.1,
+      "kind": "log",
+      "contains": "effect=ai-takeover",
+      "source": "client"
+    },
+    {
+      "at": 1.1,
+      "kind": "log",
+      "contains": "skill ai start tier=",
+      "source": "client"
+    },
+    {
+      "at": 1.1,
+      "kind": "lua",
+      "source": "local hit=nil for _,l in ipairs(query.logs()) do if l:find('skill ai start',1,true) then hit=l end end assert(hit,'没有 skill ai start') assert(hit:find('dur=10.5',1,true),'Lv1 接管时长应为 10.5 秒（10 + 净善摄受 0.5）：'..hit) return hit"
+    },
+    {
+      "at": 1.7,
+      "kind": "log",
+      "contains": "ok=false effect=",
+      "source": "client"
+    },
+    {
+      "at": 1.7,
+      "kind": "log",
+      "contains": "why=cd",
+      "source": "client"
+    },
+    {
+      "at": 7.6,
+      "kind": "lua",
+      "source": "assert(not query.logContains('skill ai end'),'7.6 秒就不该结束（v6.36 是 7 秒，v6.37 起 10.5 秒）') return 'still taking over at 7.6s'"
+    },
+    {
+      "at": 12.5,
+      "kind": "log",
+      "contains": "skill ai end role=nahida",
+      "source": "client"
+    }
+  ],
+  "note": "v6.37（用户 2026-11-27）：接管 6/8/10 → 10/15/20 秒、冷却 25 → 18 秒。Lv1 实得 10.5 秒 = TAKE_DUR[1]=10 + 净善摄受明论 0.5（精通 200×0.25×0.01）。v6.36 版本此用例在 7.6 秒断言 ai end。"
 }

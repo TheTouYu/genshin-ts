@@ -87,6 +87,40 @@ local OLD = skillsM
 local R = rosterM.new { num = NUM, copy = copyM, roster = NUM.ROLES }
 
 -- ===========================================================================
+-- 组 0S：上线版「敬请期待」（v6.37，用户 2026-11-27）—— 按**生产数值**验证
+--   刻晴 / 甘雨 / 少女在 NUM.COMING_SOON 里：条件全满也不解锁、why=coming-soon、
+--   与旧 skills.M.tryUnlock 逐字一致（调试解锁键 Key30 走的就是同一条路）。
+-- ===========================================================================
+do
+  local RP = rosterM.new { num = NUM, copy = copyM, roster = NUM.ROLES }
+  eq(RP.isComingSoon('keqing'), true, '0S.01 刻晴在生产名单里')
+  eq(RP.isComingSoon('ganyu'), true, '0S.02 甘雨在生产名单里')
+  eq(RP.isComingSoon('columbina'), true, '0S.03 少女在生产名单里')
+  eq(RP.isComingSoon('nahida'), false, '0S.04 纳西妲不在名单里（唯一可上场）')
+  eq(RP.isComingSoon(nil), false, '0S.05 isComingSoon(nil)=false')
+  local sp, so = RP.newState(), OLD.newState()
+  local full = 'lines:99999,games:99999,tetris:99999,pvp:99999,time:99999'
+  for _, role in ipairs({ 'keqing', 'ganyu', 'columbina' }) do
+    local n1, n2, info = RP.tryUnlock(sp, role, full)
+    local o1, o2 = OLD.tryUnlock(so, role, full)
+    eq(n1, false, '0S.06 ' .. role .. ' 计数全满也不解锁')
+    eq(n2, 'coming-soon', '0S.07 ' .. role .. ' why=coming-soon')
+    eq(info.why, 'coming-soon', '0S.08 ' .. role .. ' info.why 同步')
+    eq(n1, o1, '0S.09 差分 ok 与旧实现一致 [' .. role .. ']')
+    eq(n2, o2, '0S.10 差分 why 与旧实现一致 [' .. role .. ']')
+    eq(sp.unlocked[role], false, '0S.11 ' .. role .. ' 仍未解锁')
+  end
+  eq(#sp.party, 1, '0S.12 队伍始终只有纳西妲')
+  eq(sp.party[1], 'nahida', '0S.13 台前是纳西妲')
+end
+
+-- 下面的组 1~8 验证的是「放开之后原样生效」的解锁规则（阈值 / OR 语义 / 队伍上限 / 换人）。
+-- v6.37 起生产表里三人都在名单里 ⇒ 这些组改用「全部放开」的视图：只在本测试进程内把
+-- COMING_SOON 清空（R 与 OLD 读同一张 NUM，差分组仍然同源）。放开谁，就去 skills.lua 删谁。
+local COMING_SOON_PRODUCTION = NUM.COMING_SOON
+NUM.COMING_SOON = {}
+
+-- ===========================================================================
 -- 组 0：纯度与边界
 -- ===========================================================================
 local function slurp(path)
@@ -415,6 +449,7 @@ do
   noThrow(function() R.count(nil, 'lines', 1) end, '8.12 count(nil) 不抛错')
   eq(R.reasonOf(nil), 'lines:0,games:0,tetris:0,pvp:0,time:0', '8.13 reasonOf(nil) 给全 0')
 end
+NUM.COMING_SOON = COMING_SOON_PRODUCTION      -- 还原生产名单（本进程收尾，不影响判定）
 
 -- ===========================================================================
 -- 汇总

@@ -123,7 +123,9 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- 版本号唯一真源：qxqy/build.mjs 与 deploy.mjs 都读这一行（正则 `^BUILD_TAG = '...'`），
 -- 别在别处另写一份（deploy.mjs 曾写死 'v4.0' ⇒ 网页存档下拉里显示的还是旧版本）。
 -- 规则：每轮交付改这一行；取值 = lua/ 里最大注释标记 v6.x 的下一个。
-BUILD_TAG = 'v6.36'
+-- v6.37（2026-11-27，上线版）：只有纳西妲可上场（其余三位「敬请期待」）、接管 10/15/20 秒冷却 18 秒、
+-- 交还时清名条与倒计时、说明页与角色页去掉 U / 换台前、帧率探针关闭。
+BUILD_TAG = 'v6.37'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -3339,7 +3341,7 @@ FN.skillHud = function()
     end
   end
   local txt = table.concat(parts, '｜')
-  if txt == '' then txt = 'Z 技能 · Y 换人' end
+  if txt == '' then txt = 'Z 纳西妲技能' end
   -- 有实例控件时不再抢左栏 hint（否则每秒把玩法提示刷掉一次，玩家看不到操作提示）
   if FN.SK.hasCtrl ~= true then
     FN.SK.hasCtrl = (findIn(root, { 'sk1name' }) ~= nil)
@@ -5098,6 +5100,16 @@ function OnStart()
       TK.state = 'play'
       setText(topBanner, '')
       trySet(topBanner, 'fontColor', THEME.textMain)
+      -- v6.37（用户 2026-11-27：交还时名条和倒计时要一起清掉）：以前这里只把 TK.state 置回 play
+      -- （AI 停手），FN.SK.take 还在计时 ⇒ 「纳西妲」名条与进度条会残留到时间走完、状态行还写「接管中」。
+      -- core_takeover.onInput 的语义是「立即回 play 且时间归零」，这里补齐同一口径。
+      if FN.SK.take then
+        local role = FN.SK.take.role
+        FN.SK.take = nil
+        TK.skillT, TK.skillTier = nil, nil
+        print('skill giveback role=' .. tostring(role))
+        if FN.skillHud then FN.skillHud() end      -- 状态行立刻从「接管中」回到 CD，不等下一秒的刷新
+      end
       -- v3.2 原神文案：交还反馈一句话（底部横幅 0.8s，到点由 OnUpdate 落回常驻键位提示）。
       -- 只在不抢横幅时写（bannerTimer>0 表示别处正在演升级/消行，别覆盖）。
       local back = CFG.COPY.takeover.back

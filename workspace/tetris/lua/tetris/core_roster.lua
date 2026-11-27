@@ -119,6 +119,13 @@ M.new = function(spec)
     return member(ROLES, role) ~= false
   end
 
+  -- v6.37：敬请期待的角色（NUM.COMING_SOON）——本版不可解锁上场。与 skills.M.tryUnlock
+  -- 是同一条规则（tests-lua/core_roster_test 有逐字差分对拍），改一处必须改另一处。
+  C.isComingSoon = function(role)
+    if type(role) ~= 'string' then return false end
+    return isTable(NUM.COMING_SOON) and NUM.COMING_SOON[role] == true
+  end
+
   -- 等级 -> AI 档位：表驱动、只纳西妲有档（与 core_progress.tierOf 同一公式）。
   -- 解锁域不"拥有"档位，但 newState 必须给出与旧 state 相同的默认值，
   -- 否则 main 直接读 state.tier 的地方会拿到 nil。
@@ -369,6 +376,11 @@ M.new = function(spec)
     if not C.knownRole(role) then
       info.why = 'unknown-role'
       return false, 'unknown-role', info
+    end
+    -- v6.37：敬请期待的角色排在最前面——计数再多、调试键也不解锁
+    if C.isComingSoon(role) then
+      info.why = 'coming-soon'
+      return false, 'coming-soon', info
     end
     if not isTable(state.unlocked) then state.unlocked = {} end
     if state.unlocked[role] == true then

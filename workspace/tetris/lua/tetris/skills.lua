@@ -88,7 +88,8 @@ M.NUM = {
   SWITCH_CD = 8,                  -- 前台角色切换冷却（秒）
 
   -- ---- 冷却 / 耗能 ----
-  CD   = { nahida = 25, keqing = 7.5,  ganyu = 12, columbina = 17 },
+  -- v6.37（用户 2026-11-27 定，上线版）：纳西妲冷却 25 → 18 秒，与接管时长 10/15/20 秒配套。
+  CD   = { nahida = 18, keqing = 7.5,  ganyu = 12, columbina = 17 },
   CD2  = { nahida = 30, keqing = 5,    ganyu = 20, columbina = 15 },  -- 第二技能（v4 遗留：未接线，保留字段）
   COST = { nahida = 0,  keqing = 0,    ganyu = 0,  columbina = 60 },
 
@@ -99,7 +100,9 @@ M.NUM = {
     -- 裁决 #5「初始 AI 档上限 = 4」由 TIER_BY_LV 的 lv1..5 段实现（lv5→4），
     -- 本字段是同一事实的对外声明/调试读数，**不参与计算**（改它不会生效，改表才生效）
     TIER_CAP_START = 4,
-    TAKE_DUR   = { 6, 8, 10 },    -- 「接手」持续时间（N1 的 3 级）
+    -- v6.37（用户 2026-11-27 定，上线版）：「接手」持续时间 6/8/10 → 10/15/20 秒（N1 的 3 级）。
+    -- Lv1 实得 = 10 + 净善摄受明论加时（约 +0.5~1 秒）。
+    TAKE_DUR   = { 10, 15, 20 },
     KARMA_ROWS = 1,               -- [v4 遗留] 「业障除」清盘底行数（v6 由 CHAIN_ROWS 取代，保留兼容）
 
     -- ===== v6 天赋数值 =====
@@ -201,6 +204,10 @@ M.NUM = {
     ganyu     = { lines = 600, time = 300 },    -- 累计消行 600 行 或 单局 300 秒
     columbina = { pvp = 1,     tetris = 50 },   -- 打过 1 局 PvP 或 50 次四消
   },
+  -- v6.37（用户 2026-11-27 裁决，上线版）：刻晴 / 甘雨 / 少女（哥伦比娅）标「敬请期待」，
+  -- **本版不可解锁、不可上场**——条件满足也不解锁，调试解锁键（Key30）同样解不开；
+  -- 页面上只保留她们的设计介绍当预告。下个版本放开谁，就把谁从这里删掉（UNLOCK 规则原样生效）。
+  COMING_SOON = { keqing = true, ganyu = true, columbina = true },
 
   -- ---- 天赋确定性随机（可复现；测试可写 state.tal[role].rng 直接定序列）----
   RNG_SEED = 20261029,
@@ -853,13 +860,24 @@ M.params = function(state, role)
 end
 
 -- ===========================================================================
+-- M.isComingSoon(role) -> bool   该角色是否「敬请期待」（本版不可解锁上场，见 NUM.COMING_SOON）
+-- ===========================================================================
+function M.isComingSoon(role)
+  local cs = M.NUM.COMING_SOON
+  return isTable(cs) and cs[role] == true
+end
+
+-- ===========================================================================
 -- M.tryUnlock(state, role, reason) -> bool, string
 --   reason：'lines:312,games:3' 形态的累计计数串（OR 语义，命中任一条件即解锁）
---   返回：是否本次新解锁 / 未解锁原因（'already'|'need:lines>=40'|'unknown-role'…）
+--   返回：是否本次新解锁 / 未解锁原因（'already'|'need:lines>=40'|'unknown-role'|
+--         'coming-soon'=本版未上线，条件满足也不解锁）
 -- ===========================================================================
 M.tryUnlock = function(state, role, reason)
   if not isTable(state) then return false, 'bad-state' end
   if not knownRole(role) then return false, 'unknown-role' end
+  -- v6.37：敬请期待的角色排在最前面——不管计数多少、不管是不是调试键，一律不解锁
+  if M.isComingSoon(role) then return false, 'coming-soon' end
 
   if not isTable(state.unlocked) then state.unlocked = {} end
   if state.unlocked[role] == true then return false, 'already' end

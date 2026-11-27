@@ -89,15 +89,15 @@
    "kind": "control",
    "name": "charPanelS",
    "field": "textLayout.visibleLineCount",
-   "equals": 1
+   "equals": 2
   },
   {
    "at": 1.2,
    "kind": "control",
    "name": "charPanelS",
    "field": "textLayout.requiredHeight",
-   "equals": 25.75
+   "equals": 43.75
   }
  ],
- "note": "| v5.1：日志锚 roster open n= → char codex open n=（页面重写为角色图鉴）；关闭锚不变 | v5.3：角色页从\"单页两栏\"改成\"左列表+中立绘+右四页签(技能/机制/数值/解锁)\"，断言随之改成页签与条目锚"
+ "note": "| v5.1：日志锚 roster open n= → char codex open n=（页面重写为角色图鉴）；关闭锚不变 | v5.3：角色页从\"单页两栏\"改成\"左列表+中立绘+右四页签(技能/机制/数值/解锁)\"，断言随之改成页签与条目锚 | v6.37（2026-11-27）：中栏副标的状态段（已缔结 / 敬请期待）改为显式单独一行——以前四段连排、在最后一个词中间折行（v6.36 文字合同之后这两条读数就是红的）⇒ charPanelS 2 行、requiredHeight 43.75（= 1.2×15×2 + 0.25×15 + 4）"
 }

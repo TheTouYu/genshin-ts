@@ -1,18 +1,19 @@
 {
- "format": "qxqy-autotest",
- "version": 1,
- "name": "55 v4.0 ③ 少女单人降级：无对手时「月之领域」降级为清底 1 行（不空放、不耗能）",
- "dt": 0.016666666666666666,
- "canvasId": "pc-16-9",
- "events": [
-  { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
-  { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
-  { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
-  { "t": 1.8, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
-  { "t": 2.2, "kind": "key", "typeName": "KeyboardCraftspersonKey12Down" }
- ],
- "asserts": [
-  { "at": 2.7, "kind": "log", "contains": "skill cast slot=1 role=columbina ok=true effect=gravity-clear", "source": "client" },
-  { "at": 2.7, "kind": "log", "contains": "skill clear_bottom rows=1", "source": "client" }
- ]
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "55 v6.37 敬请期待：调试键解不开少女 → 连按 Y 原地不动 → Z 施放的仍是纳西妲（接管），不是引力涟漪",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
+    { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
+    { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
+    { "t": 1.8, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
+    { "t": 2.2, "kind": "key", "typeName": "KeyboardCraftspersonKey12Down" }
+  ],
+  "asserts": [
+    { "at": 2.7, "kind": "log", "contains": "skill cast slot=1 role=nahida ok=true effect=ai-takeover", "source": "client" },
+    { "at": 2.7, "kind": "lua", "source": "assert(not query.logContains('role=columbina'),'出现了少女的技能日志') assert(not query.logContains('gravity-clear'),'出现了引力涟漪') assert(not query.logContains('skill clear_bottom'),'出现了清盘底') return 'nahida only'" }
+  ],
+  "note": "v6.37（用户 2026-11-27）：少女（哥伦比娅）敬请期待、本版不可上场（用户实测她的技能与换人有 bug）。v6.36 版此用例断言少女单人降级清底 1 行。"
 }

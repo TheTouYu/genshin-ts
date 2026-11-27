@@ -94,10 +94,12 @@ local mob = H.help { canvas = { 1600, 900 }, device = 'mobile', page = 1, pages 
 -- ===== A 结构与层号 =====
 print('--- A 结构与层号')
 
-ok(#pc == 275, 'A1 PC/单页 275 个节点（13 面板 + 261 文字与图元 + 1 热区；v6.15 关闭胶囊两端共用 +4）', #pc)
+-- v6.37（用户 2026-11-27）：技能键行从「Z U Y 技能1/2 · 换台前」收成「Z 纳西妲技能」
+-- ⇒ 键帽少 2 个（每个 7 节点）⇒ 275 → 261、card 261 → 247。
+ok(#pc == 261, 'A1 PC/单页 261 个节点（13 面板 + 247 文字与图元 + 1 热区；v6.37 技能键行只留 Z）', #pc)
 local lay = countBy(pc, 'layer')
-ok(lay.panel == 13 and lay.card == 261 and lay.touch == 1,
-  string.format('A2 层号分布 panel=13 card=261 touch=1（实际 %d/%d/%d）',
+ok(lay.panel == 13 and lay.card == 247 and lay.touch == 1,
+  string.format('A2 层号分布 panel=13 card=247 touch=1（实际 %d/%d/%d）',
     lay.panel or 0, lay.card or 0, lay.touch or 0))
 
 local panelKeys = {}
@@ -410,8 +412,8 @@ ok(byKey(one, 'helpKey1').text == '测试行' and byKey(one, 'helpCapT1_1').text
   'G3 覆盖后的行内容 + 键帽都来自 sections')
 
 local dflt = H.help()
-ok(#dflt == 275 and byKey(dflt, 'helpTitle').font == 40,
-  'G4 无 opts 调用可用（缺省 1600×900 / pc / 单页，275 节点）', #dflt)
+ok(#dflt == 261 and byKey(dflt, 'helpTitle').font == 40,
+  'G4 无 opts 调用可用（缺省 1600×900 / pc / 单页，261 节点）', #dflt)
 
 local okDev = pcall(function() H.help { device = 'tablet' } end)
 ok(not okDev, 'G5 未知 device 当场报错（不静默按 pc 处理）')
@@ -430,8 +432,8 @@ local leaked = {}
 for k in pairs(_G) do if not before[k] then leaked[#leaked + 1] = k end end
 ok(#leaked == 0 and type(probe.help) == 'function',
   'G9 加载 + new() 不写任何全局，返回 { help=fn, count=fn }', table.concat(leaked, ','))
-ok(#probe.help { canvas = { 1600, 900 }, device = 'pc' } == 275 and probe.count { } == 275,
-  'G10 count(opts) 与 #help(opts) 一致（接线的 `help build n=` 日志读数）')
+ok(#probe.help { canvas = { 1600, 900 }, device = 'pc' } == 261 and probe.count { } == 261,
+  'G10 count(opts) 与 #help(opts) 一致（接线的 `help build n=` 日志读数；v6.37 = 261）')
 
 -- ===== H 引擎侧图元（读控件字段，不读描述）=====
 print('--- H 引擎侧图元')
