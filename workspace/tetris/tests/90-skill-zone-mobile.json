@@ -1,0 +1,47 @@
+{
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "90 v6.37 纳西妲技能区（手机 1280×720）：技能键在拇指簇右侧不与其相交；点一下真的施放；接管期间不再出压键的名卡",
+  "dt": 0.016666666666666666,
+  "canvasId": "mobile-16-9",
+  "events": [
+   {
+    "t": 0.5,
+    "kind": "key",
+    "typeName": "KeyboardJumpKeyDown"
+   },
+   {
+    "t": 1.2,
+    "kind": "pointer",
+    "type": "down",
+    "x": 1160,
+    "y": 110
+   },
+   {
+    "t": 1.5,
+    "kind": "pointer",
+    "type": "up",
+    "x": 1160,
+    "y": 110
+   }
+  ],
+  "asserts": [
+   {
+    "at": 1.0,
+    "kind": "lua",
+    "source": "assert(query.logContains('v6 skill zone assembled'),'技能区没装配') assert(query.logContains('skill zone state=ready'),'技能区没进就绪态') assert(query.logContains('ctl skill.skBtnHit px=1160 py=110 w=128 h=128'),'ctl dump 里没有技能键热区') for _,l in ipairs(query.logs()) do assert(not l:find('overlap:skill',1,true) and not l:find('oob:skill',1,true),'技能键与拇指键相交/出界：'..l) end assert(query.control('skKeyKT')==nil,'手机不该有键位徽标') return 'mobile zone ok'"
+   },
+   {
+    "at": 2.1,
+    "kind": "log",
+    "contains": "skill ai start tier=",
+    "source": "client"
+   },
+   {
+    "at": 2.1,
+    "kind": "lua",
+    "source": "assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text:find('代打',1,true),'状态行没有进入代打：'..tostring(s and s.text)) return s.text"
+   }
+  ],
+  "note": "v6.37（用户 2026-11-27）：手机技能键心逻辑 (520,-250) ⌀100，pointer 坐标左下原点 → (1160,110)。拇指簇外列 x∈[328,400]、热区左缘 456 ⇒ 净距 56px。"
+}

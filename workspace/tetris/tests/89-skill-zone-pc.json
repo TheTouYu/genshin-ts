@@ -1,0 +1,87 @@
+{
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "89 v6.37 纳西妲技能区（PC）：展示行 + 圆形技能键在右下角，热区已登记；鼠标三态（抬起 4 / 下沉 2 变色）；点击真的施放",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+   {
+    "t": 0.5,
+    "kind": "key",
+    "typeName": "KeyboardJumpKeyDown"
+   },
+   {
+    "t": 1.2,
+    "kind": "pointer",
+    "type": "move",
+    "x": 1412,
+    "y": 178
+   },
+   {
+    "t": 1.5,
+    "kind": "pointer",
+    "type": "down",
+    "x": 1412,
+    "y": 178
+   },
+   {
+    "t": 1.8,
+    "kind": "pointer",
+    "type": "up",
+    "x": 1412,
+    "y": 178
+   }
+  ],
+  "asserts": [
+   {
+    "at": 1.0,
+    "kind": "lua",
+    "source": "assert(query.logContains('v6 skill zone assembled'),'技能区没装配') assert(query.logContains('skill zone state=ready'),'技能区没进就绪态') assert(query.logContains('ctl skill.skBtnHit px=1412 py=178 w=132 h=132'),'ctl dump 里没有技能键热区') for _,l in ipairs(query.logs()) do assert(not l:find('overlap:skill',1,true) and not l:find('oob:skill',1,true),'技能键与别的可点区相交/出界：'..l) end return 'assembled + registered + audited'"
+   },
+   {
+    "at": 1.0,
+    "kind": "lua",
+    "source": "local n=query.control('skName') assert(n and n.text=='纳西妲','展示行名字不对：'..tostring(n and n.text)) local s=query.control('skStatus') assert(s and s.text=='所闻遍计 · 就绪','状态行不对：'..tostring(s and s.text)) local z=query.control('skKeyKT') assert(z and z.text=='Z','键位徽标不对') local h=query.control('hint') assert(h and not (h.text or ''):find('CD',1,true),'左栏 hint 不该再被技能 HUD 抢写：'..tostring(h and h.text)) return 'row ok'"
+   },
+   {
+    "at": 1.4,
+    "kind": "control",
+    "name": "skBtnB",
+    "field": "anchoredPositionY",
+    "equals": -268
+   },
+   {
+    "at": 1.4,
+    "kind": "control",
+    "name": "skBtnB",
+    "field": "imageColor",
+    "equals": -5443462
+   },
+   {
+    "at": 1.7,
+    "kind": "control",
+    "name": "skBtnB",
+    "field": "anchoredPositionY",
+    "equals": -274
+   },
+   {
+    "at": 1.7,
+    "kind": "control",
+    "name": "skBtnB",
+    "field": "imageColor",
+    "equals": -8995248
+   },
+   {
+    "at": 2.3,
+    "kind": "log",
+    "contains": "skill ai start tier=",
+    "source": "client"
+   },
+   {
+    "at": 2.3,
+    "kind": "lua",
+    "source": "assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text:find('代打',1,true) and s.text:find('还剩',1,true),'状态行没有进入代打：'..tostring(s and s.text)) local b=query.control('skBtnT') assert(b and tonumber(b.text),'键上没有倒计时：'..tostring(b and b.text)) return s.text"
+   }
+  ],
+  "note": "v6.37（用户 2026-11-27）：对局屏右下角照官方 E/Q 样式出纳西妲技能区（lua/tetris/view_skill.lua）。pointer 坐标是左下原点（y 向上）：键心逻辑 (612,-272) → pointer (1412,178)。三态读数：normal y=-272 色 0xFF96E268 / hover y=-268 色 0xFFACF07A(-5443462) / press y=-274 色 0xFF76BE50(-8995248)。imageColor 读回是有符号 int32。"
+}

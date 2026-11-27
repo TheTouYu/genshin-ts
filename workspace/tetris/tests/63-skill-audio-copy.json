@@ -31,7 +31,7 @@
   {
    "at": 1.3,
    "kind": "lua",
-   "source": "local c=query.control('stext') assert(c and c.text and #c.text>0, 'FX 名卡没有文字（stext 空）') return true"
+   "source": "local s=query.control('skStatus') assert(s and s.text and s.text:find('代打',1,true), '接管文案不在技能区展示行（v6.37 起棋盘下沿不出 FX 名卡）：'..tostring(s and s.text)) local b=query.control('skBtnT') assert(b and tonumber(b.text), '技能键上没有倒计时：'..tostring(b and b.text)) return true"
   }
  ],
  "audioExpect": [

@@ -3117,7 +3117,9 @@ FN.skillFeedback = function(role, kind, data)
     pcall(function()
       -- 名卡只放「角色名 + 技能名」：正文已经由 topBanner/botBanner（服务端 textbox）承载，
       -- 名卡再写一遍就是双影（2026-10-29 用户点过"文字挤压/双影"的历史坑）
-      FXU.banner(role, nm, sk, data.dur or 1.4)
+      -- v6.37：noCard = 不出名卡——纳西妲接管的状态由技能区（展示行 + 圆键）承担，
+      -- 棋盘下沿的名卡在手机上会压住「缓降 / 锁定」两颗拇指键。
+      if not data.noCard then FXU.banner(role, nm, sk, data.dur or 1.4) end
       FXU.burst(data.fxkind or (kind == 'fail' and 'flash' or 'ring'),
         { role = role, color = col, n = data.n or 10 })
       if kind ~= 'fail' then
@@ -3148,11 +3150,15 @@ FN.skillFail = function(role, why, n)
   FN.skillText(role, nil, body, 1.5)
   if SFX and sfx then sfx(SFX.skillFail or SFX.over, true) end
   local FXU = FN.fxInit()
-  if FXU then
+  if FXU and not IS_MOBILE then
+    -- v6.37：手机不出这行浮字——它落在 (盘心, -330)，手机上正好横穿右下角拇指键；
+    -- 失败原因已经由上面的 botBanner 横幅（手机在顶带）承载，不丢信息。
     pcall(function()
       FXU.shake(6, 0.16)
       FXU.floatText(body, FN.fxBoardX(), -330, FN.skillInk(role), 22, 1.3)
     end)
+  elseif FXU then
+    pcall(function() FXU.shake(6, 0.16) end)
   end
   print('skill fail role=' .. tostring(role) .. ' why=' .. tostring(why) .. ' n=' .. string.format('%.2f', n))
 end
@@ -3399,7 +3405,8 @@ FN.skillCast = function(slot)
   end
   local pr = (SKILLS.params and SKILLS.params(SK, role)) or {}
   local eff = tostring(res.effect or ''):gsub('_', '-')
-  FN.skillFeedback(role, 'cast', { tier = res.tier, n = res.n,
+  -- v6.37：纳西妲接管不出棋盘下沿的名卡（手机上压拇指键）——状态改由技能区承担
+  FN.skillFeedback(role, 'cast', { tier = res.tier, n = res.n, noCard = (eff == 'ai-takeover'),
     fxkind = (eff == 'ai-takeover') and 'vine' or (eff == 'blink' and 'bolt')
       or (eff == 'freeze' and 'frost') or (eff == 'ripple' and 'wave') or 'ring' })
   if eff == 'ai-takeover' then
@@ -3413,13 +3420,8 @@ FN.skillCast = function(slot)
     FN.SK.take = { role = role, t = dur, tier = tier, lvIdx = lvIdx, total = dur, n = res.n }
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
       .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE))
-    local FXU = FN.fxInit()
-    local tierName = ({ '陪练', '标准', '全力' })[lvIdx] or '标准'
-    -- 名卡已写「角色名·技能名」，档位/时长落成棋盘下方一行浮字（不压棋盘）
-    if FXU then pcall(function()
-      FXU.floatText(tierName .. '代打 · ' .. string.format('%.0f', dur) .. ' 秒',
-        FN.fxBoardX(), -330, FN.skillInk(role), 26, 1.8)
-    end) end
+    -- v6.37：原来在棋盘下沿 (y=-330) 出一行「标准代打 · N 秒」浮字——手机上压住右下角拇指键、
+    -- PC 上盖住盘底两行；档位与时长现在写在技能区的展示行里（「标准代打 · 还剩 N 秒」）。
   elseif eff == 'blink' then
     -- 刻晴：雷楔瞬闪——当前块瞬间落到本列最低位并锁定
     if g.piece then
@@ -3631,12 +3633,88 @@ FN.skillTick = function(dt)
       FN.SK.take = nil
       TK.state, TK.t, TK.skillT, TK.skillTier = 'play', 0, nil, nil
       FN.skillFeedback(take.role, 'end', { title = FN.skillName(take.role) .. ' · 收手',
-        body = '接下来的路，你自己走。', dur = 1.6 })
+        body = '接下来的路，你自己走。', dur = 1.6, noCard = true })
       print('skill ai end role=' .. tostring(take.role))
     end
   end
 end
 -- @region skill-system END (writer: lead)
+-- @region skill-zone BEGIN (writer: lead)
+-- ===== v6.37 纳西妲技能区：展示行 + 圆形技能键（官方 E/Q 样式；用户 2026-11-27）=====
+-- 纯描述在 lua/tetris/view_skill.lua；这里只做三件事：装配（OnStart）、每帧出描述、命中登记。
+-- SKV 用脚本全局而不是 local：main chunk 有 200-local 硬限（见文件头）。
+SKV = { M = loadModule('view_skill'), S = nil, R = nil, sig = nil, live = false,
+  ui = { hover = false, down = false }, on = nil, logged = 0, lastSt = nil }
+
+-- 每帧：算三态（就绪 / 代打中 / 冷却中）→ 签名有变化才 apply。
+-- 描述里三态之间只换颜色、文字、位置，节点数恒定 ⇒ render.apply 走增量，不销毁重建。
+FN.skillZoneRender = function()
+  if not (SKV.S and SKV.R) then return end
+  local show = (guideStage == 1) and not MODE_OVER and not helpOpen
+    and not (ROSTER and ROSTER.on) and not (SETTLEV and SETTLEV.live)
+    and not (G and G[1] and G[1].gameOver)
+  if not show then
+    if SKV.live then
+      SKV.R.clear()
+      SKV.live, SKV.sig = false, nil
+      -- 命中登记一并撤掉：留着就是已销毁的控件，ctl dump 会把它读成画布中心的一个假热区
+      if UI4 and UI4.reg then
+        for i = #UI4.reg, 1, -1 do
+          if UI4.reg[i].name == 'skill.skBtnHit' then table.remove(UI4.reg, i) end
+        end
+      end
+    end
+    return
+  end
+  local st, cdLeft, takeLeft, takeTotal, tierName = 'ready', 0, 0, 0, nil
+  local take = FN.SK.take
+  if take then
+    st, takeLeft, takeTotal = 'take', take.t or 0, take.total or 0
+    tierName = ({ '陪练', '标准', '全力' })[take.lvIdx] or '标准'
+  elseif SK and SK.cd and (SK.cd.nahida or 0) > 0 then
+    st, cdLeft = 'cd', SK.cd.nahida
+  end
+  local cdTotal = (NUM and NUM.CD and NUM.CD.nahida) or 18
+  -- 技能区在场 ⇒ 左栏 hint 不再被「纳西妲 Lv1 CD xx.xs」每秒抢写一次（那是没有实例控件时的兜底通道）
+  if FN.SK then FN.SK.hasCtrl = true end
+  local lv = (SK and SK.lv and SK.lv.nahida) or 1
+  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+  local mobile = IS_MOBILE and true or false
+  local function q(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
+  local sig = table.concat({ st, tostring(q(cdLeft)), tostring(q(takeLeft)), tostring(q(takeTotal)),
+    tostring(lv), tostring(tierName), tostring(SKV.ui.hover), tostring(SKV.ui.down),
+    tostring(W) .. 'x' .. tostring(H), tostring(mobile) }, '|')
+  if sig == SKV.sig then return end
+  SKV.sig = sig
+  local nodes = SKV.S.zone {
+    canvas = { W, H }, device = mobile and 'mobile' or 'pc',
+    scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
+    state = st, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft, takeTotal = takeTotal,
+    tierName = tierName, lv = lv, ui = SKV.ui, on = SKV.on,
+  }
+  SKV.R.apply(nodes)
+  SKV.live = true
+  if UI4 and UI4.regAdd then
+    local ctl = SKV.R.get('skBtnHit')
+    if ctl then
+      local hw, hh = SKV.S.hitSize(SKV.S.lastLayout)
+      pcall(UI4.regAdd, 'skill.skBtnHit', ctl, hw, hh)
+      -- 登记后补一次机器审计（越界 / 同屏可点区相交）：布局那次 dump 发生在本区首次 apply 之前，
+      -- 不补的话「合格按钮」的第一读数（ctl dump 里有这一行）永远看不到它。
+      if not SKV.audited then
+        SKV.audited = true
+        if UI4.dump and UI4.cur then pcall(UI4.dump, UI4.cur) end
+      end
+    end
+  end
+  SKV.logged = SKV.logged + 1
+  if SKV.logged <= 3 or st ~= SKV.lastSt then
+    SKV.lastSt = st
+    print('skill zone state=' .. st .. ' lv=' .. tostring(lv) .. ' nodes=' .. tostring(#nodes)
+      .. ' live=' .. tostring(PT and PT.liveCount and PT.liveCount() or '?'))
+  end
+end
+-- @region skill-zone END (writer: lead)
 -- @region ui-roster BEGIN (writer: ui-mobile)
 -- ===== v4.0 ③ 角色名册（契约与解锁进度）=====
 -- 用户口径：「四个角色，初始就只解锁小草神的部分机制吧，剩下的设计一定的条件在解锁」
@@ -4916,6 +4994,22 @@ function OnStart()
     SETTLEV.SR = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
     print('v6 settle view ok')
   end
+  -- v6.37 纳西妲技能区装配：纯描述 view_skill + 独立 render 实例（与预览列 PVW 同一手法）。
+  -- 回调只建一次（render 只在创建控件时绑定光标事件）⇒ 闭包里只改 SKV.ui，渲染每帧读它。
+  if SKV.M and PT and VIEW_LAYERS_M and RENDER_M and SETTLEV.KIT then
+    SKV.S = SKV.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT, copy = FN.COPY })
+    SKV.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+    SKV.on = {
+      CursorEnter = function() SKV.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
+      CursorExit = function() SKV.ui.hover = false SKV.ui.down = false end,
+      CursorDown = function() SKV.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
+      CursorUp = function() SKV.ui.down = false end,
+      CursorClick = function() if FN.skillCast then FN.skillCast(1) end end,
+    }
+    print('v6 skill zone assembled')
+  else
+    print('v6 skill zone MISSING: view_skill / view_kit（对局屏不出纳西妲技能区）')
+  end
   -- v6.3 说明页装配：自己一份 kit 实例 + 自己一个 render 实例（与结算 SR 互不相干）
   if HLV.M and HLV.KIT_M and PT then
     HLV.KIT = HLV.KIT_M.new({ layers = VIEW_LAYERS_M })
@@ -5719,6 +5813,8 @@ function OnUpdate(dt)
   if FN.skillTick then
     pcall(FN.skillTick, d, not (helpOpen and guideStage == 1 and not g.gameOver))
   end
+  -- v6.37：纳西妲技能区（展示行 + 圆形技能键）——每帧按最新状态出描述（签名不变就不写控件）
+  if FN.skillZoneRender then pcall(FN.skillZoneRender) end
   -- v6 天赋：执行延后效果（甘雨冰莲到点绽放等）
   if SK and SKILLS and SKILLS.drain then
     local okD, listD = pcall(SKILLS.drain, SK)
