@@ -158,6 +158,7 @@ L1–L6 全部作用于 **`view_*` 描述层的节点表**。而 `ui.lua` 的 `U
 - **`control.imageColor` 有符号**：0xFF71B65E 要写 `-9324962`。
 - **press 态断言必须夹在 down 与 up 之间**（CursorUp 会刷回 hover 色）。
 - **「浏览器里字消失、离线出图正常」先查静态烘焙，别改 Lua**（2026-11-02 结算胶囊悬停丢字）：浏览器渲染器会把稳定 8 帧的兄弟节点烤成一张 proxy 贴图；文本一旦被烤进去，相邻胶囊因悬停改色被踢出 run 单独绘制时就会盖掉 glyphs。判据三步：①同一 scene 用 `host-png` 出图对照（正常 ⇒ 不是描述/层序/颜色）；②`__staticRuns` 里看 `layer.children` 是否含 `textbox`；③`__dissolveRun(run)` 一试——文字回来即坐实。修法在渲染器侧「文本永不进烘焙」（`studio/play/pixi-renderer.js`，回归 `web/test/static-cache-browser.test.mjs`），不是项目代码。重建：`node scripts/build.mjs web`——`web/public/play-renderer.js` 是 gitignore 的构建物，只改产物会被下次构建冲掉。
+- **Lua 测试里手写 `io.popen('ls … 2>/dev/null')` 在 Windows 上静默扫到 0 个文件**（2026-11-27 实测）：那里没有 ls，而且 cmd 见到不存在的 `/dev/null` 会整条拒执行——不报错，只是列表为空；只有带「至少扫到 N 个」的防空转断言才会红。列文件按平台分支（Windows 走 `dir /b`，并用 `io.open` 确认文件真的存在，不认提示语），**凡「扫描」类断言必须另带非空下限**，否则扫空＝假绿。
 
 ## 8. 快速开始
 
