@@ -1,26 +1,16 @@
-// @status: 服务端中继 v2（2026-10-31：每拍写玩家位置 / 清掉 tag='T' 与 Lua 时间同步死链）
-// fb3/kit-listen.ts —— 20000 服务端图（1073741826，挂算力载体实体 1082130445）
-//
-// 职责只有两件（服务端在这里**不做任何物理**）：
-//   ① kit_state('B') → 把「当前玩家角色位置」写进载体实体变量 fbvx/fbvz/fbvy + fb_pos_tick，
-//      供客户端内核下一拍读（客户端的节点白名单里没有「玩家实体」通道，这是唯一可靠的玩家位置来源）。
-//      **必须每拍写**：内核用「位置差分 / dt」算玩家速度，隔拍写会让差分在 2v 与 0 之间跳（旧实现
-//      因此把 2v>8 当瞬移清零 ⇒ 玩家 ≥4m/s 时带球永不触发，这是「跑起来球不跟脚」的根因）。
-//   ② 信号 fb_input（Lua 输入桥）→ 自增 fb_seq + 保真 fb_key；key=0 心跳只打点，不自增序号。
-//
-// 已删除的历史死链（2026-10-31）：
-//   · tag='T' → fb_test_id（内核早已不发 'T'，HUD 测试名永远显示不到）
-//   · tag='P' → kit_carrier/kit_has_carrier/kit_votes/kit_dup（无生产者）
-//   · key<0 Lua 时间同步 → fb_dt（内核时间改为固定 1/15 s + 球实体 fb_dt，不再读 Lua 帧长）
+// @status: active (2026-11-29; ordered mirror relay and independent player mailboxes)
+// Client kernel remains the only physics authority. This graph binds players 1/2,
+// accepts increasing B tick numbers, mirrors state and wakes a sleeping renderer.
+// Keys 1..6 publish to the sending player; panel keys never enter the kick mailbox.
 import { g } from 'genshin-ts/runtime/core'
 import { fbMirrorBall, fbWritePlayerPos } from './fb-composites.js'
 import { KitSignal } from './signals.js'
+import { bindPlayers, inputPlayer } from './players.js'
 
 // B 方案（2026-11-14 定谳「到达抖动是真凶」后用户裁决）：渲染图自主节拍（fb_rtick
 // 倒计时驱动），本图每拍 'B' 只做**数据落地 + 渲染时钟续命**：
 //   · 镜像 11 写进球实体（fbMirrorBall）——渲染图只读变量，与到达抖动解耦；
-//   · startGlobalTimer(fb_rtick)=重置 0.15s 倒计时：簇到达→不断重置→渲染不触发（去抖）；
-//     0.15s 无新拍→到期→渲染拍自主走；渲染图静止门不续命时，本行也是唤醒开关。
+//   · 只在休眠时唤醒；连续到包不得重置渲染倒计时，渲染图自行续拍。
 const BALL_GUID = 1077936163n
 
 const graph = g
@@ -34,57 +24,19 @@ const graph = g
   // 注：服务端图挂在常驻实体（载体）上；角色是运行时生成的、挂不上图，但事件本身覆盖角色实体。
   .on('whenEntityIsCreated', (_evt: any, f: any) => {
     const owner = f.getSelfEntity()
-    const playerGuid = f.getPlayerGuidByPlayerId(1n)
-    const playerE = f.queryEntityByGuid(playerGuid)
-    f.setWhetherPlayerSCursorIsPersistent(playerE, true)
-    const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(playerE)
-    f.doubleBranch(
-      f.greaterThan(f.getListLength(chars), 0n),
-      () => {
-        const c = f.getCorrespondingValueFromList(chars, 0n)
-        f.setCustomVariable(owner, 'fb_char_e', c, false)
-        f.setCustomVariable(owner, 'fbc_e', c, false)
-      },
-      () => {}
-    )
+    bindPlayers(f, owner)
   })
   .onSignal(KitSignal.kit_state, (evt: any, f: any) => {
     f.doubleBranch(
-      f.equal(evt.params.tag, 'B'),
+      f.logicalAndOperation(f.equal(evt.params.tag, 'B'), f.greaterThan(evt.params.tick, f.getCustomVariable(f.queryEntityByGuid(BALL_GUID), 'fb_rtick').asType('int'))),
       () => {
         const owner = f.getSelfEntity()
-        // ———— 玩家角色实体：开局解析一次，之后缓存（一局内不会变）————
-        // 解析链（抄奇域资产中心复合节点「玩家，角色，关卡」）：
-        //   getPlayerGuidByPlayerId(1) → queryEntityByGuid → getAllCharacterEntitiesOfSpecifiedPlayer → [0]
-        // 角色运行期 GUID 可以为 0；有效性与客户端内核一致，查「实体是否在场」。
-        const cached = f.getCustomVariable(owner, 'fb_char_e').asType('entity')
-        f.doubleBranch(
-          f.logicalNotOperation(f.queryIfEntityIsOnTheField(cached)),
-          () => {
-            const playerGuid = f.getPlayerGuidByPlayerId(1n)
-            const playerE = f.queryEntityByGuid(playerGuid)
-            f.setWhetherPlayerSCursorIsPersistent(playerE, true)
-            const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(playerE)
-            f.doubleBranch(
-              f.greaterThan(f.getListLength(chars), 0n),
-              () => {
-                const c = f.getCorrespondingValueFromList(chars, 0n)
-                f.setCustomVariable(owner, 'fb_char_e', c, false)
-                // 同步写 fbc_e：四步链解析出来的**就是玩家角色实体**（客户端内核首选读它做 0 延时位置查询）。
-                // 角色实体无 GUID 是正常的（动态初始化），不代表句柄无效。
-                f.setCustomVariable(owner, 'fbc_e', c, false)
-              },
-              () => {}
-            )
-          },
-          () => {}
-        )
-        // ———— 每拍写玩家位置（内核下一拍差分算速度）————
-        // 位置写回交给复合（名字即契约）：读角色实体位置 → 写 fbvx/fbvz/fbvy/fb_pos_tick
-        // 重建缓存后明确读回，防止消费旧表达式再次解析或拿到旧句柄。
+        bindPlayers(f, owner)
         const activeChar = f.localVariable('entity')
-        activeChar.set(f.getCustomVariable(owner, 'fb_char_e').asType('entity'))
-        f.callComposite(fbWritePlayerPos, { owner, char: activeChar.value, tick: evt.params.tick })
+        activeChar.set(f.getCustomVariable(owner, 'fbc_e').asType('entity'))
+        f.doubleBranch(f.queryIfEntityIsOnTheField(activeChar.value), () => {
+          f.callComposite(fbWritePlayerPos, { owner, char: activeChar.value, tick: evt.params.tick })
+        }, () => {})
         // ———— B 方案：球状态镜像 + 渲染时钟续命（2026-11-14）————
         const ballE = f.queryEntityByGuid(BALL_GUID)
         const tRecv = f.getCurrentGlobalTimerTime(ballE, 'fb_clk')
@@ -96,7 +48,19 @@ const graph = g
           spin: evt.params.spin,
           tRecv
         })
-        f.startGlobalTimer(ballE, 'fb_rtick')
+        f.doubleBranch(f.greaterThanOrEqualTo(evt.params.state, 16n), () => {
+          f.setCustomVariable(ballE, 'fb_reset_tick', evt.params.tick, false)
+        }, () => {})
+        // Only wake a sleeping renderer. Restarting the countdown on every 15Hz
+        // packet starves its 0.12s expiry and produces bursty render segments.
+        f.doubleBranch(
+          f.equal(f.getCustomVariable(ballE, 'fb_render_active').asType('int'), 0n),
+          () => {
+            f.setCustomVariable(ballE, 'fb_render_active', 1n, false)
+            f.startGlobalTimer(ballE, 'fb_rtick')
+          },
+          () => {}
+        )
         // 载体远距救援在客户端施放末尾执行，不依赖本信号回包。
         // 整链通判据：日志里出现一次 kit-listener-armed + 至少一条 kit-p1
         f.doubleBranch(
@@ -122,11 +86,13 @@ const graph = g
     const owner = f.getSelfEntity()
     const key = evt.params.key
     f.doubleBranch(
-      f.greaterThan(key, 0n),
+      f.logicalAndOperation(f.greaterThan(key, 0n), f.lessThanOrEqualTo(key, 6n)),
       () => {
-        const seq = f.addition(f.getCustomVariable(owner, 'fb_seq').asType('int'), 1n)
-        f.setCustomVariable(owner, 'fb_seq', seq, false)
-        f.setCustomVariable(owner, 'fb_key', key, false)
+        const player = inputPlayer(f, evt.params.state)
+        const seq = f.addition(f.getCustomVariable(player, 'fb_seq').asType('int'), 1n)
+        f.setCustomVariable(player, 'fb_key', key, false)
+        // Publish last so the key and sequence form one mailbox transaction.
+        f.setCustomVariable(player, 'fb_seq', seq, false)
         // 按键打点：**多分支**（官方 multipleBranches，控制表达式支持 int/str）——
         // 串 6 个 doubleBranch 要 12 个节点，多分支只要 1 个节点 + 6 个 print
         f.multipleBranches(key, {
@@ -144,9 +110,7 @@ const graph = g
           f.equal(key, 0n),
           () => {
             // Lua 初始化时玩家已进入关卡，重申常驻配置，覆盖载体先于玩家创建的时序。
-            const playerGuid = f.getPlayerGuidByPlayerId(1n)
-            const playerE = f.queryEntityByGuid(playerGuid)
-            f.setWhetherPlayerSCursorIsPersistent(playerE, true)
+            bindPlayers(f, owner)
             // 心跳自检码：state<100 = 成功注册的键数；state>=100 = 100+HUD 控件命中数
             const st = evt.params.state
             f.doubleBranch(

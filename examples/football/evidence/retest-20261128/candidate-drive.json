@@ -1,0 +1,4421 @@
+{
+  "input": {
+    "path": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\1073741827.gil",
+    "bytes": 1073422,
+    "sha256": "5b70580412e3f30c311586b09cfedebf2594954dd85b5fc68099aae951aa26ee"
+  },
+  "target": {
+    "kind": "composite",
+    "definition_id": 1610700050,
+    "name": "fb_drive_ball",
+    "graph_id": 1610710050,
+    "interface": {
+      "inflows": [
+        {
+          "index": 0,
+          "name": "InFlow[0]",
+          "pinIndex": 1974,
+          "visible": true
+        }
+      ],
+      "outflows": [
+        {
+          "index": 0,
+          "name": "done",
+          "pinIndex": 4,
+          "visible": true
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "name": "ball",
+          "type": "Entity",
+          "pinIndex": 100,
+          "visible": true
+        },
+        {
+          "index": 1,
+          "name": "dur",
+          "type": "Float",
+          "pinIndex": 101,
+          "visible": true
+        },
+        {
+          "index": 2,
+          "name": "vel",
+          "type": "Vector",
+          "pinIndex": 102,
+          "visible": true
+        },
+        {
+          "index": 3,
+          "name": "spin",
+          "type": "Vector",
+          "pinIndex": 103,
+          "visible": true
+        },
+        {
+          "index": 4,
+          "name": "spinEps",
+          "type": "Float",
+          "pinIndex": 104,
+          "visible": true
+        }
+      ],
+      "outputs": []
+    }
+  },
+  "definition": {
+    "inflows": [
+      {
+        "index": 0,
+        "name": "InFlow[0]",
+        "pinIndex": 1974,
+        "visible": true
+      }
+    ],
+    "outflows": [
+      {
+        "index": 0,
+        "name": "done",
+        "pinIndex": 4,
+        "visible": true
+      }
+    ],
+    "inputs": [
+      {
+        "index": 0,
+        "name": "ball",
+        "type": "Entity",
+        "pinIndex": 100,
+        "visible": true
+      },
+      {
+        "index": 1,
+        "name": "dur",
+        "type": "Float",
+        "pinIndex": 101,
+        "visible": true
+      },
+      {
+        "index": 2,
+        "name": "vel",
+        "type": "Vector",
+        "pinIndex": 102,
+        "visible": true
+      },
+      {
+        "index": 3,
+        "name": "spin",
+        "type": "Vector",
+        "pinIndex": 103,
+        "visible": true
+      },
+      {
+        "index": 4,
+        "name": "spinEps",
+        "type": "Float",
+        "pinIndex": 104,
+        "visible": true
+      }
+    ],
+    "outputs": []
+  },
+  "graph": {
+    "id": 1610710050,
+    "type": 20000,
+    "name": "",
+    "scope": "composite",
+    "node_count": 24,
+    "variables": [],
+    "boundary": [
+      {
+        "outer": {
+          "kind": 1,
+          "index": 0
+        },
+        "outer_name": "InFlow[0]",
+        "inner_node": 2,
+        "inner_node_api": "Add Uniform Basic Linear Motion Device",
+        "inner": {
+          "kind": 1,
+          "index": 0
+        },
+        "inner_name": "InFlow[0]",
+        "inner_pin2": {
+          "kind": 1,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 2,
+          "index": 0
+        },
+        "outer_name": "done",
+        "inner_node": 8,
+        "inner_node_api": "Add Uniform Basic Rotation-Based Motion Device",
+        "inner": {
+          "kind": 2,
+          "index": 0
+        },
+        "inner_name": "OutFlow[0]",
+        "inner_pin2": {
+          "kind": 2,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 0
+        },
+        "outer_name": "ball",
+        "inner_node": 2,
+        "inner_node_api": "Add Uniform Basic Linear Motion Device",
+        "inner": {
+          "kind": 3,
+          "index": 0
+        },
+        "inner_name": "Ety",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 1
+        },
+        "outer_name": "dur",
+        "inner_node": 2,
+        "inner_node_api": "Add Uniform Basic Linear Motion Device",
+        "inner": {
+          "kind": 3,
+          "index": 2
+        },
+        "inner_name": "Flt",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 2
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 2
+        },
+        "outer_name": "vel",
+        "inner_node": 2,
+        "inner_node_api": "Add Uniform Basic Linear Motion Device",
+        "inner": {
+          "kind": 3,
+          "index": 3
+        },
+        "inner_name": "Vec",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 3
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 0
+        },
+        "outer_name": "ball",
+        "inner_node": 8,
+        "inner_node_api": "Add Uniform Basic Rotation-Based Motion Device",
+        "inner": {
+          "kind": 3,
+          "index": 0
+        },
+        "inner_name": "Ety",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 1
+        },
+        "outer_name": "dur",
+        "inner_node": 8,
+        "inner_node_api": "Add Uniform Basic Rotation-Based Motion Device",
+        "inner": {
+          "kind": 3,
+          "index": 2
+        },
+        "inner_name": "Flt",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 2
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 3
+        },
+        "outer_name": "spin",
+        "inner_node": 11,
+        "inner_node_api": "3D Vector Modulo Operation",
+        "inner": {
+          "kind": 3,
+          "index": 0
+        },
+        "inner_name": "Vec",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 4
+        },
+        "outer_name": "spinEps",
+        "inner_node": 12,
+        "inner_node_api": "Greater Than",
+        "inner": {
+          "kind": 3,
+          "index": 1
+        },
+        "inner_name": "R<T>",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 1
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 3
+        },
+        "outer_name": "spin",
+        "inner_node": 13,
+        "inner_node_api": "3D Vector Normalization",
+        "inner": {
+          "kind": 3,
+          "index": 0
+        },
+        "inner_name": "Vec",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 0
+        }
+      },
+      {
+        "outer": {
+          "kind": 3,
+          "index": 0
+        },
+        "outer_name": "ball",
+        "inner_node": 14,
+        "inner_node_api": "Get Entity Location and Rotation",
+        "inner": {
+          "kind": 3,
+          "index": 0
+        },
+        "inner_name": "Ety",
+        "inner_pin2": {
+          "kind": 3,
+          "index": 0
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "index": 2,
+        "api": "Add Uniform Basic Linear Motion Device",
+        "generic_id": 84,
+        "concrete_id": 84,
+        "kind": "SysCall",
+        "position": {
+          "x": 800,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "present": true,
+            "value": {
+              "id": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Str",
+            "type": "Str",
+            "present": true,
+            "value": "fb_movex"
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 3,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InFlow",
+            "index": 0,
+            "name": "InFlow[0]"
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Str",
+            "type": "Str",
+            "value": "fb_movex"
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 3,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "value": {
+              "id": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 3,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "api": "Set Local Variable",
+        "generic_id": 19,
+        "concrete_id": 2678,
+        "kind": "SysCall",
+        "variant": "S<T:Vec>",
+        "position": {
+          "x": 1600,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true,
+            "sources": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 1,
+                "z": 0
+              }
+            }
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "connections": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 1,
+                "z": 0
+              }
+            }
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 4,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 4,
+        "api": "Set Local Variable",
+        "generic_id": 19,
+        "concrete_id": 2677,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 2400,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true,
+            "sources": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "connections": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 5,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "api": "Double Branch",
+        "generic_id": 2,
+        "concrete_id": 2,
+        "kind": "SysCall",
+        "position": {
+          "x": 3200,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Bol",
+            "type": "Bol",
+            "present": true,
+            "value": {
+              "enum": 0
+            },
+            "sources": [
+              {
+                "node": 12,
+                "api": "Greater Than",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Bol",
+                "wire": {
+                  "id": 12,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Bol",
+            "type": "Bol",
+            "value": {
+              "enum": 0
+            },
+            "connections": [
+              {
+                "node": 12,
+                "api": "Greater Than",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Bol",
+                "wire": {
+                  "id": 12,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 6,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutFlow",
+            "index": 1,
+            "name": "OutFlow[1]",
+            "connections": [
+              {
+                "id": 8,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 6,
+        "api": "Set Local Variable",
+        "generic_id": 19,
+        "concrete_id": 2678,
+        "kind": "SysCall",
+        "variant": "S<T:Vec>",
+        "position": {
+          "x": 4000,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true,
+            "sources": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            },
+            "sources": [
+              {
+                "node": 24,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 24,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "connections": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            },
+            "connections": [
+              {
+                "node": 24,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 24,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 7,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 7,
+        "api": "Set Local Variable",
+        "generic_id": 19,
+        "concrete_id": 2677,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 4800,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true,
+            "sources": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 5,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 25,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 25,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "connections": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "E<1016>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 5,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 25,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 25,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]",
+            "connections": [
+              {
+                "id": 8,
+                "connect": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "connect2": {
+                  "kind": 1,
+                  "index": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 8,
+        "api": "Add Uniform Basic Rotation-Based Motion Device",
+        "generic_id": 85,
+        "concrete_id": 85,
+        "kind": "SysCall",
+        "position": {
+          "x": 5600,
+          "y": 0
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "present": true,
+            "value": {
+              "id": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Str",
+            "type": "Str",
+            "present": true,
+            "value": "fb_spinx"
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 3,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0,
+            "sources": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 4,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [],
+        "pins": [
+          {
+            "kind": "OutFlow",
+            "index": 0,
+            "name": "OutFlow[0]"
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Str",
+            "type": "Str",
+            "value": "fb_spinx"
+          },
+          {
+            "kind": "InParam",
+            "index": 3,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0,
+            "connections": [
+              {
+                "node": 10,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 10,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 4,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 9,
+                "api": "Get Local Variable",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 9,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "value": {
+              "id": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          }
+        ]
+      },
+      {
+        "index": 9,
+        "api": "Get Local Variable",
+        "generic_id": 18,
+        "concrete_id": 2660,
+        "kind": "SysCall",
+        "variant": "S<T:Vec>",
+        "position": {
+          "x": 1300,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>"
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 6,
+              "value": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            }
+          }
+        ]
+      },
+      {
+        "index": 10,
+        "api": "Get Local Variable",
+        "generic_id": 18,
+        "concrete_id": 2659,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 2100,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>",
+            "present": true
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "E<1016>",
+            "type": "E<1016>"
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 5,
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 11,
+        "api": "3D Vector Modulo Operation",
+        "generic_id": 220,
+        "concrete_id": 220,
+        "kind": "SysCall",
+        "position": {
+          "x": 2600,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          }
+        ],
+        "pins": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 12,
+        "api": "Greater Than",
+        "generic_id": 232,
+        "concrete_id": 237,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 2900,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 11,
+                "api": "3D Vector Modulo Operation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 11,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Bol",
+            "type": "Bol",
+            "present": true,
+            "value": {
+              "enum": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 11,
+                "api": "3D Vector Modulo Operation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 11,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Bol",
+            "type": "Bol",
+            "value": {
+              "enum": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 13,
+        "api": "3D Vector Normalization",
+        "generic_id": 74,
+        "concrete_id": 74,
+        "kind": "SysCall",
+        "position": {
+          "x": 2800,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 14,
+        "api": "Get Entity Location and Rotation",
+        "generic_id": 99,
+        "concrete_id": 99,
+        "kind": "SysCall",
+        "position": {
+          "x": 2500,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "present": true,
+            "value": {
+              "id": 0
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Ety",
+            "type": "Ety",
+            "value": {
+              "id": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 15,
+        "api": "Split 3D Vector",
+        "generic_id": 9,
+        "concrete_id": 9,
+        "kind": "SysCall",
+        "position": {
+          "x": 2800,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 14,
+                "api": "Get Entity Location and Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 14,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 14,
+                "api": "Get Entity Location and Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 14,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          }
+        ]
+      },
+      {
+        "index": 16,
+        "api": "Multiplication",
+        "generic_id": 204,
+        "concrete_id": 205,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 2500,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 17,
+        "api": "Create 3D Vector",
+        "generic_id": 225,
+        "concrete_id": 225,
+        "kind": "SysCall",
+        "position": {
+          "x": 2800,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0,
+            "sources": [
+              {
+                "node": 16,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 16,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0,
+            "connections": [
+              {
+                "node": 16,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 16,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 18,
+        "api": "3D Vector Rotation",
+        "generic_id": 474,
+        "concrete_id": 474,
+        "kind": "SysCall",
+        "position": {
+          "x": 3100,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 17,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 17,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 13,
+                "api": "3D Vector Normalization",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 13,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 17,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 17,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 13,
+                "api": "3D Vector Normalization",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 13,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 19,
+        "api": "Multiplication",
+        "generic_id": 204,
+        "concrete_id": 205,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 2800,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 20,
+        "api": "Create 3D Vector",
+        "generic_id": 225,
+        "concrete_id": 225,
+        "kind": "SysCall",
+        "position": {
+          "x": 3100,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0,
+            "sources": [
+              {
+                "node": 19,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 19,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0,
+            "connections": [
+              {
+                "node": 19,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 19,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 21,
+        "api": "3D Vector Rotation",
+        "generic_id": 474,
+        "concrete_id": 474,
+        "kind": "SysCall",
+        "position": {
+          "x": 3400,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 20,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 20,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 18,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 18,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 20,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 20,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 18,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 18,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 22,
+        "api": "Multiplication",
+        "generic_id": 204,
+        "concrete_id": 205,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 3100,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 2
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 2
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 2
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 15,
+                "api": "Split 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 2
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 15,
+                  "connect": {
+                    "kind": 4,
+                    "index": 2
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 2
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": -1
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 23,
+        "api": "Create 3D Vector",
+        "generic_id": 225,
+        "concrete_id": 225,
+        "kind": "SysCall",
+        "position": {
+          "x": 3400,
+          "y": 500
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "present": true,
+            "value": 0,
+            "sources": [
+              {
+                "node": 22,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 22,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0
+          },
+          {
+            "kind": "InParam",
+            "index": 2,
+            "name": "Flt",
+            "type": "Flt",
+            "value": 0,
+            "connections": [
+              {
+                "node": 22,
+                "api": "Multiplication",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "R<T>",
+                "wire": {
+                  "id": 22,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 24,
+        "api": "3D Vector Rotation",
+        "generic_id": 474,
+        "concrete_id": 474,
+        "kind": "SysCall",
+        "position": {
+          "x": 3700,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 23,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 23,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sources": [
+              {
+                "node": 21,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 21,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "present": true,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 23,
+                "api": "Create 3D Vector",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 23,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "connections": [
+              {
+                "node": 21,
+                "api": "3D Vector Rotation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Vec",
+                "wire": {
+                  "id": 21,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "Vec",
+            "type": "Vec",
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 25,
+        "api": "Multiplication",
+        "generic_id": 204,
+        "concrete_id": 205,
+        "kind": "SysCall",
+        "variant": "S<T:Flt>",
+        "position": {
+          "x": 4500,
+          "y": 250
+        },
+        "inputs": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "sources": [
+              {
+                "node": 11,
+                "api": "3D Vector Modulo Operation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 11,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 57.295780181884766
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "present": true,
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ],
+        "pins": [
+          {
+            "kind": "InParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            },
+            "connections": [
+              {
+                "node": 11,
+                "api": "3D Vector Modulo Operation",
+                "pin": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "pin_name": "Flt",
+                "wire": {
+                  "id": 11,
+                  "connect": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "connect2": {
+                    "kind": 4,
+                    "index": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "InParam",
+            "index": 1,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 57.295780181884766
+            }
+          },
+          {
+            "kind": "OutParam",
+            "index": 0,
+            "name": "R<T>",
+            "type": "R<T>",
+            "value": {
+              "concrete": 1,
+              "value": 0
+            }
+          }
+        ]
+      }
+    ],
+    "dataflow": [
+      {
+        "from": {
+          "node": 9,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "to": {
+          "node": 3,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "wire": {
+          "id": 9,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 10,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "to": {
+          "node": 4,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "wire": {
+          "id": 10,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 12,
+          "api": "Greater Than",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Bol"
+        },
+        "to": {
+          "node": 5,
+          "api": "Double Branch",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Bol"
+        },
+        "wire": {
+          "id": 12,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 9,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "to": {
+          "node": 6,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "wire": {
+          "id": 9,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 24,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 6,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 24,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 10,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "to": {
+          "node": 7,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "E<1016>"
+        },
+        "wire": {
+          "id": 10,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 25,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 7,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 25,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 10,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 1
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 8,
+          "api": "Add Uniform Basic Rotation-Based Motion Device",
+          "pin": {
+            "kind": 3,
+            "index": 3
+          },
+          "pin_name": "Flt"
+        },
+        "wire": {
+          "id": 10,
+          "connect": {
+            "kind": 4,
+            "index": 1
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 1
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 9,
+          "api": "Get Local Variable",
+          "pin": {
+            "kind": 4,
+            "index": 1
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 8,
+          "api": "Add Uniform Basic Rotation-Based Motion Device",
+          "pin": {
+            "kind": 3,
+            "index": 4
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 9,
+          "connect": {
+            "kind": 4,
+            "index": 1
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 1
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 11,
+          "api": "3D Vector Modulo Operation",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Flt"
+        },
+        "to": {
+          "node": 12,
+          "api": "Greater Than",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 11,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 14,
+          "api": "Get Entity Location and Rotation",
+          "pin": {
+            "kind": 4,
+            "index": 1
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 15,
+          "api": "Split 3D Vector",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 14,
+          "connect": {
+            "kind": 4,
+            "index": 1
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 1
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 15,
+          "api": "Split 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 1
+          },
+          "pin_name": "Flt"
+        },
+        "to": {
+          "node": 16,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 15,
+          "connect": {
+            "kind": 4,
+            "index": 1
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 1
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 16,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 17,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "Flt"
+        },
+        "wire": {
+          "id": 16,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 17,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 18,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 17,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 13,
+          "api": "3D Vector Normalization",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 18,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 13,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 15,
+          "api": "Split 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Flt"
+        },
+        "to": {
+          "node": 19,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 15,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 19,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 20,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Flt"
+        },
+        "wire": {
+          "id": 19,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 20,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 21,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 20,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 18,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 21,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 18,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 15,
+          "api": "Split 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 2
+          },
+          "pin_name": "Flt"
+        },
+        "to": {
+          "node": 22,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 15,
+          "connect": {
+            "kind": 4,
+            "index": 2
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 2
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 22,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "to": {
+          "node": 23,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 3,
+            "index": 2
+          },
+          "pin_name": "Flt"
+        },
+        "wire": {
+          "id": 22,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 23,
+          "api": "Create 3D Vector",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 24,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 23,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 21,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Vec"
+        },
+        "to": {
+          "node": 24,
+          "api": "3D Vector Rotation",
+          "pin": {
+            "kind": 3,
+            "index": 1
+          },
+          "pin_name": "Vec"
+        },
+        "wire": {
+          "id": 21,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 11,
+          "api": "3D Vector Modulo Operation",
+          "pin": {
+            "kind": 4,
+            "index": 0
+          },
+          "pin_name": "Flt"
+        },
+        "to": {
+          "node": 25,
+          "api": "Multiplication",
+          "pin": {
+            "kind": 3,
+            "index": 0
+          },
+          "pin_name": "R<T>"
+        },
+        "wire": {
+          "id": 11,
+          "connect": {
+            "kind": 4,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 4,
+            "index": 0
+          }
+        }
+      }
+    ],
+    "flow": [
+      {
+        "from": {
+          "node": 2,
+          "api": "Add Uniform Basic Linear Motion Device",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "Branch[0]"
+        },
+        "to": {
+          "node": 3,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 3,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 3,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "Branch[0]"
+        },
+        "to": {
+          "node": 4,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 4,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 4,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "Branch[0]"
+        },
+        "to": {
+          "node": 5,
+          "api": "Double Branch",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 5,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 5,
+          "api": "Double Branch",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "true"
+        },
+        "to": {
+          "node": 6,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 6,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 5,
+          "api": "Double Branch",
+          "pin": {
+            "kind": 2,
+            "index": 1
+          },
+          "pin_name": "false"
+        },
+        "to": {
+          "node": 8,
+          "api": "Add Uniform Basic Rotation-Based Motion Device",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 8,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 6,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "Branch[0]"
+        },
+        "to": {
+          "node": 7,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 7,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      },
+      {
+        "from": {
+          "node": 7,
+          "api": "Set Local Variable",
+          "pin": {
+            "kind": 2,
+            "index": 0
+          },
+          "pin_name": "Branch[0]"
+        },
+        "to": {
+          "node": 8,
+          "api": "Add Uniform Basic Rotation-Based Motion Device",
+          "pin": {
+            "kind": 1,
+            "index": 0
+          },
+          "pin_name": "InFlow[0]"
+        },
+        "wire": {
+          "id": 8,
+          "connect": {
+            "kind": 1,
+            "index": 0
+          },
+          "connect2": {
+            "kind": 1,
+            "index": 0
+          }
+        }
+      }
+    ],
+    "children": [],
+    "parent": {
+      "kind": "composite",
+      "definition_id": 1610700050,
+      "name": "fb_drive_ball",
+      "graph_id": 1610710050,
+      "interface": {
+        "inflows": [
+          {
+            "index": 0,
+            "name": "InFlow[0]",
+            "pinIndex": 1974,
+            "visible": true
+          }
+        ],
+        "outflows": [
+          {
+            "index": 0,
+            "name": "done",
+            "pinIndex": 4,
+            "visible": true
+          }
+        ],
+        "inputs": [
+          {
+            "index": 0,
+            "name": "ball",
+            "type": "Entity",
+            "pinIndex": 100,
+            "visible": true
+          },
+          {
+            "index": 1,
+            "name": "dur",
+            "type": "Float",
+            "pinIndex": 101,
+            "visible": true
+          },
+          {
+            "index": 2,
+            "name": "vel",
+            "type": "Vector",
+            "pinIndex": 102,
+            "visible": true
+          },
+          {
+            "index": 3,
+            "name": "spin",
+            "type": "Vector",
+            "pinIndex": 103,
+            "visible": true
+          },
+          {
+            "index": 4,
+            "name": "spinEps",
+            "type": "Float",
+            "pinIndex": 104,
+            "visible": true
+          }
+        ],
+        "outputs": []
+      }
+    },
+    "interface": {
+      "inflows": [
+        {
+          "index": 0,
+          "name": "InFlow[0]",
+          "pinIndex": 1974,
+          "visible": true
+        }
+      ],
+      "outflows": [
+        {
+          "index": 0,
+          "name": "done",
+          "pinIndex": 4,
+          "visible": true
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "name": "ball",
+          "type": "Entity",
+          "pinIndex": 100,
+          "visible": true
+        },
+        {
+          "index": 1,
+          "name": "dur",
+          "type": "Float",
+          "pinIndex": 101,
+          "visible": true
+        },
+        {
+          "index": 2,
+          "name": "vel",
+          "type": "Vector",
+          "pinIndex": 102,
+          "visible": true
+        },
+        {
+          "index": 3,
+          "name": "spin",
+          "type": "Vector",
+          "pinIndex": 103,
+          "visible": true
+        },
+        {
+          "index": 4,
+          "name": "spinEps",
+          "type": "Float",
+          "pinIndex": 104,
+          "visible": true
+        }
+      ],
+      "outputs": []
+    }
+  },
+  "status": "parsed"
+}

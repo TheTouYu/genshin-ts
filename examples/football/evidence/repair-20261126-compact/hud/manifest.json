@@ -1,0 +1,99 @@
+{
+  "generated": "2026-11-26",
+  "source": "examples/football/lua/fb-input.lua",
+  "sourceSha256": "781588b00b97dc82485cd0d87825baabffe6c275feadb3eaaba108bf7a40eac4",
+  "validation": "fengari actual Lua; 4 canvases; folded and expanded central 3D viewport guard; 23 actions; missing template negative case",
+  "renderer": "render-hud-preview.py uses a schematic pitch only; not an in-game screenshot",
+  "files": [
+    {
+      "name": "hud-1280x720-expanded.json",
+      "bytes": 13949,
+      "sha256": "d91260dd74a5bdf17c07136558b391aceaaefdbb8739983c468222bdf064b2c0"
+    },
+    {
+      "name": "hud-1280x720-expanded.png",
+      "bytes": 34915,
+      "sha256": "9f4fedbb13367e8985b06e3ef281356267018ee2ecb8fad8e3bf81da77e87d99"
+    },
+    {
+      "name": "hud-1280x720-hover.json",
+      "bytes": 13950,
+      "sha256": "6aee32ec38bfc65a25abd377318f3a245ead6b6d65a3b81daf208dc6c745b502"
+    },
+    {
+      "name": "hud-1280x720-hover.png",
+      "bytes": 34844,
+      "sha256": "d4644dc888929466f0ee0b7ad290d4c64a684f84e711670fd5dddcbfec5d9038"
+    },
+    {
+      "name": "hud-1280x720-pressed.json",
+      "bytes": 13950,
+      "sha256": "611322fc06bdfd1454c73698f28c6263cad26d1213d26386daf1a704c0dc158c"
+    },
+    {
+      "name": "hud-1280x720-pressed.png",
+      "bytes": 34574,
+      "sha256": "a35277eccd735e064cde2405489594d4dac8a2c1494cc3fd3fbd343fe6b7c918"
+    },
+    {
+      "name": "hud-1280x720.json",
+      "bytes": 6790,
+      "sha256": "2df0933f9c490e8c2982db5d8d9a22853e86e292887fb778b16c375f03c222df"
+    },
+    {
+      "name": "hud-1280x720.log",
+      "bytes": 2681,
+      "sha256": "ed8432b7f708313a7be592700b0b1b0e9e480c97038733556a75db2a6051abaa"
+    },
+    {
+      "name": "hud-1280x720.png",
+      "bytes": 15402,
+      "sha256": "2fc904e2021c1d7a9a7995ac35201cba887b7a395efcdfb8485950d9456fd0ba"
+    },
+    {
+      "name": "hud-1600x900.json",
+      "bytes": 6892,
+      "sha256": "f4c53dbd037fdf97363064aba919415e52eeb2a67bded094bfbe86e3c7392ead"
+    },
+    {
+      "name": "hud-1600x900.log",
+      "bytes": 2685,
+      "sha256": "751e0d47c7b57a848fc757bb97f98d281ba2d899677f949d4016efadb0502336"
+    },
+    {
+      "name": "hud-1600x900.png",
+      "bytes": 21310,
+      "sha256": "ea87fb586d648cd2a220aea2c612a71a689dffecd485e118a509966f85f8223f"
+    },
+    {
+      "name": "hud-1997x651.json",
+      "bytes": 7797,
+      "sha256": "dbb54f06bc4de921da9d3398091caecffb3923530554865d0842db72db00a972"
+    },
+    {
+      "name": "hud-1997x651.log",
+      "bytes": 2675,
+      "sha256": "e32eb73bbcf476182bb1f633c49ec3566364a5994788b649febc0ee8bae22e8f"
+    },
+    {
+      "name": "hud-1997x651.png",
+      "bytes": 15645,
+      "sha256": "c6a113855b7ddf5acdb918668397195eb8c1df5e94f04d6e3eb3414034d6285c"
+    },
+    {
+      "name": "hud-2100x900.json",
+      "bytes": 6893,
+      "sha256": "ad6b05a784d078bc7c8c9e5e3037446b2b20fab9b75752a43a17fb5209cbed2a"
+    },
+    {
+      "name": "hud-2100x900.log",
+      "bytes": 2685,
+      "sha256": "e93410c7dca289bd9726ba2e08d927611e502e9feaea370e4a69e408a6b5ddf4"
+    },
+    {
+      "name": "hud-2100x900.png",
+      "bytes": 22702,
+      "sha256": "a4366b02e219dcd7a5286139416e6f49ca4d1f1473210455913fcf0d58623dba"
+    }
+  ]
+}

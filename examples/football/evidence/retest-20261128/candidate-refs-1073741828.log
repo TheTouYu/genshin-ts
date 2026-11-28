@@ -1,0 +1,3 @@
+[info] 残留复合 fb_write_player_pos(impl 1610700051) 引用自洽（死代码，无害）
+[info] 残留复合 fb_mirror_ball(impl 1610700052) 引用自洽（死代码，无害）
+✓ 复合引用完整（3 个 impl 图，0 悬空）

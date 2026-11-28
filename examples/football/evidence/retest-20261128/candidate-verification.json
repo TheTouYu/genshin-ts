@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "path": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\1073741827.gil",
+  "sha256": "5b70580412e3f30c311586b09cfedebf2594954dd85b5fc68099aae951aa26ee",
+  "bytes": 1073422,
+  "graphs": {
+    "loop": 1596,
+    "listen": 240,
+    "render": 103,
+    "force": 312,
+    "panel": 102
+  },
+  "entities": 27,
+  "display": {
+    "id": 1077936168,
+    "definitionId": 1077936164,
+    "aux": 120
+  },
+  "carrierPosition": [
+    0.3000136613845825,
+    -3.5150067806243896,
+    -79.57402038574219
+  ],
+  "playerInstances": 9,
+  "playerVariables": 16,
+  "skillSlots": 39,
+  "timerDuration": 0.06666667014360428,
+  "structuralOnly": true
+}

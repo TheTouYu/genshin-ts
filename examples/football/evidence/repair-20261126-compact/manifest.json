@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-26",
+  "status": "deployed-awaiting-gameplay-check",
+  "mapId": 1073741827,
+  "mapName": "真实足球v3",
+  "playerId": 110170759,
+  "predeploySha256": "b40880ec8a35b99ad1f8ce7be33cf60e2f9869bd9d4f686b880b223d927cffa5",
+  "deployedGilSha256": "12d646410a8c189e03478a12261238b9f60b7a557c2df4d2adcab2941c0a5935",
+  "deployedLuaSha256": "1b9bb16f47098ec3249529d2a25c1d3eb576315d749236559dd968602ed52234",
+  "backupPath": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\.gsts\\backups\\football-repair-20261126-20261126-172353",
+  "preservedLiveDelta": "Root 46, 42-byte live/editor save delta retained when rebasing candidate",
+  "checks": [
+    "Save/Temp exact SHA match",
+    "gil-header-check: 0 issues for Save and Temp",
+    "gil-guard --temp: PASS",
+    "assets:scripts list: fb-input guid 1073741825 external 32405B",
+    "assets:scripts mounts: sole mount host 1073741863",
+    "graph readback: kitListen 81 / forceKit 303 / kitLoop 1237",
+    "HUD real Lua test: 4 canvases, 23 actions, folded and expanded viewport guards, missing-template negative case"
+  ],
+  "behavior": "Not yet verified in live game; user must reload map",
+  "preview": "HUD PNG uses schematic pitch background, not an in-game screenshot",
+  "files": [
+    {
+      "path": "backup-manifest.json",
+      "bytes": 559,
+      "sha256": "bfd2680bf9d4dd5eaa9f9de1cd27e16b9b2f370be0252295ea5c0fb8422e1921"
+    },
+    {
+      "path": "before/1073741827.gil",
+      "bytes": 874585,
+      "sha256": "b40880ec8a35b99ad1f8ce7be33cf60e2f9869bd9d4f686b880b223d927cffa5"
+    },
+    {
+      "path": "before/Temp/1073741827.gil",
+      "bytes": 874585,
+      "sha256": "b40880ec8a35b99ad1f8ce7be33cf60e2f9869bd9d4f686b880b223d927cffa5"
+    },
+    {
+      "path": "before/external_lua_file/default_import_file/fb-input.lua",
+      "bytes": 21533,
+      "sha256": "1405fb43b9ec916abfa00ffe5a1432287792f85e43d89a9b9c903a380c893081"
+    },
+    {
+      "path": "deployed/1073741827.gil",
+      "bytes": 925829,
+      "sha256": "12d646410a8c189e03478a12261238b9f60b7a557c2df4d2adcab2941c0a5935"
+    },
+    {
+      "path": "deployed/Temp/1073741827.gil",
+      "bytes": 925829,
+      "sha256": "12d646410a8c189e03478a12261238b9f60b7a557c2df4d2adcab2941c0a5935"
+    },
+    {
+      "path": "deployed/external_lua_file/default_import_file/fb-input.lua",
+      "bytes": 32405,
+      "sha256": "1b9bb16f47098ec3249529d2a25c1d3eb576315d749236559dd968602ed52234"
+    },
+    {
+      "path": "hud/hud-1280x720-expanded.png",
+      "bytes": 34915,
+      "sha256": "9f4fedbb13367e8985b06e3ef281356267018ee2ecb8fad8e3bf81da77e87d99"
+    },
+    {
+      "path": "hud/hud-1280x720.png",
+      "bytes": 15402,
+      "sha256": "2fc904e2021c1d7a9a7995ac35201cba887b7a395efcdfb8485950d9456fd0ba"
+    },
+    {
+      "path": "hud/manifest.json",
+      "bytes": 3300,
+      "sha256": "064f7179a3adfe7195abe94bc33580b71016b61f41853dcd4b92a551282d5085"
+    }
+  ]
+}

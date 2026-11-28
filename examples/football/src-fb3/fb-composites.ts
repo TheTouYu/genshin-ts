@@ -28,39 +28,32 @@ export const fbDriveBall = g.defineComposite('fb_drive_ball', {
   outputs: {},
   outflows: ['done'],
   build: ({ ball, dur, vel, spin, spinEps }, f) => {
-    const lin = f.registerExecNode('add_uniform_basic_linear_motion_device', [
+    f.registerExecNode('add_uniform_basic_linear_motion_device', [
       ball,
       new str('fb_movex'),
       dur,
       vel
     ])
+    const axisV = f.localVariable('vec3')
+    const angV = f.localVariable('float')
+    axisV.set(f.create3dVector(0.0, 1.0, 0.0))
+    angV.set(0.0)
     const spinAbs = f._3dVectorModuloOperation(spin)
-    f.doubleBranch(
-      f.greaterThan(spinAbs, spinEps),
-      () => {
-        const axis = f._3dVectorNormalization(spin)
-        const angVel = f.multiplication(spinAbs, RAD2DEG)
-        const r = f.split3dVector(f.getEntityLocationAndRotation(ball).rotate)
-        const negX = f.multiplication(r.xComponent, -1.0)
-        const negY = f.multiplication(r.yComponent, -1.0)
-        const negZ = f.multiplication(r.zComponent, -1.0)
-        const afterY = f._3dVectorRotation(f.create3dVector(0.0, negY, 0.0), axis)
-        const afterX = f._3dVectorRotation(f.create3dVector(negX, 0.0, 0.0), afterY)
-        const localAxis = f._3dVectorRotation(f.create3dVector(0.0, 0.0, negZ), afterX)
-        const rot = f.registerExecNode('add_uniform_basic_rotation_based_motion_device', [
-          ball,
-          new str('fb_spinx'),
-          dur,
-          angVel,
-          localAxis
-        ])
-        f.connect(lin, 0, rot, 0)
-        f.outflow('done', rot, 0)
-      },
-      () => {
-        f.outflow('done', lin, 0)
-      }
-    )
+    f.doubleBranch(f.greaterThan(spinAbs, spinEps), () => {
+      const axis = f._3dVectorNormalization(spin)
+      const r = f.split3dVector(f.getEntityLocationAndRotation(ball).rotate)
+      const afterY = f._3dVectorRotation(f.create3dVector(0.0, f.multiplication(r.yComponent, -1.0), 0.0), axis)
+      const afterX = f._3dVectorRotation(f.create3dVector(f.multiplication(r.xComponent, -1.0), 0.0, 0.0), afterY)
+      axisV.set(f._3dVectorRotation(f.create3dVector(0.0, 0.0, f.multiplication(r.zComponent, -1.0)), afterX))
+      angV.set(f.multiplication(spinAbs, RAD2DEG))
+    }, () => {})
+    // One automatic execution chain and one outflow. The old explicit lin→rot
+    // edge bypassed the branch and issued rotation twice; two named outflows also
+    // left the zero-spin continuation disconnected after interface generation.
+    const rot = f.registerExecNode('add_uniform_basic_rotation_based_motion_device', [
+      ball, new str('fb_spinx'), dur, angV.value, axisV.value
+    ])
+    f.outflow('done', rot, 0)
     return {}
   }
 })

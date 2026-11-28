@@ -5,6 +5,10 @@
 > 适用范围：`examples/football/sim/`（确定性物理核心）及其后续维护/第二阶段节点图移植。
 > 关联文档：`examples/football/sim/README.md`、`examples/football/sim/reports/verification-report.md`。
 
+> **现役节点图路线（2026-11-28）**：`src-fb3/`与本页headless规格已分叉，当前契约见
+> [PHYSICS-ENGINE-V3](../../examples/football/design/PHYSICS-ENGINE-V3.md)开头当前口径；
+> 生产图快照/有限线段/双人外力验证走`verify-coop-kernel.mjs`，本页旧PASS不可替代现役图验收。
+
 ## 1. 数值积分选型（铁证：A1 误差 1.7e-14 / A2 漂移 1.8e-13）
 
 - **半隐式 Euler 不满足 0.1% 级能量守恒**：纯重力下每步能量损失 ½g²·dt²，10s 累计 ≈2%（A2 无法达标）。RK4 对常加速度段（真空弹道）在网格点上**精确**，是解析解对齐类验收的唯一稳妥选择。

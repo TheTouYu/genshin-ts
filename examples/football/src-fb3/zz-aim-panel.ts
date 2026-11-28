@@ -10,6 +10,8 @@
 // ⚠️ clamp 必须与 fb-input.lua 的 PANEL 镜像完全一致——Lua 显示是本地镜像，两边边界不同=显示漂移
 //    （旧版就漂过：Lua [0,3] vs 服务端 [0.2,2.2]）。
 import { g } from 'genshin-ts/runtime/core'
+import { entityLiteral } from 'genshin-ts/runtime/value'
+import { inputPlayer } from './players.js'
 
 import { KitSignal } from './signals.js'
 
@@ -26,7 +28,7 @@ const POW_UP = 1.05
 const POW_DN = 0.9523809523809524 // = 1/1.05
 
 function clampSet(f: any, name: string, raw: any, lo: number, hi: number): void {
-  const c = f.queryEntityByGuid(CARRIER)
+  const c = f.get('fb_actor')
   const clamped = f.localVariable('float')
   f.doubleBranch(
     f.lessThan(raw, lo),
@@ -45,15 +47,16 @@ function clampSet(f: any, name: string, raw: any, lo: number, hi: number): void 
 
 // 加法步进（角度/上偏）
 function bump(f: any, name: string, delta: number, lo: number, hi: number): void {
-  clampSet(f, name, f.addition(f.getCustomVariable(f.queryEntityByGuid(CARRIER), name).asType('float'), delta), lo, hi)
+  clampSet(f, name, f.addition(f.getCustomVariable(f.get('fb_actor'), name).asType('float'), delta), lo, hi)
 }
 
 // 乘法步进（力度百分比）
 function bumpMul(f: any, name: string, factor: number, lo: number, hi: number): void {
-  clampSet(f, name, f.multiplication(f.getCustomVariable(f.queryEntityByGuid(CARRIER), name).asType('float'), factor), lo, hi)
+  clampSet(f, name, f.multiplication(f.getCustomVariable(f.get('fb_actor'), name).asType('float'), factor), lo, hi)
 }
 
-g.server({ id: 1073741834, name: '_GSTS_aimPanel' }).onSignal(KitSignal.fb_input, (evt: any, f: any) => {
+g.server({ id: 1073741834, name: '_GSTS_aimPanel', variables: { fb_actor: new entityLiteral(0) } }).onSignal(KitSignal.fb_input, (evt: any, f: any) => {
+  f.set('fb_actor', inputPlayer(f, evt.params.state))
   const k = evt.params.key
   f.multipleBranches(k, {
     23: () => { bumpMul(f, 'fb_t_pow', POW_UP, POW_MIN, POW_MAX) },
@@ -63,7 +66,7 @@ g.server({ id: 1073741834, name: '_GSTS_aimPanel' }).onSignal(KitSignal.fb_input
     27: () => { bump(f, 'fb_t_up', 1.0, -OFF_LIM, OFF_LIM) },
     28: () => { bump(f, 'fb_t_up', -1.0, -OFF_LIM, OFF_LIM) },
     10: () => {
-      const c = f.queryEntityByGuid(CARRIER)
+      const c = f.get('fb_actor')
       f.setCustomVariable(c, 'fb_t_pow', 1.0, false)
       f.setCustomVariable(c, 'fb_t_ang', 0.0, false)
       f.setCustomVariable(c, 'fb_t_up', 0.0, false)

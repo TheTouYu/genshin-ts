@@ -3,6 +3,8 @@
 > doc-type: D · status: active（2026-11-26 步长/重力契约修正；行为层待复测）· updated: 2026-11-26
 > 作者=力输入套件子代理 · 读者=接手者/用户复测
 > 判据来源：任务书（先设计后实施）+ D818/D820 力通道语义 + D623 Lua 桥 + lintPlan 真跑结果
+> UI 当前权威：[HUD-v4.md](HUD-v4.md)。本文 §3 的旧坐标/配色、§5 的 v2→v3 显示方案及 §7
+> 的首次部署记录保留为历史，不作为现行布局依据；施力协议与量纲仍以本文为准。
 
 ## 0. 一句话
 
@@ -25,7 +27,7 @@ kitLoop 既有 3 拍脉冲窗口施力。内核与面板通过 `src-fb3/physics-
         │      T = 3·effective(fb_dt), H = 10/T, V = 5/T
         │      fb_fx = H·s·(x·ûx + z·ŝx)      fb_fz = H·s·(x·ûz + z·ŝz)
         │      fb_fy = effective(fb_g) + V·s·y  fb_f_seq += 1（触发脉冲窗口）
-        │ 键 8：fb_fx/fb_fy/fb_fz = 0（急停）
+        │ 键 8：fb_fx/fb_fy/fb_fz = 0（只清外力，已有球速保留）
         │ 键 9：镜像复位 (1,0,0,1) 步进×1
         ▼
   物理内核 kitLoop（1082130436）：seq 变化后 FORCE_PULSE_TICKS=3 拍内
@@ -71,7 +73,7 @@ kitLoop 既有 3 拍脉冲窗口施力。内核与面板通过 `src-fb3/physics-
 |---|---|---|
 | 1-6 | 踢球（既有） | kitListen（不动） |
 | 7 | **施力**（读镜像算力向量） | zz-force-kit |
-| 8 | 清力（三力分量清零） | zz-force-kit |
+| 8 | 清力（三力分量清零，不清已有速度） | zz-force-kit |
 | 9 | 镜像复位 | zz-force-kit |
 | 10, 23-28 | 调参面板（既有） | aimPanel（不动） |
 | 31/32 | x −/+ | zz-force-kit |
@@ -83,7 +85,13 @@ kitLoop 既有 3 拍脉冲窗口施力。内核与面板通过 `src-fb3/physics-
 
 旧 zz-force-test（1073741832，未挂载）的 7/8/9 探针语义由本套件取代；键盘 7/8/9 标签同步更新。
 
-## 3. 组件清单（.gil 新增 46 条记录，全部挂容器节点 1073741863）
+`zz-force-kit.ts` 的 key 8 只调用 `writeForce(f,0,0,0)`，写载体 `fb_fx/fb_fy/fb_fz`，
+不递增 `fb_f_seq`，也不写物理速度槽。因此“清力”不会把已经运动的足球刹停；后续仍由内核
+重力、接触、阻力等规则继续演算，不能称“急停”。
+
+## 3. 历史组件布局（v3 首次新增 46 条记录，宿主 1073741863）
+
+以下坐标、配色与早期验证只供考古；现行几何、收起/展开与三态反馈见 [HUD-v4.md](HUD-v4.md)。
 
 坐标=编辑器绝对坐标（1600×900 中心系，y 向上）。热区=client-cursor-area（无视觉，叠在
 textbox 上，内缩避 P2）；按钮视觉=client-textbox。**布局已过 qxqy-ui `V.lintPlan` P1-P5
@@ -112,7 +120,9 @@ Lua 运行时置（霜华纪先例 `UI.fieldArea.raycastTarget = true`，pcall �
 `fb_kx`(默认1) `fb_ky`(0) `fb_kz`(0) `fb_ks`(1) `fb_kstep`(int，0=×0.1/1=×1/2=×10，默认1)。
 clamp：x/y/z ∈ [−100,100]，s ∈ [0.1,10]——**服务端图与 Lua 镜像双端一致**（aimPanel 漂移教训）。
 
-## 5. Lua 变更（examples/football/lua/fb-input.lua v2→v3）
+## 5. 历史 Lua 接线（examples/football/lua/fb-input.lua v2→v3）
+
+本节描述首次接线，不代表现行文字、布局和反馈；当前 UI 以 [HUD-v4.md](HUD-v4.md) 为准。
 
 1. FK 本地镜像 + 渲染：值框文案「x 前后 +1.0」格式化；步进/施力/清力按钮文案；
 2. 23 个热区接线：getCtl 缓存 → raycastTarget=true（pcall）→ AddCursorEventListener
@@ -132,7 +142,10 @@ clamp：x/y/z ∈ [−100,100]，s ∈ [0.1,10]——**服务端图与 Lua 镜�
 - sqrt 用内核同款节点写法（kit-loop 有先例）；节点预算估算 ~350，远低于 2000 红线；
 - 挂载：`assets:mounts attach 1073741835 → 1082130445`（与 kitListen 同宿主）。
 
-## 7. 部署链（D633 铁律：UI → 图 → 变量 → 最后 Lua 挂载）
+## 7. 历史首次部署链（D633 铁律：UI → 图 → 变量 → 最后 Lua 挂载）
+
+本节的 46 条新增数与 Lua v3 为当时记录；现有地图增量更新应使用当前资产盘点和候选安全门，
+不能把本节直接当成本轮重建清单。
 
 1. SHA 锁定现图 → 46 条 create+update（每条 --write 自动备份）→ ui list 回读树+坐标；
 2. 5 个镜像变量 create → 回读清单；
@@ -154,5 +167,7 @@ clamp：x/y/z ∈ [−100,100]，s ∈ [0.1,10]——**服务端图与 Lua 镜�
 
 1. **数值手感**：10/5 m/s 两档目标速度增量与五预设折算（改 zz-force-kit.ts 常量重注入即可）；
 2. **z 轴方向直觉**：z>0 是否=直观的「左弧」（ŝ 方向定义，可翻符号）；
-3. **面板位置**：左侧中部（240,~500 中心）与摇杆/小地图实际不重叠需真机确认；
-4. 踢球热区无按下视觉反馈（当前仅球动+状态行，可后补颜色闪烁）。
+3. **面板位置**：按 [HUD-v4.md](HUD-v4.md) 的当前收起/边缘布局复测，确认展开操作、摇杆与
+   小地图互不冲突，默认画面能清楚看见 3D 角色与足球；旧左侧中部坐标不再适用；
+4. **按钮反馈**：`fb-input.lua` 的 `uiButton` 已注册 Enter/Exit/Down/Up 改色与位移，以及
+   Click 短音；离线验证通过，真机可见性、命中与听感待确认，不能再记为“尚未实现按下反馈”。

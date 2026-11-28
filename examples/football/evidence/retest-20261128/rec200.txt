@@ -1,0 +1,385 @@
+=== rec200: graph=1082130436 | 384 帧 ===
+[0] head=01 load=None
+[1] head=02 load=None | IN0:20=[8, 1, 16, 133, 128, 128, 192, 4] | OUT0:Float=80.0
+[2] head=03 load=None | IN0:EnumItem=807(?) | IN1:Float=80.0 | OUT0:Integer=80
+[3] head=04 load=None | IN0:EnumItem=300(+) | IN1:Integer=80 | IN2:Integer=1 | OUT0:Integer=81
+[4] head=05 load=None | IN0:EnumItem=801(?) | IN1:Integer=81 | OUT0:Float=81.0
+[5] head=06 load=None | IN0:20=[8, 1, 16, 133, 128, 128, 192, 4] | IN1:Float=81.0
+[6] head=0a load=None | IN0:GUID=1077936163 | OUT0:Entity=8
+[7] head=0b load=None | IN0:String=__gsts_local_entity_1 | IN1:Entity=8
+[8] head=0c load=None | IN0:20=[-1.906e-21, 4.526e-36] | OUT0:Float=1.0
+[9] head=0d load=None | IN0:EnumItem=807(?) | IN1:Float=1.0 | OUT0:Integer=1
+[10] head=0e load=None | IN0:EnumItem=101(<) | IN1:Integer=1 | IN2:Integer=1 | OUT0:Boolean=
+[11] head=0f load=None | IN1:Boolean=
+[12] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[13] head=42 load=None | IN0:Entity=8 | IN1:String=fb_dt | OUT0:Float=0.13330000638961792
+[14] head=44 load=None | IN0:EnumItem=103(>) | IN1:Float=0.13330000638961792 | IN2:Float=0.019999999552965164 | OUT0:Boolean=1
+[15] head=45 load=None | IN0:EnumItem=101(<) | IN1:Float=0.13330000638961792 | IN2:Float=0.20000000298023224 | OUT0:Boolean=1
+[16] head=46 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[17] head=47 load=None | IN1:Boolean=1
+[18] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[19] head=42 load=None | IN0:Entity=8 | IN1:String=fb_dt | OUT0:Float=0.13330000638961792
+[20] head=48 load=None | IN0:String=__gsts_local_float_2 | IN1:Float=0.13330000638961792
+[21] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[22] head=4a load=None | IN0:Entity=8 | IN1:String=fb_kick | OUT0:Float=0.800000011920929
+[23] head=4c load=None | IN0:EnumItem=103(>) | IN1:Float=0.800000011920929 | IN2:Float=0.05000000074505806 | OUT0:Boolean=1
+[24] head=4d load=None | IN1:Boolean=1
+[25] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[26] head=4a load=None | IN0:Entity=8 | IN1:String=fb_kick | OUT0:Float=0.800000011920929
+[27] head=4e load=None | IN0:String=__gsts_local_float_3 | IN1:Float=0.800000011920929
+[28] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[29] head=50 load=None | IN0:Entity=8 | IN1:String=fb_drib_kp | OUT0:Float=45.0
+[30] head=52 load=None | IN0:EnumItem=103(>) | IN1:Float=45.0 | IN2:Float=0.5 | OUT0:Boolean=1
+[31] head=53 load=None | IN1:Boolean=1
+[32] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[33] head=50 load=None | IN0:Entity=8 | IN1:String=fb_drib_kp | OUT0:Float=45.0
+[34] head=54 load=None | IN0:String=__gsts_local_float_4 | IN1:Float=45.0
+[35] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[36] head=56 load=None | IN0:Entity=8 | IN1:String=fb_drib_kd | OUT0:Float=12.0
+[37] head=58 load=None | IN0:EnumItem=103(>) | IN1:Float=12.0 | IN2:Float=0.10000000149011612 | OUT0:Boolean=1
+[38] head=59 load=None | IN1:Boolean=1
+[39] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[40] head=56 load=None | IN0:Entity=8 | IN1:String=fb_drib_kd | OUT0:Float=12.0
+[41] head=5a load=None | IN0:String=__gsts_local_float_5 | IN1:Float=12.0
+[42] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[43] head=5c load=None | IN0:Entity=8 | IN1:String=fb_drib_r | OUT0:Float=2.0
+[44] head=5e load=None | IN0:EnumItem=103(>) | IN1:Float=2.0 | IN2:Float=0.30000001192092896 | OUT0:Boolean=1
+[45] head=5f load=None | IN1:Boolean=1
+[46] head=09 load=None | IN0:String=__gsts_local_entity_1 | OUT0:Entity=8
+[47] head=5c load=None | IN0:Entity=8 | IN1:String=fb_drib_r | OUT0:Float=2.0
+[48] head=60 load=None | IN0:String=__gsts_local_float_6 | IN1:Float=2.0
+[49] head=63 load=None | IN0:GUID=1082130445 | OUT0:Entity=11
+[50] head=64 load=None | IN0:String=__gsts_local_entity_7 | IN1:Entity=11
+[51] head=6a load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.3203622102737427
+[52] head=6b load=None | IN0:String=__gsts_local_float_8 | IN1:Float=0.3203622102737427
+[53] head=6c load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6240092515945435
+[54] head=6d load=None | IN0:String=__gsts_local_float_9 | IN1:Float=-1.6240092515945435
+[55] head=6f load=None | IN0:String=__gsts_local_int_10 | IN1:Integer=
+[56] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[57] head=67 load=None | IN0:Entity=11 | IN1:String=fbc_e | OUT0:Entity=13
+[58] head=70 load=None | IN0:Entity=13 | OUT0:Boolean=1
+[59] head=71 load=None | IN1:Boolean=1
+[60] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[61] head=67 load=None | IN0:Entity=11 | IN1:String=fbc_e | OUT0:Entity=13
+[62] head=72 load=None | IN0:Entity=13 | OUT0:Vector=(0.3317, -0.0002, -1.6253)
+[63] head=73 load=None | IN0:Vector=(0.3317, -0.0002, -1.6253) | OUT0:Float=0.33172380924224854 | OUT1:Float=-0.0001627272431505844 | OUT2:Float=-1.6253063678741455
+[64] head=74 load=None | IN0:String=__gsts_local_float_8 | IN1:Float=0.33172380924224854
+[65] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[66] head=67 load=None | IN0:Entity=11 | IN1:String=fbc_e | OUT0:Entity=13
+[67] head=72 load=None | IN0:Entity=13 | OUT0:Vector=(0.3317, -0.0002, -1.6253)
+[68] head=73 load=None | IN0:Vector=(0.3317, -0.0002, -1.6253) | OUT0:Float=0.33172380924224854 | OUT1:Float=-0.0001627272431505844 | OUT2:Float=-1.6253063678741455
+[69] head=75 load=None | IN0:String=__gsts_local_float_9 | IN1:Float=-1.6253063678741455
+[70] head=76 load=None | IN0:String=__gsts_local_int_10 | IN1:Integer=1
+[71] head=6e load=None | IN0:String=__gsts_local_int_10 | OUT0:Integer=1
+[72] head=79 load=None | IN0:EnumItem=100(==) | IN1:Integer=1 | IN2:Integer= | OUT0:Boolean=
+[73] head=7b load=None | IN0:Boolean= | IN1:None=? | OUT0:Boolean=
+[74] head=7c load=None | IN1:Boolean=
+[75] head=8801 load=None | IN0:20=[8, 1, 16, 137, 128, 128, 192, 4] | OUT0:Float=1.0
+[76] head=8901 load=None | IN0:EnumItem=103(>) | IN1:Float=1.0 | IN2:Float=0.5 | OUT0:Boolean=1
+[77] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[78] head=8001 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.3203622102737427
+[79] head=8101 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=0.3203622102737427 | OUT0:Float=0.01136159896850586
+[80] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[81] head=8201 load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6240092515945435
+[82] head=8301 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.6240092515945435 | OUT0:Float=-0.0012971162796020508
+[83] head=8401 load=None | IN0:Float=0.01136159896850586 | IN1:Float= | IN2:Float=-0.0012971162796020508 | OUT0:Vector=(0.0114, 0.0, -0.0013)
+[84] head=8501 load=None | IN0:Vector=(0.0114, 0.0, -0.0013) | OUT0:Float=0.011435403488576412
+[85] head=8a01 load=None | IN0:EnumItem=101(<) | IN1:Float=0.011435403488576412 | IN2:Float=1.5 | OUT0:Boolean=1
+[86] head=8b01 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[87] head=8c01 load=None | IN1:Boolean=1
+[88] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[89] head=8001 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.3203622102737427
+[90] head=8101 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=0.3203622102737427 | OUT0:Float=0.01136159896850586
+[91] head=43 load=None | IN0:String=__gsts_local_float_2 | OUT0:Float=0.13330000638961792
+[92] head=8d01 load=None | IN0:EnumItem=303(/) | IN1:Float=0.01136159896850586 | IN2:Float=0.13330000638961792 | OUT0:Float=0.08523329347372055
+[93] head=8e01 load=None | IN0:String=__gsts_local_float_11 | IN1:Float=0.08523329347372055
+[94] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[95] head=8201 load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6240092515945435
+[96] head=8301 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.6240092515945435 | OUT0:Float=-0.0012971162796020508
+[97] head=43 load=None | IN0:String=__gsts_local_float_2 | OUT0:Float=0.13330000638961792
+[98] head=8f01 load=None | IN0:EnumItem=303(/) | IN1:Float=-0.0012971162796020508 | IN2:Float=0.13330000638961792 | OUT0:Float=-0.009730804711580276
+[99] head=9001 load=None | IN0:String=__gsts_local_float_12 | IN1:Float=-0.009730804711580276
+[100] head=8601 load=None | IN0:String=__gsts_local_float_11 | OUT0:Float=0.08523329347372055
+[101] head=8701 load=None | IN0:String=__gsts_local_float_12 | OUT0:Float=-0.009730804711580276
+[102] head=9301 load=None | IN0:Float=0.08523329347372055 | IN1:Float= | IN2:Float=-0.009730804711580276 | OUT0:Vector=(0.0852, 0.0, -0.0097)
+[103] head=9401 load=None | IN0:Vector=(0.0852, 0.0, -0.0097) | OUT0:Float=0.08578696101903915
+[104] head=9501 load=None | IN0:EnumItem=103(>) | IN1:Float=0.08578696101903915 | IN2:Float=8.0 | OUT0:Boolean=
+[105] head=9601 load=None | IN1:Boolean=
+[106] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[107] head=9c01 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | IN1:Float=0.33172380924224854
+[108] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[109] head=9d01 load=None | IN0:20=[-1.775e-30, 4.526e-36] | IN1:Float=-1.6253063678741455
+[110] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[111] head=9e01 load=None | IN0:Entity=11 | IN1:String=fb_seq | OUT0:Integer=
+[112] head=a001 load=None | IN0:String=__gsts_local_int_13 | IN1:Integer=
+[113] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[114] head=a201 load=None | IN0:Entity=11 | IN1:String=fb_key | OUT0:Integer=
+[115] head=a301 load=None | IN0:String=__gsts_local_int_14 | IN1:Integer=
+[116] head=a501 load=None | IN0:20=[8, 1, 16, 140, 128, 128, 192, 4] | OUT0:Float=
+[117] head=a601 load=None | IN0:EnumItem=807(?) | IN1:Float= | OUT0:Integer=
+[118] head=a701 load=None | IN0:String=__gsts_local_int_15 | IN1:Integer=
+[119] head=62 load=None | IN0:String=__gsts_local_entity_7 | OUT0:Entity=11
+[120] head=ac01 load=None | IN0:Entity=11 | IN1:String=fb_f_seq | OUT0:Integer=
+[121] head=ad01 load=None | IN0:20=[-1.136e-28, 4.526e-36] | OUT0:Float=
+[122] head=ae01 load=None | IN0:EnumItem=807(?) | IN1:Float= | OUT0:Integer=
+[123] head=b201 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[124] head=b301 load=None | IN0:Boolean=1 | OUT0:Boolean=
+[125] head=b401 load=None | IN1:Boolean=
+[126] head=af01 load=None | IN0:20=[-1.818e-27, 4.526e-36] | OUT0:Float=
+[127] head=b001 load=None | IN0:EnumItem=807(?) | IN1:Float= | OUT0:Integer=
+[128] head=b801 load=None | IN0:EnumItem=103(>) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=
+[129] head=b901 load=None | IN1:Boolean=
+[130] head=bc01 load=None | IN0:String=__gsts_local_int_16 | IN1:Integer=
+[131] head=b101 load=None | IN0:String=__gsts_local_int_16 | OUT0:Integer=
+[132] head=bd01 load=None | IN0:EnumItem=801(?) | IN1:Integer= | OUT0:Float=
+[133] head=be01 load=None | IN0:20=[-1.818e-27, 4.526e-36] | IN1:Float=
+[134] head=cc01 load=None | IN0:20=[8, 1, 16, 129, 128, 128, 192, 4] | OUT0:Float=1.2611393928527832
+[135] head=cd01 load=None | IN0:String=__gsts_local_float_17 | IN1:Float=1.2611393928527832
+[136] head=ce01 load=None | IN0:20=[8, 1, 16, 130, 128, 128, 192, 4] | OUT0:Float=0.25
+[137] head=cf01 load=None | IN0:String=__gsts_local_float_18 | IN1:Float=0.25
+[138] head=d001 load=None | IN0:20=[8, 1, 16, 131, 128, 128, 192, 4] | OUT0:Float=1.5
+[139] head=d101 load=None | IN0:String=__gsts_local_float_19 | IN1:Float=1.5
+[140] head=d201 load=None | IN0:20=[8, 1, 16, 132, 128, 128, 192, 4] | OUT0:Float=
+[141] head=d301 load=None | IN0:String=__gsts_local_float_20 | IN1:Float=
+[142] head=d401 load=None | IN0:20=[8, 1, 16, 135, 128, 128, 192, 4] | OUT0:Float=
+[143] head=d501 load=None | IN0:String=__gsts_local_float_21 | IN1:Float=
+[144] head=d601 load=None | IN0:20=[8, 1, 16, 136, 128, 128, 192, 4] | OUT0:Float=
+[145] head=d701 load=None | IN0:String=__gsts_local_float_22 | IN1:Float=
+[146] head=d801 load=None | IN0:20=[8, 1, 16, 134, 128, 128, 192, 4] | OUT0:Float=
+[147] head=d901 load=None | IN0:String=__gsts_local_float_23 | IN1:Float=
+[148] head=da01 load=None | IN0:20=[8, 1, 16, 141, 128, 128, 192, 4] | OUT0:Float=
+[149] head=db01 load=None | IN0:String=__gsts_local_float_24 | IN1:Float=
+[150] head=dc01 load=None | IN0:20=[-7.1e-30, 4.526e-36] | OUT0:Float=
+[151] head=dd01 load=None | IN0:String=__gsts_local_float_25 | IN1:Float=
+[152] head=de01 load=None | IN0:20=[8, 1, 16, 138, 128, 128, 192, 4] | OUT0:Float=4.0
+[153] head=df01 load=None | IN0:EnumItem=807(?) | IN1:Float=4.0 | OUT0:Integer=4
+[154] head=e001 load=None | IN0:String=__gsts_local_int_26 | IN1:Integer=4
+[155] head=e101 load=None | IN0:20=[8, 1, 16, 137, 128, 128, 192, 4] | OUT0:Float=1.0
+[156] head=e201 load=None | IN0:String=__gsts_local_float_27 | IN1:Float=1.0
+[157] head=e301 load=None | IN0:String=__gsts_local_int_28 | IN1:Integer=
+[158] head=e401 load=None | IN0:String=__gsts_local_int_29 | IN1:Integer=
+[159] head=c901 load=None | IN0:String=__gsts_local_float_27 | OUT0:Float=1.0
+[160] head=e501 load=None | IN0:EnumItem=101(<) | IN1:Float=1.0 | IN2:Float=0.5 | OUT0:Boolean=
+[161] head=e601 load=None | IN1:Boolean=
+[162] head=07 load=None | IN0:20=[8, 1, 16, 133, 128, 128, 192, 4] | OUT0:Float=81.0
+[163] head=08 load=None | IN0:EnumItem=807(?) | IN1:Float=81.0 | OUT0:Integer=81
+[164] head=f301 load=None | IN0:EnumItem=104(>=) | IN1:Integer=81 | IN2:Integer=75 | OUT0:Boolean=
+[165] head=8a02 load=None | IN0:Boolean= | OUT0:Boolean=1
+[166] head=c201 load=None | IN0:String=__gsts_local_float_20 | OUT0:Float=
+[167] head=c301 load=None | IN0:String=__gsts_local_float_21 | OUT0:Float=
+[168] head=c401 load=None | IN0:String=__gsts_local_float_22 | OUT0:Float=
+[169] head=f801 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[170] head=f901 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[171] head=fc01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[172] head=c501 load=None | IN0:String=__gsts_local_float_23 | OUT0:Float=
+[173] head=c601 load=None | IN0:String=__gsts_local_float_24 | OUT0:Float=
+[174] head=c701 load=None | IN0:String=__gsts_local_float_25 | OUT0:Float=
+[175] head=fa01 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[176] head=fb01 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[177] head=fd01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[178] head=fe01 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[179] head=c001 load=None | IN0:String=__gsts_local_float_18 | OUT0:Float=0.25
+[180] head=ff01 load=None | IN0:EnumItem=300(+) | IN1:Float=0.25 | IN2:Float=0.05000000074505806 | OUT0:Float=0.30000001192092896
+[181] head=8002 load=None | IN0:EnumItem=101(<) | IN1:Float=0.25 | IN2:Float=0.30000001192092896 | OUT0:Boolean=1
+[182] head=a101 load=None | IN0:String=__gsts_local_int_14 | OUT0:Integer=
+[183] head=8102 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[184] head=b101 load=None | IN0:String=__gsts_local_int_16 | OUT0:Integer=
+[185] head=8202 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[186] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[187] head=8001 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.33172380924224854
+[188] head=8101 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=0.33172380924224854 | OUT0:Float=
+[189] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[190] head=8201 load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6253063678741455
+[191] head=8301 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.6253063678741455 | OUT0:Float=
+[192] head=8401 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[193] head=8501 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[194] head=8302 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[195] head=bf01 load=None | IN0:String=__gsts_local_float_17 | OUT0:Float=1.2611393928527832
+[196] head=f401 load=None | IN0:EnumItem=301(-) | IN1:Float=1.2611393928527832 | IN2:Float=0.33172380924224854 | OUT0:Float=0.9294155836105347
+[197] head=c101 load=None | IN0:String=__gsts_local_float_19 | OUT0:Float=1.5
+[198] head=f501 load=None | IN0:EnumItem=301(-) | IN1:Float=1.5 | IN2:Float=-1.6253063678741455 | OUT0:Float=3.1253063678741455
+[199] head=f601 load=None | IN0:Float=0.9294155836105347 | IN1:Float= | IN2:Float=3.1253063678741455 | OUT0:Vector=(0.9294, 0.0, 3.1253)
+[200] head=f701 load=None | IN0:Vector=(0.9294, 0.0, 3.1253) | OUT0:Float=3.260575532913208
+[201] head=5d load=None | IN0:String=__gsts_local_float_6 | OUT0:Float=2.0
+[202] head=8402 load=None | IN0:EnumItem=103(>) | IN1:Float=3.260575532913208 | IN2:Float=2.0 | OUT0:Boolean=1
+[203] head=8502 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[204] head=8602 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[205] head=8702 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[206] head=8802 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[207] head=8902 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[208] head=8b02 load=None | IN0:Boolean=1 | OUT0:Boolean=
+[209] head=8c02 load=None | IN0:Boolean=1 | IN1:Boolean= | OUT0:Boolean=
+[210] head=8d02 load=None | IN1:Boolean=
+[211] head=cb01 load=None | IN0:String=__gsts_local_int_29 | OUT0:Integer=
+[212] head=8809 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer=1 | OUT0:Boolean=
+[213] head=8909 load=None | IN1:Boolean=
+[214] head=bf01 load=None | IN0:String=__gsts_local_float_17 | OUT0:Float=1.2611393928527832
+[215] head=a309 load=None | IN0:20=[8, 1, 16, 129, 128, 128, 192, 4] | IN1:Float=1.2611393928527832
+[216] head=c001 load=None | IN0:String=__gsts_local_float_18 | OUT0:Float=0.25
+[217] head=a409 load=None | IN0:20=[8, 1, 16, 130, 128, 128, 192, 4] | IN1:Float=0.25
+[218] head=c101 load=None | IN0:String=__gsts_local_float_19 | OUT0:Float=1.5
+[219] head=a509 load=None | IN0:20=[8, 1, 16, 131, 128, 128, 192, 4] | IN1:Float=1.5
+[220] head=c201 load=None | IN0:String=__gsts_local_float_20 | OUT0:Float=
+[221] head=a609 load=None | IN0:20=[8, 1, 16, 132, 128, 128, 192, 4] | IN1:Float=
+[222] head=c301 load=None | IN0:String=__gsts_local_float_21 | OUT0:Float=
+[223] head=a709 load=None | IN0:20=[8, 1, 16, 135, 128, 128, 192, 4] | IN1:Float=
+[224] head=c401 load=None | IN0:String=__gsts_local_float_22 | OUT0:Float=
+[225] head=a809 load=None | IN0:20=[8, 1, 16, 136, 128, 128, 192, 4] | IN1:Float=
+[226] head=c501 load=None | IN0:String=__gsts_local_float_23 | OUT0:Float=
+[227] head=a909 load=None | IN0:20=[8, 1, 16, 134, 128, 128, 192, 4] | IN1:Float=
+[228] head=c601 load=None | IN0:String=__gsts_local_float_24 | OUT0:Float=
+[229] head=aa09 load=None | IN0:20=[8, 1, 16, 141, 128, 128, 192, 4] | IN1:Float=
+[230] head=c701 load=None | IN0:String=__gsts_local_float_25 | OUT0:Float=
+[231] head=ab09 load=None | IN0:20=[-7.1e-30, 4.526e-36] | IN1:Float=
+[232] head=c801 load=None | IN0:String=__gsts_local_int_26 | OUT0:Integer=4
+[233] head=ac09 load=None | IN0:EnumItem=801(?) | IN1:Integer=4 | OUT0:Float=4.0
+[234] head=ad09 load=None | IN0:20=[8, 1, 16, 138, 128, 128, 192, 4] | IN1:Float=4.0
+[235] head=af09 load=None | IN0:20=[-7.624e-21, 4.526e-36]
+[236] head=b009 load=None | IN0:EnumItem=807(?) | IN1:None=? | OUT0:Integer=
+[237] head=b109 load=None | IN0:String=__gsts_local_int_61 | IN1:Integer=
+[238] head=c201 load=None | IN0:String=__gsts_local_float_20 | OUT0:Float=
+[239] head=c301 load=None | IN0:String=__gsts_local_float_21 | OUT0:Float=
+[240] head=c401 load=None | IN0:String=__gsts_local_float_22 | OUT0:Float=
+[241] head=f801 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[242] head=f901 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[243] head=fc01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[244] head=c501 load=None | IN0:String=__gsts_local_float_23 | OUT0:Float=
+[245] head=c601 load=None | IN0:String=__gsts_local_float_24 | OUT0:Float=
+[246] head=c701 load=None | IN0:String=__gsts_local_float_25 | OUT0:Float=
+[247] head=fa01 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[248] head=fb01 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[249] head=fd01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[250] head=fe01 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[251] head=c001 load=None | IN0:String=__gsts_local_float_18 | OUT0:Float=0.25
+[252] head=ff01 load=None | IN0:EnumItem=300(+) | IN1:Float=0.25 | IN2:Float=0.05000000074505806 | OUT0:Float=0.30000001192092896
+[253] head=8002 load=None | IN0:EnumItem=101(<) | IN1:Float=0.25 | IN2:Float=0.30000001192092896 | OUT0:Boolean=1
+[254] head=a101 load=None | IN0:String=__gsts_local_int_14 | OUT0:Integer=
+[255] head=8102 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[256] head=b101 load=None | IN0:String=__gsts_local_int_16 | OUT0:Integer=
+[257] head=8202 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[258] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[259] head=8001 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.33172380924224854
+[260] head=8101 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=0.33172380924224854 | OUT0:Float=
+[261] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[262] head=8201 load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6253063678741455
+[263] head=8301 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.6253063678741455 | OUT0:Float=
+[264] head=8401 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[265] head=8501 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[266] head=8302 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[267] head=bf01 load=None | IN0:String=__gsts_local_float_17 | OUT0:Float=1.2611393928527832
+[268] head=f401 load=None | IN0:EnumItem=301(-) | IN1:Float=1.2611393928527832 | IN2:Float=0.33172380924224854 | OUT0:Float=0.9294155836105347
+[269] head=c101 load=None | IN0:String=__gsts_local_float_19 | OUT0:Float=1.5
+[270] head=f501 load=None | IN0:EnumItem=301(-) | IN1:Float=1.5 | IN2:Float=-1.6253063678741455 | OUT0:Float=3.1253063678741455
+[271] head=f601 load=None | IN0:Float=0.9294155836105347 | IN1:Float= | IN2:Float=3.1253063678741455 | OUT0:Vector=(0.9294, 0.0, 3.1253)
+[272] head=f701 load=None | IN0:Vector=(0.9294, 0.0, 3.1253) | OUT0:Float=3.260575532913208
+[273] head=5d load=None | IN0:String=__gsts_local_float_6 | OUT0:Float=2.0
+[274] head=8402 load=None | IN0:EnumItem=103(>) | IN1:Float=3.260575532913208 | IN2:Float=2.0 | OUT0:Boolean=1
+[275] head=8502 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[276] head=8602 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[277] head=8702 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[278] head=8802 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[279] head=8902 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[280] head=b309 load=None | IN1:Boolean=1
+[281] head=ae09 load=None | IN0:String=__gsts_local_int_61 | OUT0:Integer=
+[282] head=b409 load=None | IN0:EnumItem=103(>) | IN1:Integer= | IN2:Integer=14 | OUT0:Boolean=
+[283] head=b509 load=None | IN1:Boolean=
+[284] head=ae09 load=None | IN0:String=__gsts_local_int_61 | OUT0:Integer=
+[285] head=b709 load=None | IN0:EnumItem=300(+) | IN1:Integer= | IN2:Integer=1 | OUT0:Integer=1
+[286] head=b809 load=None | IN0:String=__gsts_local_int_62 | IN1:Integer=1
+[287] head=b209 load=None | IN0:String=__gsts_local_int_62 | OUT0:Integer=1
+[288] head=ba09 load=None | IN0:EnumItem=801(?) | IN1:Integer=1 | OUT0:Float=1.0
+[289] head=bb09 load=None | IN0:20=[-7.624e-21, 4.526e-36] | IN1:Float=1.0
+[290] head=ca01 load=None | IN0:String=__gsts_local_int_28 | OUT0:Integer=
+[291] head=bc09 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer=1 | OUT0:Boolean=
+[292] head=bd09 load=None | IN1:Boolean=
+[293] head=c201 load=None | IN0:String=__gsts_local_float_20 | OUT0:Float=
+[294] head=c301 load=None | IN0:String=__gsts_local_float_21 | OUT0:Float=
+[295] head=c401 load=None | IN0:String=__gsts_local_float_22 | OUT0:Float=
+[296] head=f801 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[297] head=f901 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[298] head=fc01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[299] head=c501 load=None | IN0:String=__gsts_local_float_23 | OUT0:Float=
+[300] head=c601 load=None | IN0:String=__gsts_local_float_24 | OUT0:Float=
+[301] head=c701 load=None | IN0:String=__gsts_local_float_25 | OUT0:Float=
+[302] head=fa01 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[303] head=fb01 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[304] head=fd01 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[305] head=fe01 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[306] head=c001 load=None | IN0:String=__gsts_local_float_18 | OUT0:Float=0.25
+[307] head=ff01 load=None | IN0:EnumItem=300(+) | IN1:Float=0.25 | IN2:Float=0.05000000074505806 | OUT0:Float=0.30000001192092896
+[308] head=8002 load=None | IN0:EnumItem=101(<) | IN1:Float=0.25 | IN2:Float=0.30000001192092896 | OUT0:Boolean=1
+[309] head=a101 load=None | IN0:String=__gsts_local_int_14 | OUT0:Integer=
+[310] head=8102 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[311] head=b101 load=None | IN0:String=__gsts_local_int_16 | OUT0:Integer=
+[312] head=8202 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer= | OUT0:Boolean=1
+[313] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[314] head=8001 load=None | IN0:20=[8, 1, 16, 139, 128, 128, 192, 4] | OUT0:Float=0.33172380924224854
+[315] head=8101 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=0.33172380924224854 | OUT0:Float=
+[316] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[317] head=8201 load=None | IN0:20=[-1.775e-30, 4.526e-36] | OUT0:Float=-1.6253063678741455
+[318] head=8301 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.6253063678741455 | OUT0:Float=
+[319] head=8401 load=None | IN0:Float= | IN1:Float= | IN2:Float= | OUT0:Vector=(0.0, 0.0, 0.0)
+[320] head=8501 load=None | IN0:Vector=(0.0, 0.0, 0.0) | OUT0:Float=
+[321] head=8302 load=None | IN0:EnumItem=101(<) | IN1:Float= | IN2:Float=0.009999999776482582 | OUT0:Boolean=1
+[322] head=bf01 load=None | IN0:String=__gsts_local_float_17 | OUT0:Float=1.2611393928527832
+[323] head=f401 load=None | IN0:EnumItem=301(-) | IN1:Float=1.2611393928527832 | IN2:Float=0.33172380924224854 | OUT0:Float=0.9294155836105347
+[324] head=c101 load=None | IN0:String=__gsts_local_float_19 | OUT0:Float=1.5
+[325] head=f501 load=None | IN0:EnumItem=301(-) | IN1:Float=1.5 | IN2:Float=-1.6253063678741455 | OUT0:Float=3.1253063678741455
+[326] head=f601 load=None | IN0:Float=0.9294155836105347 | IN1:Float= | IN2:Float=3.1253063678741455 | OUT0:Vector=(0.9294, 0.0, 3.1253)
+[327] head=f701 load=None | IN0:Vector=(0.9294, 0.0, 3.1253) | OUT0:Float=3.260575532913208
+[328] head=5d load=None | IN0:String=__gsts_local_float_6 | OUT0:Float=2.0
+[329] head=8402 load=None | IN0:EnumItem=103(>) | IN1:Float=3.260575532913208 | IN2:Float=2.0 | OUT0:Boolean=1
+[330] head=8502 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[331] head=8602 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[332] head=8702 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[333] head=8802 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[334] head=8902 load=None | IN0:Boolean=1 | IN1:Boolean=1 | OUT0:Boolean=1
+[335] head=c209 load=None | IN0:Boolean=1 | OUT0:Boolean=
+[336] head=cb01 load=None | IN0:String=__gsts_local_int_29 | OUT0:Integer=
+[337] head=c309 load=None | IN0:EnumItem=100(==) | IN1:Integer= | IN2:Integer=1 | OUT0:Boolean=
+[338] head=07 load=None | IN0:20=[8, 1, 16, 133, 128, 128, 192, 4] | OUT0:Float=81.0
+[339] head=08 load=None | IN0:EnumItem=807(?) | IN1:Float=81.0 | OUT0:Integer=81
+[340] head=f301 load=None | IN0:EnumItem=104(>=) | IN1:Integer=81 | IN2:Integer=75 | OUT0:Boolean=
+[341] head=ae09 load=None | IN0:String=__gsts_local_int_61 | OUT0:Integer=
+[342] head=c409 load=None | IN0:EnumItem=103(>) | IN1:Integer= | IN2:Integer=14 | OUT0:Boolean=
+[343] head=c509 load=None | IN0:Boolean= | IN1:Boolean= | OUT0:Boolean=
+[344] head=c609 load=None | IN0:Boolean= | IN1:Boolean= | OUT0:Boolean=
+[345] head=c709 load=None | IN0:Boolean= | IN1:Boolean= | OUT0:Boolean=
+[346] head=c809 load=None | IN1:Boolean=
+[347] head=6e load=None | IN0:String=__gsts_local_int_10 | OUT0:Integer=1
+[348] head=cd09 load=None | IN0:EnumItem=100(==) | IN1:Integer=1 | IN2:Integer=1 | OUT0:Boolean=1
+[349] head=ce09 load=None | IN1:Boolean=1
+[350] head=cf09 load=None | OUT0:Entity=11
+[351] head=d109 load=None | IN0:Entity=11 | OUT0:Vector=(1.3323, -3.5, -1.3653)
+[352] head=d209 load=None | IN0:String=__gsts_local_vec3_63 | IN1:Vector=(1.3323, -3.5, -1.3653)
+[353] head=68 load=None | IN0:String=__gsts_local_float_8 | OUT0:Float=0.33172380924224854
+[354] head=d009 load=None | IN0:String=__gsts_local_vec3_63 | OUT0:Vector=(1.3323, -3.5, -1.3653)
+[355] head=d309 load=None | IN0:Vector=(1.3323, -3.5, -1.3653) | OUT0:Float=1.3322855234146118 | OUT1:Float=-3.5000131130218506 | OUT2:Float=-1.365342378616333
+[356] head=d409 load=None | IN0:EnumItem=301(-) | IN1:Float=0.33172380924224854 | IN2:Float=1.3322855234146118 | OUT0:Float=-1.0005617141723633
+[357] head=69 load=None | IN0:String=__gsts_local_float_9 | OUT0:Float=-1.6253063678741455
+[358] head=d509 load=None | IN0:EnumItem=301(-) | IN1:Float=-1.6253063678741455 | IN2:Float=-1.365342378616333 | OUT0:Float=-0.2599639892578125
+[359] head=d609 load=None | IN0:Float=-1.0005617141723633 | IN1:Float= | IN2:Float=-0.2599639892578125 | OUT0:Vector=(-1.0006, 0.0, -0.26)
+[360] head=d709 load=None | IN0:Vector=(-1.0006, 0.0, -0.26) | OUT0:Float=1.033781886100769
+[361] head=d809 load=None | IN0:EnumItem=103(>) | IN1:Float=1.033781886100769 | IN2:Float=2.0 | OUT0:Boolean=
+[362] head=d909 load=None | IN1:Boolean=
+[363] head=d909 load=None | IN1:Boolean=
+[364] head=ce09 load=None | IN1:Boolean=1
+[365] head=c809 load=None | IN1:Boolean=
+[366] head=bd09 load=None | IN1:Boolean=
+[367] head=b509 load=None | IN1:Boolean=
+[368] head=b309 load=None | IN1:Boolean=1
+[369] head=8909 load=None | IN1:Boolean=
+[370] head=8d02 load=None | IN1:Boolean=
+[371] head=e601 load=None | IN1:Boolean=
+[372] head=b901 load=None | IN1:Boolean=
+[373] head=b401 load=None | IN1:Boolean=
+[374] head=9601 load=None | IN1:Boolean=
+[375] head=8c01 load=None | IN1:Boolean=1
+[376] head=7c load=None | IN1:Boolean=
+[377] head=71 load=None | IN1:Boolean=1
+[378] head=5f load=None | IN1:Boolean=1
+[379] head=59 load=None | IN1:Boolean=1
+[380] head=53 load=None | IN1:Boolean=1
+[381] head=4d load=None | IN1:Boolean=1
+[382] head=47 load=None | IN1:Boolean=1
+[383] head=0f load=None | IN1:Boolean=

@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-26",
+  "mapId": 1073741827,
+  "mapName": "真实足球v3",
+  "playerId": 110170759,
+  "status": "candidate-reviewed-awaiting-live-write-confirmation",
+  "liveMapUntouched": true,
+  "sourceSha256": "26b63bae0085ab15f9d0bde9d7d98ca4cb6f215536df141cb2be7ab02b1d8180",
+  "candidateSha256": "fc27f34cbc8964723c3441387ec638deb0e70086cb994e0d9f7d7473715decdc",
+  "stateEntity": 1077936163,
+  "displayEntity": 1077936168,
+  "definition": 1077936164,
+  "files": [
+    {
+      "file": "before/1073741827.gil",
+      "bytes": 874585,
+      "sha256": "26b63bae0085ab15f9d0bde9d7d98ca4cb6f215536df141cb2be7ab02b1d8180"
+    },
+    {
+      "file": "before/external_lua_file/default_import_file/fb-input.lua",
+      "bytes": 21533,
+      "sha256": "1405fb43b9ec916abfa00ffe5a1432287792f85e43d89a9b9c903a380c893081"
+    },
+    {
+      "file": "1073741827/1073741827.gil",
+      "bytes": 925731,
+      "sha256": "fc27f34cbc8964723c3441387ec638deb0e70086cb994e0d9f7d7473715decdc"
+    },
+    {
+      "file": "1073741827/external_lua_file/default_import_file/fb-input.lua",
+      "bytes": 32307,
+      "sha256": "1480265b70c9dfddf257e694866015644fbcefff46514f6f6c285f87b545e7df"
+    },
+    {
+      "file": "hud-preview.png",
+      "bytes": 49936,
+      "sha256": "8a408da6c538dbfa2163a442f5af29e70fd0b96bc547196b48244261078142ee"
+    },
+    {
+      "file": "final-integration-validation.json",
+      "bytes": 995,
+      "sha256": "61fc3f4f1056305bc4e5c7d23512002d982dbb9dc35d102095900df0eeaa988a"
+    },
+    {
+      "file": "final-force-verify.json",
+      "bytes": 4593,
+      "sha256": "56f6bfc3fe313c04b683190431ab8db92ea014ee00edf65ab39f54430e29a258"
+    },
+    {
+      "file": "final-carrier-verify.json",
+      "bytes": 240,
+      "sha256": "fcf55b56c31fc861c49f2c6db8102630c3c548f652a0991e10a0efdc96cfbbfd"
+    },
+    {
+      "file": "asset-candidate-05-validation.json",
+      "bytes": 4204,
+      "sha256": "6f8e7ae5b16aeb19736195cdca7513262f542027742cd0db9e120f21fbd80f57"
+    }
+  ]
+}

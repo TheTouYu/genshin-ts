@@ -1,0 +1,356 @@
+=== 图解读: _GSTS_kitRender (id=1073741828, scope=main) ===
+文件: examples/football/evidence/retest-20261128/current.gil
+SHA-256: 8e79ca322dae60c57d47d378234cd1d03df10fb6eac96deb779dc1b64b2bd97b
+
+图: _GSTS_kitRender (id=1073741828, 102 节点)
+连线: 119 条数据流, 41 条执行流
+
+【系统/复合节点】(2)
+  n=1 系统:监听信号：系统节点，无内部图；信号名 "kit_state"，参数行为由信号名决定
+  n=88 复合:fb_drive_ball (impl图=1610710050)：复合节点
+
+【事件入口】(3)
+  n=1 系统:监听信号
+  n=5 When Global Timer Is Triggered
+  n=100 When Tab Is Selected
+
+【控制流】从事件入口出发的执行主干（分支条件注明数据来源）
+事件: n=1 复合:监听信号
+  Branch[0] → n=3 Double Branch  [条件: n=2 Equal.Bol]
+    true → n=4 Print String
+事件: n=5 When Global Timer Is Triggered
+  Branch[0] → n=12 Double Branch  [条件: n=11 Logical NOT Operation.Bol]
+    true → n=13 Set Local Variable [局部变量 ← n=8 Get Local Variable.E<1016>]
+      Branch[0] → n=17 Set Node Graph Variable [变量="fb_ts"] → n=18 Set Node Graph Variable [变量="fb_t_srv"] → n=21 Set Local Variable [局部变量 ← n=19 Get Local Variable.E<1016>] → n=24 Set Local Variable [局部变量 ← n=22 Get Local Variable.E<1016>] → n=27 Set Local Variable [局部变量 ← n=25 Get Local Variable.E<1016>]
+      Branch[0] → n=41 Double Branch  [条件: n=40 Greater Than.Bol]
+        true → n=42 Set Local Variable [局部变量 ← n=39 Get Local Variable.E<1016>]
+          Branch[0] → n=52 Double Branch  [条件: n=51 Less Than.Bol]
+            true → n=53 Set Local Variable [局部变量 ← n=49 Get Local Variable.E<1016>]
+              Branch[0] → n=64 Double Branch  [条件: n=63 Logical AND Operation.Bol]
+                true → n=65 Set Local Variable [局部变量 ← n=60 Get Local Variable.E<1016>]
+                  Branch[0] → n=75 Double Branch  [条件: n=74 Greater Than.Bol]
+                    true → n=76 Activate Fixed-Point Motion Device  [条件: 字面量 True(1)]
+                      Branch[0] → n=95 Double Branch  [条件: n=94 Logical OR Operation.Bol]
+                        true → n=96 Start Global Timer
+                          Branch[0] → n=97 Set Node Graph Variable [变量="fb_ppx"] → n=98 Set Node Graph Variable [变量="fb_ppy"] → n=99 Set Node Graph Variable [变量="fb_ppz"]
+                        false → n=97 Set Node Graph Variable [变量="fb_ppx"]  [条件: 字面量 Default(0)]
+                        (与上方路径合并/循环，不再展开)
+                    false → n=83 Double Branch  [条件: n=82 Greater Than.Bol]
+                      true → n=85 Set Local Variable [局部变量 ← n=81 Get Local Variable.E<1016>]
+                        Branch[0] → n=88 复合:fb_drive_ball (impl图=1610710050)
+                          done → n=95 Double Branch  [条件: n=94 Logical OR Operation.Bol]
+                          (与上方路径合并/循环，不再展开)
+                      false → n=86 Set Local Variable [局部变量 ← n=81 Get Local Variable.E<1016>]
+                        Branch[0] → n=88 复合:fb_drive_ball (impl图=1610710050)
+                        (与上方路径合并/循环，不再展开)
+                false → n=66 Set Local Variable [局部变量 ← n=60 Get Local Variable.E<1016>]
+                  Branch[0] → n=75 Double Branch  [条件: n=74 Greater Than.Bol]
+                  (与上方路径合并/循环，不再展开)
+            false → n=55 Set Local Variable [局部变量 ← n=49 Get Local Variable.E<1016>]
+              Branch[0] → n=64 Double Branch  [条件: n=63 Logical AND Operation.Bol]
+              (与上方路径合并/循环，不再展开)
+        false → n=44 Double Branch  [条件: n=43 Less Than.Bol]
+          true → n=45 Set Local Variable [局部变量 ← n=39 Get Local Variable.E<1016>]
+            Branch[0] → n=52 Double Branch  [条件: n=51 Less Than.Bol]
+            (与上方路径合并/循环，不再展开)
+          false → n=46 Set Local Variable [局部变量 ← n=39 Get Local Variable.E<1016>]
+            Branch[0] → n=52 Double Branch  [条件: n=51 Less Than.Bol]
+            (与上方路径合并/循环，不再展开)
+    false → n=14 Set Local Variable [局部变量 ← n=8 Get Local Variable.E<1016>]
+      Branch[0] → n=17 Set Node Graph Variable [变量="fb_ts"]  [条件: 字面量 Default(0)]
+      (与上方路径合并/循环，不再展开)
+事件: n=100 When Tab Is Selected
+  Branch[0] → n=102 Set Custom Variable [变量="fbc_e"]  [条件: 字面量 Default(0)]
+
+【参数来源】每个节点的输入参数从哪来
+  n=1 系统:监听信号
+    (无参数输入)
+  n=2 Equal
+    R<T>:R<T> ← n=1 复合:监听信号.tag
+    R<T>:R<T> ← 字面量 "G"
+  n=3 Double Branch
+    Bol:Bol ← n=2 Equal.Bol
+  n=4 Print String
+    Str:Str ← 字面量 "fb-goal"
+  n=5 When Global Timer Is Triggered
+    (无参数输入)
+  n=6 Get Self Entity
+    (无参数输入)
+  n=7 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rball_e"
+  n=8 Get Local Variable
+    R<T>:R<T> ← 字面量 {"class":"Unknown","type":"Entity","empty":true}
+  n=9 Query GUID by Entity
+    Ety:Ety ← n=7 Get Custom Variable.R<T>
+  n=10 Equal
+    R<T>:R<T> ← n=9 Query GUID by Entity.Gid
+    R<T>:R<T> ← 字面量 0
+  n=11 Logical NOT Operation
+    Bol:Bol ← n=10 Equal.Bol
+  n=12 Double Branch
+    Bol:Bol ← n=11 Logical NOT Operation.Bol
+  n=13 Set Local Variable
+    E<1016>:E<1016> ← n=8 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=7 Get Custom Variable.R<T>
+  n=14 Set Local Variable
+    E<1016>:E<1016> ← n=8 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=6 Get Self Entity.Ety
+  n=15 Get Current Global Timer Time
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_clk"
+  n=16 Query Timestamp (UTC+0)
+    (无参数输入)
+  n=17 Set Node Graph Variable
+    Str:Str ← 字面量 "fb_ts"
+    R<T>:R<T> ← n=16 Query Timestamp (UTC+0).Int
+    Bol:Bol ← 字面量 Default(0)
+  n=18 Set Node Graph Variable
+    Str:Str ← 字面量 "fb_t_srv"
+    R<T>:R<T> ← n=15 Get Current Global Timer Time.Flt
+    Bol:Bol ← 字面量 Default(0)
+  n=19 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=20 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rpx"
+  n=21 Set Local Variable
+    E<1016>:E<1016> ← n=19 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=20 Get Custom Variable.R<T>
+  n=22 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=23 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rpy"
+  n=24 Set Local Variable
+    E<1016>:E<1016> ← n=22 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=23 Get Custom Variable.R<T>
+  n=25 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=26 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rpz"
+  n=27 Set Local Variable
+    E<1016>:E<1016> ← n=25 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=26 Get Custom Variable.R<T>
+  n=28 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rvx"
+  n=29 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rvy"
+  n=30 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rvz"
+  n=31 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rsx"
+  n=32 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rsy"
+  n=33 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rsz"
+  n=34 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rtrecv"
+  n=35 Create 3D Vector
+    Flt:Flt ← n=19 Get Local Variable.R<T>
+    Flt:Flt ← n=22 Get Local Variable.R<T>
+    Flt:Flt ← n=25 Get Local Variable.R<T>
+  n=36 Create 3D Vector
+    Flt:Flt ← n=28 Get Custom Variable.R<T>
+    Flt:Flt ← n=29 Get Custom Variable.R<T>
+    Flt:Flt ← n=30 Get Custom Variable.R<T>
+  n=37 Create 3D Vector
+    Flt:Flt ← n=31 Get Custom Variable.R<T>
+    Flt:Flt ← n=32 Get Custom Variable.R<T>
+    Flt:Flt ← n=33 Get Custom Variable.R<T>
+  n=38 Subtraction
+    R<T>:R<T> ← n=15 Get Current Global Timer Time.Flt
+    R<T>:R<T> ← n=34 Get Custom Variable.R<T>
+  n=39 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=40 Greater Than
+    R<T>:R<T> ← n=38 Subtraction.R<T>
+    R<T>:R<T> ← 字面量 0.44999998807907104
+  n=41 Double Branch
+    Bol:Bol ← n=40 Greater Than.Bol
+  n=42 Set Local Variable
+    E<1016>:E<1016> ← n=39 Get Local Variable.E<1016>
+    R<T>:R<T> ← 字面量 0.44999998807907104
+  n=43 Less Than
+    R<T>:R<T> ← n=38 Subtraction.R<T>
+    R<T>:R<T> ← 字面量 0
+  n=44 Double Branch
+    Bol:Bol ← n=43 Less Than.Bol
+  n=45 Set Local Variable
+    E<1016>:E<1016> ← n=39 Get Local Variable.E<1016>
+    R<T>:R<T> ← 字面量 0
+  n=46 Set Local Variable
+    E<1016>:E<1016> ← n=39 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=38 Subtraction.R<T>
+  n=47 3D Vector Zoom
+    Vec:Vec ← n=36 Create 3D Vector.Vec
+    Flt:Flt ← n=39 Get Local Variable.R<T>
+  n=48 3D Vector Addition
+    Vec:Vec ← n=35 Create 3D Vector.Vec
+    Vec:Vec ← n=47 3D Vector Zoom.Vec
+  n=49 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=50 Split 3D Vector
+    Vec:Vec ← n=48 3D Vector Addition.Vec
+  n=51 Less Than
+    R<T>:R<T> ← n=50 Split 3D Vector.Flt
+    R<T>:R<T> ← 字面量 0.25
+  n=52 Double Branch
+    Bol:Bol ← n=51 Less Than.Bol
+  n=53 Set Local Variable
+    E<1016>:E<1016> ← n=49 Get Local Variable.E<1016>
+    R<T>:R<T> ← 字面量 0.25
+  n=54 Split 3D Vector
+    Vec:Vec ← n=48 3D Vector Addition.Vec
+  n=55 Set Local Variable
+    E<1016>:E<1016> ← n=49 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=54 Split 3D Vector.Flt
+  n=56 Split 3D Vector
+    Vec:Vec ← n=48 3D Vector Addition.Vec
+  n=57 Split 3D Vector
+    Vec:Vec ← n=48 3D Vector Addition.Vec
+  n=58 Create 3D Vector
+    Flt:Flt ← n=56 Split 3D Vector.Flt
+    Flt:Flt ← n=49 Get Local Variable.R<T>
+    Flt:Flt ← n=57 Split 3D Vector.Flt
+  n=59 Get Custom Variable
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rdur"
+  n=60 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=61 Greater Than
+    R<T>:R<T> ← n=59 Get Custom Variable.R<T>
+    R<T>:R<T> ← 字面量 0.03999999910593033
+  n=62 Less Than
+    R<T>:R<T> ← n=59 Get Custom Variable.R<T>
+    R<T>:R<T> ← 字面量 0.6000000238418579
+  n=63 Logical AND Operation
+    Bol:Bol ← n=61 Greater Than.Bol
+    Bol:Bol ← n=62 Less Than.Bol
+  n=64 Double Branch
+    Bol:Bol ← n=63 Logical AND Operation.Bol
+  n=65 Set Local Variable
+    E<1016>:E<1016> ← n=60 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=59 Get Custom Variable.R<T>
+  n=66 Set Local Variable
+    E<1016>:E<1016> ← n=60 Get Local Variable.E<1016>
+    R<T>:R<T> ← 字面量 0.11999999731779099
+  n=67 Get Entity Location and Rotation
+    Ety:Ety ← n=8 Get Local Variable.R<T>
+  n=68 Get Node Graph Variable
+    Str:Str ← 字面量 "fb_ppx"
+  n=69 Get Node Graph Variable
+    Str:Str ← 字面量 "fb_ppy"
+  n=70 Get Node Graph Variable
+    Str:Str ← 字面量 "fb_ppz"
+  n=71 Create 3D Vector
+    Flt:Flt ← n=68 Get Node Graph Variable.R<T>
+    Flt:Flt ← n=69 Get Node Graph Variable.R<T>
+    Flt:Flt ← n=70 Get Node Graph Variable.R<T>
+  n=72 3D Vector Subtraction
+    Vec:Vec ← n=35 Create 3D Vector.Vec
+    Vec:Vec ← n=71 Create 3D Vector.Vec
+  n=73 3D Vector Modulo Operation
+    Vec:Vec ← n=72 3D Vector Subtraction.Vec
+  n=74 Greater Than
+    R<T>:R<T> ← n=73 3D Vector Modulo Operation.Flt
+    R<T>:R<T> ← 字面量 5
+  n=75 Double Branch
+    Bol:Bol ← n=74 Greater Than.Bol
+  n=76 Activate Fixed-Point Motion Device
+    Ety:Ety ← n=8 Get Local Variable.R<T>
+    Str:Str ← 字面量 "fb_movex"
+    E<1042>:E<1042> ← 字面量 MovementMode_InstantMovement(5500)
+    Flt:Flt ← 字面量 0
+    Vec:Vec ← n=58 Create 3D Vector.Vec
+    Vec:Vec ← 字面量 (0, 0, 0)
+    Bol:Bol ← 字面量 True(1)
+    E<1043>:E<1043> ← 字面量 FixedMotionParameterType_FixedSpeed(5600)
+    Flt:Flt ← n=60 Get Local Variable.R<T>
+  n=77 3D Vector Subtraction
+    Vec:Vec ← n=58 Create 3D Vector.Vec
+    Vec:Vec ← n=67 Get Entity Location and Rotation.Vec
+  n=78 Division
+    R<T>:R<T> ← 字面量 1
+    R<T>:R<T> ← n=60 Get Local Variable.R<T>
+  n=79 3D Vector Zoom
+    Vec:Vec ← n=77 3D Vector Subtraction.Vec
+    Flt:Flt ← n=78 Division.R<T>
+  n=80 3D Vector Modulo Operation
+    Vec:Vec ← n=79 3D Vector Zoom.Vec
+  n=81 Get Local Variable
+    R<T>:R<T> ← 字面量 0
+  n=82 Greater Than
+    R<T>:R<T> ← n=80 3D Vector Modulo Operation.Flt
+    R<T>:R<T> ← 字面量 45
+  n=83 Double Branch
+    Bol:Bol ← n=82 Greater Than.Bol
+  n=84 Division
+    R<T>:R<T> ← 字面量 45
+    R<T>:R<T> ← n=80 3D Vector Modulo Operation.Flt
+  n=85 Set Local Variable
+    E<1016>:E<1016> ← n=81 Get Local Variable.E<1016>
+    R<T>:R<T> ← n=84 Division.R<T>
+  n=86 Set Local Variable
+    E<1016>:E<1016> ← n=81 Get Local Variable.E<1016>
+    R<T>:R<T> ← 字面量 1
+  n=87 3D Vector Zoom
+    Vec:Vec ← n=79 3D Vector Zoom.Vec
+    Flt:Flt ← n=81 Get Local Variable.R<T>
+  n=88 复合:fb_drive_ball (impl图=1610710050)
+    ball:Entity ← n=8 Get Local Variable.R<T>
+    dur:Float ← n=60 Get Local Variable.R<T>
+    vel:Vector ← n=87 3D Vector Zoom.Vec
+    spin:Vector ← n=37 Create 3D Vector.Vec
+    spinEps:Float ← 字面量 0.05000000074505806
+  n=89 3D Vector Modulo Operation
+    Vec:Vec ← n=36 Create 3D Vector.Vec
+  n=90 3D Vector Subtraction
+    Vec:Vec ← n=35 Create 3D Vector.Vec
+    Vec:Vec ← n=67 Get Entity Location and Rotation.Vec
+  n=91 3D Vector Modulo Operation
+    Vec:Vec ← n=90 3D Vector Subtraction.Vec
+  n=92 Greater Than
+    R<T>:R<T> ← n=89 3D Vector Modulo Operation.Flt
+    R<T>:R<T> ← 字面量 0.07999999821186066
+  n=93 Greater Than
+    R<T>:R<T> ← n=91 3D Vector Modulo Operation.Flt
+    R<T>:R<T> ← 字面量 0.25
+  n=94 Logical OR Operation
+    Bol:Bol ← n=92 Greater Than.Bol
+    Bol:Bol ← n=93 Greater Than.Bol
+  n=95 Double Branch
+    Bol:Bol ← n=94 Logical OR Operation.Bol
+  n=96 Start Global Timer
+    Ety:Ety ← n=6 Get Self Entity.Ety
+    Str:Str ← 字面量 "fb_rtick"
+  n=97 Set Node Graph Variable
+    Str:Str ← 字面量 "fb_ppx"
+    R<T>:R<T> ← n=19 Get Local Variable.R<T>
+    Bol:Bol ← 字面量 Default(0)
+  n=98 Set Node Graph Variable
+    Str:Str ← 字面量 "fb_ppy"
+    R<T>:R<T> ← n=22 Get Local Variable.R<T>
+    Bol:Bol ← 字面量 Default(0)
+  n=99 Set Node Graph Variable
+    Str:Str ← 字面量 "fb_ppz"
+    R<T>:R<T> ← n=25 Get Local Variable.R<T>
+    Bol:Bol ← 字面量 Default(0)
+  n=100 When Tab Is Selected
+    (无参数输入)
+  n=101 Query Entity by GUID
+    Gid:Gid ← 字面量 1082130445
+  n=102 Set Custom Variable
+    Ety:Ety ← n=101 Query Entity by GUID.Ety
+    Str:Str ← 字面量 "fbc_e"
+    R<T>:R<T> ← n=100 When Tab Is Selected.Ety
+    Unk:Unk ← 未连线
+    Bol:Bol ← 字面量 Default(0)

@@ -1,0 +1,38 @@
+{
+  "status": "PASS",
+  "sourceSha256": "26b63bae0085ab15f9d0bde9d7d98ca4cb6f215536df141cb2be7ab02b1d8180",
+  "candidateSha256": "fc27f34cbc8964723c3441387ec638deb0e70086cb994e0d9f7d7473715decdc",
+  "size": 925731,
+  "integrationChangedRoots": [
+    10,
+    50
+  ],
+  "changedGraphs": [
+    1073741826,
+    1073741835,
+    1082130436
+  ],
+  "graphStats": [
+    {
+      "id": 1073741826,
+      "nodes": 81,
+      "cycles": 0
+    },
+    {
+      "id": 1073741835,
+      "nodes": 303,
+      "cycles": 0
+    },
+    {
+      "id": 1082130436,
+      "nodes": 1237,
+      "cycles": 0
+    }
+  ],
+  "checkedVariableNames": 166,
+  "cursorPersistentNodes": 3,
+  "externalLuaSha256": "1480265b70c9dfddf257e694866015644fbcefff46514f6f6c285f87b545e7df",
+  "externalLuaBytes": 32307,
+  "bundle": "H:\\@home\\h\\genshin-ts\\.scratch\\football-v2\\evidence\\2026-11-26-repair\\review-package\\1073741827",
+  "proof": "offline candidate structure and Lua identity; live map untouched, engine behavior unverified"
+}

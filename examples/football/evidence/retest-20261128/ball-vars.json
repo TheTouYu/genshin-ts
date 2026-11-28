@@ -1,0 +1,157 @@
+{
+  "entityId": 1077936163,
+  "kind": "entity-custom-variables-list",
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "name": "fb_dur",
+      "type": "float",
+      "value": 0.20000000298023224
+    },
+    {
+      "name": "fb_g",
+      "type": "float",
+      "value": 4
+    },
+    {
+      "name": "fb_e",
+      "type": "float",
+      "value": 0.6499999761581421
+    },
+    {
+      "name": "fb_mu",
+      "type": "float",
+      "value": 0.800000011920929
+    },
+    {
+      "name": "fb_roll",
+      "type": "float",
+      "value": 0.05999999865889549
+    },
+    {
+      "name": "fb_spin",
+      "type": "float",
+      "value": 0.029999999329447746
+    },
+    {
+      "name": "fb_magnus",
+      "type": "float",
+      "value": 0.006000000052154064
+    },
+    {
+      "name": "fb_air",
+      "type": "float",
+      "value": 0.05000000074505806
+    },
+    {
+      "name": "fb_maxv",
+      "type": "float",
+      "value": 22
+    },
+    {
+      "name": "fb_rest",
+      "type": "float",
+      "value": 0.3499999940395355
+    },
+    {
+      "name": "fb_dt",
+      "type": "float",
+      "value": 0.13330000638961792
+    },
+    {
+      "name": "fb_kick",
+      "type": "float",
+      "value": 0.800000011920929
+    },
+    {
+      "name": "fb_drib_kp",
+      "type": "float",
+      "value": 45
+    },
+    {
+      "name": "fb_drib_kd",
+      "type": "float",
+      "value": 12
+    },
+    {
+      "name": "fb_drib_r",
+      "type": "float",
+      "value": 2
+    },
+    {
+      "name": "fb_rpx",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rpy",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rpz",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rvx",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rvy",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rvz",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rsx",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rsy",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rsz",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rtrecv",
+      "type": "float",
+      "value": 0
+    },
+    {
+      "name": "fb_rtick",
+      "type": "int",
+      "value": 0
+    },
+    {
+      "name": "fb_rfreq",
+      "type": "float",
+      "value": 0.11999999731779099
+    },
+    {
+      "name": "fb_rdur",
+      "type": "float",
+      "value": 0.18000000715255737
+    },
+    {
+      "name": "fb_rball_guid",
+      "type": "int",
+      "value": 1077936165
+    },
+    {
+      "name": "fb_rball_e",
+      "type": "entity",
+      "value": 1077936168
+    }
+  ]
+}

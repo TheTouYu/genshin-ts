@@ -2,7 +2,7 @@
 
 > 状态：当前实现（**读数以本文件为准；改动后立刻更新，过期读数比没有更危险**）
 > 来源：只读实测（进程/窗口/门禁/工具自报），每条注明测量时间
-> 最近校验：2026-11-26 21:5x（§一 `gui-agi` 行标迁出、指向权威仓 `TheTouYu/gui-agi`；同日 00:1x：§四 补 git 分支/ssh/冒号文件三条读数、§六 补 11-25 关键提交；2026-11-25：平台已换 Win11 原生，§三 加 `[football]` 迁移读数并订正一行过期读数；`[gui-agi]` / `[sim-2d]` 行未动）
+> 最近校验：2026-11-28（仅更新 `[football]`：票29已部署并结构回读；共享面和别线保留原读数）
 > 读法：先看 §一 找"我这条线的读数在哪" → 只读本文件里属于你那条线的分节，别改别线的
 
 ---
@@ -11,7 +11,7 @@
 
 | 线 id | 断点与现状读数在哪 | 本文件里属于它的分节 |
 |---|---|---|
-| `football` | [`dossiers/football-v3.md`](dossiers/football-v3.md) §三/§五 | §三 标 `[football]` 的行 |
+| `football` | [`dossiers/football-v3.md`](dossiers/football-v3.md) 文末2026-11-28节 | §三 标 `[football]` 的行 |
 | `sim-2d` | [`dossiers/simulator-2d.md`](dossiers/simulator-2d.md) §三/§五 | §三 标 `[sim-2d]` 的行 |
 | `gui-agi` | **已迁出**（11-26，权威仓 `TheTouYu/gui-agi`）：[`dossiers/gui-agi.md`](dossiers/gui-agi.md) §〇；本仓 `.scratch/gui-stack/STATE.md` 是冻结快照 | §二 全部、§三 标 `[gui-agi]` 的行、§五 |
 
@@ -48,7 +48,10 @@
 | `[football]` | 引擎 v3 结构层（`gsts --config gsts.kit3.config.ts --noinject`，exit 0） | kit-loop **979** 节点（原 645）/ test 1123 / render 66（原 118）/ listen 73（原 228）；`GSTS-DUPLICATE-EXEC-INPUT` 全是「多来源同出口」启发式（同来源双写 = 0）；Lua 单测 29 PASS / 0 FAIL | 2026-10-31 18:0x |
 | `[football]` | 行为层（真机试玩日志） | ~~9 份近期日志 `[fb-in]` 命中 0~~（**已过期**：那是读错字段——Lua print 落 f23；2026-10-30 起行为层读数齐备，见 dossier 10-30 节） | 2026-10-29 14:2x，2026-11-25 订正 |
 | `[football]` | 地图 1073741827 迁入 Win11（技能脚本 `deploy-map-dir.ps1` + `maps:resync`；记录 `examples/football/DEPLOY-WIN11-20261125.md`） | 3 文件 SHA 与 Linux 源相等；Save_Level==Temp `4bbdfef4…` 874,585 B；`.gip` 153→194 B（链接 11＋条目 30，其余字节不变）；`gil-header-check` 0 问题；`gil-guard.py --temp` PASS；CLI 回读（脚本 1 / 挂载 1 / UI 81 行 / 图 12·定义 15·实体 27）与源全等 | 2026-11-25 21:11 |
-| `[football]` | 行为层（Win11） | **玩法行为零证据**——引擎 21:26 已加载并回写该图（结构层间接证据：与源仅 42 B 差异、读数全等；`.gip` 条目经引擎重写仍在），但没有该图的试玩日志 | 2026-11-25 21:34 |
+| `[football]` | 行为层（Win11 旧图，修复前证据） | 3513 有物理/载体帧值：实际 `fb_dt=.1333`、`fb_g=4`，旧载体位置恒定；3514 仅打印，不能复现截图那次施力；**不代表新候选行为已验证**。11-25「零日志」读数已被取代 | 2026-11-26 |
+| `[football]` | 修复部署结构层（部署清单 `examples/football/evidence/repair-20261126-compact/manifest.json`） | 实时源 `b40880ec…927cffa5` 874,585 B → 部署 `12d64641…1c0a5935` 925,829 B；保留 root46 42B 编辑器保存差异；Save/Temp 同 SHA；header 0 问题、gil-guard PASS；脚本 guid 1073741825 挂载唯一、外置 32,405 B；三图 81/303/1237 节点；显示球 6168 引用 def 6164 | 2026-11-26 |
+| `[football]` | 施力/载体/UI 定向验证 | 力 28 组数值＋6 组边界、载体 28 组边界通过；UI 四画布×23 热区通过，缺模板负例保留输入。UI 预览为离线渲染；2m 是救援门限，非已测节流边界。**游戏行为与真实场景显示仍待用户重载验收** | 2026-11-26 |
+| `[football]` | 3523反馈修复与三处部署 | Save/Temp `5b705804…aa26ee` 1,073,422B；五图1596/240/103/312/102，255变量节点pin完整/复合0悬空/forest通过；33生产图场景＋七画布通过。旧内核14.955801Hz，dt修至1/15。PC＋手机手感/新负载待验；build/git根锁阻断，18源文件类型检查0诊断，未提交 | 2026-11-28 |
 | `[global]` | `npm run build` / `npm run quicktest` | 未在本轮复跑（本轮只改文档） | 2026-10-24 |
 
 ## 四、机器与常驻服务

@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "graph": 1082130436,
+  "nodes": 1237,
+  "stateBallGuid": 1077936163,
+  "rescueCases": 28,
+  "preservedSkillSlots": 32,
+  "proof": "compiled/read-back structure; gameplay cadence and interruption remain unverified"
+}

@@ -1,0 +1,65 @@
+[fb-in] onstart v5.20261128.coop
+[fb-in] ctl fk_az_xm px=278 py=317 w=40 h=40
+[fb-in] ctl fk_az_xp px=328 py=317 w=40 h=40
+[fb-in] ctl fk_az_ym px=278 py=367 w=40 h=40
+[fb-in] ctl fk_az_yp px=328 py=367 w=40 h=40
+[fb-in] ctl fk_az_zm px=278 py=417 w=40 h=40
+[fb-in] ctl fk_az_zp px=328 py=417 w=40 h=40
+[fb-in] ctl fk_az_sm px=278 py=467 w=40 h=40
+[fb-in] ctl fk_az_sp px=328 py=467 w=40 h=40
+[fb-in] ctl fk_az_p1 px=53 py=512 w=61 h=40
+[fb-in] ctl fk_az_p2 px=122 py=512 w=61 h=40
+[fb-in] ctl fk_az_p3 px=191 py=512 w=61 h=40
+[fb-in] ctl fk_az_p4 px=260 py=512 w=61 h=40
+[fb-in] ctl fk_az_p5 px=328 py=512 w=61 h=40
+[fb-in] ctl fk_az_apply px=86 py=570 w=110 h=47
+[fb-in] ctl fk_az_clear px=208 py=570 w=110 h=47
+[fb-in] ctl fk_az_reset px=321 py=570 w=90 h=47
+[fb-in] ctl fk_az_step px=111 py=625 w=157 h=37
+[fb-in] ctl fk_kick1 px=1875 py=414 w=137 h=37
+[fb-in] ctl fk_kick2 px=2020 py=414 w=137 h=37
+[fb-in] ctl fk_kick3 px=1875 py=454 w=137 h=37
+[fb-in] ctl fk_kick4 px=2020 py=454 w=137 h=37
+[fb-in] ctl fk_kick5 px=1875 py=494 w=137 h=37
+[fb-in] ctl fk_kick6 px=2020 py=494 w=137 h=37
+[fb-in] hud layout canvas=2100x900 nodes=98
+[fb-in] listen KeyboardCraftspersonKey1Down via enum
+[fb-in] listen KeyboardCraftspersonKey2Down via enum
+[fb-in] listen KeyboardCraftspersonKey3Down via enum
+[fb-in] listen KeyboardCraftspersonKey4Down via enum
+[fb-in] listen KeyboardCraftspersonKey5Down via enum
+[fb-in] listen KeyboardCraftspersonKey6Down via enum
+[fb-in] listen KeyboardCraftspersonKey7Down via enum
+[fb-in] listen KeyboardCraftspersonKey8Down via enum
+[fb-in] listen KeyboardCraftspersonKey9Down via enum
+[fb-in] listen KeyboardCraftspersonKey23Down via enum
+[fb-in] listen KeyboardCraftspersonKey24Down via enum
+[fb-in] listen KeyboardCraftspersonKey25Down via enum
+[fb-in] listen KeyboardCraftspersonKey26Down via enum
+[fb-in] listen KeyboardCraftspersonKey27Down via enum
+[fb-in] listen KeyboardCraftspersonKey28Down via enum
+[fb-in] listen KeyboardCraftspersonKey10Down via enum
+[fb-in] zone fk_az_xm armed
+[fb-in] zone fk_az_xp armed
+[fb-in] zone fk_az_ym armed
+[fb-in] zone fk_az_yp armed
+[fb-in] zone fk_az_zm armed
+[fb-in] zone fk_az_zp armed
+[fb-in] zone fk_az_sm armed
+[fb-in] zone fk_az_sp armed
+[fb-in] zone fk_az_p1 armed
+[fb-in] zone fk_az_p2 armed
+[fb-in] zone fk_az_p3 armed
+[fb-in] zone fk_az_p4 armed
+[fb-in] zone fk_az_p5 armed
+[fb-in] zone fk_az_apply armed
+[fb-in] zone fk_az_clear armed
+[fb-in] zone fk_az_reset armed
+[fb-in] zone fk_az_step armed
+[fb-in] zone fk_kick1 armed
+[fb-in] zone fk_kick2 armed
+[fb-in] zone fk_kick3 armed
+[fb-in] zone fk_kick4 armed
+[fb-in] zone fk_kick5 armed
+[fb-in] zone fk_kick6 armed
+[fb-in] listen ok 16/16 zones 23/23

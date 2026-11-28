@@ -14,6 +14,7 @@ assert.ok(parsed.graph.node_count <= 2000, 'graph exceeds the production node bu
 function literal(v) {
   if (v == null) return 0
   if (typeof v !== 'object') return v
+  if (Array.isArray(v)) return v.map(literal)
   if ('value' in v) return literal(v.value)
   if ('id' in v) return v.id
   if ('array' in v) return v.array.map(literal)
@@ -22,7 +23,7 @@ function literal(v) {
 
 // Numeric simulation alone could pass while every read still targets the retired ball.
 // Follow the actual entity wire for all ball inputs, then optionally lock it to the asset manifest.
-const ballSources = ['fb_rpx', 'fb_rpz', 'fb_dt', 'fb_g'].map((name) => {
+const ballSources = ['fb_rpx', 'fb_rpz', 'fb_dt'].map((name) => {
   const reads = [...nodes.values()].filter((n) => n.api === 'Get Custom Variable' &&
     literal(n.inputs.find((p) => p.index === 1)?.value) === name)
   assert.equal(reads.length, 1, `expected exactly one ball read for ${name}`)
@@ -43,7 +44,7 @@ if (process.argv[3] !== undefined) {
   assert.equal(ballGuid, expectedBallGuid, 'force graph reads the wrong ball asset')
 }
 
-function run(key, overrides = {}) {
+function run(key, overrides = {}, state = 1, characterPresent = true) {
   const vars = {
     fb_rpx: 0, fb_rpz: 2, fbvx: 0, fbvz: 0,
     fb_kx: 1, fb_ky: 0, fb_kz: 0, fb_ks: 1, fb_kstep: 1,
@@ -51,6 +52,10 @@ function run(key, overrides = {}) {
     ...overrides
   }
   const locals = new Map()
+  const graphVars = new Map()
+  const players = { 1: {...vars}, 2: {...vars} }
+  players[state] = vars
+  const otherBefore = {...players[state === 1 ? 2 : 1]}
   const writes = []
   let executed = 0
   const input = (n, index) => {
@@ -62,9 +67,16 @@ function run(key, overrides = {}) {
   function evaluate(n, out = 0) {
     const a = (i) => input(n, i)
     switch (n.api) {
-      case '复合:监听信号': return out === 3 ? key : 1
+      case '复合:监听信号': return out === 3 ? key : state
       case 'Query Entity by GUID': return a(0)
-      case 'Get Custom Variable': return vars[a(1)] ?? 0
+      case 'Get Player GUID by Player ID': return a(0)
+      case 'Get Node Graph Variable': return graphVars.get(a(0)) ?? 0
+      case 'Get Custom Variable': return (a(0) === ballGuid ? vars : players[a(0)] ?? {})[a(1)] ?? 0
+      case 'Get All Character Entities of Specified Player': return characterPresent ? [a(0) + 100] : []
+      case 'Get List Length': return a(0).length
+      case 'Get Corresponding Value From List': { const list=a(0), i=a(1); assert(i < list.length, 'unguarded character lookup'); return list[i] }
+      case 'Get Entity Location and Rotation': return [overrides.playerX ?? 0, 0, overrides.playerZ ?? 0]
+      case 'Split 3D Vector': return a(0)[out]
       case 'Get Local Variable': return out === 0 ? n.index : (locals.get(n.index) ?? a(0))
       case 'Create 3D Vector': return [a(0), a(1), a(2)]
       case '3D Vector Modulo Operation': return Math.hypot(...a(0))
@@ -74,6 +86,7 @@ function run(key, overrides = {}) {
       case 'Division': return a(0) / a(1)
       case 'Less Than': return a(0) < a(1)
       case 'Greater Than': return a(0) > a(1)
+      case 'Equal': return a(0) === a(1)
       case 'Logical AND Operation': return Boolean(a(0) && a(1))
       default: throw new Error(`Unsupported data node ${n.api} n${n.index}`)
     }
@@ -87,7 +100,10 @@ function run(key, overrides = {}) {
       branch = cases.indexOf(input(n, 0)) + 1
       // The read tool truncates long display arrays. All tested keys precede the truncation.
     } else if (n.api === 'Set Local Variable') locals.set(input(n, 0), input(n, 1))
+    else if (n.api === 'Set Node Graph Variable') graphVars.set(input(n, 0), input(n, 1))
     else if (n.api === 'Set Custom Variable') {
+      const target = input(n, 0)
+      assert.equal(target, state, 'write must target the sending player')
       const name = input(n, 1)
       const value = input(n, 2)
       vars[name] = value
@@ -97,6 +113,7 @@ function run(key, overrides = {}) {
     for (const connection of flow?.connections ?? []) execute(nodes.get(connection.id))
   }
   execute(listener)
+  assert.deepEqual(players[state === 1 ? 2 : 1], otherBefore, 'other player parameters must stay isolated')
   return { vars, writes, executed }
 }
 
@@ -107,21 +124,23 @@ const near = (actual, expected, label) => assert.ok(
 const results = []
 for (const rawDt of [0.13330000638961792, 1 / 15, 0, -0.1, 0.02, 0.2, 0.3].map(Math.fround)) {
   const dt = rawDt > Math.fround(0.02) && rawDt < Math.fround(0.2) ? rawDt : Math.fround(1 / 15)
-  for (const rawG of [4, 9.8, 0, -1]) {
-    const gravity = rawG > 0.1 ? rawG : 9.8
+  for (const state of [1, 2]) {
     const { vars, writes } = run(7, {
-      fb_dt: rawDt, fb_g: rawG, fb_kx: 1, fb_ky: 0.25, fb_kz: 0.7, fb_ks: 1.4
-    })
+      fb_dt: rawDt, fb_kx: 1, fb_ky: 0.25, fb_kz: 0.7, fb_ks: 1.4
+    }, state)
     // Along +Z, panel +side is -X. Measure the compiled graph's acceleration integral.
     near(vars.fb_fx * 3 * dt, -9.8, 'side delta-v')
-    near((vars.fb_fy - gravity) * 3 * dt, 1.75, 'vertical delta-v')
+    near(vars.fb_fy * 3 * dt, 1.75, 'net vertical delta-v; shared kernel handles gravity once')
     near(vars.fb_fz * 3 * dt, 14, 'forward delta-v')
     assert.equal(vars.fb_f_seq, 1, 'one input must create one pulse')
     assert.deepEqual(writes.map((w) => w.name), ['fb_fx', 'fb_fy', 'fb_fz', 'fb_f_seq'])
-    results.push({ rawDt, rawG, fx: vars.fb_fx, fy: vars.fb_fy, fz: vars.fb_fz })
+    results.push({ rawDt, state, fx: vars.fb_fx, fy: vars.fb_fy, fz: vars.fb_fz })
   }
 }
 assert.equal(run(7, { fb_rpz: 0 }).writes.length, 0, 'coincident player/ball must not divide by zero')
+assert.equal(run(7, {}, 2, false).writes.length, 0, 'no character must not index an empty list')
+const rotated = run(7, {fb_rpx: 2, fb_rpz: 2, playerX: 2, playerZ: 0}, 2)
+near(rotated.vars.fb_fx, 0, 'player-relative direction, not world origin')
 assert.equal(run(32, { fb_kx: 99.8 }).vars.fb_kx, 100, 'axis clamp')
 near(run(37, { fb_ks: 0.2 }).vars.fb_ks, 0.1, 'scale clamp')
 assert.equal(run(39, { fb_kstep: 2 }).vars.fb_kstep, 0, 'step wrap')

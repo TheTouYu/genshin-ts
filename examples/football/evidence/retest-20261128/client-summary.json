@@ -1,0 +1,28 @@
+{
+  "graph": 1082130436,
+  "records": 2716,
+  "seconds": [
+    1,
+    183
+  ],
+  "complete_seconds": 181,
+  "hz_min": 12,
+  "hz_max": 16,
+  "hz_mean": 14.955801104972375,
+  "hz_median": 15,
+  "hz_histogram": {
+    "12": 1,
+    "14": 10,
+    "16": 5,
+    "15": 165
+  },
+  "low_seconds": {
+    "2": 12
+  },
+  "dt_values": {
+    "0.13330000638961792": 2716
+  },
+  "frames_max": 1022,
+  "frames_median": 860.0,
+  "state_packets": 2632
+}

@@ -147,6 +147,10 @@ DSL 写 `whenTabIsSelected` / `whenKeyIsPressed` / `whenEntityInteract` 等输�
   ```
 - 节点图里 `GetCurrentGlobalTimerTime(self, "GlobalTick")` 的 `self` 必须是有该组件的实体；
   挂载图实体与持有组件实体不一致时会静默读空。
+- **节拍回读（2026-11-28 足球候选/真实写回证据）**：改 `fb_rfreq` 一类同名变量后，
+  再用 `assets:global-timers list` 核对真实root12时长；变量只有被显式连线消费才影响计时器。
+  连续数据包只唤醒休眠渲染，运行中倒计时由渲染自身续拍，避免到期前被反复重启。
+  此规则是配置/控制流结论；实际触发Hz与屏幕FPS分别取真实时序证据。
 
 **定时器延迟单位：f.startTimer 用秒、setTimeout 用毫秒（2026-08-27 足球实证，必守）**：
 `f.startTimer(e, name, loop, [延迟])` 的延迟参数单位是**秒**（日志 IN3 实证：push_lock `[0.25]`=250ms）；

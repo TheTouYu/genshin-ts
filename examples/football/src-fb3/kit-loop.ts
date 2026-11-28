@@ -58,6 +58,102 @@ const S_SPINSIGN = 1207959570n // 弧线球侧旋方向（±1，逐次翻转；0
 const S_FSEQ = 1207959569n  // 已消费的 fb_f_seq
 const S_FWIN = 1207959571n  // 剩余脉冲拍数
 const PULSE_TICKS = FORCE_PULSE_TICKS // 与施力面板换算共用一次施力的拍数
+const S_LASTSEQ2 = 1207959585n
+const S_P2X = 1207959586n
+const S_P2Z = 1207959587n
+const S_OWNER = 1207959588n
+const S_FSEQ2 = 1207959589n
+const S_FWIN2 = 1207959590n
+
+// A DSL expression is a live wire, not a stored number. Snapshot values before
+// any of their inputs are overwritten later in the same execution chain.
+function snapshot(f: any, value: any): any {
+  const out = f.localVariable('float')
+  out.set(value)
+  return out.value
+}
+
+// Positive swept-circle discriminant: sqrt(D), not |D|. For a capped 15Hz
+// step D <= 4 * stepLength² * (POST_R+BALL_R)²; 12 Newton steps from max(1,D)
+// keep absolute root error below 0.00025 even at a tangent. Only runs near a post.
+function positiveSqrt(f: any, value: any): any {
+  const root = f.localVariable('float')
+  root.set(1.0)
+  f.doubleBranch(f.greaterThan(value, 1.0), () => { root.set(value) }, () => {})
+  for (let i = 0; i < 12; i++) root.set(f.multiplication(0.5, f.addition(root.value, f.division(value, root.value))))
+  return root.value
+}
+
+// Snapshot both players before selecting an actor. Their position histories must
+// never share a slot: switching possession is not player movement.
+function playerSnapshot(f: any, carrier: any, pVar: string, cVar: string, xSlot: bigint, zSlot: bigint, seqSlot: bigint, dt: any): any {
+  const player = f.localVariable('entity')
+  const char = f.localVariable('entity')
+  player.set(f.getCustomVariable(carrier, pVar).asType('entity'))
+  char.set(f.getCustomVariable(carrier, cVar).asType('entity'))
+  const pos = f.localVariable('vec3')
+  const velocity = f.localVariable('vec3')
+  const seq = f.localVariable('int')
+  const key = f.localVariable('int')
+  const ready = f.localVariable('bool')
+  ready.set(f.logicalAndOperation(f.queryIfEntityIsOnTheField(player.value), f.queryIfEntityIsOnTheField(char.value)))
+  pos.set(f.create3dVector(f.querySkillVariableValue(xSlot), 0.0, f.querySkillVariableValue(zSlot)))
+  velocity.set(f.create3dVector(0.0, 0.0, 0.0))
+  seq.set(0n)
+  key.set(0n)
+  f.doubleBranch(ready.value, () => {
+    pos.set(f.getEntityLocation(char.value))
+    seq.set(f.getCustomVariable(player.value, 'fb_seq').asType('int'))
+    key.set(f.getCustomVariable(player.value, 'fb_key').asType('int'))
+    const s = f.split3dVector(pos.value)
+    const delta = f.localVariable('vec3')
+    delta.set(f.create3dVector(f.subtraction(s.xComponent, f.querySkillVariableValue(xSlot)), 0.0, f.subtraction(s.zComponent, f.querySkillVariableValue(zSlot))))
+    f.doubleBranch(f.logicalAndOperation(f.greaterThan(f.querySkillVariableValue(S_INIT), 0.5), f.lessThan(f._3dVectorModuloOperation(delta.value), PLAYER_JUMP)), () => {
+      velocity.set(f._3dVectorZoom(f.division(1.0, dt), delta.value))
+      const speed = f._3dVectorModuloOperation(velocity.value)
+      f.doubleBranch(f.greaterThan(speed, PLAYER_SPEED_CAP), () => {
+        velocity.set(f._3dVectorZoom(f.division(PLAYER_SPEED_CAP, speed), velocity.value))
+      }, () => {})
+    }, () => {})
+    f.setSkillVariable(xSlot, s.xComponent)
+    f.setSkillVariable(zSlot, s.zComponent)
+  }, () => {})
+  const last = f.localVariable('int')
+  last.set(f.dataTypeConversion(f.querySkillVariableValue(seqSlot), 'int'))
+  f.doubleBranch(f.logicalAndOperation(ready.value, f.lessThan(seq.value, last.value)), () => {
+    last.set(0n)
+    f.setSkillVariable(seqSlot, 0.0)
+  }, () => {})
+  return { player: player.value, char: char.value, pos: pos.value, velocity: velocity.value, ready: ready.value, seq: seq.value, key: key.value, last: last.value }
+}
+
+function playerForce(f: any, player: any, seqSlot: bigint, winSlot: bigint): any {
+  const force = f.localVariable('vec3')
+  const win = f.localVariable('int')
+  force.set(f.create3dVector(0.0, 0.0, 0.0))
+  win.set(0n)
+  f.doubleBranch(f.queryIfEntityIsOnTheField(player), () => {
+    const seq = f.localVariable('int')
+    seq.set(f.getCustomVariable(player, 'fb_f_seq').asType('int'))
+    const last = f.dataTypeConversion(f.querySkillVariableValue(seqSlot), 'int')
+    const prev = f.dataTypeConversion(f.querySkillVariableValue(winSlot), 'int')
+    f.doubleBranch(f.logicalNotOperation(f.equal(seq.value, last)), () => {
+      win.set(PULSE_TICKS)
+      f.setSkillVariable(seqSlot, f.dataTypeConversion(seq.value, 'float'))
+    }, () => {
+      f.doubleBranch(f.greaterThan(prev, 0n), () => { win.set(f.subtraction(prev, 1n)) }, () => {})
+    })
+    f.doubleBranch(f.greaterThan(win.value, 0n), () => {
+      force.set(f.create3dVector(
+        f.getCustomVariable(player, 'fb_fx').asType('float'),
+        f.getCustomVariable(player, 'fb_fy').asType('float'),
+        f.getCustomVariable(player, 'fb_fz').asType('float')
+      ))
+    }, () => {})
+  }, () => {})
+  f.setSkillVariable(winSlot, f.dataTypeConversion(win.value, 'float'))
+  return { force: force.value, win: win.value }
+}
 
 // 物理参数槽（首拍从球实体读一次，之后只用技能变量）
 const S_P_G = 1207959572n
@@ -221,124 +317,63 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   const carrierEV = f.localVariable('entity')
   carrierEV.set(f.queryEntityByGuid(CARRIER_GUID))
   const carrierE = carrierEV.value
-  const srvX = f.getCustomVariable(carrierE, 'fbvx').asType('float')
-  const srvZ = f.getCustomVariable(carrierE, 'fbvz').asType('float')
-  const charE = f.getCustomVariable(carrierE, 'fbc_e').asType('entity')
-  // 优先级（2026-10-31 翻面）：**客户端读角色实体 > 服务端写变量 > 冻结上一拍**。
-  // 理由：服务端写→客户端读至少晚 1 拍（0.133s）；`fbc_e` 是服务端在玩家选中球选项卡时写一次的
-  // **角色实体句柄**，客户端拿 `getEntityLocation` 每拍自己读 = 0 延时（20008 白名单允许
-  // getEntityLocation，但不允许 getCurrentCharacter / getCharacterEntityOfSpecifiedPlayer，
-  // 所以句柄只能由服务端给一次，位置查询搬到客户端）。
-  // 两个来源都失效时**冻结上一拍位置**，绝不回 0：回 0 会让带球目标点跳到中圈、把球吸走。
+  const p1 = playerSnapshot(f, carrierE, 'fb_player1_e', 'fbc_e', S_PPX, S_PPZ, S_LASTSEQ, dt.value)
+  const p2 = playerSnapshot(f, carrierE, 'fb_player2_e', 'fb_char2_e', S_P2X, S_P2Z, S_LASTSEQ2, dt.value)
+  const actorId = f.localVariable('int')
+  actorId.set(1n)
+  const ballPos = f.create3dVector(f.querySkillVariableValue(S_BX), 0.0, f.querySkillVariableValue(S_BZ))
+  const p1s = f.split3dVector(p1.pos)
+  const p2s = f.split3dVector(p2.pos)
+  const d1 = f._3dVectorModuloOperation(f._3dVectorSubtraction(ballPos, f.create3dVector(p1s.xComponent, 0.0, p1s.zComponent)))
+  const d2 = f._3dVectorModuloOperation(f._3dVectorSubtraction(ballPos, f.create3dVector(p2s.xComponent, 0.0, p2s.zComponent)))
+  f.doubleBranch(f.logicalAndOperation(p2.ready, f.logicalOrOperation(f.logicalNotOperation(p1.ready), f.lessThan(d2, d1))), () => { actorId.set(2n) }, () => {})
+  // Explicit actions take priority; simultaneous pending mailboxes alternate.
+  const pending1 = f.logicalAndOperation(p1.ready, f.greaterThan(p1.seq, p1.last))
+  const pending2 = f.logicalAndOperation(p2.ready, f.greaterThan(p2.seq, p2.last))
+  f.doubleBranch(pending1, () => {
+    actorId.set(1n)
+    f.doubleBranch(f.logicalAndOperation(pending2, f.equal(f.querySkillVariableValue(S_OWNER), 1.0)), () => { actorId.set(2n) }, () => {})
+  }, () => { f.doubleBranch(pending2, () => { actorId.set(2n) }, () => {}) })
+  const activePlayer = f.localVariable('entity')
+  const activeChar = f.localVariable('entity')
+  const pPos = f.localVariable('vec3')
+  const pVel = f.localVariable('vec3')
+  const posSrc = f.localVariable('int')
+  const drv = f.localVariable('int')
+  const keyV = f.localVariable('int')
+  const lastSeqV = f.localVariable('int')
+  posSrc.set(0n)
+  f.doubleBranch(f.equal(actorId.value, 2n), () => {
+    activePlayer.set(p2.player); activeChar.set(p2.char); pPos.set(p2.pos); pVel.set(p2.velocity)
+    drv.set(p2.seq); keyV.set(p2.key); lastSeqV.set(p2.last)
+    f.doubleBranch(p2.ready, () => { posSrc.set(1n) }, () => {})
+  }, () => {
+    activePlayer.set(p1.player); activeChar.set(p1.char); pPos.set(p1.pos); pVel.set(p1.velocity)
+    drv.set(p1.seq); keyV.set(p1.key); lastSeqV.set(p1.last)
+    f.doubleBranch(p1.ready, () => { posSrc.set(1n) }, () => {})
+  })
   const pPxV = f.localVariable('float')
   const pPzV = f.localVariable('float')
-  pPxV.set(f.querySkillVariableValue(S_PPX))
-  pPzV.set(f.querySkillVariableValue(S_PPZ))
-  const posSrc = f.localVariable('int')
-  posSrc.set(0n)
-  // 判据用**官方节点**「查询实体是否在场」（`queryIfEntityIsOnTheField`：角色实体即使倒下也算在场）。
-  // 曾经的错误：用 `queryGuidByEntity(charE) != 0` 当有效性——角色实体是运行时动态初始化的，
-  // GUID 恒 0（D724/PKC 口径），于是客户端直读整条被废掉；也错在拿位置量级当判据（玩家站在
-  // 原点时位置就是 (0,0)，那是真值不是垃圾）。
-  const charOK = f.queryIfEntityIsOnTheField(charE)
-  f.doubleBranch(
-    charOK,
-    () => {
-      const cLoc = f.split3dVector(f.getEntityLocation(charE))
-      pPxV.set(cLoc.xComponent)
-      pPzV.set(cLoc.zComponent)
-      posSrc.set(1n)
-    },
-    () => {}
-  )
-  const srvLen = f._3dVectorModuloOperation(f.create3dVector(srvX, 0.0, srvZ))
-  f.doubleBranch(
-    f.logicalAndOperation(f.equal(posSrc.value, 0n), f.greaterThan(srvLen, 0.01)),
-    () => {
-      pPxV.set(srvX)
-      pPzV.set(srvZ)
-      posSrc.set(2n)
-    },
-    () => {}
-  )
-
-  // 玩家速度：位置差分 / dt（服务端每拍写 ⇒ 不存在隔拍混叠；单拍位移过大判瞬移）
-  const pdx = f.subtraction(pPxV.value, f.querySkillVariableValue(S_PPX))
-  const pdz = f.subtraction(pPzV.value, f.querySkillVariableValue(S_PPZ))
-  const pstep = f._3dVectorModuloOperation(f.create3dVector(pdx, 0.0, pdz))
   const vpxV = f.localVariable('float')
   const vpzV = f.localVariable('float')
-  f.doubleBranch(
-    f.logicalAndOperation(
-      f.greaterThan(f.querySkillVariableValue(S_INIT), 0.5),
-      f.lessThan(pstep, PLAYER_JUMP)
-    ),
-    () => {
-      vpxV.set(f.division(pdx, dt.value))
-      vpzV.set(f.division(pdz, dt.value))
-    },
-    () => {
-      vpxV.set(0.0)
-      vpzV.set(0.0)
-    }
-  )
-  // 速度限幅（瞬移以外的异常大速度也不许把球带飞）
-  const pSpdRaw = f._3dVectorModuloOperation(f.create3dVector(vpxV.value, 0.0, vpzV.value))
-  f.doubleBranch(
-    f.greaterThan(pSpdRaw, PLAYER_SPEED_CAP),
-    () => {
-      const k = f.division(PLAYER_SPEED_CAP, pSpdRaw)
-      vpxV.set(f.multiplication(vpxV.value, k))
-      vpzV.set(f.multiplication(vpzV.value, k))
-    },
-    () => {}
-  )
-  f.setSkillVariable(S_PPX, pPxV.value)
-  f.setSkillVariable(S_PPZ, pPzV.value)
-
-  // ═════════════ 4. 输入：按键票（服务端写载体 fb_seq/fb_key）═══════════════════════════
-  const seqStd = f.getCustomVariable(carrierE, 'fb_seq').asType('int')
-  const drv = f.localVariable('int')
-  drv.set(seqStd)
-  // ⚠️ 性能物化（同上）：keyRaw 被 10 个 doubleBranch 比较 + 多处消费 ⇒ 直接内联会执行 10 次
-  //    跨实体 getCustomVariable（实测日志每拍 10 次）。必须先落局部变量再读。
-  const keyV = f.localVariable('int')
-  keyV.set(f.getCustomVariable(carrierE, 'fb_key').asType('int'))
-  const keyRaw = keyV.value
-  // ⚠️ 多消费点必须物化：kickNow 在「动作分支 / 踢球自旋 / 拦截 / 带球助力」四处被消费，
-  //   而本图会在动作分支里写回 S_LASTSEQ。数据节点是**执行到才求值**的——若 kickNow 直接
-  //   引用 `querySkillVariableValue(S_LASTSEQ)`，后三处会读到刚写入的新值 ⇒ 恒 false。
-  //   实测指纹：踢球当拍自旋块被跳过，球速 10m/s 但 spin 恒 (0,0,0)，落地靠摩擦才转起来。
-  const lastSeqV = f.localVariable('int')
-  lastSeqV.set(f.dataTypeConversion(f.querySkillVariableValue(S_LASTSEQ), 'int'))
+  pPxV.set(f.split3dVector(pPos.value).xComponent)
+  pPzV.set(f.split3dVector(pPos.value).zComponent)
+  vpxV.set(f.split3dVector(pVel.value).xComponent)
+  vpzV.set(f.split3dVector(pVel.value).zComponent)
+  const pstep = f.multiplication(f._3dVectorModuloOperation(pVel.value), dt.value)
   const kickNow = f.greaterThan(drv.value, lastSeqV.value)
-
-  // 外部施力通道（载体变量，单位质量力 m/s²）
-  // ⚠️ 做成**脉冲**：服务端每次施力会把 fb_f_seq 自增；内核只在该序号变化后的 PULSE_TICKS 拍内
-  //    真的施加，其余拍当作 0。教训（日志 3454）：外力常驻会让球在滚动/飞行中一直加速——
-  //    实测 vx 从 −3.6 线性涨到 −17.76（−8 m/s²），肉眼就是"球自己往左飘"。
-  const extFx = f.getCustomVariable(carrierE, 'fb_fx').asType('float')
-  const extFy = f.getCustomVariable(carrierE, 'fb_fy').asType('float')
-  const extFz = f.getCustomVariable(carrierE, 'fb_fz').asType('float')
-  const fSeqNow = f.getCustomVariable(carrierE, 'fb_f_seq').asType('int') // 已是 int，别再转（int→int 被拒）
-  const fSeqLast = f.dataTypeConversion(f.querySkillVariableValue(S_FSEQ), 'int')
-  const fWinLast = f.dataTypeConversion(f.querySkillVariableValue(S_FWIN), 'int')
+  f.doubleBranch(f.logicalNotOperation(kickNow), () => { keyV.set(0n) }, () => {})
+  const keyRaw = keyV.value
+  const force1 = playerForce(f, p1.player, S_FSEQ, S_FWIN)
+  const force2 = playerForce(f, p2.player, S_FSEQ2, S_FWIN2)
+  const ext = f.localVariable('vec3')
+  ext.set(f._3dVectorAddition(force1.force, force2.force))
+  const extS = f.split3dVector(ext.value)
+  const extFx = extS.xComponent
+  const extFy = extS.yComponent
+  const extFz = extS.zComponent
   const fWin = f.localVariable('int')
-  f.doubleBranch(
-    f.logicalNotOperation(f.equal(fSeqNow, fSeqLast)),
-    () => {
-      fWin.set(PULSE_TICKS)
-      f.setSkillVariable(S_FSEQ, f.dataTypeConversion(fSeqNow, 'float'))
-    },
-    () => {
-      f.doubleBranch(
-        f.greaterThan(fWinLast, 0n),
-        () => { fWin.set(f.subtraction(fWinLast, 1n)) },
-        () => { fWin.set(0n) }
-      )
-    }
-  )
-  f.setSkillVariable(S_FWIN, f.dataTypeConversion(fWin.value, 'float'))
+  fWin.set(f.addition(force1.win, force2.win))
 
   // ═════════════ 5. 状态读入（技能变量 = 唯一真值）═══════════════════════════════════════
   const bx = f.localVariable('float')
@@ -354,6 +389,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   const inited = f.localVariable('float')
   const goalFlag = f.localVariable('int')
   const resetFlag = f.localVariable('int')
+  const teleportFlag = f.localVariable('int')
   bx.set(f.querySkillVariableValue(S_BX))
   by.set(f.querySkillVariableValue(S_BY))
   bz.set(f.querySkillVariableValue(S_BZ))
@@ -367,10 +403,11 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   inited.set(f.querySkillVariableValue(S_INIT))
   goalFlag.set(0n)
   resetFlag.set(0n)
+  teleportFlag.set(0n)
 
   // ═════════════ 6. 初始化：球放玩家前方 1.5m，静止 ═══════════════════════════════════════
   f.doubleBranch(
-    f.lessThan(inited.value, 0.5),
+    f.logicalAndOperation(f.lessThan(inited.value, 0.5), f.equal(posSrc.value, 1n)),
     () => {
       bx.set(pPxV.value)
       by.set(GROUND_Y)
@@ -383,6 +420,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       wz.set(0.0)
       mode.set(4n)
       f.setSkillVariable(S_INIT, 1.0)
+      teleportFlag.set(1n)
     },
     () => {}
   )
@@ -417,7 +455,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     )
   )
   f.doubleBranch(
-    f.logicalAndOperation(f.logicalNotOperation(warm), f.logicalNotOperation(restNow)),
+    f.logicalAndOperation(f.equal(posSrc.value, 1n), f.logicalAndOperation(f.logicalNotOperation(warm), f.logicalNotOperation(restNow))),
     () => {
       // ═══════════ 7. 架势：玩家速度向量与瞄准方向 ═══════════
       const pSpd = f._3dVectorModuloOperation(f.create3dVector(vpxV.value, 0.0, vpzV.value))
@@ -426,7 +464,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       const dirZ = f.division(bpz, f.addition(distBP, 0.0001))
       // 瞄准 = **角色朝向**（用户 2026-10-31 口径）：把 (0,0,1) 绕 Y 旋 yaw 度得到世界前向。
       // 兜底：yaw 无效（0 且球在身后）时退回「玩家→球」，避免开局朝向未就绪时踢空。
-      const yawDeg = f.getCustomVariable(carrierE, 'fb_yaw').asType('float')
+      const yawDeg = f.split3dVector(f.getEntityRotation(activeChar.value)).yComponent
       const fwdV = f._3dVectorRotation(
         f.create3dVector(0.0, 0.0, 1.0),
         f.create3dVector(0.0, yawDeg, 0.0)
@@ -438,7 +476,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       // ⚠️ 边界夹在**内核侧**（面板图只累加不夹）：实测连按 14 次 +0.2 → powT=3.8，
       //    水平冲量 38 m/s 被限速夹到 18，而自旋按 38 算（152 rad/s，纯滚动只需 72）
       //    ⇒ 接触点滑移 20 m/s，摩擦把滑移转成动能，球越跑越快（实测 vz 17.99→19.01）。
-      const powRaw = f.getCustomVariable(carrierE, 'fb_t_pow').asType('float')
+      const powRaw = f.getCustomVariable(activePlayer.value, 'fb_t_pow').asType('float')
       const powT = f.localVariable('float')
       f.doubleBranch(
         f.lessThan(powRaw, POW_MIN),
@@ -453,8 +491,8 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       )
       // S6（2026-11-02 用户「粒度不够」）：右偏 m/s 改**角度制** fb_t_ang（度，面板每次 ±5°）。
       // 旧 fb_t_right 是"右轴×偏移速度"，偏多少取决于球速，观感不线性；角度制直转踢球方向。
-      const angT = f.getCustomVariable(carrierE, 'fb_t_ang').asType('float')
-      const offU = f.getCustomVariable(carrierE, 'fb_t_up').asType('float')
+      const angT = f.getCustomVariable(activePlayer.value, 'fb_t_ang').asType('float')
+      const offU = f.getCustomVariable(activePlayer.value, 'fb_t_up').asType('float')
       f.doubleBranch(
         f.greaterThan(f._3dVectorModuloOperation(fwdV), 0.5),
         () => {
@@ -617,7 +655,10 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
               )
             }
           )
-          f.setSkillVariable(S_LASTSEQ, f.dataTypeConversion(drv.value, 'float'))
+          f.doubleBranch(f.equal(actorId.value, 2n), () => {
+            f.setSkillVariable(S_LASTSEQ2, f.dataTypeConversion(drv.value, 'float'))
+          }, () => { f.setSkillVariable(S_LASTSEQ, f.dataTypeConversion(drv.value, 'float')) })
+          f.setSkillVariable(S_OWNER, f.dataTypeConversion(actorId.value, 'float'))
         },
         () => {}
       )
@@ -684,8 +725,9 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           // 把高速球猛烈弹回=「抽射后稳定复现的缺帧瞬移」，渲染层三次修复均未打中）。
           // 新语义：球撞身体=截停挡下（e=0.2 反射×25% 保留）：21m/s 入射 → ~1m/s
           // 掉脚边，真实足球「挡球」而非「弹床」。
-          vx.set(f.multiplication(f.subtraction(vx.value, f.multiplication(f.multiplication(vDotN, 1.2), nX)), 0.25))
-          vz.set(f.multiplication(f.subtraction(vz.value, f.multiplication(f.multiplication(vDotN, 1.2), nZ)), 0.25))
+          const bodyDot = snapshot(f, vDotN)
+          vx.set(f.multiplication(f.subtraction(vx.value, f.multiplication(f.multiplication(bodyDot, 1.2), nX)), 0.25))
+          vz.set(f.multiplication(f.subtraction(vz.value, f.multiplication(f.multiplication(bodyDot, 1.2), nZ)), 0.25))
           vy.set(f.multiplication(vy.value, 0.5))
         },
         () => {}
@@ -700,7 +742,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
         f.greaterThan(fWin.value, 0n),
         () => {
           accX.set(extFx)
-          accY.set(f.subtraction(extFy, G))
+          accY.set(extFy) // one shared gravity compensation during a force window
           accZ.set(extFz)
         },
         () => {
@@ -724,7 +766,13 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       // 修1（差分塌缩防护）：vpx 是分量差分，玩家掉头那 1-2 拍位置先减速再反向 ⇒ pSpd 塌到
       // ≈0 ⇒ 旧门 ballSpd<pSpd+3 在转身瞬间关门、助力断供——球被摩擦拖住而玩家已变向加速，
       // 距离塌到腿下（每次变向一次「跟不上」）。修法：门用 2 拍滑动最大值
-      const pSpdLast = f.querySkillVariableValue(S_PSPD1)
+      const pSpdLastV = f.localVariable('float')
+      pSpdLastV.set(pSpd)
+      f.doubleBranch(f.equal(f.querySkillVariableValue(1207959591n), f.dataTypeConversion(actorId.value, 'float')), () => {
+        pSpdLastV.set(f.querySkillVariableValue(S_PSPD1))
+      }, () => {})
+      const pSpdLast = pSpdLastV.value
+      f.setSkillVariable(1207959591n, f.dataTypeConversion(actorId.value, 'float'))
       const pSpdHold = f.division(
         f.addition(
           f.addition(pSpd, pSpdLast),
@@ -740,7 +788,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       //    pSpd+clamp(差距·CATCH_K, 0.5, 3.0)，方向指向玩家位置（不是面朝）。
       //    离线仿真 touch-dribble-sim.mjs：周期 1.08s、距离 0.5~2.4m、球不失联。
       // ② 原地停球：玩家几乎站定（pSpd<0.8）球又慢又近 ⇒ 软弹簧停到面朝前 0.9m。
-      const behindP = f.greaterThan(pPxV.value, bx.value)
+      const behindP = f.lessThan(f.addition(f.multiplication(bpx, vpxV.value), f.multiplication(bpz, vpzV.value)), 0.0)
       const pxSide = f.subtraction(pPxV.value, bx.value)
       const pzSide = f.subtraction(pPzV.value, bz.value)
       const gapLen = f._3dVectorModuloOperation(f.create3dVector(pxSide, 0.0, pzSide))
@@ -806,32 +854,16 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
               )
             ),
             () => {
-              const target = f.addition(pPxV.value, f.multiplication(aimX.value, DRIB_AHEAD_PARK))
-              const err = f.subtraction(target, bx.value)
-              // 2026-11-17 单侧弹簧（票 27 #4 带球回头）：球越过停球目标（err<0）时
-              // 不回拉——dv 钳 ≥0，靠摩擦自然停。旧双侧弹簧把前方的球往玩家身前拖
-              // =「玩家停了球往回走」。加速度=(0−vx)/0.32 仍把它减速到停。
-              const dv = f.localVariable('float')
-              f.doubleBranch(f.greaterThan(f.multiplication(err, 0.45), 1.5),
-                () => { dv.set(1.5) },
-                () => {
-                  f.doubleBranch(f.lessThan(f.multiplication(err, 0.45), 0.0),
-                    () => { dv.set(0.0) },
-                    () => { dv.set(f.multiplication(err, 0.45)) })
-                })
-              // z 向用 aimZ 同式
-              const targetZ = f.addition(pPzV.value, f.multiplication(aimZ.value, DRIB_AHEAD_PARK))
-              const errZ = f.subtraction(targetZ, bz.value)
-              const dvz = f.localVariable('float')
-              f.doubleBranch(f.greaterThan(f.multiplication(errZ, 0.45), 1.5),
-                () => { dvz.set(1.5) },
-                () => {
-                  f.doubleBranch(f.lessThan(f.multiplication(errZ, 0.45), 0.0),
-                    () => { dvz.set(0.0) },
-                    () => { dvz.set(f.multiplication(errZ, 0.45)) })
-                })
-              accX.set(f.addition(accX.value, f.division(f.subtraction(dv.value, vx.value), 0.32)))
-              accZ.set(f.addition(accZ.value, f.division(f.subtraction(dvz.value, vz.value), 0.32)))
+              // Clamp along the facing direction, rather than world +X/+Z.
+              // A stationary player facing -X/-Z must park the ball just as +X/+Z.
+              const along = f.addition(f.multiplication(bpx, aimX.value), f.multiplication(bpz, aimZ.value))
+              const desiredRaw = f.multiplication(f.subtraction(DRIB_AHEAD_PARK, along), 0.45)
+              const desired = f.localVariable('float')
+              f.doubleBranch(f.lessThan(desiredRaw, 0.0), () => { desired.set(0.0) }, () => {
+                f.doubleBranch(f.greaterThan(desiredRaw, 1.5), () => { desired.set(1.5) }, () => { desired.set(desiredRaw) })
+              })
+              accX.set(f.addition(accX.value, f.division(f.subtraction(f.multiplication(aimX.value, desired.value), vx.value), 0.32)))
+              accZ.set(f.addition(accZ.value, f.division(f.subtraction(f.multiplication(aimZ.value, desired.value), vz.value), 0.32)))
               ctrlActive.set(1n)
             },
             () => {}
@@ -875,9 +907,9 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       // ═══════════ 10. 积分：v += a·dt → 空气阻力 → 限速 → x += v̄·dt ═══════════
       // 位置用「施力前/后速度平均」（二阶）：纯重力下等价于 x += v·dt + ½a·dt²，
       // 15Hz 的弹道高度误差从 22% 降到 ~2%（旧实现半隐式欧拉，每次弹跳都偏矮）。
-      const vxPre = vx.value
-      const vyPre = vy.value
-      const vzPre = vz.value
+      const vxPre = snapshot(f, vx.value)
+      const vyPre = snapshot(f, vy.value)
+      const vzPre = snapshot(f, vz.value)
       vx.set(f.addition(vx.value, f.multiplication(accX.value, dt.value)))
       vy.set(f.addition(vy.value, f.multiplication(accY.value, dt.value)))
       vz.set(f.addition(vz.value, f.multiplication(accZ.value, dt.value)))
@@ -894,7 +926,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       f.doubleBranch(
         f.greaterThan(spPre, f.querySkillVariableValue(S_P_MAXV)),
         () => {
-          const kMax = f.division(f.querySkillVariableValue(S_P_MAXV), spPre)
+          const kMax = snapshot(f, f.division(f.querySkillVariableValue(S_P_MAXV), spPre))
           vx.set(f.multiplication(vx.value, kMax))
           vy.set(f.multiplication(vy.value, kMax))
           vz.set(f.multiplication(vz.value, kMax))
@@ -902,10 +934,9 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
         () => {}
       )
       // 位置快照（TOI / 门线穿越都用它），速度保持不变
-      const bx0 = bx.value
-      const by0 = by.value
-      const bz0 = bz.value
-      const vyIn = vy.value
+      const bx0 = snapshot(f, bx.value)
+      const by0 = snapshot(f, by.value)
+      const bz0 = snapshot(f, bz.value)
       const halfDt = f.multiplication(dt.value, 0.5)
       bx.set(f.addition(bx0, f.multiplication(f.addition(vxPre, vx.value), halfDt)))
       by.set(f.addition(by0, f.multiplication(f.addition(vyPre, vy.value), halfDt)))
@@ -918,10 +949,12 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       contact.set(0n)
       const belowGround = f.lessThan(by.value, GROUND_Y)
       const vyAbs = f._3dVectorModuloOperation(f.create3dVector(0.0, vy.value, 0.0))
-      const hardHit = f.logicalAndOperation(
+      const hardHitV = f.localVariable('bool')
+      hardHitV.set(f.logicalAndOperation(
         belowGround,
         f.logicalAndOperation(f.lessThan(vy.value, 0.0), f.greaterThan(vyAbs, SETTLE_VY))
-      )
+      ))
+      const hardHit = hardHitV.value
       f.doubleBranch(
         hardHit,
         () => {
@@ -993,8 +1026,8 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           )
           const gamma = f.localVariable('float')
           f.doubleBranch(f.greaterThan(gRaw, 1.0), () => { gamma.set(1.0) }, () => { gamma.set(gRaw) })
-          const aD = f.division(f.multiplication(gamma.value, sx), -3.5)
-          const bD = f.division(f.multiplication(gamma.value, sz), -3.5)
+          const aD = snapshot(f, f.division(f.multiplication(gamma.value, sx), -3.5))
+          const bD = snapshot(f, f.division(f.multiplication(gamma.value, sz), -3.5))
           vx.set(f.addition(vx.value, aD))
           vz.set(f.addition(vz.value, bD))
           wx.set(f.addition(wx.value, f.division(f.multiplication(-2.5, bD), BALL_R)))
@@ -1057,8 +1090,8 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
       const absX0 = f._3dVectorModuloOperation(f.create3dVector(bx0, 0.0, 0.0))
       const postReach = f.addition(POST_R, BALL_R)
       const reach2 = f.multiplication(postReach, postReach)
-      const stepX = f.subtraction(absX, absX0)
-      const stepZ = f.subtraction(bz.value, bz0)
+      const stepX = snapshot(f, f.subtraction(absX, absX0))
+      const stepZ = snapshot(f, f.subtraction(bz.value, bz0))
       const stepSq = f.addition(f.multiplication(stepX, stepX), f.multiplication(stepZ, stepZ))
       const hasStep = f.greaterThan(stepSq, 0.000001)
       const belowBar = f.lessThan(by.value, f.addition(GOAL_H, postReach))
@@ -1086,11 +1119,12 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           f.logicalAndOperation(hasStep, belowBar)
         ),
         () => {
-          const sqrtD = f._3dVectorModuloOperation(f.create3dVector(discP, 0.0, 0.0))
+          const sqrtD = positiveSqrt(f, discP)
           const tRaw = f.division(
             f.subtraction(f.multiplication(bP, -1.0), sqrtD),
             f.multiplication(2.0, stepSq)
           )
+          f.doubleBranch(f.logicalAndOperation(f.greaterThanOrEqualTo(tRaw, 0.0), f.lessThanOrEqualTo(tRaw, 1.0)), () => {
           const tHit = f.localVariable('float')
           f.doubleBranch(
             f.lessThan(tRaw, 0.0),
@@ -1106,12 +1140,12 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           const cX = f.addition(postX, f.multiplication(tHit.value, stepX))
           const cZ = f.addition(p0zP, f.multiplication(tHit.value, stepZ))
           const distC = f._3dVectorModuloOperation(f.create3dVector(cX, 0.0, cZ))
-          const nX = f.division(cX, f.addition(distC, 0.0001))
-          const nZ = f.division(cZ, f.addition(distC, 0.0001))
+          const nX = snapshot(f, f.division(cX, f.addition(distC, 0.0001)))
+          const nZ = snapshot(f, f.division(cZ, f.addition(distC, 0.0001)))
           bx.set(f.multiplication(sgnX.value, f.addition(PITCH_X, f.multiplication(nX, postReach))))
           bz.set(f.addition(GOAL_HALF, f.multiplication(nZ, postReach)))
           const vxM = f.multiplication(sgnX.value, vx.value)
-          const vn = f.addition(f.multiplication(vxM, nX), f.multiplication(vz.value, nZ))
+          const vn = snapshot(f, f.addition(f.multiplication(vxM, nX), f.multiplication(vz.value, nZ)))
           f.doubleBranch(
             f.lessThan(vn, 0.0),
             () => {
@@ -1120,6 +1154,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
             },
             () => {}
           )
+          }, () => {})
         },
         () => {}
       )
@@ -1140,11 +1175,12 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           f.logicalAndOperation(hasStep, belowBar)
         ),
         () => {
-          const sqrtD = f._3dVectorModuloOperation(f.create3dVector(discN, 0.0, 0.0))
+          const sqrtD = positiveSqrt(f, discN)
           const tRaw = f.division(
             f.subtraction(f.multiplication(bN, -1.0), sqrtD),
             f.multiplication(2.0, stepSq)
           )
+          f.doubleBranch(f.logicalAndOperation(f.greaterThanOrEqualTo(tRaw, 0.0), f.lessThanOrEqualTo(tRaw, 1.0)), () => {
           const tHit = f.localVariable('float')
           f.doubleBranch(
             f.lessThan(tRaw, 0.0),
@@ -1160,12 +1196,12 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
           const cX = f.addition(postX, f.multiplication(tHit.value, stepX))
           const cZ = f.addition(p0zN, f.multiplication(tHit.value, stepZ))
           const distC = f._3dVectorModuloOperation(f.create3dVector(cX, 0.0, cZ))
-          const nX = f.division(cX, f.addition(distC, 0.0001))
-          const nZ = f.division(cZ, f.addition(distC, 0.0001))
+          const nX = snapshot(f, f.division(cX, f.addition(distC, 0.0001)))
+          const nZ = snapshot(f, f.division(cZ, f.addition(distC, 0.0001)))
           bx.set(f.multiplication(sgnX.value, f.addition(PITCH_X, f.multiplication(nX, postReach))))
           bz.set(f.addition(f.multiplication(GOAL_HALF, -1.0), f.multiplication(nZ, postReach)))
           const vxM = f.multiplication(sgnX.value, vx.value)
-          const vn = f.addition(f.multiplication(vxM, nX), f.multiplication(vz.value, nZ))
+          const vn = snapshot(f, f.addition(f.multiplication(vxM, nX), f.multiplication(vz.value, nZ)))
           f.doubleBranch(
             f.lessThan(vn, 0.0),
             () => {
@@ -1174,6 +1210,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
             },
             () => {}
           )
+          }, () => {})
         },
         () => {}
       )
@@ -1341,7 +1378,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     () => {
       const relX = f.subtraction(bx.value, pPxV.value)
       const relZ = f.subtraction(bz.value, pPzV.value)
-      const relLen = f.addition(f._3dVectorModuloOperation(f.create3dVector(relX, 0.0, relZ)), 0.0001)
+      const relLen = snapshot(f, f.addition(f._3dVectorModuloOperation(f.create3dVector(relX, 0.0, relZ)), 0.0001))
       const dirXV = f.localVariable('float')
       const dirZV = f.localVariable('float')
       dirXV.set(f.division(relX, relLen))
@@ -1360,6 +1397,9 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     () => {}
   )
 
+  f.doubleBranch(f.logicalOrOperation(f.equal(resetFlag.value, 1n), f.equal(goalFlag.value, 1n)), () => {
+    teleportFlag.set(1n)
+  }, () => {})
   // ═════════════ 19. 写回自持槽（唯一真值）═══════════════════════════════════════════════
   f.setSkillVariable(S_BX, bx.value)
   f.setSkillVariable(S_BY, by.value)
@@ -1424,7 +1464,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
         f.create3dVector(bx.value, by.value, bz.value),
         f.create3dVector(vx.value, vy.value, vz.value),
         f.create3dVector(wx.value, wy.value, wz.value),
-        mode.value
+        f.addition(mode.value, f.multiplication(teleportFlag.value, 16n))
       )
     },
     () => {}

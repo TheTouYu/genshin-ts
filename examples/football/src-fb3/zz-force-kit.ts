@@ -12,14 +12,15 @@
 // 量纲（设计 §1）：Δv = (FORCE_PULSE_TICKS × 有效 fb_dt) × F_net。
 //   1 单位 x/z·s=1 ⇒ 10 m/s；1 单位 y·s=1 ⇒ 5 m/s 净上（接触/阻力/限速前）。
 //   施力前读球参数，按内核同源有效范围回退；不再假定 dt=0.04、g=9.8。
-//   fb_g 是内核开局缓存参数，编辑器改重力后须重载地图，两个消费方才使用同一值。
+//   此图只发布玩家的净施力；重力由唯一内核统一处理，双人同时施力也只补偿一次。
 // ⚠️ clamp（x/y/z ±100，s 0.1~10）必须与 fb-input.lua 的 FK 镜像完全一致（aimPanel 漂移教训）。
 import { g } from 'genshin-ts/runtime/core'
+import { entityLiteral } from 'genshin-ts/runtime/value'
+import { inputPlayer } from './players.js'
 
 import { KitSignal } from './signals.js'
-import { DT_DEFAULT, DT_MAX, DT_MIN, FORCE_PULSE_TICKS, G_DEFAULT, G_MIN } from './physics-step.js'
+import { DT_DEFAULT, DT_MAX, DT_MIN, FORCE_PULSE_TICKS } from './physics-step.js'
 
-const CARRIER = 1082130445n
 const BALL = 1077936163n
 
 // 面板输入的目标速度增量；加速度由本次脉冲模拟时长反算。
@@ -32,7 +33,7 @@ const S_MIN = 0.1
 const S_MAX = 10.0
 
 function clampSet(f: any, name: string, raw: any, lo: number, hi: number): void {
-  const c = f.queryEntityByGuid(CARRIER)
+  const c = f.get('fb_actor')
   const clamped = f.localVariable('float')
   f.doubleBranch(
     f.lessThan(raw, lo),
@@ -49,12 +50,12 @@ function clampSet(f: any, name: string, raw: any, lo: number, hi: number): void 
 }
 
 function getF(f: any, name: string): any {
-  return f.getCustomVariable(f.queryEntityByGuid(CARRIER), name).asType('float')
+  return f.getCustomVariable(f.get('fb_actor'), name).asType('float')
 }
 
 // 当前步进值（fb_kstep int → 0.1/1/10；int 等值比较用 lessThan 链避免等值节点缺口）
 function stepVal(f: any): any {
-  const ks = f.getCustomVariable(f.queryEntityByGuid(CARRIER), 'fb_kstep').asType('int')
+  const ks = f.getCustomVariable(f.get('fb_actor'), 'fb_kstep').asType('int')
   const out = f.localVariable('float')
   f.doubleBranch(
     f.lessThan(ks, 1n),
@@ -76,7 +77,7 @@ function bumpStep(f: any, name: string, sign: number, lo: number, hi: number): v
 }
 
 function writeForce(f: any, fx: any, fy: any, fz: any): void {
-  const c = f.queryEntityByGuid(CARRIER)
+  const c = f.get('fb_actor')
   f.setCustomVariable(c, 'fb_fx', fx, false)
   f.setCustomVariable(c, 'fb_fy', fy, false)
   f.setCustomVariable(c, 'fb_fz', fz, false)
@@ -85,13 +86,13 @@ function writeForce(f: any, fx: any, fy: any, fz: any): void {
 // 脉冲：写力 + 自增序号（内核靠序号变化开 3 拍窗口）
 function pulse(f: any, fx: any, fy: any, fz: any): void {
   writeForce(f, fx, fy, fz)
-  const c = f.queryEntityByGuid(CARRIER)
+  const c = f.get('fb_actor')
   const seq = f.getCustomVariable(c, 'fb_f_seq').asType('int')
   f.setCustomVariable(c, 'fb_f_seq', f.addition(seq, 1n), false)
 }
 
 function setKit(f: any, x: number, y: number, z: number, s: number): void {
-  const c = f.queryEntityByGuid(CARRIER)
+  const c = f.get('fb_actor')
   f.setCustomVariable(c, 'fb_kx', x, false)
   f.setCustomVariable(c, 'fb_ky', y, false)
   f.setCustomVariable(c, 'fb_kz', z, false)
@@ -102,8 +103,14 @@ function setKit(f: any, x: number, y: number, z: number, s: number): void {
 //   û = normalize(球位−玩家位) 水平；ŝ = (−dz, dx)/len（z>0=连线左侧，设计 §9 复测项）
 function applyForce(f: any): void {
   const ball = f.queryEntityByGuid(BALL)
-  const dx = f.subtraction(f.getCustomVariable(ball, 'fb_rpx').asType('float'), getF(f, 'fbvx'))
-  const dz = f.subtraction(f.getCustomVariable(ball, 'fb_rpz').asType('float'), getF(f, 'fbvz'))
+  const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(f.get('fb_actor'))
+  f.doubleBranch(f.greaterThan(f.getListLength(chars), 0n), () => {
+  const char = f.getCorrespondingValueFromList(chars, 0n)
+  const location = f.localVariable('vec3')
+  location.set(f.getEntityLocationAndRotation(char).location)
+  const components = f.split3dVector(location.value)
+  const dx = f.subtraction(f.getCustomVariable(ball, 'fb_rpx').asType('float'), components.xComponent)
+  const dz = f.subtraction(f.getCustomVariable(ball, 'fb_rpz').asType('float'), components.zComponent)
   const len = f._3dVectorModuloOperation(f.create3dVector(dx, 0.0, dz))
   f.doubleBranch(
     f.lessThan(len, 0.05),
@@ -115,13 +122,6 @@ function applyForce(f: any): void {
         f.logicalAndOperation(f.greaterThan(dtRaw, DT_MIN), f.lessThan(dtRaw, DT_MAX)),
         () => { dt.set(dtRaw) },
         () => { dt.set(DT_DEFAULT) }
-      )
-      const gravityRaw = f.getCustomVariable(ball, 'fb_g').asType('float')
-      const gravity = f.localVariable('float')
-      f.doubleBranch(
-        f.greaterThan(gravityRaw, G_MIN),
-        () => { gravity.set(gravityRaw) },
-        () => { gravity.set(G_DEFAULT) }
       )
       const pulseDuration = f.multiplication(dt.value, Number(FORCE_PULSE_TICKS))
       const hScale = f.localVariable('float')
@@ -141,14 +141,16 @@ function applyForce(f: any): void {
       const sideZ = f.multiplication(kz, sz)
       const fx = f.multiplication(hScale.value, f.multiplication(ks, f.addition(fwdX, sideX)))
       const fz = f.multiplication(hScale.value, f.multiplication(ks, f.addition(fwdZ, sideZ)))
-      const fy = f.addition(gravity.value, f.multiplication(vScale, f.multiplication(ky, ks)))
+      const fy = f.multiplication(vScale, f.multiplication(ky, ks))
       pulse(f, fx, fy, fz)
     }
   )
+  }, () => {})
 }
 
-g.server({ id: 1073741835, name: '_GSTS_forceKit' })
+g.server({ id: 1073741835, name: '_GSTS_forceKit', variables: { fb_actor: new entityLiteral(0) } })
   .onSignal(KitSignal.fb_input, (evt: any, f: any) => {
+    f.set('fb_actor', inputPlayer(f, evt.params.state))
     const k = evt.params.key
     f.multipleBranches(k, {
       31: () => { bumpStep(f, 'fb_kx', -1.0, -XYZ_LIM, XYZ_LIM) },
@@ -160,7 +162,7 @@ g.server({ id: 1073741835, name: '_GSTS_forceKit' })
       37: () => { bumpStep(f, 'fb_ks', -1.0, S_MIN, S_MAX) },
       38: () => { bumpStep(f, 'fb_ks', 1.0, S_MIN, S_MAX) },
       39: () => {
-        const c = f.queryEntityByGuid(CARRIER)
+        const c = f.get('fb_actor')
         const ks = f.getCustomVariable(c, 'fb_kstep').asType('int')
         // 注意：f.lessThan 返回节点引脚不是 boolean，禁用 JS 三元（恒真）——必须 doubleBranch
         f.doubleBranch(
@@ -178,7 +180,7 @@ g.server({ id: 1073741835, name: '_GSTS_forceKit' })
       8: () => { writeForce(f, 0.0, 0.0, 0.0) },
       9: () => {
         setKit(f, 1.0, 0.0, 0.0, 1.0)
-        f.setCustomVariable(f.queryEntityByGuid(CARRIER), 'fb_kstep', 1n, false)
+        f.setCustomVariable(f.get('fb_actor'), 'fb_kstep', 1n, false)
       },
       default: () => {}
     })

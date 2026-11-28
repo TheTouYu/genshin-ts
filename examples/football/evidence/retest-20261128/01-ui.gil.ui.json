@@ -1,0 +1,978 @@
+{
+  "controls": [
+    {
+      "id": 1073741825,
+      "name": "默认布局",
+      "layoutId": 0,
+      "category": "template"
+    },
+    {
+      "id": 1073741826,
+      "name": "小地图",
+      "layoutId": 1073741825,
+      "category": "minimap"
+    },
+    {
+      "id": 1073741827,
+      "name": "技能区",
+      "layoutId": 1073741825,
+      "category": "skill-area"
+    },
+    {
+      "id": 1073741828,
+      "name": "队伍信息",
+      "layoutId": 1073741825,
+      "category": "team-info"
+    },
+    {
+      "id": 1073741829,
+      "name": "角色生命值条",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741830,
+      "name": "摇杆",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741831,
+      "name": "造物生命值条",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741832,
+      "name": "退出按钮",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741833,
+      "name": "语音",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741834,
+      "name": "选项卡",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741835,
+      "name": "聊天按钮",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741836,
+      "name": "网络状态",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741837,
+      "name": "挣扎按钮",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741838,
+      "name": "语音聊天按钮",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741839,
+      "name": "语音聊天提示队列",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741851,
+      "name": "fb-host",
+      "layoutId": 1073741825,
+      "category": "control"
+    },
+    {
+      "id": 1073741840,
+      "name": "",
+      "layoutId": 0,
+      "category": "container"
+    },
+    {
+      "id": 1073741841,
+      "name": "",
+      "layoutId": 0,
+      "category": "container"
+    },
+    {
+      "id": 1073741842,
+      "name": "",
+      "layoutId": 0,
+      "category": "container"
+    },
+    {
+      "id": 1073741843,
+      "name": "ClientUIRootHierarchyRoot",
+      "layoutId": 0,
+      "category": "template"
+    },
+    {
+      "id": 1073741844,
+      "name": "ClientUIPrototypeHierarchyRoot",
+      "layoutId": 0,
+      "category": "template"
+    },
+    {
+      "id": 1073741863,
+      "name": "容器节点",
+      "layoutId": 0,
+      "category": "template"
+    },
+    {
+      "id": 1073741866,
+      "name": "hud_title",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741867,
+      "name": "hud_k1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741868,
+      "name": "hud_k2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741869,
+      "name": "hud_k3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741870,
+      "name": "hud_k4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741871,
+      "name": "hud_k5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741872,
+      "name": "hud_k6",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741873,
+      "name": "hud_score",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741874,
+      "name": "hud_timer",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741875,
+      "name": "hud_toast",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741876,
+      "name": "hud_state",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742500,
+      "name": "fk_title",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742501,
+      "name": "fk_status",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742502,
+      "name": "fk_vx",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742503,
+      "name": "fk_vy",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742504,
+      "name": "fk_vz",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742505,
+      "name": "fk_vs",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742506,
+      "name": "fk_xm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742507,
+      "name": "fk_xp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742508,
+      "name": "fk_ym",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742509,
+      "name": "fk_yp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742510,
+      "name": "fk_zm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742511,
+      "name": "fk_zp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742512,
+      "name": "fk_sm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742513,
+      "name": "fk_sp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742514,
+      "name": "fk_p1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742515,
+      "name": "fk_p2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742516,
+      "name": "fk_p3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742517,
+      "name": "fk_p4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742518,
+      "name": "fk_p5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742519,
+      "name": "fk_apply",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742520,
+      "name": "fk_clear",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742521,
+      "name": "fk_reset",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742522,
+      "name": "fk_step",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742523,
+      "name": "fk_az_xm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742524,
+      "name": "fk_az_xp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742525,
+      "name": "fk_az_ym",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742526,
+      "name": "fk_az_yp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742527,
+      "name": "fk_az_zm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742528,
+      "name": "fk_az_zp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742529,
+      "name": "fk_az_sm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742530,
+      "name": "fk_az_sp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742531,
+      "name": "fk_az_p1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742532,
+      "name": "fk_az_p2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742533,
+      "name": "fk_az_p3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742534,
+      "name": "fk_az_p4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742535,
+      "name": "fk_az_p5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742536,
+      "name": "fk_az_apply",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742537,
+      "name": "fk_az_clear",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742538,
+      "name": "fk_az_reset",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742539,
+      "name": "fk_az_step",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742540,
+      "name": "fk_kick1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742541,
+      "name": "fk_kick2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742542,
+      "name": "fk_kick3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742543,
+      "name": "fk_kick4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742544,
+      "name": "fk_kick5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742545,
+      "name": "fk_kick6",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073742546,
+      "name": "hud_plate_template",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741845,
+      "name": "_plate_score",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741846,
+      "name": "_plate_force",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741847,
+      "name": "_plate_force_head",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741848,
+      "name": "_force_tab_mid",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741849,
+      "name": "_force_tab_left",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741850,
+      "name": "_force_tab_right",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741852,
+      "name": "_plate_row_x",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741853,
+      "name": "_plate_row_y",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741854,
+      "name": "_plate_row_z",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741855,
+      "name": "_plate_row_s",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741856,
+      "name": "_bg_fk_xm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741857,
+      "name": "_bg_fk_xp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741858,
+      "name": "_bg_fk_ym",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741859,
+      "name": "_bg_fk_yp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741860,
+      "name": "_bg_fk_zm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741861,
+      "name": "_bg_fk_zp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741862,
+      "name": "_bg_fk_sm",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741864,
+      "name": "_bg_fk_sp",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741865,
+      "name": "_bg_fk_p1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741877,
+      "name": "_bg_fk_p2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741878,
+      "name": "_bg_fk_p3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741879,
+      "name": "_bg_fk_p4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741880,
+      "name": "_bg_fk_p5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741881,
+      "name": "_bg_fk_apply",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741882,
+      "name": "_bg_fk_clear",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741883,
+      "name": "_bg_fk_reset",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741884,
+      "name": "_bg_fk_step",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741885,
+      "name": "_bg_hud_k1",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741886,
+      "name": "_bg_hud_k2",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741887,
+      "name": "_bg_hud_k3",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741888,
+      "name": "_bg_hud_k4",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741889,
+      "name": "_bg_hud_k5",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741890,
+      "name": "_bg_hud_k6",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741891,
+      "name": "_force_help",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741892,
+      "name": "_axis_x",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741893,
+      "name": "_axis_y",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741894,
+      "name": "_axis_z",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741895,
+      "name": "_axis_s",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741896,
+      "name": "_force_limit",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741897,
+      "name": "_fold",
+      "layoutId": 1073741863,
+      "category": "control"
+    },
+    {
+      "id": 1073741898,
+      "name": "_fold_hit",
+      "layoutId": 1073741863,
+      "category": "control"
+    }
+  ],
+  "added": [
+    {
+      "name": "_plate_score",
+      "id": 1073741845,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_force",
+      "id": 1073741846,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_force_head",
+      "id": 1073741847,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_force_tab_mid",
+      "id": 1073741848,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_force_tab_left",
+      "id": 1073741849,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_force_tab_right",
+      "id": 1073741850,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_row_x",
+      "id": 1073741852,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_row_y",
+      "id": 1073741853,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_row_z",
+      "id": 1073741854,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_plate_row_s",
+      "id": 1073741855,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_xm",
+      "id": 1073741856,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_xp",
+      "id": 1073741857,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_ym",
+      "id": 1073741858,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_yp",
+      "id": 1073741859,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_zm",
+      "id": 1073741860,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_zp",
+      "id": 1073741861,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_sm",
+      "id": 1073741862,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_sp",
+      "id": 1073741864,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_p1",
+      "id": 1073741865,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_p2",
+      "id": 1073741877,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_p3",
+      "id": 1073741878,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_p4",
+      "id": 1073741879,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_p5",
+      "id": 1073741880,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_apply",
+      "id": 1073741881,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_clear",
+      "id": 1073741882,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_reset",
+      "id": 1073741883,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_fk_step",
+      "id": 1073741884,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k1",
+      "id": 1073741885,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k2",
+      "id": 1073741886,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k3",
+      "id": 1073741887,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k4",
+      "id": 1073741888,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k5",
+      "id": 1073741889,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_bg_hud_k6",
+      "id": 1073741890,
+      "kind": "image",
+      "source": 1073742546
+    },
+    {
+      "name": "_force_help",
+      "id": 1073741891,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_axis_x",
+      "id": 1073741892,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_axis_y",
+      "id": 1073741893,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_axis_z",
+      "id": 1073741894,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_axis_s",
+      "id": 1073741895,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_force_limit",
+      "id": 1073741896,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_fold",
+      "id": 1073741897,
+      "kind": "text",
+      "source": 1073741866
+    },
+    {
+      "name": "_fold_hit",
+      "id": 1073741898,
+      "kind": "cursor",
+      "source": 1073742539
+    }
+  ]
+}

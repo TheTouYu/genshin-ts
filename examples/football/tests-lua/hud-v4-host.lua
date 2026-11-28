@@ -36,26 +36,22 @@ local function control(name, kind, prefab)
 end
 for i, name in ipairs(names) do
   local kind = name == 'hud_plate_template' and 'image' or ((name:find('fk_az_', 1, true) or name:find('fk_kick', 1, true)) and 'cursor' or 'text')
+  assert(HUD_ASSET_NAMES[name], 'not in candidate GIL: ' .. name)
   HUD.controls[name] = control(name, kind, i)
 end
+for name, kind in pairs(HUD_PREPLACED) do HUD.controls[name] = control(name, kind, 0) end
 HUD.host = { showCursor = false }
 function HUD.host:GetChild(name) return HUD.controls[name] end
 function HUD.host:AddKeyEventListener(ev, fn) HUD.listeners[ev] = fn end
 script = { object = HUD.host }
 Enum = { TextHorizontalAlignment = { Left = 'Left', Middle = 'Middle' }, TextVerticalAlignment = { Middle = 'Middle' },
-  ImageSource = { StaticReference = 'StaticReference' }, CursorEventType = {}, KeyEventType = {} }
+  CustomVariableEntityType = {PlayerSelf='PlayerSelf'}, ImageSource = { StaticReference = 'StaticReference' }, CursorEventType = {}, KeyEventType = {} }
 for _, name in ipairs({ 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }) do Enum.CursorEventType[name] = name end
 for i = 1, 28 do local name = 'KeyboardCraftspersonKey' .. i .. 'Down'; Enum.KeyEventType[name] = name end
 game = {}
 function game.GetUICanvasSize() return WIDTH, HEIGHT end
-function game.InstantiateClientUIControl(index)
-  local source
-  for _, c in pairs(HUD.controls) do if c.prefabIndex == index then source = c; break end end
-  assert(source, 'unknown prototype')
-  HUD.nextId = HUD.nextId + 1
-  local c = control('instance' .. HUD.nextId, source.kind, index)
-  return c
-end
+function game.InstantiateClientUIControl() error('layout instances are not registered templates') end
+function game.GetGlobalCustomVariableValue(kind, name) assert(kind == 'PlayerSelf' and name == 'fb_pid'); return HUD.pid or 1 end
 function game.DestroyClientUIControl(c) move(c, false); c.destroyed = true end
 function game.PlayAudio2D(id) HUD.audio[#HUD.audio + 1] = id end
 function game.ServerSignal(name)
@@ -67,6 +63,7 @@ end
 function print(msg) HUD.logs[#HUD.logs + 1] = tostring(msg) end
 function hudClick(c, event)
   assert(c, 'missing click control')
+  assert(c.x and c.y and c.x > -5000 and c.y > -5000, 'offscreen control cannot receive pointer input')
   for _, fn in ipairs(c.events[event or 'CursorClick'] or {}) do fn() end
 end
 function hudFindText(value)
@@ -76,10 +73,10 @@ local function quote(v) return '"' .. tostring(v):gsub('\\', '\\\\'):gsub('"', '
 function hudExport()
   local arr = {}
   for _, c in ipairs(HUD.order) do
-    if c.x and c.y and c.x > -5000 and c.y > -5000 and c.kind ~= 'cursor' then
+    if c.x and c.y and c.x > -5000 and c.y > -5000 then
       arr[#arr + 1] = '{"kind":' .. quote(c.kind) .. ',"name":' .. quote(c.name) .. ',"text":' .. quote(c.text) ..
         ',"x":' .. c.x .. ',"y":' .. c.y .. ',"w":' .. (c.w or 0) .. ',"h":' .. (c.h or 0) .. ',"fs":' .. c.fontSize ..
-        ',"color":' .. (c.kind == 'image' and (c.imageColor or 0) or c.fontColor) .. ',"align":' .. quote(c.horizontalAlignment or 'Middle') .. '}'
+        ',"imageId":' .. (c.imageId or 0) .. ',"color":' .. (c.kind == 'image' and (c.imageColor or 0) or c.fontColor) .. ',"align":' .. quote(c.horizontalAlignment or 'Middle') .. '}'
     end
   end
   return '{"width":' .. WIDTH .. ',"height":' .. HEIGHT .. ',"controls":[' .. table.concat(arr, ',') .. ']}'

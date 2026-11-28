@@ -1,0 +1,177 @@
+rec0: [fb-in] onstart v4.20261126.compact
+rec1: [fb-in] layout fail instance _plate_score source=hud_plate_template nil
+rec2: [fb-in] layout fail instance _plate_force source=hud_plate_template nil
+rec3: [fb-in] layout fail instance _plate_force_head source=hud_plate_template nil
+rec4: [fb-in] layout fail instance _force_tab_mid source=hud_plate_template nil
+rec5: [fb-in] layout fail instance _force_tab_left source=hud_plate_template nil
+rec6: [fb-in] layout fail instance _force_tab_right source=hud_plate_template nil
+rec7: [fb-in] layout fail instance _force_help source=hud_title nil
+rec8: [fb-in] hud-miss _force_help
+rec9: [fb-in] layout fail instance _plate_row_x source=hud_plate_template nil
+rec10: [fb-in] layout fail instance _axis_x source=hud_title nil
+rec11: [fb-in] hud-miss _axis_x
+rec12: [fb-in] layout fail instance _bg_fk_xm source=hud_plate_template nil
+rec13: [fb-in] ctl fk_az_xm px=278 py=317 w=39 h=39
+rec14: [fb-in] layout fail instance _bg_fk_xp source=hud_plate_template nil
+rec15: [fb-in] ctl fk_az_xp px=328 py=317 w=39 h=39
+rec16: [fb-in] layout fail instance _plate_row_y source=hud_plate_template nil
+rec17: [fb-in] layout fail instance _axis_y source=hud_title nil
+rec18: [fb-in] hud-miss _axis_y
+rec19: [fb-in] layout fail instance _bg_fk_ym source=hud_plate_template nil
+rec20: [fb-in] ctl fk_az_ym px=278 py=367 w=39 h=39
+rec21: [fb-in] layout fail instance _bg_fk_yp source=hud_plate_template nil
+rec22: [fb-in] ctl fk_az_yp px=328 py=367 w=39 h=39
+rec23: [fb-in] layout fail instance _plate_row_z source=hud_plate_template nil
+rec24: [fb-in] layout fail instance _axis_z source=hud_title nil
+rec25: [fb-in] hud-miss _axis_z
+rec26: [fb-in] layout fail instance _bg_fk_zm source=hud_plate_template nil
+rec27: [fb-in] ctl fk_az_zm px=278 py=417 w=39 h=39
+rec28: [fb-in] layout fail instance _bg_fk_zp source=hud_plate_template nil
+rec29: [fb-in] ctl fk_az_zp px=328 py=417 w=39 h=39
+rec30: [fb-in] layout fail instance _plate_row_s source=hud_plate_template nil
+rec31: [fb-in] layout fail instance _axis_s source=hud_title nil
+rec32: [fb-in] hud-miss _axis_s
+rec33: [fb-in] layout fail instance _bg_fk_sm source=hud_plate_template nil
+rec34: [fb-in] ctl fk_az_sm px=278 py=467 w=39 h=39
+rec35: [fb-in] layout fail instance _bg_fk_sp source=hud_plate_template nil
+rec36: [fb-in] ctl fk_az_sp px=328 py=467 w=39 h=39
+rec37: [fb-in] layout fail instance _bg_fk_p1 source=hud_plate_template nil
+rec38: [fb-in] ctl fk_az_p1 px=53 py=512 w=61 h=39
+rec39: [fb-in] layout fail instance _bg_fk_p2 source=hud_plate_template nil
+rec40: [fb-in] ctl fk_az_p2 px=122 py=512 w=61 h=39
+rec41: [fb-in] layout fail instance _bg_fk_p3 source=hud_plate_template nil
+rec42: [fb-in] ctl fk_az_p3 px=191 py=512 w=61 h=39
+rec43: [fb-in] layout fail instance _bg_fk_p4 source=hud_plate_template nil
+rec44: [fb-in] ctl fk_az_p4 px=259 py=512 w=61 h=39
+rec45: [fb-in] layout fail instance _bg_fk_p5 source=hud_plate_template nil
+rec46: [fb-in] ctl fk_az_p5 px=328 py=512 w=61 h=39
+rec47: [fb-in] layout fail instance _bg_fk_apply source=hud_plate_template nil
+rec48: [fb-in] ctl fk_az_apply px=86 py=569 w=109 h=47
+rec49: [fb-in] layout fail instance _bg_fk_clear source=hud_plate_template nil
+rec50: [fb-in] ctl fk_az_clear px=208 py=569 w=109 h=47
+rec51: [fb-in] layout fail instance _bg_fk_reset source=hud_plate_template nil
+rec52: [fb-in] ctl fk_az_reset px=321 py=569 w=89 h=47
+rec53: [fb-in] layout fail instance _bg_fk_step source=hud_plate_template nil
+rec54: [fb-in] ctl fk_az_step px=111 py=624 w=157 h=37
+rec55: [fb-in] layout fail instance _force_limit source=hud_title nil
+rec56: [fb-in] hud-miss _force_limit
+rec57: [fb-in] layout fail instance _bg_hud_k1 source=hud_plate_template nil
+rec58: [fb-in] ctl fk_kick1 px=2854 py=789 w=137 h=37
+rec59: [fb-in] layout fail instance _bg_hud_k2 source=hud_plate_template nil
+rec60: [fb-in] ctl fk_kick2 px=2999 py=789 w=137 h=37
+rec61: [fb-in] layout fail instance _bg_hud_k3 source=hud_plate_template nil
+rec62: [fb-in] ctl fk_kick3 px=2854 py=829 w=137 h=37
+rec63: [fb-in] layout fail instance _bg_hud_k4 source=hud_plate_template nil
+rec64: [fb-in] ctl fk_kick4 px=2999 py=829 w=137 h=37
+rec65: [fb-in] layout fail instance _bg_hud_k5 source=hud_plate_template nil
+rec66: [fb-in] ctl fk_kick5 px=2854 py=869 w=137 h=37
+rec67: [fb-in] layout fail instance _bg_hud_k6 source=hud_plate_template nil
+rec68: [fb-in] ctl fk_kick6 px=2999 py=869 w=137 h=37
+rec69: [fb-in] layout fail instance _fold source=hud_title nil
+rec70: [fb-in] layout fail instance _fold_hit source=fk_az_step nil
+rec71: [fb-in] hud-miss _fold
+rec72: [fb-in] hud layout canvas=3079x899 nodes=98
+rec73: [fb-in] listen KeyboardCraftspersonKey1Down via enum
+rec74: [fb-in] listen KeyboardCraftspersonKey2Down via enum
+rec75: [fb-in] listen KeyboardCraftspersonKey3Down via enum
+rec76: [fb-in] listen KeyboardCraftspersonKey4Down via enum
+rec77: [fb-in] listen KeyboardCraftspersonKey5Down via enum
+rec78: [fb-in] listen KeyboardCraftspersonKey6Down via enum
+rec79: [fb-in] listen KeyboardCraftspersonKey7Down via enum
+rec80: [fb-in] listen KeyboardCraftspersonKey8Down via enum
+rec81: [fb-in] listen KeyboardCraftspersonKey9Down via enum
+rec82: [fb-in] listen KeyboardCraftspersonKey23Down via enum
+rec83: [fb-in] listen KeyboardCraftspersonKey24Down via enum
+rec84: [fb-in] listen KeyboardCraftspersonKey25Down via enum
+rec85: [fb-in] listen KeyboardCraftspersonKey26Down via enum
+rec86: [fb-in] listen KeyboardCraftspersonKey27Down via enum
+rec87: [fb-in] listen KeyboardCraftspersonKey28Down via enum
+rec88: [fb-in] listen KeyboardCraftspersonKey10Down via enum
+rec89: [fb-in] zone fk_az_xm armed
+rec90: [fb-in] zone fk_az_xp armed
+rec91: [fb-in] zone fk_az_ym armed
+rec92: [fb-in] zone fk_az_yp armed
+rec93: [fb-in] zone fk_az_zm armed
+rec94: [fb-in] zone fk_az_zp armed
+rec95: [fb-in] zone fk_az_sm armed
+rec96: [fb-in] zone fk_az_sp armed
+rec97: [fb-in] zone fk_az_p1 armed
+rec98: [fb-in] zone fk_az_p2 armed
+rec99: [fb-in] zone fk_az_p3 armed
+rec100: [fb-in] zone fk_az_p4 armed
+rec101: [fb-in] zone fk_az_p5 armed
+rec102: [fb-in] zone fk_az_apply armed
+rec103: [fb-in] zone fk_az_clear armed
+rec104: [fb-in] zone fk_az_reset armed
+rec105: [fb-in] zone fk_az_step armed
+rec106: [fb-in] zone fk_kick1 armed
+rec107: [fb-in] zone fk_kick2 armed
+rec108: [fb-in] zone fk_kick3 armed
+rec109: [fb-in] zone fk_kick4 armed
+rec110: [fb-in] zone fk_kick5 armed
+rec111: [fb-in] zone fk_kick6 armed
+rec112: [fb-in] listen ok 16/16 zones 23/23
+rec1068: [fb-in] key 1
+rec1196: [fb-in] key 1
+rec1260: [fb-in] key 1
+rec1377: [fb-in] key 1
+rec1428: [fb-in] key 2
+rec1534: [fb-in] key 2
+rec1566: [fb-in] key 2
+rec1701: [fb-in] key 2
+rec1722: [fb-in] key 2
+rec1750: [fb-in] key 2
+rec1774: [fb-in] key 2
+rec1796: [fb-in] key 2
+rec1822: [fb-in] key 2
+rec1883: [fb-in] key 2
+rec1920: [fb-in] key 1
+rec1937: [fb-in] key 1
+rec1955: [fb-in] key 1
+rec1966: [fb-in] key 1
+rec2013: [fb-in] key 3
+rec2029: [fb-in] key 3
+rec2045: [fb-in] key 3
+rec2061: [fb-in] key 3
+rec2084: [fb-in] key 3
+rec2129: [fb-in] key 2
+rec2147: [fb-in] key 2
+rec2160: [fb-in] key 2
+rec2175: [fb-in] key 2
+rec2183: [fb-in] key 2
+rec2220: [fb-in] key 2
+rec2230: [fb-in] key 2
+rec2240: [fb-in] key 2
+rec2248: [fb-in] key 2
+rec2257: [fb-in] key 2
+rec2266: [fb-in] key 2
+rec2274: [fb-in] key 2
+rec2281: [fb-in] key 2
+rec2288: [fb-in] key 2
+rec2296: [fb-in] key 2
+rec2318: [fb-in] key 2
+rec2331: [fb-in] key 2
+rec2340: [fb-in] key 2
+rec2347: [fb-in] key 2
+rec2353: [fb-in] key 2
+rec2359: [fb-in] key 2
+rec2361: [fb-in] key 2
+rec2417: [fb-in] key 2
+rec2435: [fb-in] key 2
+rec2448: [fb-in] key 2
+rec2467: [fb-in] key 2
+rec2476: [fb-in] key 2
+rec2482: [fb-in] key 2
+rec2487: [fb-in] key 2
+rec2492: [fb-in] key 2
+rec2527: [fb-in] key 2
+rec2532: [fb-in] key 2
+rec2536: [fb-in] key 2
+rec2541: [fb-in] key 2
+rec2546: [fb-in] key 2
+rec2551: [fb-in] key 2
+rec2564: [fb-in] key 2
+rec2695: [fb-in] key 4
+rec2826: [fb-in] key 4
+rec2893: [fb-in] key 1
+rec2914: [fb-in] key 1

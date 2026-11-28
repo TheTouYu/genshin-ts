@@ -1,0 +1,81 @@
+[layout] 默认布局 id=1073741825 path=布局:默认布局
+  [official] 小地图 id=1073741826 path=布局:默认布局:官方预制#1
+  [official] 技能区 id=1073741827 path=布局:默认布局:官方预制#2
+  [official] 队伍信息 id=1073741828 path=布局:默认布局:官方预制#3
+  [official] 角色生命值条 id=1073741829 path=布局:默认布局:官方预制#4
+  [official] 摇杆 id=1073741830 path=布局:默认布局:官方预制#5
+  [official] 造物生命值条 id=1073741831 path=布局:默认布局:官方预制#6
+  [official] 退出按钮 id=1073741832 path=布局:默认布局:官方预制#7
+  [official] 语音 id=1073741833 path=布局:默认布局:官方预制#8
+  [official] 选项卡 id=1073741834 path=布局:默认布局:官方预制#9
+  [official] 聊天按钮 id=1073741835 path=布局:默认布局:官方预制#10
+  [official] 网络状态 id=1073741836 path=布局:默认布局:官方预制#11
+  [official] 挣扎按钮 id=1073741837 path=布局:默认布局:官方预制#12
+  [official] 语音聊天按钮 id=1073741838 path=布局:默认布局:官方预制#13
+  [official] 语音聊天提示队列 id=1073741839 path=布局:默认布局:官方预制#14
+  [client-container] fb-host id=1073741851 path=布局:默认布局:客户端控件容器#1 pos=undefined,undefined size=undefinedxundefined
+    [client-container-node] 容器节点 id=1073741863 path=布局:默认布局:客户端控件容器#1:容器节点#1 pos=undefined,undefined size=undefinedxundefined
+      [client-textbox] hud_title id=1073741866 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#1 pos=undefined,undefined size=720.0x44.0
+      [client-textbox] hud_k1 id=1073741867 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#2 pos=1380.0,636.0 size=380.0x44.0
+      [client-textbox] hud_k2 id=1073741868 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#3 pos=1380.0,588.0 size=380.0x44.0
+      [client-textbox] hud_k3 id=1073741869 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#4 pos=1380.0,540.0 size=380.0x44.0
+      [client-textbox] hud_k4 id=1073741870 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#5 pos=1380.0,492.0 size=380.0x44.0
+      [client-textbox] hud_k5 id=1073741871 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#6 pos=1380.0,444.0 size=380.0x44.0
+      [client-textbox] hud_k6 id=1073741872 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#7 pos=1380.0,396.0 size=380.0x44.0
+      [client-textbox] hud_score id=1073741873 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#8 pos=undefined,undefined size=420.0x78.0
+      [client-textbox] hud_timer id=1073741874 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#9 pos=undefined,undefined size=260.0x40.0
+      [client-textbox] hud_toast id=1073741875 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#10 pos=undefined,undefined size=1000.0x96.0
+      [client-textbox] hud_state id=1073741876 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#11 pos=undefined,undefined size=700.0x44.0
+      [client-textbox] fk_title id=1073742500 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#12 pos=240.0,640.0 size=320.0x40.0
+      [client-textbox] fk_status id=1073742501 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#13 pos=280.0,306.0 size=400.0x36.0
+      [client-textbox] fk_vx id=1073742502 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#14 pos=170.0,596.0 size=200.0x44.0
+      [client-textbox] fk_vy id=1073742503 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#15 pos=170.0,552.0 size=200.0x44.0
+      [client-textbox] fk_vz id=1073742504 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#16 pos=170.0,508.0 size=200.0x44.0
+      [client-textbox] fk_vs id=1073742505 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#17 pos=170.0,464.0 size=200.0x44.0
+      [client-textbox] fk_xm id=1073742506 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#18 pos=310.0,596.0 size=56.0x44.0
+      [client-textbox] fk_xp id=1073742507 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#19 pos=374.0,596.0 size=56.0x44.0
+      [client-textbox] fk_ym id=1073742508 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#20 pos=310.0,552.0 size=56.0x44.0
+      [client-textbox] fk_yp id=1073742509 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#21 pos=374.0,552.0 size=56.0x44.0
+      [client-textbox] fk_zm id=1073742510 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#22 pos=310.0,508.0 size=56.0x44.0
+      [client-textbox] fk_zp id=1073742511 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#23 pos=374.0,508.0 size=56.0x44.0
+      [client-textbox] fk_sm id=1073742512 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#24 pos=310.0,464.0 size=56.0x44.0
+      [client-textbox] fk_sp id=1073742513 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#25 pos=374.0,464.0 size=56.0x44.0
+      [client-textbox] fk_p1 id=1073742514 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#26 pos=104.0,404.0 size=84.0x44.0
+      [client-textbox] fk_p2 id=1073742515 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#27 pos=196.0,404.0 size=84.0x44.0
+      [client-textbox] fk_p3 id=1073742516 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#28 pos=288.0,404.0 size=84.0x44.0
+      [client-textbox] fk_p4 id=1073742517 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#29 pos=380.0,404.0 size=84.0x44.0
+      [client-textbox] fk_p5 id=1073742518 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#30 pos=472.0,404.0 size=84.0x44.0
+      [client-textbox] fk_apply id=1073742519 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#31 pos=134.0,352.0 size=116.0x44.0
+      [client-textbox] fk_clear id=1073742520 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#32 pos=262.0,352.0 size=116.0x44.0
+      [client-textbox] fk_reset id=1073742521 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#33 pos=390.0,352.0 size=116.0x44.0
+      [client-textbox] fk_step id=1073742522 path=布局:默认布局:客户端控件容器#1:容器节点#1:文本框#34 pos=505.0,352.0 size=100.0x44.0
+      [client-cursor-area] fk_az_xm id=1073742523 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#1 pos=310.0,596.0 size=52.0x40.0
+      [client-cursor-area] fk_az_xp id=1073742524 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#2 pos=374.0,596.0 size=52.0x40.0
+      [client-cursor-area] fk_az_ym id=1073742525 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#3 pos=310.0,552.0 size=52.0x40.0
+      [client-cursor-area] fk_az_yp id=1073742526 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#4 pos=374.0,552.0 size=52.0x40.0
+      [client-cursor-area] fk_az_zm id=1073742527 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#5 pos=310.0,508.0 size=52.0x40.0
+      [client-cursor-area] fk_az_zp id=1073742528 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#6 pos=374.0,508.0 size=52.0x40.0
+      [client-cursor-area] fk_az_sm id=1073742529 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#7 pos=310.0,464.0 size=52.0x40.0
+      [client-cursor-area] fk_az_sp id=1073742530 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#8 pos=374.0,464.0 size=52.0x40.0
+      [client-cursor-area] fk_az_p1 id=1073742531 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#9 pos=104.0,404.0 size=80.0x40.0
+      [client-cursor-area] fk_az_p2 id=1073742532 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#10 pos=196.0,404.0 size=80.0x40.0
+      [client-cursor-area] fk_az_p3 id=1073742533 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#11 pos=288.0,404.0 size=80.0x40.0
+      [client-cursor-area] fk_az_p4 id=1073742534 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#12 pos=380.0,404.0 size=80.0x40.0
+      [client-cursor-area] fk_az_p5 id=1073742535 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#13 pos=472.0,404.0 size=80.0x40.0
+      [client-cursor-area] fk_az_apply id=1073742536 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#14 pos=134.0,352.0 size=112.0x40.0
+      [client-cursor-area] fk_az_clear id=1073742537 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#15 pos=262.0,352.0 size=112.0x40.0
+      [client-cursor-area] fk_az_reset id=1073742538 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#16 pos=390.0,352.0 size=112.0x40.0
+      [client-cursor-area] fk_az_step id=1073742539 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#17 pos=505.0,352.0 size=96.0x40.0
+      [client-cursor-area] fk_kick1 id=1073742540 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#18 pos=1380.0,636.0 size=376.0x40.0
+      [client-cursor-area] fk_kick2 id=1073742541 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#19 pos=1380.0,588.0 size=376.0x40.0
+      [client-cursor-area] fk_kick3 id=1073742542 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#20 pos=1380.0,540.0 size=376.0x40.0
+      [client-cursor-area] fk_kick4 id=1073742543 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#21 pos=1380.0,492.0 size=376.0x40.0
+      [client-cursor-area] fk_kick5 id=1073742544 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#22 pos=1380.0,444.0 size=376.0x40.0
+      [client-cursor-area] fk_kick6 id=1073742545 path=布局:默认布局:客户端控件容器#1:容器节点#1:光标检测区域#23 pos=1380.0,396.0 size=376.0x40.0
+      [client-image] hud_plate_template id=1073742546 path=布局:默认布局:客户端控件容器#1:容器节点#1:图片#1 pos=-2000.0,-2000.0 size=1.0x1.0
+[library] 控件组库 id=1073741840 path=控件组库
+[unknown] 未归属 id=未归属 path=未归属
+  [official] 官方预制 id=1073741841 path=未归属:官方预制#1
+  [official] 官方预制 id=1073741842 path=未归属:官方预制#2
+  [official] ClientUIRootHierarchyRoot id=1073741843 path=未归属:官方预制#3
+  [official] ClientUIPrototypeHierarchyRoot id=1073741844 path=未归属:官方预制#4

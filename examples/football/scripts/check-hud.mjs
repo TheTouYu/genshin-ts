@@ -18,7 +18,10 @@ const harness = readFileSync(resolve(root, 'tests-lua/hud-v4-host.lua'), 'utf8')
 const checks = readFileSync(resolve(root, 'tests-lua/hud-v4-checks.lua'), 'utf8')
 const output = resolve(arg('--out', '.scratch/football-v2/evidence/ui-v4'))
 mkdirSync(output, { recursive: true })
-const runs = [[1280, 720], [1600, 900], [2100, 900], [1997, 651]]
+const assets = JSON.parse(readFileSync(resolve(arg('--assets', 'examples/football/evidence/retest-20261128/01-ui.gil.ui.json')), 'utf8'))
+const luaMap = (entries) => '{' + entries.map(([k,v]) => '['+JSON.stringify(k)+']='+v).join(',') + '}'
+const assetsLua = 'HUD_ASSET_NAMES=' + luaMap(assets.controls.map(c=>[c.name,'true'])) + ';HUD_PREPLACED=' + luaMap(assets.added.map(c=>[c.name,JSON.stringify(c.kind)]))
+const runs = [[1280, 720], [1600, 900], [2100, 900], [1997, 651], [3079,899], [844,390], [1920,1080]]
 for (const [w, h] of runs) {
   const L = lauxlib.luaL_newstate()
   lualib.luaL_openlibs(L)
@@ -28,6 +31,7 @@ for (const [w, h] of runs) {
     if (status !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1)))
   }
   execute(`WIDTH=${w}; HEIGHT=${h}`)
+  execute(assetsLua)
   execute(harness)
   execute(source)
   execute('OnStart()')
@@ -46,13 +50,19 @@ for (const [w, h] of runs) {
   lua.lua_pop(L, 2)
   writeFileSync(resolve(output, `hud-${w}x${h}.log`), messages.join('\n') + '\n')
   writeFileSync(resolve(output, `hud-${w}x${h}.json`), JSON.stringify(data, null, 2))
-  if (w === 1280) {
+  if (w === 1280 || w === 844) {
+    // Interaction-state previews intentionally expand the edge panel first;
+    // the normal render-tree export above remains the compact, folded 3D HUD.
+    execute("hudToggleForce(); hudCheckGeometry('expanded'); HUD_EXPORT = hudExport()")
+    lua.lua_getglobal(L, to_luastring('HUD_EXPORT'))
+    writeFileSync(resolve(output, `hud-${w}x${h}-expanded.json`), to_jsstring(lua.lua_tostring(L, -1)))
     for (const [state, event] of [['hover', 'CursorEnter'], ['pressed', 'CursorDown']]) {
       execute(`hudClick(HUD.controls.fk_az_apply, '${event}'); HUD_EXPORT = hudExport()`)
       lua.lua_getglobal(L, to_luastring('HUD_EXPORT'))
       writeFileSync(resolve(output, `hud-${w}x${h}-${state}.json`), to_jsstring(lua.lua_tostring(L, -1)))
     }
     execute("hudClick(HUD.controls.fk_az_apply, 'CursorExit')")
+    execute("hudToggleForce(); hudCheckGeometry('folded')")
   }
   execute('hudCheckInteractions()')
   console.log(`HUD ${w}x${h}: layout, 23 click actions, keyboard mirror, fold, resize, feedback PASS`)
@@ -67,17 +77,18 @@ for (const [w, h] of runs) {
     if (status !== lua.LUA_OK) throw new Error(to_jsstring(lua.lua_tostring(L, -1)))
   }
   execute('WIDTH=1280; HEIGHT=720')
+  execute(assetsLua)
   execute(harness)
-  execute('HUD.controls.hud_plate_template = nil')
+  execute('HUD.controls._plate_force = nil')
   execute(source)
   execute(`OnStart()
-    assert(HUD.controls.fk_status.text == '界面资源未就绪：hud_plate_template', 'missing template visible message')
-    assert(HUD.controls.hud_state.text:find('界面加载不完整', 1, true), 'missing template global warning')
-    assert(#HUD.sent == 3 and HUD.sent[3].values[2] == 223, 'missing template keeps 23 input zones')
+    assert(HUD.controls.fk_status.text == '界面资源未就绪：_plate_force', 'missing preplaced background visible message')
+    assert(HUD.controls.hud_state.text:find('界面加载不完整', 1, true), 'missing preplaced background global warning')
+    assert(#HUD.sent == 3 and HUD.sent[3].values[2] == 223, 'missing preplaced background keeps 23 input zones')
     local before = #HUD.sent
     hudClick(HUD.controls.fk_kick1)
-    assert(#HUD.sent == before + 1 and HUD.sent[#HUD.sent].values[1] == 1, 'missing template keeps action input')`)
+    assert(#HUD.sent == before + 1 and HUD.sent[#HUD.sent].values[1] == 1, 'missing preplaced background keeps action input')`)
   lua.lua_close(L)
-  console.log('HUD missing image template: visible warning and action input PASS')
+  console.log('HUD missing preplaced asset: visible warning and action input PASS')
 }
 console.log(`Render trees: ${output}`)
