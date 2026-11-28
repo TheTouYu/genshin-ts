@@ -871,6 +871,28 @@ local function seatSelf()
   end
   return SEAT.value
 end
+-- v6.42b（路线②）：服务器用信号内置复合「发送客户端脚本信号」（带**目标玩家**脚）把座位号定向推给
+-- 某个玩家的客户端脚本；本机收到后写进 SEAT，比 PlayerSelf 作用域那次「自己读」更硬——是引擎按玩家派发的。
+-- 参数形态按官方文档 `callback(signalName, signalParams[])`，真机上可能是「裸值数组」也可能是
+-- 「{type,value} 表数组」，两种都兼容；解析不出就保持原值（不覆盖已读到的座位号）。
+local function onSeatPushed(signalName, params)
+  local v = nil
+  if type(params) == 'table' then
+    for i = 1, #params do
+      local p = params[i]
+      if type(p) == 'number' then v = p break end
+      if type(p) == 'table' then
+        if type(p.value) == 'number' then v = p.value break end
+        if type(p.intValue) == 'number' then v = p.intValue break end
+      end
+    end
+  end
+  if v and v > 0 then
+    SEAT.value = math.floor(v)
+    print('seat pushed=' .. tostring(SEAT.value) .. ' from=' .. tostring(signalName))
+  end
+end
+FN.onSeatPushed = onSeatPushed
 
 local function sendSettleSignal()
   -- 工厂形态才能带参数；参数 = 座位号（v6.42，见上面 SEAT 说明）。静态形态退为兜底（不带参）。
@@ -5462,6 +5484,14 @@ function OnStart()
   if not root then error('tetris: script.object is nil') end
   root.showCursor = true
   script:EnableUpdate(true)      -- 默认 false：不显式打开就不会派发 OnUpdate
+
+  -- v6.42b：订阅「座位号定向推送」（服务器信号 tetris_seat 的第 4 份内置复合会发给本机客户端脚本）
+  do
+    local okReg, errReg = pcall(function()
+      script:RegisterServerSignalHandler('tetris_seat', FN.onSeatPushed)
+    end)
+    print('seat handler=' .. (okReg and 'ok' or ('fail ' .. tostring(errReg))))
+  end
 
   local W, H = game.GetUICanvasSize()
   print('canvas ' .. tostring(W) .. 'x' .. tostring(H))

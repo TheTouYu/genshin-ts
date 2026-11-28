@@ -7838,6 +7838,80 @@ export class ServerExecutionFlowFunctions {
   }
 
   /**
+   * Send a custom Signal to the client script of one specific player (server graph → client Lua script)
+   *
+   * 发送客户端脚本信号: 向指定玩家的客户端脚本发送一个自定义信号（服务器图 → 客户端 Lua 脚本）。
+   * 使用前需要先在信号管理器里注册该信号，并选择对应的信号名，才能正确使用该信号的参数
+   *
+   * GSTS Note: The signal must be registered in the map's signal manager first; the client script
+   * receives it through the client-side signal entry. Unlike 发送信号 (broadcast), this node targets
+   * exactly one player, so the client script can tell which player the signal is for.
+   *
+   * GSTS 注: 你仍然需要在编辑器内的信号管理器注册信号; 与「发送信号」的全局广播不同,
+   * 本节点只把信号发给「目标玩家」这一个玩家的客户端脚本
+   *
+   * @param signalName Only literal string or extracted Signal.xxx definition is supported
+   *
+   * 信号名（仅支持字面量字符串或提取出的 Signal.xxx 定义）
+   *
+   * @param targetPlayer Player entity whose client script should receive the signal
+   *
+   * 目标玩家（接收该信号的玩家实体）
+   *
+   * @param params Signal parameters to pass, matching the signal's registered parameters in the editor
+   *
+   * 信号参数，需与编辑器信号管理器中注册的参数一一对应
+   */
+  sendSignalToClientScript<S extends SignalDefinition>(
+    signalName: S,
+    targetPlayer: EntityValue,
+    ...params: SignalParamValues<S>
+  ): void
+  sendSignalToClientScript(
+    signalName: StrValue,
+    targetPlayer: EntityValue,
+    ...params: any[]
+  ): void
+  sendSignalToClientScript(
+    signalName: StrValue | SignalDefinition,
+    targetPlayer: EntityValue,
+    ...params: any[]
+  ): void {
+    const signalDefinition = isSignalDefinition(signalName) ? signalName : undefined
+    const rawSignalName = signalDefinition ? signalDefinition.name : (signalName as StrValue)
+    const signalNameObj = ensureLiteralStr(rawSignalName, 'signalName')
+    const targetPlayerObj = parseValue(targetPlayer, 'entity')
+    const paramObjs = params.map((p, index) => {
+      const signalParamType = signalDefinition?.params[index]?.[1]
+      if (signalParamType && signalParamType !== 'unknown') {
+        return parseValue(p, signalParamType as any)
+      }
+      const genericType = matchTypes(
+        [
+          'float',
+          'int',
+          'bool',
+          'config_id',
+          'entity',
+          'faction',
+          'guid',
+          'prefab_id',
+          'str',
+          'vec3'
+        ],
+        p
+      )
+      return parseValue(p, genericType)
+    })
+    this.registry.registerNode({
+      id: 0,
+      type: 'exec',
+      nodeType: 'send_signal_to_client_script',
+      args: [signalNameObj, targetPlayerObj, ...paramObjs]
+    })
+  }
+
+  /**
    * Set the active Nameplate list for the specified target. Nameplates included in the input list are enabled, while those not included are disabled
    *
    * 设置实体生效铭牌: 直接设置指定目标的生效铭牌列表，在入参列表中的铭牌配置会生效，不在列表中的会失效

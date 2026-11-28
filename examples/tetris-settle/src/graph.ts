@@ -77,7 +77,12 @@ const graph = g
           f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Defeat)
           // v6.42：把「座位号」写进该玩家实体的自定义变量 tetris_seat
           //（玩家模板 1086324737 上已声明 int 变量；客户端用 PlayerSelf 作用域读自己那份）
-          f.setCustomVariable(p, new str(SEAT_VAR), f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p)), true)
+          const seatId = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
+          f.setCustomVariable(p, new str(SEAT_VAR), seatId, true)
+          // v6.42b（路线②）：再走「发送客户端脚本信号」把座位号**定向**推给该玩家的客户端脚本
+          //（这条复合带 `目标玩家` 脚，引擎按玩家派发 ⇒ 客户端拿到的就是自己的座位号）
+          // 路线②：把座位号定向推给该玩家的客户端脚本（目标玩家 = p，参数 = 玩家序号）
+          f.sendSignalToClientScript('tetris_seat', p, seatId)
         })
         f.printString('seat-stamp')
         f.startTimer(f.getSelfEntity(), TIMER_GRACE, true, f.assemblyList([GRACE_SEC], 'float'))
@@ -92,7 +97,10 @@ const graph = g
               f.setPlayerEscapeValidity(p, true)
               f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Victory)
               // 晚进场的玩家也要拿到座位号（每 115 秒补盖一次）
-              f.setCustomVariable(p, new str(SEAT_VAR), f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p)), true)
+              const seatId = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
+          f.setCustomVariable(p, new str(SEAT_VAR), seatId, true)
+          // 路线②：晚进场的玩家也补推一次座位号（seatId 与上面那次写入同一个值）
+          f.sendSignalToClientScript('tetris_seat', p, f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p)))
             })
           },
           () => {}

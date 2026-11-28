@@ -131,6 +131,7 @@ export const ROOT_NAMED_PIN_HOLE_ADAPTER_NODE_TYPES = [
 /** Root special-arg families beyond simple pin holes. */
 export const ROOT_NAMED_SPECIAL_ARG_ADAPTER_NODE_TYPES = [
   'send_signal',
+  'send_signal_to_client_script',
   'monitor_signal',
   'assembly_list',
   'assembly_dictionary',

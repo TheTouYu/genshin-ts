@@ -773,9 +773,11 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
       return remapPinHoleInputIndex(nodeType, idx)
     }
     // Shared special-arg (P5-W10): root layout already patches assembly +1 into
-    // dataConnections; only send_signal name→data shift remains for mapInputIndex.
+    // dataConnections; only the signal name→data shift (send_signal and the
+    // 发送客户端脚本信号 family, whose IR arg0 is also the ClientExec name) remains
+    // for mapInputIndex.
     // Composite vendor edges call remapSpecialArgInputIndex directly for full family.
-    if (nodeType === 'send_signal') {
+    if (nodeType === 'send_signal' || nodeType === 'send_signal_to_client_script') {
       return remapSpecialArgInputIndex(nodeType, idx)
     }
     return idx

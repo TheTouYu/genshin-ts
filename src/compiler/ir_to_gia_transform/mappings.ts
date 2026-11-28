@@ -420,6 +420,10 @@ export const ENUM_VALUE_MAPPINGS: Record<string, { enumId: number; enumValue: nu
 export const SPECIAL_NODE_IDS: Record<string, number> = {
   send_signal: 300000,
   monitor_signal: 300001,
+  /** 发送客户端脚本信号（服务器图 → 客户端 Lua 脚本，带「目标玩家」定向输入）。
+   * 占位值 300005 与编辑器「未配置信号」形态一致（手工节点 generic_id=300005），
+   * Stage 3 由 build_signal_definition.ts 改写为注册表里的 clientScriptId。 */
+  send_signal_to_client_script: 300005,
   assemble_structure: 300002,
   split_structure: 300003,
   modify_structure: 300004,

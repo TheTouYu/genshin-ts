@@ -13,6 +13,8 @@ const config: GstsConfig = {
     '!./tests/generated/classic.events.ts',
     '!./tests/generated/events.ts',
     '!./tests/layout/physics-motion/**/*.ts',
+    // 独立 fixture：自带 gsts.config.ts，靠目标地图的信号注册表编译（见 tests/client_script_signal/）
+    '!./tests/client_script_signal/**/*.ts',
     '!./tests/builtins_math_success_test.ts',
     '!./tests/local_variable_list_literal_test.ts',
     '!./tests/local_variable_d2_api_test.ts',

@@ -74,7 +74,11 @@ export function isAssemblySpecialArgNodeType(nodeType: string): boolean {
 }
 
 export function isSignalSpecialArgNodeType(nodeType: string): boolean {
-  return nodeType === 'send_signal' || nodeType === 'monitor_signal'
+  return (
+    nodeType === 'send_signal' ||
+    nodeType === 'send_signal_to_client_script' ||
+    nodeType === 'monitor_signal'
+  )
 }
 
 /**
@@ -83,11 +87,15 @@ export function isSignalSpecialArgNodeType(nodeType: string): boolean {
  *
  * - assembly_list / assembly_dictionary: pin0 = count → IR arg i → pin i+1
  * - send_signal: arg0 = ClientExec name (not InParam) → IR arg i>0 → pin i-1
+ * - send_signal_to_client_script: arg0 = ClientExec name, arg1 = 目标玩家 (InParam 0),
+ *   args2+ = signal params (InParam 1+) → same shift "IR arg i>0 → pin i-1"
  * - monitor_signal / multiple_branches: identity for InParam (name is ClientExec)
  */
 export function remapSpecialArgInputIndex(nodeType: string, irIndex: number): number {
   if (isAssemblySpecialArgNodeType(nodeType)) return irIndex + 1
-  if (nodeType === 'send_signal') return irIndex > 0 ? irIndex - 1 : irIndex
+  if (nodeType === 'send_signal' || nodeType === 'send_signal_to_client_script') {
+    return irIndex > 0 ? irIndex - 1 : irIndex
+  }
   return irIndex
 }
 
@@ -233,9 +241,12 @@ export function applyMultipleBranchesSpecialArgs(
 }
 
 /**
- * send_signal / monitor_signal: arg0 is ClientExec string name (not InParam).
- * send_signal data params start at physical InParam 0 (= IR arg 1).
- * monitor_signal may also create OutParam pins for signal parameters via context.
+ * send_signal / send_signal_to_client_script / monitor_signal: arg0 is ClientExec
+ * string name (not InParam).
+ * - send_signal data params start at physical InParam 0 (= IR arg 1).
+ * - send_signal_to_client_script: IR arg 1 = 目标玩家 → InParam 0, params → InParam 1+
+ *   (same ordinal shift; real pin numbers are patched later by build_signal_definition).
+ * - monitor_signal never carries data InParam pins.
  */
 export function applySignalSpecialArgs(
   nodeType: string,
@@ -256,7 +267,7 @@ export function applySignalSpecialArgs(
 
   giaNode.pins = []
 
-  if (nodeType === 'send_signal') {
+  if (nodeType === 'send_signal' || nodeType === 'send_signal_to_client_script') {
     for (let i = 1; i < list.length; i++) {
       const arg = list[i]
       if (!arg) continue

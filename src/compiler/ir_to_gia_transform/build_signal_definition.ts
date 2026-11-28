@@ -45,6 +45,17 @@ export const SIGNAL_PLACEHOLDER_SEND_ID = SPECIAL_NODE_IDS.send_signal // 300000
 export const SIGNAL_PLACEHOLDER_MONITOR_ID = SPECIAL_NODE_IDS.monitor_signal // 300001
 /** Client send_signal_to_server_node_graph placeholder (client_graph.ts CLIENT_SEND_SIGNAL_PLACEHOLDER_GID). */
 export const SIGNAL_PLACEHOLDER_SERVER_ID = 300002
+/**
+ * 发送客户端脚本信号（服务器图 → 客户端 Lua 脚本）placeholder.
+ *
+ * 300005 is what the editor itself writes for an **unconfigured** node of this family:
+ * real GIA 2026-11-29 (hand-built isolated node in map 1073741826) reads back as
+ * `{ api: 'API#300005', generic_id: 300005, kind: 'SysCall', inputs: [], pins: [] }`.
+ * Stage 3 rewrites it to the map-registered per-signal `clientScriptId` (registry
+ * entry field 9), exactly like send/monitor are rewritten to sendId/monitorId.
+ */
+export const SIGNAL_PLACEHOLDER_CLIENT_SCRIPT_ID =
+  SPECIAL_NODE_IDS.send_signal_to_client_script // 300005
 
 /** Stable pinIndex layout from 001/002.gia for send SignalDef. */
 export const SEND_SIGNAL_PIN_INDEX = {
@@ -52,6 +63,22 @@ export const SEND_SIGNAL_PIN_INDEX = {
   outflow: 5,
   clientExec: 7,
   firstParam: 12
+} as const
+
+/**
+ * 发送客户端脚本信号 node pin layout — a DIFFERENT set from SEND_SIGNAL_PIN_INDEX.
+ *
+ * Real GIA 2026-11-29 (hand-built isolated node, map 1073741826, graph 1073741826) plus
+ * the registered definition bytes (`docs/game-engine-knowledge/signals.md:404-443`):
+ * InFlow=1 / OutFlow=2 / 目标玩家=6 / signal params from 7 up / ClientExecNode
+ * compositePinIndex=4 with `value` = signal name, node `signal_version`=5.
+ */
+export const CLIENT_SCRIPT_SIGNAL_PIN_INDEX = {
+  inflow: 1,
+  outflow: 2,
+  clientExec: 4,
+  target: 6,
+  firstParam: 7
 } as const
 
 /**
@@ -78,11 +105,18 @@ export const SIGNAL_DEFINITION_CONTRACT = {
   signalDefTypeKind: 1001,
   /** Client send_signal_to_server_node_graph nodes use signalVersion=1 (客户端/信号.gia). */
   clientSignalVersion: 1,
+  /**
+   * 发送客户端脚本信号 nodes use signalVersion=5 (real GIA 2026-11-29, hand-built node
+   * `tetris_settle` in map 1073741826; also matches the registered 4th definition's field5).
+   */
+  clientScriptSignalVersion: 5,
   placeholderSendId: SIGNAL_PLACEHOLDER_SEND_ID,
   placeholderMonitorId: SIGNAL_PLACEHOLDER_MONITOR_ID,
   placeholderServerId: SIGNAL_PLACEHOLDER_SERVER_ID,
+  placeholderClientScriptId: SIGNAL_PLACEHOLDER_CLIENT_SCRIPT_ID,
   sendPinIndex: SEND_SIGNAL_PIN_INDEX,
   monitorPinIndex: MONITOR_SIGNAL_PIN_INDEX,
+  clientScriptPinIndex: CLIENT_SCRIPT_SIGNAL_PIN_INDEX,
   clientExecNodeKind: 6,
   notes:
     'Emit SignalDef(which=14)+监听信号 CompositeDef and patch placeholder 300000/300001 nodes to builtin SysGraph ids with compositePinIndex so editor shows signal parameters without inject.'
@@ -101,6 +135,8 @@ export type SignalDefinitionIdentity = {
   sendId: number
   monitorId: number
   serverId: number
+  /** 第四份内置定义「发送客户端脚本信号」的节点 id；旧地图的注册表条目可能没有。 */
+  clientScriptId?: number
   encoding?: RegisteredSignalDefinition['encoding']
   params?: RegisteredSignalDefinition['params']
 }
@@ -181,6 +217,17 @@ export function collectSignalUsages(
         params.push({ name: `参数_${i}`, type })
       }
       // Prefer the longest param list seen for this name.
+      if (params.length >= entry.params.length) entry.params = params
+    } else if (node.type === 'send_signal_to_client_script') {
+      // 发送客户端脚本信号（服务器图 → 客户端脚本）: args = [signalName, 目标玩家, ...params]。
+      // 目标玩家 (args[1]) 是节点固定输入，不属于信号参数表，参数从 args[2] 起。
+      const name = signalNameFromArgs(node.args)
+      if (!name) return
+      const entry = ensure(name)
+      const params: SignalParamSpec[] = []
+      for (let i = 2; i < (node.args ?? []).length; i++) {
+        params.push({ name: `参数_${i - 1}`, type: paramTypeFromArg(node.args![i]) })
+      }
       if (params.length >= entry.params.length) entry.params = params
     } else if (node.type === 'monitor_signal') {
       const name = signalNameFromArgs(node.args)
@@ -588,6 +635,7 @@ export function toSignalDefinitionIdentity(
     sendId: entry.sendId,
     monitorId: entry.monitorId,
     serverId: entry.serverId,
+    ...(entry.clientScriptId !== undefined ? { clientScriptId: entry.clientScriptId } : {}),
     encoding: entry.encoding,
     params: entry.params
   }
@@ -666,13 +714,15 @@ function signalNameFromEncodedNode(node: any): string | undefined {
 function isPlaceholderSignalNode(
   node: any,
   identitiesByName: ReadonlyMap<string, SignalDefinitionIdentity>
-): 'send' | 'monitor' | null {
+): 'send' | 'monitor' | 'clientScript' | null {
   const id = node?.genericId?.nodeId ?? node?.concreteId?.nodeId
   if (id === SIGNAL_PLACEHOLDER_SEND_ID) return 'send'
   if (id === SIGNAL_PLACEHOLDER_MONITOR_ID) return 'monitor'
+  if (id === SIGNAL_PLACEHOLDER_CLIENT_SCRIPT_ID) return 'clientScript'
   for (const identity of identitiesByName.values()) {
     if (id === identity.sendId) return 'send'
     if (id === identity.monitorId) return 'monitor'
+    if (identity.clientScriptId !== undefined && id === identity.clientScriptId) return 'clientScript'
   }
   return null
 }
@@ -698,7 +748,20 @@ export function patchEncodedSignalNodes(
     const signalName = signalNameFromEncodedNode(node)
     const identity = signalName ? identitiesByName.get(signalName) : undefined
     if (!identity) continue
-    const targetId = kind === 'send' ? identity.sendId : identity.monitorId
+    const targetId =
+      kind === 'send'
+        ? identity.sendId
+        : kind === 'monitor'
+          ? identity.monitorId
+          : identity.clientScriptId
+    if (targetId === undefined) {
+      // 旧地图的注册表条目可能没有第四份定义（clientScriptId）：此时无法把节点指向
+      // 引擎认识的 SysGraph 定义，只能显式报错而不是静默发射 300005。
+      throw new Error(
+        `[error] signal has no registered 发送客户端脚本信号 definition id: ${signalName} ` +
+          `(register it in the map first: gsts assets:signals register/update)`
+      )
+    }
 
     if (node.genericId) {
       node.genericId.class = NodeGraph_Id_Class.SystemDefined
@@ -712,8 +775,14 @@ export function patchEncodedSignalNodes(
       node.concreteId.kind = NodeGraph_Id_Kind.SysGraph
       node.concreteId.nodeId = targetId
     }
+    // 信号版本以注册表条目为准（signals.md: 条目 f6 == 第四份定义 field5，两者一起递增；
+    // 实测同一张地图上 tetris_settle=5、tetris_ach/tetris_seat=3）。占位兜底：send/monitor=2、
+    // 发送客户端脚本信号=5（编辑器手工孤立节点实测值）。
     node.signalVersion =
-      identity.encoding?.signalVersion ?? SIGNAL_DEFINITION_CONTRACT.signalVersion
+      identity.encoding?.signalVersion ??
+      (kind === 'clientScript'
+        ? SIGNAL_DEFINITION_CONTRACT.clientScriptSignalVersion
+        : SIGNAL_DEFINITION_CONTRACT.signalVersion)
 
     for (const pin of node.pins ?? []) {
       const pinKind = pin.i1?.kind
@@ -727,8 +796,10 @@ export function patchEncodedSignalNodes(
         pin.compositePinIndex =
           kind === 'send'
             ? (identity.encoding?.sendNameCompositePinIndex ?? SEND_SIGNAL_PIN_INDEX.clientExec)
-            : (identity.encoding?.monitorNameCompositePinIndex ??
-              MONITOR_SIGNAL_PIN_INDEX.clientExec)
+            : kind === 'monitor'
+              ? (identity.encoding?.monitorNameCompositePinIndex ??
+                MONITOR_SIGNAL_PIN_INDEX.clientExec)
+              : CLIENT_SCRIPT_SIGNAL_PIN_INDEX.clientExec
         // 2026-08-30 用户修复版实样：编辑器不编码 type / i2（旧注释称 Real GIA 有
         // type=0，与当前编辑器输出不符；显式写出 → 游戏加载拒载）。clientExecNode.kind=6 保留。
         pin.type = undefined as any
@@ -764,6 +835,25 @@ export function patchEncodedSignalNodes(
         continue
       }
 
+      // 发送客户端脚本信号: InParam 0 = 目标玩家(pin 6), InParam 1+ = 信号参数(7,8,…)。
+      if (kind === 'clientScript' && pinKind === NodePin_Index_Kind.InParam) {
+        pin.compositePinIndex =
+          pinIndex === 0
+            ? CLIENT_SCRIPT_SIGNAL_PIN_INDEX.target
+            : CLIENT_SCRIPT_SIGNAL_PIN_INDEX.firstParam + (pinIndex - 1)
+        continue
+      }
+
+      if (kind === 'clientScript' && pinKind === NodePin_Index_Kind.OutFlow) {
+        pin.compositePinIndex = CLIENT_SCRIPT_SIGNAL_PIN_INDEX.outflow
+        continue
+      }
+
+      if (kind === 'clientScript' && pinKind === NodePin_Index_Kind.InFlow) {
+        pin.compositePinIndex = CLIENT_SCRIPT_SIGNAL_PIN_INDEX.inflow
+        continue
+      }
+
       if (kind === 'monitor' && pinKind === NodePin_Index_Kind.OutParam) {
         // Real editor samples never encode monitor OutParam pins: parameter
         // outputs come from the CompositeDef declaration and consumer connections
@@ -781,9 +871,10 @@ export function patchEncodedSignalNodes(
         (pin: any) => pin.i1?.kind !== NodePin_Index_Kind.OutParam
       )
     }
-    if (kind === 'send') {
+    if (kind === 'send' || kind === 'clientScript') {
       // 2026-08-30 用户修复版实样：send 节点的 name pin（ClientExec）在 OutFlow 之后（最后）。
       // 管线默认顺序为 [InParam, name, OutFlow]，与编辑器 [InParam, OutFlow, name] 不一致。
+      // 发送客户端脚本信号沿用同一顺序（真实样本里该节点只有 name pin，无法单独核对顺序）。
       const pins = node.pins ?? []
       const nameIdx = pins.findIndex((pin: any) => pin.clientExecNode !== undefined)
       if (nameIdx >= 0 && nameIdx < pins.length - 1) {
@@ -885,7 +976,10 @@ export function finalizeSignalEncoding(input: {
   // [send, monitor]; 修复后样本 [monitor, send]). Dedupe keeps order stable.
   const signalRelatedIds: number[] = []
   for (const identity of identitiesByName.values()) {
-    for (const id of [identity.sendId, identity.monitorId]) {
+    const ids = [identity.sendId, identity.monitorId]
+    // 第四份「发送客户端脚本信号」定义同样被本图引用（节点 genericId/concreteId 指向它）。
+    if (identity.clientScriptId !== undefined) ids.push(identity.clientScriptId)
+    for (const id of ids) {
       if (!signalRelatedIds.includes(id)) signalRelatedIds.push(id)
     }
   }
