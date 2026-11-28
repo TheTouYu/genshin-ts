@@ -145,7 +145,13 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --      到点时再给全场补一次胜利（防晚进场被 120 秒周期漏掉）。
 --   ③ **成就按房间共享记账**（场上每个玩家都加同一份增量）——引擎这条链不给发送者身份（05:5x/06:0x 两批
 --      日志 who 全非法），共享是唯一能保证「移动端也真的涨」的做法。弹窗交给本机 Lua 通知系统（下一步）。
-BUILD_TAG = 'v6.41'
+-- v6.42（2026-11-29，拿「这条消息是谁发的」）：实体参数 who 换回**整数座位号 seat**——
+-- 服务端进关 3 秒（及每 115 秒）把玩家序号写进该玩家实体的自定义变量 `tetris_seat`；客户端用
+-- `game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, 'tetris_seat')` 读自己那份，
+-- 随信号以 int 发回；服务端 `根据玩家序号获取玩家GUID` + `以GUID查询实体` 还原玩家实体，再定向落账
+-- （成就：只有发送者加；结算：仍按各人状态 + 房间结算，因为 `结算关卡` 是房间级动作）。
+-- 判据：服务端 `ach-seat` / `settle-seat`（成立）；`ach-fallback` / `settle-noseat`（座位号没读到）。
+BUILD_TAG = 'v6.42'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -842,40 +848,40 @@ local function probeSettleSignalForm()
   print('settle signal form=' .. tostring(settleSignalForm) .. (ok and ' (static)' or ' (factory)'))
   return settleSignalForm
 end
--- ═══ v6.40 发送者身份（who）—— **v6.41 实测：这条路不通，保留只为记录结论** ══════════════
--- 双设备时成就/结算全落到 PC 身上（2026-11-29 试玩反馈）：服务端拿不到「这条信号谁发的」
--- ——「监听信号」的三个出参（事件源实体/事件源GUID/信号来源实体）实测恒为**关卡实体**，
--- 而客户端 26 个 game.* API、8 个 script: 方法里没有任何「我是谁」的接口。
--- v6.40 的设想：Enum.CustomVariableEntityType.PlayerSelf 填进 ServerSignal:AddEntity(integer) ⇒ 引擎解析成
--- 「发送者自己的玩家实体」。**两次真机试玩否掉了它**（05:5x / 06:0x 两批日志：服务端 7×ach-fallback、
--- 1×settle-fallback，一条 who 都没解析成在场玩家）⇒ v6.41 起服务端不再读 who：结算按各人状态、
--- 成就按房间共享。这里留着 AddEntity 调用只为「哪天引擎补上这个语义时能立刻接回来」，不影响现状。
--- 探不到枚举时给 0，绝不因为取不到身份而让信号发不出去。
-local WHO = { probed = false, value = nil }
-local function whoSelf()
-  if WHO.probed then return WHO.value end
-  WHO.probed = true
-  local ok, v = pcall(function() return Enum.CustomVariableEntityType.PlayerSelf end)
-  if ok and v ~= nil then WHO.value = v end
-  print('who enum=' .. tostring(WHO.value) .. (ok and '' or (' err=' .. tostring(v))))
-  return WHO.value
-end
-local function whoParam()
-  local v = whoSelf()
-  return v or 0
+-- ═══ v6.42 座位号（seat）：用「自定义变量 + PlayerSelf 作用域」拿发送者身份 ══════════════
+-- 为什么不是实体参数（v6.40 的 who）：两次真机试玩否掉了「AddEntity(PlayerSelf) 由引擎解析成发送者」
+-- ——服务端 7×ach-fallback / 1×settle-fallback，一条都没解析成在场玩家。
+-- 现在改成**整数座位号**，由服务端开局写、客户端自己读：
+--   服务端（graph.ts ②/③）：进关 3 秒给场上每个玩家 `设置自定义变量(玩家实体, "tetris_seat", 玩家序号, 触发事件=是)`；
+--   客户端（这里）：`game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, "tetris_seat")`
+--     读「玩家自身」作用域的那份值，随信号以 int 发回；
+--   服务端：`根据玩家序号获取玩家GUID` → `以GUID查询实体` 还原成玩家实体，再定向落账。
+-- 判据（下次试玩）：服务端出现 `ach-seat` / `settle-seat` = 这条路成立；出现 `ach-fallback` 且 seat=0
+-- = PlayerSelf 作用域和实体自定义变量不是同一套存储 ⇒ 立刻切「服务器定向推送座位号」（见 graph.ts 头注）。
+-- 读不到就是 0（绝不因为取不到身份而让信号发不出去）；一旦读到 >0 就缓存，后续不再重复读。
+local SEAT = { value = 0 }
+local function seatSelf()
+  if SEAT.value > 0 then return SEAT.value end
+  local ok, v = pcall(function()
+    return game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, 'tetris_seat')
+  end)
+  if ok and type(v) == 'number' and v > 0 then
+    SEAT.value = math.floor(v)
+    print('seat read=' .. tostring(SEAT.value))
+  end
+  return SEAT.value
 end
 
 local function sendSettleSignal()
-  -- 工厂形态能带 who 参数（v6.41 起服务端不读它，见上面的结论）；静态形态退为兜底。
+  -- 工厂形态才能带参数；参数 = 座位号（v6.42，见上面 SEAT 说明）。静态形态退为兜底（不带参）。
   local ok2, err2 = pcall(function()
     local sig = game.ServerSignal('tetris_settle')
-    -- who 单独 pcall：AddEntity 的类型/取值在真机上还没实证过，加不上也不能让整个信号发不出去
-    pcall(function() sig:AddEntity(whoParam()) end)
+    pcall(function() sig:AddInt(seatSelf()) end)
     sig:SendSignal()
   end)
   if ok2 then
     settleSignalState, settleSignalForm = 'sent', 2
-    print('settle signal sent who=' .. tostring(whoSelf()))
+    print('settle signal sent seat=' .. tostring(SEAT.value))
     return true
   end
   local form = probeSettleSignalForm()
@@ -883,7 +889,7 @@ local function sendSettleSignal()
     local ok, err = pcall(function() game.ServerSignal.send('tetris_settle') end)
     if ok then
       settleSignalState = 'sent'
-      print('settle signal sent (static, no who)')
+      print('settle signal sent (static, no seat)')
       return true
     end
     -- 形态探测过一次但发送仍失败：只在这里说明一次，不再反复刷
@@ -928,9 +934,8 @@ local function achPost(id, delta, once)
       local sig = game.ServerSignal('tetris_ach')
       sig:AddInt(id)
       sig:AddInt(delta)
-      -- v6.40：发送者玩家实体（PlayerSelf 符号值）。**v6.41 实测无效**（服务端收到的一律不在场），
-      -- 保留这一行只为记录/回接；服务端已不看 who，成就按房间共享记账。
-      pcall(function() sig:AddEntity(whoParam()) end)
+      -- v6.42：座位号（服务端用它还原发送者的玩家实体；0 = 没读到，服务端走回落）
+      pcall(function() sig:AddInt(seatSelf()) end)
       sig:SendSignal()
     end)
     if ok then

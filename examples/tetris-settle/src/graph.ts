@@ -56,6 +56,9 @@ const BOOT_SEC = 3
 const GRACE_SEC = 115
 const TIMER_BOOT = 'tetris_boot'
 const TIMER_GRACE = 'tetris_grace'
+// v6.42：玩家实体上的 int 自定义变量名（玩家模板 1086324737 已声明，默认 0）。
+// 服务端写「玩家序号」，客户端用 PlayerSelf 作用域读出来，随信号发回 ⇒ 服务端据此还原玩家实体。
+const SEAT_VAR = 'tetris_seat'
 
 const graph = g
   .server({ id: 1082130480, variables: { armed: false } })
@@ -72,7 +75,11 @@ const graph = g
         f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
           f.setPlayerEscapeValidity(p, true)
           f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Defeat)
+          // v6.42：把「座位号」写进该玩家实体的自定义变量 tetris_seat
+          //（玩家模板 1086324737 上已声明 int 变量；客户端用 PlayerSelf 作用域读自己那份）
+          f.setCustomVariable(p, new str(SEAT_VAR), f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p)), true)
         })
+        f.printString('seat-stamp')
         f.startTimer(f.getSelfEntity(), TIMER_GRACE, true, f.assemblyList([GRACE_SEC], 'float'))
       },
       () => {
@@ -84,6 +91,8 @@ const graph = g
             f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
               f.setPlayerEscapeValidity(p, true)
               f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Victory)
+              // 晚进场的玩家也要拿到座位号（每 115 秒补盖一次）
+              f.setCustomVariable(p, new str(SEAT_VAR), f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p)), true)
             })
           },
           () => {}
@@ -99,8 +108,19 @@ const graph = g
   //    而 `结算关卡` 本身就是**房间级**动作（没有「让单个玩家离开关卡」的节点）⇒ 谁按都结束这一局。
   //    ⚠ v6.39：这里**不再**把成就写满（v6.38 是 1..ACH_MAX 各写 999999）——成就改由玩法事件
   //    在 tetris_ach 通道里逐个挣（见 ④）。图里读不到目标计数，所以只做加法、由引擎判完成。
-  .onSignal(Signal.tetris_settle, (_evt: any, f: any) => {
+  .onSignal(Signal.tetris_settle, (evt: any, f: any) => {
     f.printString('settle-recv')
+    // v6.42：座位号 → 玩家实体（只用于判定/取证，结算本身是房间级动作）
+    const who = f.queryEntityByGuid(f.getPlayerGuidByPlayerId(evt.params.seat))
+    f.doubleBranch(
+      f.queryIfEntityIsOnTheField(who),
+      () => {
+        f.printString('settle-seat')
+      },
+      () => {
+        f.printString('settle-noseat')
+      }
+    )
     // 安全网：服务端自己的时钟说「还没到宽限期」时，不要把人判成胜利（客户端 120 秒闸是唯一的正常入口，
     // 这里只在极端情况下兜底）。到了宽限期 ⇒ 场上每人补盖「胜利」，防晚进场的人被 120 秒周期漏掉。
     const players = f.getListOfPlayerEntitiesOnTheField()
@@ -132,17 +152,29 @@ const graph = g
   .onSignal(Signal.tetris_ach, (evt: any, f: any) => {
     const achId = evt.params.id
     const achDelta = evt.params.delta
-    const players = f.getListOfPlayerEntitiesOnTheField()
+    // v6.42：按座位号把账落到「真正做这件事的那个玩家」身上。
+    const who = f.queryEntityByGuid(f.getPlayerGuidByPlayerId(evt.params.seat))
     f.doubleBranch(
-      f.getListLength(players) > 0n,
+      f.queryIfEntityIsOnTheField(who),
       () => {
-        f.listIterationLoop(players, (p: any) => {
-          f.changeAchievementProgressTally(p, achId, achDelta)
-        })
-        f.printString('ach-room')
+        f.changeAchievementProgressTally(who, achId, achDelta)
+        f.printString('ach-seat')
       },
       () => {
-        f.printString('ach-noplayer')
+        // 座位号没读到（或不在场）⇒ 回落 v6.41 的房间共享，保证成就不会静默丢失
+        const players = f.getListOfPlayerEntitiesOnTheField()
+        f.doubleBranch(
+          f.getListLength(players) > 0n,
+          () => {
+            f.listIterationLoop(players, (p: any) => {
+              f.changeAchievementProgressTally(p, achId, achDelta)
+            })
+            f.printString('ach-fallback')
+          },
+          () => {
+            f.printString('ach-noplayer')
+          }
+        )
       }
     )
   })
