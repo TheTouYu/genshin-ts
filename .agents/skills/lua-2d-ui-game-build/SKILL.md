@@ -14,11 +14,12 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 | 你要做的事 | 先读 |
 |---|---|
 | 从零做新游戏 | `00-gates.md` → `19-starter.md` → 玩法模块 → `12-deploy.md` |
-| 画面不对 / 字看不见 / 被裁 / 被盖 | `17-symptoms.md` → `05-layer.md` / `04-text.md` → `01-verification.md` |
+| 画面不对 / 字看不见 / 被裁 / 被盖；3D HUD 避让角色与场景 | `06-layout.md` §0（先分 2D/3D）→ `17-symptoms.md` / `05-layer.md` / `04-text.md` → `01-verification.md` |
 | 按键不对 / 自己一直走 / 点不动 | `17-symptoms.md` → `03-input.md` → `14-diagnosis.md` |
 | 还是老板版 / 白屏 / 没反应 | `12-deploy.md` → `13-device.md` → `14-diagnosis.md` |
 | 容器/模板怎么进布局、布局里有容器但没画面、**模拟器 GIA 怎么一键落地** | `12-deploy.md` §9（`sim:import --apply` 一键 / `assets:ui container discover/instantiate/save-template` 分步）|
 | 太丑 / 没审美 | `08-art.md`（含三次打回史与正确做法） |
+| 新按钮只在某种模式 / 设备上压住了别的键；双人里一个人的技能 / 增益不对；玩家退出关卡怎么结算 | `06-layout.md` §7（位置由布局给）→ `02-gameplay.md` §11–§12（退出结算 / 席位建模） |
 | AI 太蠢 / 不会打 / 卡 | `10-ai.md` / `11-performance.md` |
 | 多代理并行 / 任务很大 | `15-collaboration.md` + `16-efficiency.md` |
 | 要交付 / 要汇报 | `01-verification.md`（三栏报告）+ `00-gates.md` + `17-symptoms.md` |
@@ -68,7 +69,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 |---|---|
 | `00-gates` | P0-P7 阶段门、每门判据、红线、最小可玩定义 |
 | `01-verification` | 五种证据、六个陷阱、假绿清单、出图核对八项、三栏报告模板 |
-| `02-gameplay` | 7-bag（13 窗口）/ 双预览 / Hold 防滥用 / 计分表 / T-spin / 垃圾行 / 双 ready / 判负 / 非速度难度 |
+| `02-gameplay` | 7-bag（13 窗口）/ 双预览 / Hold 防滥用 / 计分表 / T-spin / 垃圾行 / 双 ready / 判负 / 非速度难度 / **退出也结算（逃跑合法性 + 定时器）** / **技能按席位建模** |
 | `03-input` | 键位实证（C 不在键池）/ DAS 三件套 / 鼠标三态与 showCursor 门控 / 事件路由 / 五重门 / 悬停音 |
 | `04-text` | 框高/框宽/对齐三判据、裁字形态、模式×文字矩阵、出图机检、实例层审计 |
 | `05-layer` | 层序铁律、HUD 双写、`setText` 收口、结算层构建顺序、`ipairs` 截断、SetVisible 真机失效 |
