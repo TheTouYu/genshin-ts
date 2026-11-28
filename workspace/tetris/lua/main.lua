@@ -138,7 +138,14 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- v6.40（2026-11-29，修「移动端结算到 PC 身上」）：两条信号各加一个**实体参数 who**——客户端发信号时
 -- `sig:AddEntity(Enum.CustomVariableEntityType.PlayerSelf)`，服务端图按 who 记账/结算，who 不在场才回落
 -- 到「场上玩家列表[0]」。日志判据：`ach-who` / `settle-who`（成功）vs `ach-fallback` / `settle-fallback`。
-BUILD_TAG = 'v6.40'
+-- v6.41（2026-11-29，who 实测全部无效后的修法 + 用户纠正的闸口径）：
+--   ① **结算闸改成「进关卡起算」**：`PLAYT.t` 任何屏都涨（主菜单也能攒），不满 2 分钟按 Q 只提示「还不够」；
+--      `PLAYT.playT` 才是真在打的时间（只用于显示）。服务端宽限期 120→115 秒与之对齐。
+--   ② **结算不再按 who 改人**：各玩家按 ①② 定时器写好的状态结算，信号只负责 `settleStage()`；
+--      到点时再给全场补一次胜利（防晚进场被 120 秒周期漏掉）。
+--   ③ **成就按房间共享记账**（场上每个玩家都加同一份增量）——引擎这条链不给发送者身份（05:5x/06:0x 两批
+--      日志 who 全非法），共享是唯一能保证「移动端也真的涨」的做法。弹窗交给本机 Lua 通知系统（下一步）。
+BUILD_TAG = 'v6.41'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -835,14 +842,15 @@ local function probeSettleSignalForm()
   print('settle signal form=' .. tostring(settleSignalForm) .. (ok and ' (static)' or ' (factory)'))
   return settleSignalForm
 end
--- ═══ v6.40 发送者身份（who）════════════════════════════════════════════════════
+-- ═══ v6.40 发送者身份（who）—— **v6.41 实测：这条路不通，保留只为记录结论** ══════════════
 -- 双设备时成就/结算全落到 PC 身上（2026-11-29 试玩反馈）：服务端拿不到「这条信号谁发的」
 -- ——「监听信号」的三个出参（事件源实体/事件源GUID/信号来源实体）实测恒为**关卡实体**，
 -- 而客户端 26 个 game.* API、8 个 script: 方法里没有任何「我是谁」的接口。
--- 官方给的路子是符号值：Enum.CustomVariableEntityType = Level / PlayerSelf / AvatarSelf，
--- 填进 ServerSignal:AddEntity(entityValue: integer) ⇒ 引擎按「发送者自己的玩家实体」解析。
--- 探不到枚举时给 0（服务端 queryIfEntityIsOnTheField(who)=false ⇒ 回落老的 players[0] 路径），
--- 绝不因为取不到身份而让信号发不出去。
+-- v6.40 的设想：Enum.CustomVariableEntityType.PlayerSelf 填进 ServerSignal:AddEntity(integer) ⇒ 引擎解析成
+-- 「发送者自己的玩家实体」。**两次真机试玩否掉了它**（05:5x / 06:0x 两批日志：服务端 7×ach-fallback、
+-- 1×settle-fallback，一条 who 都没解析成在场玩家）⇒ v6.41 起服务端不再读 who：结算按各人状态、
+-- 成就按房间共享。这里留着 AddEntity 调用只为「哪天引擎补上这个语义时能立刻接回来」，不影响现状。
+-- 探不到枚举时给 0，绝不因为取不到身份而让信号发不出去。
 local WHO = { probed = false, value = nil }
 local function whoSelf()
   if WHO.probed then return WHO.value end
@@ -858,7 +866,7 @@ local function whoParam()
 end
 
 local function sendSettleSignal()
-  -- v6.40：**优先工厂形态**（只有工厂形态能带 who 参数）；静态形态退为兜底（不带参数 ⇒ 服务端回落 players[0]）
+  -- 工厂形态能带 who 参数（v6.41 起服务端不读它，见上面的结论）；静态形态退为兜底。
   local ok2, err2 = pcall(function()
     local sig = game.ServerSignal('tetris_settle')
     -- who 单独 pcall：AddEntity 的类型/取值在真机上还没实证过，加不上也不能让整个信号发不出去
@@ -920,8 +928,8 @@ local function achPost(id, delta, once)
       local sig = game.ServerSignal('tetris_ach')
       sig:AddInt(id)
       sig:AddInt(delta)
-      -- v6.40：发送者玩家实体（PlayerSelf 符号值）。单独 pcall：加不上也照样发送，
-      -- 服务端 queryIfEntityIsOnTheField(who)=false 会回落到老的 players[0] 路径。
+      -- v6.40：发送者玩家实体（PlayerSelf 符号值）。**v6.41 实测无效**（服务端收到的一律不在场），
+      -- 保留这一行只为记录/回接；服务端已不看 who，成就按房间共享记账。
       pcall(function() sig:AddEntity(whoParam()) end)
       sig:SendSignal()
     end)
@@ -4045,7 +4053,11 @@ end
 --   客户端这边：累计对局用时 → 一行小胶囊（view_skill.S.time）；不满 2 分钟按 Q / 点它只提示「还不够」；
 --   满 2 分钟后 Q / 点它走二段确认再发 tetris_settle 信号。退出关卡的那一半在服务端图里（逃跑合法性 + 120 秒定时器）。
 -- PLAYT / TMZ 用脚本全局（200-local 硬限，同 SEATS）。
-PLAYT = { t = 0 }                  -- 进关卡后的累计对局用时（秒）：时停 / 浮层 / 终局不计，重开不清
+-- v6.41（用户 2026-11-29 复测反馈）：「两分钟」不是单局用时，而是**从进关卡（脚本起来）就开始算**——
+--   哪怕只是在主菜单坐着不动、根本没开局，满 2 分钟也能正常结算。所以：
+--   · PLAYT.t    = 进关卡后的总时长（任何屏都走，含主菜单 / 说明页 / 结算页）
+--   · PLAYT.playT = 真正在打的那部分（时停 / 浮层 / 终局不计），只用于显示「对局用时」
+PLAYT = { t = 0, playT = 0 }
 TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, R = nil,
   ui = { hover = false, down = false }, sig = nil, live = false, anchor = nil, on = nil, audited = false }
 
@@ -4054,6 +4066,7 @@ FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 120 end
 -- 每帧（任何屏都走）：走时、收「还不够」提示、收回主页的二段确认、累计对局用时
 FN.timeTick = function(d)
   TMZ.clock = TMZ.clock + d
+  PLAYT.t = PLAYT.t + d                           -- 进关卡起算的总时长（结算闸就用它）
   if TMZ.earlyT > 0 then
     TMZ.earlyT = TMZ.earlyT - d
     if TMZ.earlyT <= 0 then TMZ.earlyT = 0 end
@@ -4065,7 +4078,7 @@ FN.timeTick = function(d)
   if TMZ.armT > 0 and TMZ.clock >= TMZ.armT then TMZ.armT = 0 end
   if guideStage == 1 and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
     and not (SETTLEV and SETTLEV.live) and G[1] and not G[1].gameOver then
-    PLAYT.t = PLAYT.t + d
+    PLAYT.playT = PLAYT.playT + d
   end
 end
 
@@ -4080,7 +4093,7 @@ end
 FN.settleEarly = function(via)
   TMZ.earlyT = 2.2
   local left = math.max(0, FN.settleMinT() - PLAYT.t)
-  local msg = '游玩时间还不够 · 再玩 ' .. SKV.M.fmtClock(left) .. ' 可结算胜利'
+  local msg = '进关时间还不够 · 再等 ' .. SKV.M.fmtClock(left) .. ' 可结算胜利'
   if SETTLEV and SETTLEV.live and SETTLEV.detail then
     pcall(SETTLEV.detail, msg, true)
   end

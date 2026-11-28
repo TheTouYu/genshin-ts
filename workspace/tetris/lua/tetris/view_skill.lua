@@ -363,11 +363,11 @@ M.new = function(spec)
     if st == 'armed' then
       label = mobile and '再点一次 · 结算胜利' or '再按一次 Q 结算胜利'
     elseif st == 'early' then
-      label = '还不够 · 再玩 ' .. M.fmtClock(math.max(0, minT - playT)) .. ' 可结算'
+      label = '还不够 · 再等 ' .. M.fmtClock(math.max(0, minT - playT)) .. ' 可结算'
     elseif st == 'ready' then
-      label = '用时 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算胜利')
+      label = '进关 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算胜利')
     else
-      label = '用时 ' .. M.fmtClock(playT) .. ' · 满 ' .. M.fmtClock(minT) .. ' 可结算'
+      label = '进关 ' .. M.fmtClock(playT) .. ' · 满 ' .. M.fmtClock(minT) .. ' 可结算'
     end
     local pal = {
       wait = { fill = COL.chip, ink = COL.ink },

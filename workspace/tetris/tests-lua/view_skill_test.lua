@@ -218,9 +218,9 @@ do
     return S.time(o)
   end
   local w1 = tm()
-  ok(#w1 == 5 and get(w1, 'tmBtnT').text == '用时 1:23 · 满 2:00 可结算'
+  ok(#w1 == 5 and get(w1, 'tmBtnT').text == '进关 1:23 · 满 2:00 可结算'
     and get(w1, 'tmBtnHit') and get(w1, 'tmBtnHit').layer == 'touch' and get(w1, 'tmBtnHit').on == ON,
-    'G1 wait：5 个节点、文案「用时 1:23 · 满 2:00 可结算」、热区在 touch 层且挂了回调')
+    'G1 wait：5 个节点、文案「进关 1:23 · 满 2:00 可结算」、热区在 touch 层且挂了回调')
   ok(M.fmtClock(0) == '0:00' and M.fmtClock(119.6) == '2:00' and M.fmtClock(3725) == '62:05',
     'G2 fmtClock 四舍五入到秒')
   local bad = nil
@@ -231,10 +231,10 @@ do
     if #iss > 0 and not bad then bad = st .. ' lint ' .. iss[1].key .. ':' .. iss[1].msg end
   end
   ok(bad == nil, 'G3 四态节点数恒为 5、lint 0 issue（文字都放得下）', bad)
-  ok(get(tm({ state = 'ready' }), 'tmBtnT').text == '用时 1:23 · 可按 Q 结算胜利', 'G4 ready 文案')
+  ok(get(tm({ state = 'ready' }), 'tmBtnT').text == '进关 1:23 · 可按 Q 结算胜利', 'G4 ready 文案')
   ok(get(tm({ state = 'armed' }), 'tmBtnT').text == '再按一次 Q 结算胜利', 'G5 armed 文案（二段确认）')
-  ok(get(tm({ state = 'early', playT = 83 }), 'tmBtnT').text == '还不够 · 再玩 0:37 可结算', 'G6 early 文案（还差 37 秒）')
-  ok(get(tm({ state = 'ready', device = 'mobile' }), 'tmBtnT').text == '用时 1:23 · 可点此结算'
+  ok(get(tm({ state = 'early', playT = 83 }), 'tmBtnT').text == '还不够 · 再等 0:37 可结算', 'G6 early 文案（还差 37 秒）')
+  ok(get(tm({ state = 'ready', device = 'mobile' }), 'tmBtnT').text == '进关 1:23 · 可点此结算'
     and get(tm({ state = 'armed', device = 'mobile' }), 'tmBtnT').text == '再点一次 · 结算胜利',
     'G7 手机文案（没有 Q 键）')
   local m2 = tm({ state = 'wait', device = 'mobile', scale = 1.5 })

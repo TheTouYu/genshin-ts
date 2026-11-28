@@ -22,6 +22,11 @@
 //     `ach-fallback` / `settle-fallback`，保证单机路径不会因为新参数坏掉。
 //   判定依据（真实日志 2026-11-29 04:40 批次）：34/34 条「监听信号」记录的三出参恒为关卡实体（1），
 //   拿不到发送者；而 `Increase Achievement Progress Tally` 的 IN0 全是实体 2 —— 即 `players[0]` 的硬编码。
+// v6.41（2026-11-29，用户复测：移动端结算仍落到 PC）——**放弃按发送者归属**，改「各按自己的状态 + 房间共享」：
+//   · 结算：不再按 who 覆盖任何人的状态，只 `settleStage()`；每人的胜利/失败由 ①② 按「进关时长」定。
+//   · 成就：场上每个玩家都加同一份增量（房间共享），保证两边设备都真的涨。弹窗留给本机 Lua 通知系统。
+//   · 取证：05:5x 与 06:0x 两批真机日志里 who 一次都没解析成玩家实体（7×ach-fallback、1×settle-fallback）；
+//     客户端 Lua 的 print 不进 Beyond_Debug_Log，所以客户端侧只能靠「信号带回服务端再打点」观测。
 //
 // 与参考图的两处差别（都是因为本图挂在**静态实体**上，不是玩家实体）：
 //   · 参考图挂在玩家实体上，每个玩家进关各起一个 60 秒定时器；本图只有一份实例 ⇒ 到点给
@@ -44,9 +49,11 @@ import { SettlementStatus } from 'genshin-ts/definitions/enum'
 import { Signal } from './resources/signals.js'
 
 // 进关后先等 3 秒（实体创建落在批量创建期，太早起定时器可能注册失败），
-// 再起每 120 秒重复一次的宽限定时器；第一次到点 ≈ 进关 123 秒。
+// 再起每 115 秒重复一次的宽限定时器；第一次到点 ≈ 进关 118 秒。
+// v6.41：宽限期从 120 收到 **115**，是为了和客户端的 120 秒闸对齐——客户端闸从「脚本起来」算，
+// 服务端从「进关 3 秒后」才开始计时，留 2 秒余量，避免玩家在 120 秒刚到就按结算却拿到「未到点」的失败章。
 const BOOT_SEC = 3
-const GRACE_SEC = 120
+const GRACE_SEC = 115
 const TIMER_BOOT = 'tetris_boot'
 const TIMER_GRACE = 'tetris_grace'
 
@@ -84,79 +91,58 @@ const graph = g
       }
     )
   })
-  // ③ 主动结算：客户端满 2 分钟后才发信号，带 `who`（发送者玩家实体）。
-  //    这里再核一次 armed（服务端自己的时钟），没到点就按「未定」结算（不给胜利也不给失败）；到点 = 胜利。
+  // ③ 主动结算：客户端满 2 分钟（v6.41 起 = 从进关卡起算，看菜单也算）后才发信号。
+  //    **不再按发送者覆盖任何人的结算状态**（v6.41）：每玩家的结算状态在 ①② 里已经按「进关时长」
+  //    写好了（不到 120 秒 = 失败 + 合法退出；到点 = 胜利），这里只把**关卡**结算掉。
+  //    为什么不按 who 写：引擎在「客户端脚本 → 服务器信号」这条链上不提供发送者身份（见 v6.40 注释，
+  //    2026-11-29 05:5x 与 06:0x 两批真机日志：7×ach-fallback / 1×settle-fallback，who 全部非法）；
+  //    而 `结算关卡` 本身就是**房间级**动作（没有「让单个玩家离开关卡」的节点）⇒ 谁按都结束这一局。
   //    ⚠ v6.39：这里**不再**把成就写满（v6.38 是 1..ACH_MAX 各写 999999）——成就改由玩法事件
   //    在 tetris_ach 通道里逐个挣（见 ④）。图里读不到目标计数，所以只做加法、由引擎判完成。
-  .onSignal(Signal.tetris_settle, (evt: any, f: any) => {
+  .onSignal(Signal.tetris_settle, (_evt: any, f: any) => {
     f.printString('settle-recv')
-    const who = evt.params.who
-    const settleTarget = (target: any) => {
-      f.setPlayerEscapeValidity(target, true)
-      f.doubleBranch(
-        f.get('armed'),
-        () => {
-          f.setPlayerSettlementSuccessStatus(target, SettlementStatus.Victory)
-          f.printString('settle-victory')
-        },
-        () => {
-          f.setPlayerSettlementSuccessStatus(target, SettlementStatus.Undefined)
-          f.printString('settle-early')
-        }
-      )
-    }
+    // 安全网：服务端自己的时钟说「还没到宽限期」时，不要把人判成胜利（客户端 120 秒闸是唯一的正常入口，
+    // 这里只在极端情况下兜底）。到了宽限期 ⇒ 场上每人补盖「胜利」，防晚进场的人被 120 秒周期漏掉。
+    const players = f.getListOfPlayerEntitiesOnTheField()
     f.doubleBranch(
-      f.queryIfEntityIsOnTheField(who),
+      f.get('armed'),
       () => {
-        f.printString('settle-who')
-        settleTarget(who)
+        f.listIterationLoop(players, (p: any) => {
+          f.setPlayerEscapeValidity(p, true)
+          f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Victory)
+        })
+        f.printString('settle-victory')
       },
       () => {
-        const players = f.getListOfPlayerEntitiesOnTheField()
-        f.doubleBranch(
-          f.getListLength(players) > 0n,
-          () => {
-            f.printString('settle-fallback')
-            settleTarget(f.getCorrespondingValueFromList(players, 0n))
-          },
-          () => {
-            f.printString('settle-noplayer')
-          }
-        )
+        f.printString('settle-early')
       }
     )
     f.settleStage()
     f.printString('settle-stage')
   })
-  // ④ 成就上报（v6.39）：客户端在玩法事件点发 tetris_ach（id + delta + who），这里转成正式的
+  // ④ 成就上报（v6.39）：客户端在玩法事件点发 tetris_ach（id + delta），这里转成正式的
   //    changeAchievementProgressTally（**累计**语义）。目标计数/名称/图标都在编辑器的成就页配，
   //    图里只知道序号 ⇒ 客户端负责「哪个序号、加多少」，服务端只负责落账。
   //    一次性成就（目标 1）传 delta=1；计数型（累计 10 行、累计 50 块）传本局增量。
-  //    v6.40：优先落给发送者 who；who 不在场 ⇒ 回落「场上玩家列表第 0 个」（单机老路径）。
+  //    **v6.41：按房间共享记账**——场上每个玩家都加同一份增量。理由与代价写在这里，别当 bug 改回去：
+  //      · 想按「谁做的」记，就必须知道发送者；引擎这条链上没有身份（见 ③ 注释的三条取证）；
+  //      · 房间共享的代价 = 队友也会同步完成（本作是「同一房间一起玩」，成就页看到的是同一个进度）；
+  //      · 收益 = 移动端玩家自己也一定拿到（v6.40 的实测是移动端全落空、PC 独吞）；
+  //      · 「弹窗弹在谁屏幕上」不靠这条链——v6.42 的通知系统在本机 Lua 里触发，谁做谁自己的屏幕弹。
   .onSignal(Signal.tetris_ach, (evt: any, f: any) => {
-    const who = evt.params.who
+    const achId = evt.params.id
+    const achDelta = evt.params.delta
+    const players = f.getListOfPlayerEntitiesOnTheField()
     f.doubleBranch(
-      f.queryIfEntityIsOnTheField(who),
+      f.getListLength(players) > 0n,
       () => {
-        f.changeAchievementProgressTally(who, evt.params.id, evt.params.delta)
-        f.printString('ach-who')
+        f.listIterationLoop(players, (p: any) => {
+          f.changeAchievementProgressTally(p, achId, achDelta)
+        })
+        f.printString('ach-room')
       },
       () => {
-        const players = f.getListOfPlayerEntitiesOnTheField()
-        f.doubleBranch(
-          f.getListLength(players) > 0n,
-          () => {
-            f.changeAchievementProgressTally(
-              f.getCorrespondingValueFromList(players, 0n),
-              evt.params.id,
-              evt.params.delta
-            )
-            f.printString('ach-fallback')
-          },
-          () => {
-            f.printString('ach-noplayer')
-          }
-        )
+        f.printString('ach-noplayer')
       }
     )
   })
