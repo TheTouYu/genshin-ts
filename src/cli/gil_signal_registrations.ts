@@ -1249,6 +1249,17 @@ function buildIndexEntry(
       return cloneParamEntry(templates.index, templates.sourceParam, param.name)
     })
   })
+  // 模板信号**一个参数都没有**时（条目里没有 f4 槽位），上面的 flatMap 永远走不到参数插入点，
+  // 新参数会被静默丢弃（2026-11-29 实证：给零参信号 tetris_settle 加 who:entity，读回仍是 0 参数）。
+  // 补一条：按编辑器顺序（f3 信号名之后、f6 版本之前）追加参数条目。
+  if (!value.some((field) => field.number === 4 && field.wire === 2) && spec.params.length > 0) {
+    const inserts = spec.params.map((param) => {
+      const templates = templateFor(param)
+      return cloneParamEntry(templates.index, templates.sourceParam, param.name)
+    })
+    const at = rebuilt.findIndex((field) => field.number >= 6)
+    rebuilt.splice(at === -1 ? rebuilt.length : at, 0, ...inserts)
+  }
   // 条目 f9 = 第四份内置定义（「发送客户端脚本信号」）的节点 identity（编辑器顺序：
   // 1 send / 2 monitor / 3 name / 4..4+n params / 6 version / 7 server / 9 clientScript）。
   // 模板没有 f9 字段时（donor 侧老地图）追加在末尾，与编辑器顺序一致。
@@ -1278,6 +1289,22 @@ function buildDefinition(
   const root = message(inner, 'signal definition')
   let paramSlot = 0
   const typeOffsets = new Map<SignalParamType, number>()
+  const emitParams = () =>
+    spec.params.map((param, paramIndex) => {
+      const offset = typeOffsets.get(param.type) ?? 0
+      typeOffsets.set(param.type, offset + 1)
+      const templates = pool.byType.get(param.type)?.[offset]
+      // 第四份定义的参数条目与 send 同型（只差 pin 与序号）；pool 里没有 clientScript
+      // 模板时（donor 缺第四份定义 / 地图模板未带），退回 send 形状并给规范 pin。
+      const useSendShape = kind === 'clientScript' && !templates?.clientScript
+      const entry = templates?.[kind] ?? (useSendShape ? templates?.send : undefined)
+      if (!templates || !entry) {
+        throw new Error(`[error] no ${kind} template entry for parameter type: ${param.type}`)
+      }
+      const cloned = cloneParamEntry(entry, templates.sourceParam, param.name)
+      const ordinal = rewriteParamN3Field2(cloned, kind, paramIndex)
+      return useSendShape ? withPinIndex(ordinal, CLIENT_SCRIPT_PINS.target + 1 + paramIndex) : ordinal
+    })
   const rebuilt = root.flatMap((sub) => {
     const name = sub.wire === 2 ? subParamName(sub) : undefined
     const isParam =
@@ -1300,24 +1327,14 @@ function buildDefinition(
     }
     if (paramSlot > 0) return []
     paramSlot++
-    return spec.params.map((param, paramIndex) => {
-      const offset = typeOffsets.get(param.type) ?? 0
-      typeOffsets.set(param.type, offset + 1)
-      const templates = pool.byType.get(param.type)?.[offset]
-      // 第四份定义的参数条目与 send 同型（只差 pin 与序号）；pool 里没有 clientScript
-      // 模板时（donor 缺第四份定义 / 地图模板未带），退回 send 形状并给规范 pin。
-      const useSendShape = kind === 'clientScript' && !templates?.clientScript
-      const entry = templates?.[kind] ?? (useSendShape ? templates?.send : undefined)
-      if (!templates || !entry) {
-        throw new Error(`[error] no ${kind} template entry for parameter type: ${param.type}`)
-      }
-      const cloned = cloneParamEntry(entry, templates.sourceParam, param.name)
-      const ordinal = rewriteParamN3Field2(cloned, kind, paramIndex)
-      return useSendShape
-        ? withPinIndex(ordinal, CLIENT_SCRIPT_PINS.target + 1 + paramIndex)
-        : ordinal
-    })
+    return emitParams()
   })
+  // 零参模板：定义里没有参数条目可替换 ⇒ 上面的 flatMap 走不到插入点。
+  // 按编辑器顺序把新参数插在 f106（信号名 pin）之前（2026-11-29 tetris_settle 实证）。
+  if (paramSlot === 0 && spec.params.length > 0) {
+    const at = rebuilt.findIndex((field) => field.number === 106)
+    rebuilt.splice(at === -1 ? rebuilt.length : at, 0, ...emitParams())
+  }
   return {
     ...main,
     value: emitWireMessage(
@@ -1678,7 +1695,7 @@ export function repairSignalInGil(input: {
     templateDefinitions.set(id, matches[0])
   }
 
-  const pool = buildParamPool(templateSource.top, [template])
+  const pool = mergePoolFor(target.params, buildParamPool(templateSource.top, [template]))
   const signal: SignalRegistrationSpec = { ...target, ...target.identity }
   validateSpec(signal, pool)
   // 版本一致性 + 版本下限（2026-08-15 最小图实证：vec3 信号版本 2 被引擎拒绝，
@@ -1839,7 +1856,11 @@ export function updateSignalInGil(input: {
     ...target.identity,
     ...(target.clientScriptId !== undefined ? { clientScriptId: target.clientScriptId } : {})
   }
-  const pool = buildParamPool(top, entries)
+  // 2026-11-29 修：改参数（update）和注册（register）必须用**同一张池**。
+  // 之前这里只用地图里已有的类型模板，于是「给已有信号加一个地图里还没有的类型」（如 entity）
+  // 会被 validateSpec 判成 "no template entry for parameter type"，而 register 路却能靠
+  // mergePoolFor 的 builtin 骨架通过——同一个能力两条命令两种结论。
+  const pool = mergePoolFor(signal.params, buildParamPool(top, entries))
   validateSpec(signal, pool)
   const kinds = new Map<number, DefinitionKind>([
     [target.identity.sendId, 'send'],

@@ -135,7 +135,10 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- v6.39（2026-11-29，三件事里的前两件半）：成就系统上线——地图里 5 条普通成就 + 极致成就「提瓦特之巅」
 -- 已配好（`gsts assets:achievements`），玩法事件经 `tetris_ach`（id+delta）落到服务端图做**累计**记账；
 -- 结算不再写满成就。纳西妲两条文案压回 24 字硬限。
-BUILD_TAG = 'v6.39'
+-- v6.40（2026-11-29，修「移动端结算到 PC 身上」）：两条信号各加一个**实体参数 who**——客户端发信号时
+-- `sig:AddEntity(Enum.CustomVariableEntityType.PlayerSelf)`，服务端图按 who 记账/结算，who 不在场才回落
+-- 到「场上玩家列表[0]」。日志判据：`ach-who` / `settle-who`（成功）vs `ach-fallback` / `settle-fallback`。
+BUILD_TAG = 'v6.40'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -832,24 +835,50 @@ local function probeSettleSignalForm()
   print('settle signal form=' .. tostring(settleSignalForm) .. (ok and ' (static)' or ' (factory)'))
   return settleSignalForm
 end
+-- ═══ v6.40 发送者身份（who）════════════════════════════════════════════════════
+-- 双设备时成就/结算全落到 PC 身上（2026-11-29 试玩反馈）：服务端拿不到「这条信号谁发的」
+-- ——「监听信号」的三个出参（事件源实体/事件源GUID/信号来源实体）实测恒为**关卡实体**，
+-- 而客户端 26 个 game.* API、8 个 script: 方法里没有任何「我是谁」的接口。
+-- 官方给的路子是符号值：Enum.CustomVariableEntityType = Level / PlayerSelf / AvatarSelf，
+-- 填进 ServerSignal:AddEntity(entityValue: integer) ⇒ 引擎按「发送者自己的玩家实体」解析。
+-- 探不到枚举时给 0（服务端 queryIfEntityIsOnTheField(who)=false ⇒ 回落老的 players[0] 路径），
+-- 绝不因为取不到身份而让信号发不出去。
+local WHO = { probed = false, value = nil }
+local function whoSelf()
+  if WHO.probed then return WHO.value end
+  WHO.probed = true
+  local ok, v = pcall(function() return Enum.CustomVariableEntityType.PlayerSelf end)
+  if ok and v ~= nil then WHO.value = v end
+  print('who enum=' .. tostring(WHO.value) .. (ok and '' or (' err=' .. tostring(v))))
+  return WHO.value
+end
+local function whoParam()
+  local v = whoSelf()
+  return v or 0
+end
+
 local function sendSettleSignal()
+  -- v6.40：**优先工厂形态**（只有工厂形态能带 who 参数）；静态形态退为兜底（不带参数 ⇒ 服务端回落 players[0]）
+  local ok2, err2 = pcall(function()
+    local sig = game.ServerSignal('tetris_settle')
+    sig:AddEntity(whoParam())
+    sig:SendSignal()
+  end)
+  if ok2 then
+    settleSignalState, settleSignalForm = 'sent', 2
+    print('settle signal sent who=' .. tostring(whoSelf()))
+    return true
+  end
   local form = probeSettleSignalForm()
-  if form == 1 then
+  if form == 1 or true then
     local ok, err = pcall(function() game.ServerSignal.send('tetris_settle') end)
     if ok then
       settleSignalState = 'sent'
-      print('settle signal sent')
+      print('settle signal sent (static, no who)')
       return true
     end
     -- 形态探测过一次但发送仍失败：只在这里说明一次，不再反复刷
-    print('settle signal send failed :: ' .. tostring(err))
-    settleSignalForm = 2          -- 换形态再试（下次不再走这条）
-  end
-  local ok2, err2 = pcall(function() game.ServerSignal('tetris_settle'):SendSignal() end)
-  if ok2 then
-    settleSignalState = 'sent'
-    print('settle signal sent')
-    return true
+    print('settle signal send failed :: ' .. tostring(err) .. ' / ' .. tostring(err2))
   end
   print('settle signal unavailable :: ' .. tostring(err2))
   settleSignalState = 'none'
@@ -890,6 +919,7 @@ local function achPost(id, delta, once)
       local sig = game.ServerSignal('tetris_ach')
       sig:AddInt(id)
       sig:AddInt(delta)
+      sig:AddEntity(whoParam())   -- v6.40：发送者玩家实体（PlayerSelf 符号值）
       sig:SendSignal()
     end)
     if ok then
