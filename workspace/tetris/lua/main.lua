@@ -132,7 +132,10 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- 技能区位置按「设备 × 单/双盘 × 席位」给、代打改淡绿滤镜（不弹字）、三档挂角色等级（冷却不动 18 秒）、
 -- 对战里单消不再触发蕴种印、P2 键位移到键盘右半边（右Shift / 右Ctrl / /）、
 -- 局中「回主页」二段确认、左栏用时区 + 满 2 分钟才能主动结算。
-BUILD_TAG = 'v6.38'
+-- v6.39（2026-11-29，三件事里的前两件半）：成就系统上线——地图里 5 条普通成就 + 极致成就「提瓦特之巅」
+-- 已配好（`gsts assets:achievements`），玩法事件经 `tetris_ach`（id+delta）落到服务端图做**累计**记账；
+-- 结算不再写满成就。纳西妲两条文案压回 24 字硬限。
+BUILD_TAG = 'v6.39'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -622,6 +625,12 @@ CORE.onClearEvent = function(e)
     FN.skillCount('lines', cleared)
     if cleared >= 4 then FN.skillCount('tetris', 1) end
     FN.skillUnlockTick()
+    -- v6.39 成就「积少成多 / 四行归元」：只算玩家自己的盘（AUTO 自演与 AI 对手的盘不算）。
+    -- 累计型传本次行数（服务端是 change = 加法）；四消一次性。
+    if FN.achPost then
+      FN.achPost(FN.achId.LINES, cleared)
+      if cleared >= 4 then FN.achPost(FN.achId.TETRIS, 1, true) end
+    end
   end
   if e.levelUp and not g.autoDriving then   -- 升级文案（低频高价值：不被连击横幅压住）
     local ups = { '风带来了新的歌，方块也跟上了节奏。', '这一层的重力，开始变得认真了。',
@@ -846,6 +855,59 @@ local function sendSettleSignal()
   settleSignalState = 'none'
   return false
 end
+
+-- ═══ v6.39 成就上报（客户端 → 服务端图 1073741825 的信号 tetris_ach）═══════════════
+-- 通道：与结算同一个 ServerSignal，但**带两个 int 参数**（id = 成就序号，delta = 进度增量）。
+-- 服务端（examples/tetris-settle/src/graph.ts ④）收到后落成
+--   changeAchievementProgressTally(player, id, delta)   —— **累计**语义。
+-- 序号唯一真源在**地图的成就表**（`gsts assets:achievements list`）；这里的 ACH_ID 是地图表的镜像，
+-- 改名/加减成就 = 两处一起改（表 + 本表）。2026-11-29 现网表：
+--   1 极致「提瓦特之巅」· 2 初来乍到 · 3 积少成多(10 行) · 4 四行归元 · 5 小草神的援手(隐藏) · 6 翻开手册(隐藏)
+local ACH_ID = {
+  START = 2,    -- 初来乍到：第一次真正开一局（局内不算 AI 自演、不算复局）
+  LINES = 3,    -- 积少成多：累计消 10 行（**增量型**：每次消行报 cleared）
+  TETRIS = 4,   -- 四行归元：一次消 4 行
+  TAKE = 5,     -- 小草神的援手：让纳西妲接管一次（隐藏）
+  HELP = 6,     -- 翻开手册：第一次打开说明页（隐藏）
+}
+local ACH = { form = nil, sent = {}, warned = false }   -- sent[id]=true ⇒ 一次性成就已报过
+-- 形态探测与结算共用一套语义（真机=工厂形态 2 才能带参，模拟器=静态形态 1 不带参）。
+local function achProbeForm()
+  if ACH.form then return ACH.form end
+  local ok = pcall(function() return game.ServerSignal.send end)
+  ACH.form = ok and 1 or 2
+  print('ach signal form=' .. tostring(ACH.form) .. (ok and ' (static)' or ' (factory)'))
+  return ACH.form
+end
+-- achPost(id, delta, once)：once=true ⇒ 同一 id 只报一次（一次性成就，避免反复刷进度）。
+-- 只在 delta>0 时发；全部失败路径静默返回 false（成就失败绝不挡玩法）。
+local function achPost(id, delta, once)
+  if once and ACH.sent[id] then return false end
+  id, delta = tonumber(id) or 0, tonumber(delta) or 1
+  if id <= 0 or delta <= 0 then return false end
+  if achProbeForm() == 2 then
+    local ok, err = pcall(function()
+      local sig = game.ServerSignal('tetris_ach')
+      sig:AddInt(id)
+      sig:AddInt(delta)
+      sig:SendSignal()
+    end)
+    if ok then
+      if once then ACH.sent[id] = true end
+      print('ach sent id=' .. id .. ' delta=' .. delta .. ' once=' .. (once and 1 or 0))
+      return true
+    end
+    print('ach send failed id=' .. id .. ' :: ' .. tostring(err))
+    return false
+  end
+  -- 静态形态不带参数 ⇒ 带参成就发不出去。只提示一行，不刷屏（模拟器/单测同样走这里）。
+  if not ACH.warned then
+    ACH.warned = true
+    print('ach skipped (static signal api carries no params)')
+  end
+  return false
+end
+FN.achPost, FN.achId = achPost, ACH_ID
 
 -- 真结算的**唯一入口**（2026-11-20 用户裁决恢复 10-25 dbec3b15 原设计）。
 -- 背景：commit f987c418 为了修「7 次结算只发 1 次」改成「结算页建好即上报」，副作用是
@@ -1391,6 +1453,8 @@ local function startIfWaiting()
     if MODE == 'pvp' or MODE == 'ai-battle' then FN.skillCount('pvp', 1) end
     FN.skillUnlockTick()
   end
+  -- v6.39 成就「初来乍到」：玩家真正开局的这一刻（guideStage 0→1 且非自演/复局，本函数开头已判）
+  if FN.achPost then FN.achPost(FN.achId.START, 1, true) end
   pendingMode = nil                    -- v2.1 ②：任何开局路径都清动画窗状态
   -- v6.28（用户真机图三「出现这个页面直接就结算了……这是 bug，是我们在赶玩家走」）：
   -- 旧行为是 casual **接管**标题页 AI 自演的盘面（v2.3 注释「casual 接管不 newGame」）。
@@ -2103,6 +2167,8 @@ toggleHelp = function()
     print('help off')                    -- v2.8 ② 时停恢复锚（保留）
   else
     helpOpen = true
+    -- v6.39 成就「翻开手册」：按 H / 点「说明」第一次开页即可（关闭不算）
+    if FN.achPost then FN.achPost(FN.achId.HELP, 1, true) end
     -- 标题页开手册前必须先把展台拆掉：层序=创建顺序，展台是后建的（在上），
     -- 而 `SetAsLastSibling` 在本引擎是空操作（实测 helpTitle=256 < menuBig=320 ⇒ 双层叠印）。
     -- 关页时再建回来（buildMenuCards 本身是"先拆后建"的幂等函数）。
@@ -3605,6 +3671,8 @@ FN.skillCastOn = function(slot, seat)
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
       .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE) .. ' seat=' .. tostring(seat))
     FN.takeTint(seat, true)
+    -- v6.39 成就「小草神的援手」：纳西妲接管**真的开始**的那一刻（不是按键、也不是施放失败）
+    if FN.achPost then FN.achPost(FN.achId.TAKE, 1, true) end
     if SFX and sfx then sfx((SFX.skill and SFX.skill[role]) or SFX.level, true) end
     -- 用例 63 的锚：施放确实走到了反馈层（fx=on 表示滤镜可用，copy=on 保留给其它角色）
     print('skill fx kind=cast role=' .. tostring(role) .. ' fx=' .. ((g.tint) and 'on' or 'off')

@@ -11,6 +11,10 @@
 //   ② 门槛 120 秒：与客户端 config.lua 的 NUM.SETTLE_MIN_T 同一个数（两处要一起改）。
 //   ③ 玩家主动结算（tetris_settle 信号）时把成就进度写满，极致成就在全部普通成就完成后自动达成
 //      （official-guide-concepts.md:7611）。
+// v6.39（2026-11-29）——成就从「结算时一并写满」改成「玩法事件逐个挣」：
+//   · 图里只留两条信号：tetris_settle（结算）+ **tetris_ach（成就上报，id + delta 两参）**；
+//   · 成就的序号/名称/描述/计数/稀有度全部在编辑器的成就页配（`gsts assets:achievements apply`），
+//     图只按序号做 `changeAchievementProgressTally`（累计）。加成就不用再改图、不用重新注入。
 //
 // 与参考图的两处差别（都是因为本图挂在**静态实体**上，不是玩家实体）：
 //   · 参考图挂在玩家实体上，每个玩家进关各起一个 60 秒定时器；本图只有一份实例 ⇒ 到点给
@@ -21,7 +25,8 @@
 // 前置条件（编辑器里，代码做不了）：
 //   · 外围系统管理 → 成就：至少配 5 个普通成就（名称 + 图标齐全）极致成就才会生效；
 //     「允许房间内游玩结算成就」要勾上，否则房间组队时本图的成就节点不生效。
-//   · 普通成就的序号要在 1..ACH_MAX 里（下面有常量）；超出的话把常量调大再重新编译注入。
+//   · 普通成就的序号要在**编辑器成就页里配的序号**上——图不再有 ACH_MAX：客户端发哪个序号、
+//     服务端就落哪个序号（v6.38 那个 1..10 的循环已删）。
 //
 // 顺序依据：官方文档「关卡结算状态需要在游玩过程中动态修改，在调用结算关卡节点后，会按各玩家当前的
 // 结算状态进行结算」⇒ 必须先设状态，再调结算关卡。
@@ -37,8 +42,6 @@ const BOOT_SEC = 3
 const GRACE_SEC = 120
 const TIMER_BOOT = 'tetris_boot'
 const TIMER_GRACE = 'tetris_grace'
-// 主动结算时写满成就的序号范围 1..ACH_MAX（编辑器里配几个就生效几个）
-const ACH_MAX = 10n
 
 const graph = g
   .server({ id: 1082130480, variables: { armed: false } })
@@ -75,10 +78,9 @@ const graph = g
     )
   })
   // ③ 主动结算：客户端满 2 分钟后才发信号。这里再核一次 armed（服务端自己的时钟），
-  //    没到点就按「未定」结算（不给胜利也不给失败）；到点 = 胜利 + 成就写满。
-  //    成就：序号 1..ACH_MAX 各写一次到 999999（目标计数配在编辑器里、图里读不到，≥ 目标即视为完成）。
-  //    用户 2026-11-29：「你把代码写好，我等下直接配置好」⇒ 以后在编辑器里加成就（序号 ≤ ACH_MAX）
-  //    不用再改这张图。⚠ 没配的序号预期被引擎忽略——这一条没在真机验证过，验收时看日志有没有报错。
+  //    没到点就按「未定」结算（不给胜利也不给失败）；到点 = 胜利。
+  //    ⚠ v6.39：这里**不再**把成就写满（v6.38 是 1..ACH_MAX 各写 999999）——成就改由玩法事件
+  //    在 tetris_ach 通道里逐个挣（见 ④）。图里读不到目标计数，所以只做加法、由引擎判完成。
   .onSignal(Signal.tetris_settle, (_evt: any, f: any) => {
     f.printString('settle-recv')
     const players = f.getListOfPlayerEntitiesOnTheField()
@@ -87,9 +89,6 @@ const graph = g
       if (f.get('armed')) {
         f.setPlayerEscapeValidity(player, true)
         f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Victory)
-        for (let i = 0n; i < ACH_MAX; i++) {
-          f.setAchievementProgressTally(player, i + 1n, 999999n)
-        }
         f.printString('settle-victory')
       } else {
         f.setPlayerEscapeValidity(player, true)
@@ -101,6 +100,22 @@ const graph = g
     }
     f.settleStage()
     f.printString('settle-stage')
+  })
+  // ④ 成就上报（v6.39）：客户端在玩法事件点发 tetris_ach（id + delta），这里转成正式的
+  //    changeAchievementProgressTally（**累计**语义）。目标计数/名称/图标都在编辑器的成就页配，
+  //    图里只知道序号 ⇒ 客户端负责「哪个序号、加多少」，服务端只负责落账。
+  //    一次性成就（目标 1）传 delta=1；计数型（累计 10 行、累计 50 块）传本局增量。
+  //    多人房间里只落给「场上玩家列表第一个」——本图挂在关卡实体上、没有事件发起者信息，
+  //    这是当前地图口径（单机/双人共屏都只有一个玩家实体）；房间多人要另立信号带上发送者。
+  .onSignal(Signal.tetris_ach, (evt: any, f: any) => {
+    const players = f.getListOfPlayerEntitiesOnTheField()
+    if (f.getListLength(players) > 0n) {
+      const player = f.getCorrespondingValueFromList(players, 0n)
+      f.changeAchievementProgressTally(player, evt.params.id, evt.params.delta)
+      f.printString('ach-recv')
+    } else {
+      f.printString('ach-noplayer')
+    }
   })
 
 export default graph
