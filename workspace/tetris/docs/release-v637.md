@@ -1,9 +1,9 @@
 # 上线版 v6.37：只留纳西妲、接管加长、技能区重做（2026-11-27）
 
 > @status: active
-> updated: 2026-11-27
+> updated: 2026-11-28
 > 证据范围：Lupa 无头单测（Lua 5.3）、Win11 上直连 studio 跑完全部模拟器用例、模拟器出图逐屏；真机尚未验证。
-> 部署状态：候选 GIL 已生成并独立回读通过（`C:/Users/Administrator/Documents/GenshinTS-backups/tetris-v637-20261127/`），**尚未写入地图**，等用户授权。
+> 部署状态：**2026-11-28 16:57 已写入地图 1073741834（用户授权「写」）**，Save / Temp / 外置文件三处独立回读一致，`gil-guard` PASS；等用户真机验收。
 
 ## 用户裁决（2026-11-27）
 
@@ -42,13 +42,16 @@
 
 Win11 上的工具都在 `workspace/tetris/.scratch/lead/release-v637/`（未入库）：`sync-save.mjs`（按 build.mjs 的注入规则同步存档）、`runner-win.mjs`、`shot.mjs`、`run_tests.py`、`deploy-v637.mjs`。
 
-## 部署
+## 部署（2026-11-28 16:57 写入）
 
-- 版本戳 `v6.37 · 11-27 14:01 97921d04`，模块指纹 `0fb60684`，41 个 Lua 文件。
+- 版本戳 `v6.37 · 11-27 14:07 4f5be215`，模块指纹 `0fb60684`，41 个 Lua 文件。（模拟器存档里的戳是同一份源码在 `97921d04` 时刻的，指纹相同。）
 - 与前两次部署的差别：本版**新增脚本** `tetris_view_skill`（`lua/tetris/view_skill.lua`）⇒ 候选链多一步 `assets:scripts register`，登记数 42 → 43，新条目 guid 1073741867、路径 `default_import_file/lua/tetris/view_skill.lua`。
-- 候选回读：其余 42 条身份与源码逐条符合预期、脚本表之外的字段与挂载不变、候选 SHA `a53a2f32…`。
-- 写入前的两条前置：用户明确授权；**先退出游戏 / 关掉编辑器里的这张地图**（准备候选时检测到游戏进程 `YuanShen` 在运行——地图被打开时写盘会被内存版覆盖）。
-- 写入后回读：Save_Level / Temp 同 SHA 且等于候选、每条 external 文件与内嵌源码一致；再请用户进游戏看启动日志的 `build v6.37 · … fp=0fb60684 modules=41`、`module ok view_skill`、`v6 skill zone assembled`。
+- 11-27 准备的候选作废：11-28 16:52 引擎把地图重新序列化了一次（大小、42 条登记的源码、挂载、各字段长度逐项相同，只有整体 SHA 变）⇒ 在新基线上重备候选。
+- 写入前：Save 与 Temp 同为 `aa2c3790…`；写入 9 步（8 条 update + 1 条 register），每步 CLI 自带「源文件中途变过就中止」。
+- 写入后独立回读：Save_Level / Temp / 候选同 SHA `af4a0fc1…`（1,621,071 B）；43 条登记每条外置文件与内嵌源码逐字节一致；挂载仍是 5 处；`gil-guard.py <图> --temp <Temp>` PASS；外置 `main_2.lua` 头部 `BUILD_TAG = 'v6.37 · 11-27 14:07 4f5be215'`、`MODULE_FP = '0fb60684'`、`MODULE_N = '41'`。
+- 备份与候选：`C:/Users/Administrator/Documents/GenshinTS-backups/tetris-v637-20261128/`（`before/` 是写入前的图，`manifest.json` 记 SHA；11-27 的 `tetris-v637-20261127/` 是更早一份内容相同的备份）。回滚须重新确认。
+- 写入时 `BeyondEditor` 与游戏进程都在运行；地图刚在 16:52 被写过一次。**若编辑器当时仍开着这张地图，离开地图时会把内存里的旧版写回**——进游戏若看到旧版本戳，先切出地图再进，仍是旧版就重新部署。
+- 真机验收看三行日志：`build v6.37 · 11-27 14:07 4f5be215 fp=0fb60684 modules=41`、`module ok view_skill`、`v6 skill zone assembled`；点技能键后 `skill zone state=take`。
 
 ## 未做 / 待确认
 
