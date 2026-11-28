@@ -1,4 +1,4 @@
-import type { GstsConfig } from '../../../src/compiler/gsts_config.js'
+import type { GstsConfig } from '../../src/compiler/gsts_config.js'
 
 // 俄罗斯方块「真结算」服务端节点图（地图 hl 1073741834）
 //

@@ -39,6 +39,7 @@ import { runAssetsScripts } from './assets_scripts.js'
 import { runAssetsLevelVariables } from './assets_level_variables.js'
 import { runAssetsPrefabs } from './assets_prefabs.js'
 import { runAssetsCreations } from './assets_creations.js'
+import { runAssetsAchievements } from './assets_achievements.js'
 import { runAssetsFactions } from './assets_factions.js'
 import { runAssetsAux } from './assets_aux.js'
 import { runAssetsGadgets } from './assets_gadgets.js'
@@ -2074,6 +2075,30 @@ async function main() {
         ? await loadGstsConfig(projectConfigPath, { profile: 'project' })
         : undefined
       await runAssetsFactions(args, projectConfig)
+    })
+
+  program
+    .command('assets:achievements')
+    .description(
+      'read/write level achievements (root25): list table, apply a spec (序号/名称/描述/隐藏/计数/稀有度 + 极致成就)'
+    )
+    .option('--spec <file>', 'achievement table spec JSON (apply)')
+    .option('--gil <file>', 'explicit GIL source')
+    .option('--map-id <id>', 'target map ID')
+    .option('--output <file>', 'create output without overwriting')
+    .option('--write', 'write source GIL after backup (syncs Temp)')
+    .option('--format <format>', 'output format: text or json')
+    .allowUnknownOption(true)
+    .allowExcessArguments(true)
+    .action(async () => {
+      const commandIndex = process.argv.indexOf('assets:achievements')
+      const args = process.argv.slice(commandIndex + 1).filter((arg) => arg !== '--')
+      const opts = program.opts<GlobalOptions>()
+      const projectConfigPath = opts.config ? path.resolve(opts.config) : undefined
+      const projectConfig = projectConfigPath
+        ? await loadGstsConfig(projectConfigPath, { profile: 'project' })
+        : undefined
+      await runAssetsAchievements(args, projectConfig)
     })
 
   program
