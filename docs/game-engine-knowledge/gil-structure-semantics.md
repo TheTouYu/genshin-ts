@@ -186,7 +186,7 @@ header 与 .gil 同构（schema 1 / headTag 0x0326 / tailTag 0x0679），fileTyp
 > | --- | --- |
 > | `gil-static-scene-semantics.md` | 静态资源与场景实体容器、记录级 patch 管线、装饰物（aux）patch |
 > | `gil-nodegraph-semantics.md` | NodeGraph 路径、自由新建/修改（含技能配置创建、图 ID 分配）、连接 index、CompositeDef 信号注册表、节点图挂载 |
-> | `gil-editor-assets-semantics.md` | 屏幕控件组、关卡变量、变量全类型、自定义镜头、全局计时器 |
+> | `gil-editor-assets-semantics.md` | 屏幕控件组、关卡变量、变量全类型、自定义镜头、全局计时器、关卡成就（root25 五字段 + 极致成就内嵌图标） |
 > | `unit-status.md` | 单位状态资产专题（骨架/生命周期/通用配置/效果列表/参数条目） |
 
 ```text

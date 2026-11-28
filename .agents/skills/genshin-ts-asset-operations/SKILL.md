@@ -1,6 +1,6 @@
 ---
 name: genshin-ts-asset-operations
-description: 在 Genshin-TS 中操作真实地图 .gil 的“资源”类资产：设置变量（assets:custom-variables / assets:level-variables，含全部类型与 dict）、挂载节点图（assets:node-graphs create + assets:mounts attach/list/detach + GIA 注入链路）、屏幕 UI 控件（assets:ui list/clone/create/update/template）信号（assets:signals inspect/register/update/repair）和**技能变量**（assets:skill-variables create/list，root15 type=30）。当用户提到“设置/写/改变量”“关卡变量”“实体变量”“dict 变量”“挂载节点图/把图挂到实体/图挂载/节点图挂载”“技能配置/技能资产/创建技能”“屏幕控件/UI 空间/UI 按钮/文本框”“信号注册”“assets:xxx 写回”或任何需要修改 .gil 里非静态模型的资源数据时，必须使用本技能，即使没有点名“技能”。**写回/引用前的同类资产盘点同样走本技能**（`references/scripts/audit-map-assets.ts`，**从仓库根全路径调用**：技能变量配置 ID 段在位/空闲判定、单位状态是否已存在及其参数是否已配置）——凡涉及"技能变量 ID/单位状态 ID/状态配置/要不要请用户新建资产"的判断，先盘点再动手。它给出安全写回流程（快照备份→候选验证→回读→写回→报告备份路径）与各资源的 CLI 速查，让模型像做外科手术一样安全改真实地图资源。与 static-gil-model-builder（静态视觉模型/元件/装饰物）、gil-node-graph-editing（节点图内部读-改-写）、verify-injection（GIA 注入）、editor-incremental-gia-investigator（未知 wire 规则的编辑器差分）分工明确，不要混用。
+description: 在 Genshin-TS 中操作真实地图 .gil 的“资源”类资产：设置变量（assets:custom-variables / assets:level-variables，含全部类型与 dict）、挂载节点图（assets:node-graphs create + assets:mounts attach/list/detach + GIA 注入链路）、屏幕 UI 控件（assets:ui list/clone/create/update/template）信号（assets:signals inspect/register/update/repair）和**技能变量**（assets:skill-variables create/list，root15 type=30）。当用户提到“设置/写/改变量”“关卡变量”“实体变量”“dict 变量”“挂载节点图/把图挂到实体/图挂载/节点图挂载”“技能配置/技能资产/创建技能”“屏幕控件/UI 空间/UI 按钮/文本框”“信号注册”“**关卡成就/成就配置/极致成就图标**”“assets:xxx 写回”或任何需要修改 .gil 里非静态模型的资源数据时，必须使用本技能，即使没有点名“技能”。**写回/引用前的同类资产盘点同样走本技能**（`references/scripts/audit-map-assets.ts`，**从仓库根全路径调用**：技能变量配置 ID 段在位/空闲判定、单位状态是否已存在及其参数是否已配置）——凡涉及"技能变量 ID/单位状态 ID/状态配置/要不要请用户新建资产"的判断，先盘点再动手。它给出安全写回流程（快照备份→候选验证→回读→写回→报告备份路径）与各资源的 CLI 速查，让模型像做外科手术一样安全改真实地图资源。与 static-gil-model-builder（静态视觉模型/元件/装饰物）、gil-node-graph-editing（节点图内部读-改-写）、verify-injection（GIA 注入）、editor-incremental-gia-investigator（未知 wire 规则的编辑器差分）分工明确，不要混用。
 compatibility: Genshin-TS repository with node, tsx, `gsts assets:*` CLI (assets:custom-variables / assets:level-variables / assets:mounts / assets:node-graphs / assets:ui / assets:signals), a user-verifiable real map .gil or fixture.
 ---
 
@@ -59,6 +59,7 @@ compatibility: Genshin-TS repository with node, tsx, `gsts assets:*` CLI (assets
 | 屏幕控件/UI 空间 | `assets:ui list\|clone\|create\|update\|template` |
 | 信号注册/更新/修复/检查 | `assets:signals inspect\|register\|update\|repair` |
 | 阵营（关卡阵营表 / 实体或页面实例的阵营值） | `assets:factions list\|get\|set`（wire 见 [factions.md](../../../docs/game-engine-knowledge/factions.md)） |
+| 关卡成就（普通成就五字段 + 极致成就名称/内嵌图标） | `assets:achievements list\|apply --spec <json>`（wire 见 `docs/game-engine-knowledge/gil-editor-assets-semantics.md`「关卡成就」节） |
 | 技能配置创建/列出（36/6/28 模板×普通/瞬发+绑定） | `assets:skill-config create\|list`（详见 reference 速查；28 模板固定模型遗迹守卫 10005001、root20 联动；28+普通 仅 list） |
 | 技能变量（root15 type=30） | `gsts assets:skill-variables list --gil <map.gil>` / `create --id <id> --name <名> [--output <候选> | --write]`（段起点 1207959553 顺延；2026-10-24 编辑器验收通过，root6/root21/root46 都不用写） |
 | **写回/引用前：盘点地图既有同类资产**（技能变量段真实边界、单位状态是否已存在及其参数态） | `npx tsx .agents/skills/genshin-ts-asset-operations/references/scripts/audit-map-assets.ts <map.gil>`（只读；2026-09-04 票 20 E0 沉淀） |
@@ -372,11 +373,43 @@ gsts assets:factions set  --target <记录id> --faction <0|id|名称> [--layer .
 - 回归：`npx tsx tests/gil_factions_test.ts`（`npm run test:factions`）——判据是**与编辑器产物逐字节相等**
   （四种槽形态 + 1→2→1 可逆 + 阵营表三条 + 本机有快照时 v0→v4 整记录对照 4/4）。
 
+### I. 关卡成就（`assets:achievements`，2026-11-29 四轮差分 + CLI 落地）
+
+官方语义（`docs/ui-tutorial/official-guide-concepts.md` 7605–7655）：普通成就只有**名称 / 序号 / 稀有度 /
+成就计数 / 描述**；**图标只有极致成就有**；极致成就需**至少 5 个普通成就 + 名称与图片齐全**才生效，
+并在全部普通成就完成后自动达成。
+
+```bash
+gsts assets:achievements list  --gil <map> [--format json]          # 读全表（只读）
+gsts assets:achievements apply --spec <spec.json> [--output <候选>|--write]
+```
+
+```json
+{ "extreme": { "id": 1, "name": "提瓦特之巅", "image": "extreme.jpg" },
+  "normal": [ { "id": 2, "name": "初来乍到", "desc": "第一次开始一局游戏。",
+                "count": 1, "rarity": "bronze", "hidden": false } ] }
+```
+
+- **wire**：`root25.f3` 成就组 = `f2` 极致成就序号（=1）、`f3` 极致名称、`f4[*]` 普通成就、
+  `f5/f6` 开关（是否开启 / 房间内结算许可，候选语义）、`f501` 极致成就图标。
+  普通成就 = `f1` 序号 · `f2` 名称 · `f4` 描述 · `f5` 隐藏 · `f6` 计数（默认 10）·
+  `f7` 稀有度（**缺省=耀金**，1=星银，2=辉铜）。序号可自由编辑，列表顺序与序号无关；**1 号留给极致成就**。
+- **极致成就图标是内嵌字节**，不是素材库引用：编辑器把 JPEG 字节按 **Latin-1→UTF-8** 存成伪文本
+  （wire 106,066 B ↔ JPEG 70,005 B，逐字节可逆）。`image` 省略时保留地图现值。
+- **只重建 `f3`**：计分组（f2）、排行榜（f4）与未知字段原样保留；`--write` 自动备份 + 同步 Temp。
+- **自证判据**：读出现有整表（含图）再写回，候选与编辑器保存**字节完全相同**；写真实地图后必须
+  `tools/gil-guard.py` + `tools/gil-header-check.py` 双 PASS，并让用户**重开地图**看编辑器里的成就页。
+- 数量上限：编辑器侧约 5 条普通成就（官方文档未写数字，待官方口径）。
+
 ## 已闭合 / 未覆盖（fail closed，不猜字节）
 
 已闭合（有真实样本/回读支撑）：
 
 - 实体级与关卡变量全 21 类型读写（含 dict 并行 f501/f502 + f503/f504，新建无 Map25）；
+- **关卡成就（2026-11-29 四轮差分闭合，`assets:achievements`）**：`root25.f3` 成就组，普通成就
+  = `f1` 序号 / `f2` 名称 / `f4` 描述 / `f5` 隐藏 / `f6` 计数 / `f7` 稀有度（缺省耀金、1 星银、2 辉铜）；
+  极致成就序号 1 + `f3` 名称 + `f501` **内嵌图标**（JPEG 字节经 Latin-1→UTF8 伪文本，可逆）；
+  删除 = 移除条目、序号不重排；整表 round-trip 与编辑器字节完全相同。
 - dict marker 公式 `keyBase(40/60) + valueBase`，及 str-key 六种值类型实测（本技能 reference 表）；
 - 实体/元件 type 3 槽挂载记录与 `assets:mounts` 逐字节一致；
 - UI 控件 list/clone/create/update 的资产结构（root9）；
