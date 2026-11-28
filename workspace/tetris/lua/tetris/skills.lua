@@ -89,6 +89,8 @@ M.NUM = {
 
   -- ---- 冷却 / 耗能 ----
   -- v6.37（用户 2026-11-27 定，上线版）：纳西妲冷却 25 → 18 秒，与接管时长 10/15/20 秒配套。
+  -- v6.38：纳西妲的冷却**随角色等级下降**（NAHIDA.CD_BY_LV，Lv1–2 仍是这里的 18）；
+  --        其它角色不随级变，直接读本表。取值一律走 NUM.cdOf(role, lv)，别在这里写 if。
   CD   = { nahida = 18, keqing = 7.5,  ganyu = 12, columbina = 17 },
   CD2  = { nahida = 30, keqing = 5,    ganyu = 20, columbina = 15 },  -- 第二技能（v4 遗留：未接线，保留字段）
   COST = { nahida = 0,  keqing = 0,    ganyu = 0,  columbina = 60 },
@@ -103,6 +105,16 @@ M.NUM = {
     -- v6.37（用户 2026-11-27 定，上线版）：「接手」持续时间 6/8/10 → 10/15/20 秒（N1 的 3 级）。
     -- Lv1 实得 = 10 + 净善摄受明论加时（约 +0.5~1 秒）。
     TAKE_DUR   = { 10, 15, 20 },
+    -- v6.38（用户 2026-11-28 试玩：「全程 CD 一样、测不出升级」）：三档改挂**角色等级**。
+    -- 原先挂在天赋节点 N1 的等级上，而 N1 没有任何升级途径 ⇒ 实测 Lv3/4/5 都是 10.9~11.6 秒。
+    -- DUR_LV = 升到第 2 / 3 档所需的等级（Lv1–2 → 10 秒，Lv3–4 → 15 秒，Lv5 起 → 20 秒）。
+    DUR_LV     = { 3, 5 },
+    -- 冷却按等级下降：每 2 级 −1 秒（18 → 13）。下标 = 等级，超出取末项。
+    CD_BY_LV   = { 18, 18, 17, 17, 16, 16, 15, 15, 14, 14, 13, 13 },
+    -- 蕴种印在对战里的触发门槛：只有 ≥2 行的消行才发动灭净三业。
+    -- 基础规则是「2/3/4 消 → 1/2/4 行」（说明页教的），单消不送；旧实现单消也推 1 行，
+    -- 玩家体感是「按了 Z 之后随便消一行都给对手塞垃圾」（2026-11-28 试玩反馈）。单人模式不受影响。
+    SEED_MIN_LINES = 2,
     KARMA_ROWS = 1,               -- [v4 遗留] 「业障除」清盘底行数（v6 由 CHAIN_ROWS 取代，保留兼容）
 
     -- ===== v6 天赋数值 =====
@@ -212,6 +224,47 @@ M.NUM = {
   -- ---- 天赋确定性随机（可复现；测试可写 state.tal[role].rng 直接定序列）----
   RNG_SEED = 20261029,
 }
+
+-- ===========================================================================
+-- NUM 上的两个纯查表函数（只依赖 NUM 自己的表）：skills.lua 与 core_skills.lua 共用这一份，
+-- 两套实现的「冷却 / 接管档位」公式因此不可能漂移（差分测试 7.x 盯着）。
+-- ===========================================================================
+-- NUM.cdOf(role, lv) -> 秒   该角色在该等级施放后的冷却
+do
+  local function numOr(v, d)
+    local n = tonumber(v)
+    if n == nil then return d end
+    if n ~= n then return d end
+    return n
+  end
+  local function isTable(v) return type(v) == 'table' end
+  local function clampLv(lv, n)
+    local i = math.floor(numOr(lv, 1))
+    if i < 1 then i = 1 end
+    if i > n then i = n end
+    return i
+  end
+  M.NUM.cdOf = function(role, lv)
+    local N = M.NUM
+    if role == 'nahida' and isTable(N.NAHIDA) and isTable(N.NAHIDA.CD_BY_LV) then
+      local t = N.NAHIDA.CD_BY_LV
+      return numOr(t[clampLv(lv, #t)], numOr(N.CD.nahida, 18))
+    end
+    return numOr(isTable(N.CD) and N.CD[role] or nil, 0)
+  end
+  -- NUM.durTierOf(lv) -> 1..3   接管时长档位（TAKE_DUR 的下标）
+  M.NUM.durTierOf = function(lv)
+    local N = M.NUM
+    local gates = isTable(N.NAHIDA) and N.NAHIDA.DUR_LV
+    if not isTable(gates) then return 1 end
+    local i = math.floor(numOr(lv, 1))
+    local t = 1
+    for s = 1, #gates do                 -- 过第 s 道门槛 ⇒ 档位 s+1（{3,5} ⇒ Lv3 第二档、Lv5 第三档）
+      if i >= numOr(gates[s], math.huge) then t = s + 1 end
+    end
+    return t
+  end
+end
 
 -- ===========================================================================
 -- 内部工具（全部容错，不抛错）
@@ -661,7 +714,8 @@ M.cast = function(state, role, ctx)
   if role == 'nahida' then
     effect = 'ai-takeover'
     n = p.aiTier
-    useCd = numOr(M.NUM.CD.nahida, 25)
+    useCd = M.NUM.cdOf('nahida', lv)     -- v6.38：冷却随等级下降（Lv1–2 = CD.nahida）
+    out.durTier = p.durTier              -- 接管时长档位（1..3 = 10 / 15 / 20 秒的基础档）
     -- P4 净善摄受明论：按本局精通延长接管（至多 +2.5s）
     out.takeDur = p.aiDur + nahidaAbsorb(state, role)
     -- P1 蕴种印：25 秒；P3 摩耶之殿：15 秒领域
@@ -773,8 +827,14 @@ M.cast = function(state, role, ctx)
   out.effect = effect or 'none'
   out.n = numOr(n, 0)
   out.tier = tierOf(role, lv)
+  out.cdUse = useCd                     -- v6.38：本次起算的冷却（HUD / 技能区画冷却环要用总时长）
   return out
 end
+
+-- M.cdOf(role, lv) -> 秒        该等级施放后的冷却（= NUM.cdOf）
+-- M.durTierOf(lv) -> 1..3       纳西妲接管时长档位（= NUM.durTierOf）
+M.cdOf = function(role, lv) return M.NUM.cdOf(role, lv) end
+M.durTierOf = function(lv) return M.NUM.durTierOf(lv) end
 
 -- ===========================================================================
 -- M.params(state, role) -> table   给 main 读的数值
@@ -794,7 +854,7 @@ M.params = function(state, role)
   local p = { aiTier = 0, aiDur = 0, freezeRows = 0, freezeSec = 0, holdCutMs = 0, clearRows = 0,
               gravityMult = 1, chainRows = 0, seedGap = 0, domainScore = 0,
               gravity = 0, gravityMax = 0, lure = 0, lureBonus = 0, lureLeft = 0,
-              charge = 0, chargeMax = 0, absorbSec = 0,
+              charge = 0, chargeMax = 0, absorbSec = 0, durTier = 0, cdUse = 0,
               lotusLeft = 0, freezeLeft = 0, markLeft = 0, markCol = 0, yhLeft = 0,
               seedLeft = 0, domainLeft = 0 }
   if not isTable(state) or type(role) ~= 'string' then return p end
@@ -808,8 +868,11 @@ M.params = function(state, role)
 
   if role == 'nahida' then
     p.aiTier = tierOf(role, lv)
-    p.aiDur  = pick3(M.NUM.NAHIDA.TAKE_DUR, nodeLv(state, role, 1))
+    -- v6.38：档位挂角色等级（原来挂天赋节点 N1 的等级，而 N1 无升级途径 ⇒ 永远第一档）
+    p.durTier = M.NUM.durTierOf(lv)
+    p.aiDur  = pick3(M.NUM.NAHIDA.TAKE_DUR, p.durTier)
                + numOr(meta.AI_DUR_PER_LV, 0) * g
+    p.cdUse  = M.NUM.cdOf('nahida', lv)     -- v6.38：该等级的冷却总时长
     p.clearRows = numOr(M.NUM.NAHIDA.KARMA_ROWS, 1)
     p.chainRows = nahidaChainRows(state, role)
     p.domainScore = M.NUM.NAHIDA.DOMAIN_SCORE
@@ -1106,7 +1169,10 @@ M.onClear = function(state, role, cleared, info)
       notes[#notes + 1] = 'domain=1'
     end
     -- P1 蕴种印：25 秒内、间隔 ≥ 2.5s（领域内 2.25s）⇒ 灭净三业
-    if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0 then
+    -- v6.38：对战里只给「本就够格的多消」加行（SEED_MIN_LINES）；单消不送，与基础垃圾规则同口径
+    local seedMin = numOr(N.NAHIDA.SEED_MIN_LINES, 1)
+    if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
+      and (not duel or cleared >= seedMin) then
       local gap = (numOr(t.domainT, 0) > 0) and N.NAHIDA.TRIGGER_GAP_DOMAIN or N.NAHIDA.TRIGGER_GAP
       t.seedCd = gap
       t.seedHits = numOr(t.seedHits, 0) + 1
@@ -1235,14 +1301,14 @@ M.TALENTS = {
     { id = 'nahida.active', kind = 'active', name = '所闻遍计 · 智慧代打', gate = 0,
       official = '施放元素战技，对命中的至多 8 名敌人施加蕴种印；施放大招展开摩耶之殿。',
       source = '纳西妲 · 所闻遍计 / 心景幻成',
-      map = '按 Z 把盘面交给智慧之神代打，持续 6~10 秒（按 N1 等级）；同时施加蕴种印并展开摩耶之殿。',
-      see = '名卡「纳西妲·所闻遍计」+ 棋盘下方浮字「标准代打 · 8 秒」+ 接管倒计时。',
+      map = '按 Z 把盘面交给智慧之神代打：Lv1–2 代打 10 秒、Lv3–4 15 秒、Lv5 起 20 秒；冷却随等级从 18 秒降到 13 秒。代打期间棋盘蒙一层淡绿，按任意键立刻交还。',
+      see = '技能区圆键显示倒计时、棋盘蒙淡绿；等级越高代打越久、冷却越短。',
       verify = '日志 `skill ai start tier=… dur=…`；状态 state.tal.nahida.domainT>0' },
     { id = 'nahida.seed', kind = 'passive', name = '蕴种印', gate = 0,
       official = '蕴种印持续 25.0 秒；对处于蕴种印状态下的敌人触发元素反应后，释放灭净三业。',
       source = '纳西妲 · 所闻遍计（属性表：蕴种印持续时间 25.0 秒 / 灭净三业触发间隔 2.5 秒）',
-      map = '施放后 25 秒内，每次消行触发一次「灭净三业」：对战推对手 1 行、单人清自己盘底 1 行；两次触发至少隔 2.5 秒。',
-      see = 'HUD 显示「蕴种印 23.4s」倒计时；触发时飘字「灭净三业」+ 对手盘顶起一行。',
+      map = '施放后 25 秒内，消行触发一次「灭净三业」：对战里多消（2 行起）多推对手 1 行、单人每次消行清自己盘底 1 行；两次触发至少隔 2.5 秒。',
+      see = '对战里多消时对手盘多顶起一行；单人消行时盘底少一行。',
       verify = '日志 `talent nahida-seed push n=1` / `clear n=1`；状态 state.tal.nahida.seedHits 自增' },
     { id = 'nahida.wisdom', kind = 'passive', name = '慧明缘觉智论', gate = 3,
       official = '基于纳西妲总元素精通超过 200 点的部分，每 1 点使灭净三业伤害 +0.1%、暴击率 +0.03%（至多 +80% / +24%）。',

@@ -139,7 +139,54 @@ noThrow(function() M.tick({}) end, '2.08 tick 缺字段的 state 不抛错')
 local S3 = M.newState()
 local p1 = M.params(S3, 'nahida')
 eq(p1.aiTier, 1, '3.01 lv1 → AI 档 1')
-eq(p1.aiDur, 10, '3.02 lv1 「接手」时长 10s（N1 Lv1；v6.37 用户定 10/15/20 秒）')
+eq(p1.aiDur, 10, '3.02 lv1 「接手」时长 10s（v6.37 用户定 10/15/20 秒；v6.38 起档位挂角色等级）')
+eq(p1.durTier, 1, '3.02a lv1 → 接管档位 1')
+eq(p1.cdUse, 18, '3.02b lv1 冷却 18 秒（= CD.nahida）')
+
+-- v6.38（用户 2026-11-28 试玩：「全程 CD 一样、测不出升级」）：等级必须带来看得见的变化
+--   接管三档挂角色等级：Lv1–2 → 10 秒、Lv3–4 → 15 秒、Lv5 起 → 20 秒
+--   冷却每 2 级 −1 秒：18 → 13（CD_BY_LV）
+local SDur = M.newState()
+local wantDur = { 10, 10, 15, 15, 20, 20, 20, 20, 20, 20, 20, 20 }
+local wantCd = { 18, 18, 17, 17, 16, 16, 15, 15, 14, 14, 13, 13 }
+local badDur, badCd, badTier = nil, nil, nil
+for lv = 1, M.NUM.LEVEL_MAX do
+  SDur.lv.nahida = lv
+  local p = M.params(SDur, 'nahida')
+  local base = p.aiDur - (lv - 1) * M.NUM.META.AI_DUR_PER_LV      -- 去掉每级 +0.04 的小加成
+  if math.abs(base - wantDur[lv]) > 1e-9 then badDur = lv .. ':' .. base end
+  if p.cdUse ~= wantCd[lv] or M.cdOf('nahida', lv) ~= wantCd[lv] then badCd = lv .. ':' .. p.cdUse end
+  if p.durTier ~= (lv >= 5 and 3 or lv >= 3 and 2 or 1) then badTier = lv .. ':' .. p.durTier end
+end
+eq(badDur, nil, '3.08 接管基础时长 = 10 / 15 / 20 秒，按 Lv3 / Lv5 升档（逐级核对 1..12）')
+eq(badCd, nil, '3.09 冷却每 2 级 −1 秒：18 → 13（逐级核对 1..12）')
+eq(badTier, nil, '3.09a durTier = 1 / 2 / 3（Lv1–2 / Lv3–4 / Lv5 起）')
+eq(M.durTierOf(0), 1, '3.09b durTierOf 下界收敛到 1')
+eq(M.durTierOf(999), 3, '3.09c durTierOf 上界收敛到 3')
+eq(M.cdOf('ganyu', 9), M.NUM.CD.ganyu, '3.09d 其它角色冷却不随级变（回落 CD 表）')
+SDur.lv.nahida = 5
+local c5 = M.cast(SDur, 'nahida', { mode = 'casual' })
+eq(c5.durTier, 3, '3.09e cast 结果带 durTier=3')
+eq(c5.cdUse, 16, '3.09f cast 结果带 cdUse=16')
+near(SDur.cd.nahida, 16, '3.09g Lv5 施放后冷却按等级起算（16 而不是 18）')
+
+-- v6.38（用户 2026-11-28 试玩：「按 Z 之后随便消一行都给对手塞垃圾」）：
+--   对战里蕴种印只给多消追加，单消不送垃圾；单人模式照旧每次消行清盘底
+local SDuel = M.newState({ startRoles = { 'nahida' } })
+M.cast(SDuel, 'nahida', { mode = 'pvp' })
+local rSingle = M.onClear(SDuel, 'nahida', 1, { mode = 'pvp' })
+eq(#rSingle.effects, 0, '3.10a 对战单消 ⇒ 不触发灭净三业')
+near(SDuel.tal.nahida.seedCd, 0, '3.10b 单消不占用 2.5 秒触发间隔')
+local rDouble = M.onClear(SDuel, 'nahida', 2, { mode = 'pvp' })
+eq(#rDouble.effects, 1, '3.10c 对战双消 ⇒ 触发一次')
+eq(rDouble.effects[1].kind, 'garbage-push', '3.10d 对战 ⇒ garbage-push')
+local rAi = M.onClear(SDuel, 'nahida', 1, { mode = 'ai-battle' })
+eq(#rAi.effects, 0, '3.10e AI 对抗同样单消不触发')
+local SSolo = M.newState({ startRoles = { 'nahida' } })
+M.cast(SSolo, 'nahida', { mode = 'casual' })
+local rSolo = M.onClear(SSolo, 'nahida', 1, { mode = 'casual' })
+eq(#rSolo.effects, 1, '3.10f 单人模式单消照旧清盘底（收益不削）')
+eq(rSolo.effects[1].kind, 'clear-bottom', '3.10g 单人 ⇒ clear-bottom')
 
 S3.lv.nahida = 3
 eq(M.params(S3, 'nahida').aiTier, 2, '3.03 lv3 → AI 档 2')

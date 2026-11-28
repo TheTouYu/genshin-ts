@@ -415,7 +415,7 @@ M.new = function(spec)
     local p = { aiTier = 0, aiDur = 0, freezeRows = 0, freezeSec = 0, holdCutMs = 0, clearRows = 0,
                 gravityMult = 1, chainRows = 0, seedGap = 0, domainScore = 0,
                 gravity = 0, gravityMax = 0, lure = 0, lureBonus = 0, lureLeft = 0,
-                charge = 0, chargeMax = 0, absorbSec = 0,
+                charge = 0, chargeMax = 0, absorbSec = 0, durTier = 0, cdUse = 0,
                 lotusLeft = 0, freezeLeft = 0, markLeft = 0, markCol = 0, yhLeft = 0,
                 seedLeft = 0, domainLeft = 0 }
     if not isTable(state) or type(role) ~= 'string' then return p end
@@ -429,8 +429,11 @@ M.new = function(spec)
     if role == 'nahida' then
       N = NUM.NAHIDA or {}
       p.aiTier = tierOf(role, lv)
-      p.aiDur = pick3(N.TAKE_DUR, nodeLv(state, role, 1))
+      -- v6.38：档位挂角色等级（公式在 NUM.durTierOf，与 skills.lua 共用同一份）
+      p.durTier = isTable(NUM) and type(NUM.durTierOf) == 'function' and NUM.durTierOf(lv) or 1
+      p.aiDur = pick3(N.TAKE_DUR, p.durTier)
                 + numOr(meta.AI_DUR_PER_LV, 0) * g
+      p.cdUse = isTable(NUM) and type(NUM.cdOf) == 'function' and NUM.cdOf('nahida', lv) or 0
       p.clearRows = numOr(N.KARMA_ROWS, 1)
       p.chainRows = nahidaChainRows(state, role)
       p.domainScore = numOr(N.DOMAIN_SCORE, 0)
@@ -579,7 +582,10 @@ M.new = function(spec)
         local dmg, crit = nahidaPower(state, role)
         if numOr(t.domainT, 0) > 0 then note('domain=1') end
         -- 蕴种印：持续期内、触发间隔到 ⇒ 灭净三业
-        if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0 then
+        -- v6.38：对战里只给多消（≥ SEED_MIN_LINES 行）加行，单消不送（与 skills.lua 同口径）
+        local seedMin = numOr(N.SEED_MIN_LINES, 1)
+        if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
+          and (not duel or cleared >= seedMin) then
           local gap = (numOr(t.domainT, 0) > 0) and numOr(N.TRIGGER_GAP_DOMAIN, 0)
                       or numOr(N.TRIGGER_GAP, 0)
           t.seedCd = gap
@@ -783,7 +789,9 @@ M.new = function(spec)
       local N = NUM.NAHIDA or {}
       local takeDur = p.aiDur + nahidaAbsorb(state, role)
       amount = p.aiTier
-      useCd = numOr((NUM.CD or {}).nahida, 0)
+      -- v6.38：冷却随等级下降（公式在 NUM.cdOf，与 skills.lua 共用同一份）
+      useCd = isTable(NUM) and type(NUM.cdOf) == 'function' and NUM.cdOf('nahida', lv)
+        or numOr((NUM.CD or {}).nahida, 0)
       -- 蕴种印 + 摩耶之殿 + 净善摄受明论 同时就位（官方：E 上印、Q 展开领域）
       t.seedT = numOr(N.SEED_DUR, 0)
       t.domainT = numOr(N.DOMAIN_DUR, 0)

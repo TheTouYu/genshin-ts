@@ -409,10 +409,16 @@ do
   eq(#r3.effects, 1, '5.09 间隔到期后再次触发')
 
   -- 对战：同一个触发改成推对手
+  -- v6.38（用户 2026-11-28 试玩反馈「按 Z 之后随便消一行都给对手塞垃圾」）：
+  -- 对战里单消**不触发**灭净三业（与基础规则「2/3/4 消 → 1/2/4 行」同口径），多消才追加。
   local SD = C.newState { startRoles = { 'nahida' } }
   C.fire(SD, { role = 'nahida', mode = 'pvp' })
   SD.tal.nahida.seedCd = 0
-  local rd = C.charge(SD, { kind = 'clear', role = 'nahida', cleared = 1, info = { mode = 'pvp' } })
+  local rd1 = C.charge(SD, { kind = 'clear', role = 'nahida', cleared = 1, info = { mode = 'pvp' } })
+  eq(#rd1.effects, 0, '5.10a 对战单消 ⇒ 不触发灭净三业（不送垃圾）')
+  near(SD.tal.nahida.seedCd, 0, '5.10b 单消不消耗触发间隔')
+  local rd = C.charge(SD, { kind = 'clear', role = 'nahida', cleared = 2, info = { mode = 'pvp' } })
+  eq(#rd.effects, 1, '5.10c 对战双消 ⇒ 触发一次')
   eq(rd.effects[1].kind, 'addGarbage', '5.10 对战 ⇒ addGarbage')
   eq(rd.effects[1].target, 'opp', '5.11 对战 target=opp')
 
