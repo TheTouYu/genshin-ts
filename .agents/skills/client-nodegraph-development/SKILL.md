@@ -212,6 +212,13 @@ folderId 58/typeValue 6600，1915 差分证据同构验证）→ 复杂造物 4 
 | — | 操控状态（手段 2） | ❌ 未闭环 | 勿走 |
 | C busy 锁 | addUnitStatus（客户端加状态） | 官方用法 | 我方待验 |
 
+**「这条消息是谁发的」不在信号里（2026-11-29 实测）**：服务端「监听信号」三出参（事件源实体/事件源GUID/信号来源实体）
+在图挂在关卡实体时**恒为图宿主**（34/34 条日志记录），官方也写「所有服务器节点图都可以监听到该信号」= 广播语义；
+客户端 Lua 也没有「我是谁」的接口。要按玩家区分，只能走**自定义变量握手**：
+服务器把座位号/玩家实体写进该玩家的自定义变量 → 客户端 `game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, 名)`
+读自己那份 → 当普通信号参数发出。细节与反模式（`players[0]` 必串人）见
+`lua-2d-ui-game-build/references/23-client-server-bridge.md`。
+
 ## 五、日志验证与排查决策树
 
 **成功签名**（四层全齐才算通）：

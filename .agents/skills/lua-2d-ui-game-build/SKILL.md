@@ -20,6 +20,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 | 容器/模板怎么进布局、布局里有容器但没画面、**模拟器 GIA 怎么一键落地** | `12-deploy.md` §9（`sim:import --apply` 一键 / `assets:ui container discover/instantiate/save-template` 分步）|
 | 太丑 / 没审美 | `08-art.md`（含三次打回史与正确做法） |
 | 新按钮只在某种模式 / 设备上压住了别的键；双人里一个人的技能 / 增益不对；玩家退出关卡怎么结算 | `06-layout.md` §7（位置由布局给）→ `02-gameplay.md` §11–§12（退出结算 / 席位建模） |
+| **Lua 要向服务器报事；服务端要按玩家分别处理；两台设备一起玩结果全落到一个人身上** | `23-client-server-bridge.md`（信号全表 → 信号不带身份 → 变量握手拿 `PlayerSelf`） |
 | AI 太蠢 / 不会打 / 卡 | `10-ai.md` / `11-performance.md` |
 | 多代理并行 / 任务很大 | `15-collaboration.md` + `16-efficiency.md` |
 | 要交付 / 要汇报 | `01-verification.md`（三栏报告）+ `00-gates.md` + `17-symptoms.md` |
@@ -63,7 +64,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 
 **跨层推断的四种翻车**（都真实发生）：①代码接上了 ⇒ 以为画面有 ②本机 loadfile 过了 ⇒ 以为真机能编译 ③`visible=true` ⇒ 以为看得见 ④日志里没记录 ⇒ 以为没发生。
 
-## 3. 模块索引（`references/`，22 个）
+## 3. 模块索引（`references/`，23 个）
 
 | 模块 | 覆盖 |
 |---|---|
@@ -89,6 +90,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 | `19-starter` | 12 个部件与建造顺序、该抄哪里、必须项清单、本项目"没做"清单 |
 | `21-controls-factory` | **控件组件工厂：一个合格按钮 = 六件套**（形状/文字/键帽/热区/**regAdd 命中注册**/三态+音效）、工厂 API、四个必踩坑、四读数验收 |
 | `22-design-system-and-page-recipe` | **设计令牌 + 一页 20 行配方 + 交付四步 + 反模式清单**（批量生产页面的标准件：令牌表 / 三组件 spec / 页面骨架 / fits+ctl dump+看图三步验收 / 七条返工反模式） |
+| `23-client-server-bridge` | **Lua ↔ 服务器两条通道**（`ServerSignal` 全参数方法表 / `发送客户端脚本信号` + `RegisterServerSignalHandler`）、**信号不带「谁发的」**（三出参恒为图宿主，实测 34/34）、身份只能走 `GetGlobalCustomVariableValue(PlayerSelf)` 变量握手、`players[0]` 反模式、文档来源与取法 |
 
 ## 4. 阶段门（总览，细节在 `00-gates.md`）
 
