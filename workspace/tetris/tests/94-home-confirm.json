@@ -1,0 +1,57 @@
+{
+ "format": "qxqy-autotest",
+ "version": 1,
+ "name": "94 v6.38 局内回主页（PC AI 对抗）：右上角「回主页」二段确认——第一次只变「再按一次」，第二次才回标题",
+ "dt": 0.016666666666666666,
+ "canvasId": "pc-16-9",
+ "events": [
+  {
+   "t": 0.3,
+   "kind": "key",
+   "typeName": "KeyboardCraftspersonKey2Down"
+  },
+  {
+   "t": 0.32,
+   "kind": "key",
+   "typeName": "KeyboardCraftspersonKey2Up"
+  },
+  {
+   "t": 1.5,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyDown"
+  },
+  {
+   "t": 1.52,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyUp"
+  },
+  {
+   "t": 5.8,
+   "kind": "click",
+   "name": "phnhome"
+  },
+  {
+   "t": 6.3,
+   "kind": "click",
+   "name": "phnhome"
+  }
+ ],
+ "asserts": [
+  {
+   "at": 5.5,
+   "kind": "lua",
+   "source": "assert(query.logContains('mode=ai-battle'),'没进 AI 对抗') assert(query.logContains('guide start'),'没进对局') local t=query.control('ptnhome') assert(t and t.text == '回主页','回主页键文案不对：'..tostring(t and t.text)) for _,l in ipairs(query.logs()) do assert(not l:find('overlap:phone.home',1,true) and not l:find('oob:phone.home',1,true) and not l:find('over-text:phone.home',1,true),'回主页键与别的控件相交：'..l) end return t.text"
+  },
+  {
+   "at": 6.0,
+   "kind": "lua",
+   "source": "assert(query.logContains('home arm via=btn'),'第一次点没有进入二段确认') assert(not query.logContains('mode menu'),'第一次点就回了标题') local t=query.control('ptnhome') assert(t and t.text == '再按一次','二段确认时键名没变：'..tostring(t and t.text)) return t.text"
+  },
+  {
+   "at": 6.8,
+   "kind": "lua",
+   "source": "assert(query.logContains('home go via=btn'),'第二次点没有回标题') assert(query.logContains('mode menu'),'没有回到标题页') assert(not query.logContains('battle lose') and not query.logContains('gameover score=0 aiScore'),'回主页不该靠死亡') local t=query.control('ptnhome') assert(t == nil or t.text ~= '再按一次','回到标题后键名没复位') return 'home ok'"
+  }
+ ],
+ "note": "v6.38（用户 2026-11-28 试玩反馈⑥「游玩过程中想回主页，没有对应的按钮，只能强行死亡重开」）：对局屏右上角（说明键左边）常驻「回主页」；二段确认 2.5 秒（第一次只把键名换成「再按一次」）。局内按 V 走同一条确认。nav 键的控件名 = ptn<id>（文字）/ phn<id>（热区）。"
+}

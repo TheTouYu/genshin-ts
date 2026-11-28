@@ -42,7 +42,7 @@
       "kind": "control",
       "name": "keyB",
       "field": "text",
-      "equals": "P2：← → 移动 · ↓ 软降 · X 直落"
+      "equals": "P2：← → 移动 · ↓ 软降 · 右Shift 直落"
     },
     {
       "at": 1.6,

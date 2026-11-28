@@ -26,6 +26,9 @@ Tetris —— 千星模拟器 2D 路线技术验证 demo（服务端驱动渲染
   Q             -> KeyboardCharacterSkill2Key 真结算（发服务端信号 tetris_settle → 官方结算页）
   H             -> KeyboardCharacterSkill1Key 键位表（暂停开关；真机若不认则无害，右栏常驻键位卡兜底）
   T             -> KeyboardCharacterSkill4Key 调试：填满最底两行（仅用例用）
+  V             -> KeyboardCraftspersonKey22  局中 = 回主页（二段确认）；结算后 = 回主页
+  F10           -> KeyboardCraftspersonKey28  调试：对局用时 +300 秒（仅用例用）
+  v6.38 双人同屏（一台键盘按手分半）：P1 = A D / W / S / 空格 / G / Z；P2 = ← → / ↑ / ↓ / 右Shift / 右Ctrl / /
 
 引导（时机精准 / 由简入深 / 可回溯）：
   stage 0 等开始：重力暂停，上横幅 TETRIS，下横幅键位 + "按任意键开始"
@@ -125,7 +128,11 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- 规则：每轮交付改这一行；取值 = lua/ 里最大注释标记 v6.x 的下一个。
 -- v6.37（2026-11-27，上线版）：只有纳西妲可上场（其余三位「敬请期待」）、接管 10/15/20 秒冷却 18 秒、
 -- 交还时清名条与倒计时、说明页与角色页去掉 U / 换台前、帧率探针关闭。
-BUILD_TAG = 'v6.37'
+-- v6.38（2026-11-28 → 11-29，九条试玩反馈）：技能 / 接管 / 技能区按席位拆分（双人对战 P2 用 / 放技能）、
+-- 技能区位置按「设备 × 单/双盘 × 席位」给、代打改淡绿滤镜（不弹字）、三档挂角色等级（冷却不动 18 秒）、
+-- 对战里单消不再触发蕴种印、P2 键位移到键盘右半边（右Shift / 右Ctrl / /）、
+-- 局中「回主页」二段确认、左栏用时区 + 满 2 分钟才能主动结算。
+BUILD_TAG = 'v6.38'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -333,10 +340,16 @@ local collides, doLock, renderAll, renderPiece, renderHud, spawn
 local raiseGarbage    -- T7 垃圾行（实现见 enterMode 前；clearLines 消行后跨盘调用）
 local function cellIndex(r, c) return (r - 1) * COLS + c end
 
+-- 格子颜色的**唯一出口**（renderAll / 落块 / 消行闪白都经这里）。
+-- v6.38 代打滤镜（用户 2026-11-28：「释放/结束的特效和文案太丑」→ 给玩家操作的屏幕加一层淡绿）：
+--   接管期间该席位的盘带 g.tint = 混色比例，每格颜色向草绿预混。这是不透明色之间的插值，
+--   视觉上等于蒙了一层半透明绿，但**不依赖 alpha**（真机 imageColor 的 A 通道不可靠，见 config v5.42）。
 local function paint(r, c, color)
   if not g.cells then return end   -- G[2] 数据层阶段无棋盘控件（T6b-2 建控件后走全路径）
   local ctl = g.cells[cellIndex(r, c)]
-  if ctl then ctl.imageColor = color end
+  if not ctl then return end
+  if g.tint and FN.tintMix then color = FN.tintMix(color, g.tint) end
+  ctl.imageColor = color
 end
 
 -- 保护式写入：真机上某些字段/方法会抛错（模拟器接受），一处抛错会中断整段 OnStart
@@ -482,6 +495,55 @@ local function startShake(rows)
   print('shake rows=' .. rows .. ' amp=' .. g.shakeAmp .. ' dur=' .. g.shakeDur)
 end
 
+-- ===== v6.38 席位（用户 2026-11-28 试玩：「双人对战的小草神释放技能按钮只设计了单人模式」）=====
+-- 病根：技能状态 SK / 接管状态 TK / 技能区 SKV 全是单例，天赋钩子对**两块盘**的消行都用同一份状态
+-- （真机日志：对手 AI 每次消行前都有 `talent onClear role=nahida`，它的单消也触发蕴种印、垃圾推回玩家）。
+-- 现在每个席位一份：SEATS[i] = { sk = 技能状态, tk = 接管状态机, fb = 表现态 }。
+-- 「席位 → 盘」按模式现算（不是存死的）：
+--   休闲 / AI 对抗：只有席位 1 = G[1]（AI 对手的盘没有主人 ⇒ 不触发天赋、不加经验、不加精通）
+--   双人对战：席位 1 = G[1]、席位 2 = G[2]
+--   双人合作：两人共左盘 ⇒ 两个键位都归席位 1
+-- SEATS 在 OnStart 建；标题页自演与终局后一律按「无主人」处理。
+-- ⚠ SEATS 是脚本全局（不是 local）：main chunk 有 200-local 硬限，同 SK / TK 的处理方式。
+SEATS = nil
+TAKE_FRAME = { false, false }                  -- 本帧哪些席位的盘由接管 AI 驱动（下标 = 席位号；tick 末尾的重力 tick 要跳过它们）
+local function seatBoard(i)
+  if i == 1 then return G[1] end
+  if i == 2 and MODE == 'pvp' then return G[2] end
+  return nil
+end
+local function seatOfBoard(gb)                 -- 盘 → 席位号；没有主人的盘（AI 对手 / 数据盘）= nil
+  if gb == nil then return nil end
+  if gb == G[1] then return 1 end
+  if MODE == 'pvp' and gb == G[2] then return 2 end
+  return nil
+end
+local function seatOfKey(keyName)              -- 键 → 席位号（合作的 P2 键也归席位 1）
+  if MODE == 'pvp' and keyName and INPUT_M and INPUT_M.playerOf(keyName) == 'p2' then return 2 end
+  return 1
+end
+local function seatCount()                     -- 当前模式有几个席位
+  return (MODE == 'pvp' and G[2] ~= nil) and 2 or 1
+end
+local function seatSeat(seat)                  -- 席位号 / 席位表 → 席位表（容错）
+  if type(seat) == 'table' then return seat end
+  return SEATS and SEATS[seat] or nil
+end
+local function seatSk(seat)                    -- 席位的技能状态；不在对局里 = nil
+  if not (SEATS and guideStage == 1 and not MODE_OVER) then return nil end
+  local s = seatSeat(seat)
+  if not (s and s.sk) then return nil end
+  return s.sk
+end
+local function skRole(sk)                      -- 某份技能状态的台前角色
+  return (sk and sk.party and sk.party[sk.active or 1]) or 'nahida'
+end
+local function eachSeat(fn)                    -- 遍历当前模式在场的席位
+  for i = 1, seatCount() do
+    if SEATS and SEATS[i] then fn(i, SEATS[i]) end
+  end
+end
+
 -- ===== v6 玩法接线：core_state 的 reducer + 「事件 → 表现」=====
 -- 设计（docs/ARCH.md §3）：玩法纯逻辑在 core_state，本文件只剩翻译层。
 -- ⚠ 事件里的**日志字面量逐字保留**——tests/ 的 154 条去重 contains 断言依赖
@@ -504,20 +566,23 @@ CORE.hooks.addLines = function(s, cleared)
   return s.lines
 end
 CORE.hooks.onLock = function(s, piece)
-  if not (SK and SKILLS and SKILLS.onLock) then return end
-  local okL, evL = pcall(SKILLS.onLock, SK, (FN.skillRoleOf and FN.skillRoleOf(1)) or 'nahida',
+  -- v6.38：只结算「这块盘的主人」的天赋（AI 对手的盘 / 标题页自演没有主人）
+  local sk = seatSk(seatOfBoard(s))
+  if not (sk and SKILLS and SKILLS.onLock) then return end
+  local okL, evL = pcall(SKILLS.onLock, sk, skRole(sk),
     { piece = piece and piece.name, hard = (s.hardDrop == true),
       moved = (s.pieceMoved == true), rotated = (s.pieceRotated == true),
       flipped = (s.lastFlip == true), dwell = tonumber(s.pieceAge) or 0, mode = MODE })
   if okL and type(evL) == 'table' and evL.log then print(evL.log) end
 end
 CORE.hooks.onClear = function(s, cleared, info)
-  if not (SK and SKILLS and SKILLS.onClear) then return nil end
-  local okE, ev = pcall(SKILLS.onClear, SK, (FN.skillRoleOf and FN.skillRoleOf(1)) or 'nahida',
+  local sk = seatSk(seatOfBoard(s))            -- v6.38：天赋只属于这块盘的主人
+  if not (sk and SKILLS and SKILLS.onClear) then return nil end
+  local okE, ev = pcall(SKILLS.onClear, sk, skRole(sk),
     cleared, { level = info.level, combo = info.combo, b2b = info.b2b, mode = MODE })
   if not okE then print('talent onClear ERR ' .. tostring(ev)) return nil end
   if type(ev) ~= 'table' then return nil end
-  print('talent onClear role=' .. tostring(FN.skillRoleOf and FN.skillRoleOf(1)) ..
+  print('talent onClear role=' .. tostring(skRole(sk)) ..
     ' cleared=' .. tostring(cleared) .. ' mult=' .. tostring(ev.mult) .. ' nfx=' ..
     tostring(type(ev.effects) == 'table' and #ev.effects or 0))
   if ev.log then print(ev.log) end
@@ -541,11 +606,16 @@ CORE.onClearEvent = function(e)
     end
   end
   if g.autoDriving then RHO.lines = RHO.lines + cleared end   -- T5 ρ 统计跨局累计（newGame 不清）
-  if SK and SKILLS and SKILLS.addExp then   -- 消行给前台角色加经验
-    local active = (FN.skillRoleOf and FN.skillRoleOf(1)) or SK.party[SK.active or 1] or 'nahida'
-    local up = SKILLS.addExp(SK, active, cleared * 10)
+  -- 消行给**这块盘的主人**加经验。v6.38：以前对手 AI 的消行也给玩家的角色加经验
+  -- （真机日志里 `demo clear` 之后紧跟 `skill levelup`），等级因此一两分钟就到 Lv5。
+  local seatEv = seatOfBoard(g)
+  local skEv = seatSk(seatEv)
+  if skEv and SKILLS and SKILLS.addExp then
+    local up = SKILLS.addExp(skEv, skRole(skEv), cleared * 10)
     if up and up.leveled then
-      print('skill levelup role=' .. active .. ' lv=' .. tostring(up.lv) .. ' node=' .. tostring(up.node))
+      print('skill levelup role=' .. skRole(skEv) .. ' lv=' .. tostring(up.lv)
+        .. ' node=' .. tostring(up.node) .. ' seat=' .. tostring(seatEv))
+      if FN.skillLevelUp then FN.skillLevelUp(seatEv, up) end
     end
   end
   if not g.autoDriving then
@@ -737,7 +807,7 @@ settleDestroy = function()
   print('settle destroy n=' .. had)
 end
 
--- 真结算：把「游戏结束」发成服务端信号 tetris_settle —— 地图 hl 里的服务端图 1082130480
+-- 真结算：把「游戏结束」发成服务端信号 tetris_settle —— 地图 hl 里的服务端图 1073741825（_GSTS_graph，v6.38 实测；源码 examples/tetris-settle）
 -- 收到后「设玩家结算状态 = Victory」→「结算关卡」，弹出官方结算页。
 local settleSignalState = 'unknown'   -- 'unknown' | 'sent' | 'none'
 local settleSignalForm = nil          -- nil=未探测 | 1=静态 .send() | 2=工厂 + :SendSignal()
@@ -785,6 +855,12 @@ end
 -- 每局最多上报一次（newGame 复位 g.settleSignaled），重复按不会重复发信号。
 local function trySettle()
   if not (g.gameOver or MODE_OVER) then return false end
+  -- v6.38（用户 2026-11-28 试玩反馈⑧）：游玩不满 2 分钟不能结算——提示并原路返回。
+  -- 返回 'early'（真值）：调用方据此「已处理」，不要再退回明细开关。
+  if PLAYT and PLAYT.t < FN.settleMinT() then
+    FN.settleEarly('page')
+    return 'early'
+  end
   if g.settleSignaled then return true end       -- 本局已上报过：视为已完成，不再重复发
   if sendSettleSignal() then
     g.settleSignaled = true
@@ -1390,7 +1466,10 @@ local function startIfWaiting()
     renderAll()
     renderPiece()
   end
-  TK.state, TK.t = 'play', 0            -- T6a：进局即玩家态（菜单选模式/任意键开始同路径）
+  if FN.takeoverReset then FN.takeoverReset() end   -- T6a：进局即玩家态（菜单选模式/任意键开始同路径；v6.38 两席位一起复位）
+  -- v6.38：进局收掉上一次留下的二段确认（回主页键名 / 结算确认）
+  TMZ.armT, TMZ.homeArmT = 0, 0
+  FN.homeLabel('回主页')
   -- v2.7 ⑦：进局即套用该模式的主题背景（底色/背板/边框/强调线）；重开走同一条链
   pcall(function() applyModeTheme(MODE) end)
   -- v2.1 ①：双人/对抗模式先入引导态（键位说明+任意键+3-2-1），casual 保持直进（旧用例语义）。
@@ -1407,11 +1486,13 @@ local function startIfWaiting()
       or (MODE == 'ai-battle')
         and '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存'
         or 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存'
+    -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的附加键换到方向键旁边（右Shift 直落 / 右Ctrl 暂存），
+    -- 不再用左半边的 X / F（那是 P1 的手所在的位置）。
     local keys2b = IS_MOBILE and CFG.copyOf('readyPeer', true) or (MODE == 'ai-battle')
       and 'AI 已就绪 · 与你同规则对战'
       or (MODE ~= 'coop')
-        and 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · X 直落 · F 暂存'
-        or 'P2：← → 移动 · ↓ 软降 · X 直落'
+        and 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存'
+        or 'P2：← → 移动 · ↓ 软降 · 右Shift 直落'
     -- v6.15（用户 2026-11-02 图一：横幅被两块棋盘压掉右半截）：服务端 textbox 永远在
     -- 运行时实例**之下**（D646），而手机双盘两块棋盘之间的净空只有 170px ⇒ 任何宽于 170 的
     -- 居中文字都会被棋盘盖住。手机上只放模式名（4 字≈96px，落在净空内），「准备开始」交给底部横幅。
@@ -1535,7 +1616,8 @@ showGameOver = function(overTitle)
   -- v2.7（用户反馈①）：无论谁把盘打死（玩家手打 / casual 的 AI 代打 / 对家盘顶满），
   -- 终局一律先回到玩家态——否则 R 重开后 TK.state 仍是 'ai'，AI 会立刻接管新局，
   -- 看起来就像「AI 死亡没有走玩家那套流程」。
-  TK.state, TK.t = 'play', 0
+  -- v6.38：终局时两席位的接管一起停（淡绿滤镜同步撤掉，结算页不带着一层绿）。
+  if FN.takeoverReset then FN.takeoverReset('over') else TK.state, TK.t = 'play', 0 end
   -- v2.2 ②③：双屏任一盘死=模式终局——胜负走**全屏结算层**（复用 v1 主路径，标题带胜负文案），
   -- 置 MODE_OVER 冻结两盘（输入/重力/AI 全停，OnUpdate 只推结算动画）。casual 不置位。
   -- 结算层懒创建槽在 G[1]——对家盘（G[2]）死时切回主实例挂层，主盘标记终局以走结算渲染。
@@ -2781,9 +2863,9 @@ showPersistTip = function()
     return
   end
   PERSIST_TIP = (MODE == 'pvp')
-    and 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存　｜　P2：方向键 · X 直落 · F 暂存'
+    and 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存　｜　P2：方向键 · 右Shift 直落 · 右Ctrl 暂存'
     or (MODE == 'coop')
-      and 'P1：W 旋转 · G 暂存　｜　P2：← → 移动 · ↓ 软降 · X 直落　（共盘抗 AI）'
+      and 'P1：W 旋转 · G 暂存　｜　P2：← → 移动 · ↓ 软降 · 右Shift 直落　（共盘抗 AI）'
     or '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · H 说明'
   trySet(botBanner, 'fontSize', 20)
   trySet(botBanner, 'fontColor', THEME.textSub)
@@ -2905,15 +2987,21 @@ FN.paintFrames = function()
   local painted = false
   if G[2] then
     local other
-    if MODE == 'pvp' then other = 'keqing'
+    if MODE == 'pvp' then
+      -- v6.38：对家席位画它自己的台前角色色（以前写死 'keqing'，而本版只有纳西妲）
+      other = (SEATS and SEATS[2] and skRole(SEATS[2].sk)) or 'keqing'
     elseif MODE == 'coop' then other = 'nahida'
     else other = party[act == 1 and 2 or 1] end
     local p2 = FN.seatColor(other) or mt.frame
+    -- v6.38 代打滤镜：哪块盘在代打，哪块盘的外框也向草绿预混
+    if G[1].tint and FN.tintMix then p1 = FN.tintMix(p1, G[1].tint) end
+    if G[2].tint and FN.tintMix then p2 = FN.tintMix(p2, G[2].tint) end
     for i = 1, 4 do
       if G[1].frames and G[1].frames[i] then trySet(G[1].frames[i], 'imageColor', p1) painted = true end
       if G[2].frames and G[2].frames[i] then trySet(G[2].frames[i], 'imageColor', p2) painted = true end
     end
   elseif g and g.frames and g.frames[1] then
+    if g.tint and FN.tintMix then p1 = FN.tintMix(p1, g.tint) end
     for i = 1, 4 do if g.frames[i] then trySet(g.frames[i], 'imageColor', p1) painted = true end end
   end
   return painted
@@ -3146,21 +3234,86 @@ FN.skillFail = function(role, why, n)
   else
     body = '这个角色还没和你缔结契约'
   end
-  local col = FN.skillColor(role)
-  FN.skillText(role, nil, body, 1.5)
-  if SFX and sfx then sfx(SFX.skillFail or SFX.over, true) end
-  local FXU = FN.fxInit()
-  if FXU and not IS_MOBILE then
-    -- v6.37：手机不出这行浮字——它落在 (盘心, -330)，手机上正好横穿右下角拇指键；
-    -- 失败原因已经由上面的 botBanner 横幅（手机在顶带）承载，不丢信息。
-    pcall(function()
-      FXU.shake(6, 0.16)
-      FXU.floatText(body, FN.fxBoardX(), -330, FN.skillInk(role), 22, 1.3)
-    end)
-  elseif FXU then
-    pcall(function() FXU.shake(6, 0.16) end)
+  -- v6.38（用户 2026-11-28 试玩反馈「特效太丑」；真机日志里冷却期连按了 11 次）：
+  -- 冷却中按技能**只给一声轻响**——不抖屏、不出浮字、不写横幅。技能键上本来就写着还差几秒，
+  -- 每按一次就抖一下屏反而像出了故障。其它失败原因玩家从界面上看不出为什么，仍写一次底栏。
+  local quiet = (why == 'cd')
+  if not quiet then
+    FN.skillText(role, nil, body, 1.5)
+    if SFX and sfx then sfx(SFX.skillFail or SFX.over, true) end
+  elseif SFX and sfx then
+    sfx(SFX.hover or SFX.skillFail or SFX.over, true)
   end
+  FN.SK.lastKind, FN.SK.lastRole = 'fail', role
   print('skill fail role=' .. tostring(role) .. ' why=' .. tostring(why) .. ' n=' .. string.format('%.2f', n))
+end
+
+-- ===== v6.38 代打滤镜 / 升级提示 / 接管复位（用户 2026-11-28 试玩反馈 ③「特效和文案太丑」④「测不出升级」）=====
+-- 淡绿滤镜：接管期间把该席位棋盘上的每一格向草绿预混（不透明色之间的插值，不依赖 alpha）。
+-- k = 0.16 ⇒ 空格（近白）变成很淡的绿、已落块略偏绿；结束按原色重画，自然还原。
+FN.TINT = { k = 0.16, color = 0xFF7FCF6A }
+FN.tintMix = function(color, k)
+  local a = math.floor(color / 16777216) % 256
+  local t = FN.TINT.color
+  local function ch(sh)
+    local c1 = math.floor(color / sh) % 256
+    local c2 = math.floor(t / sh) % 256
+    return math.floor(c1 + (c2 - c1) * k + 0.5)
+  end
+  return C(a, ch(65536), ch(256), ch(1))
+end
+-- 开 / 关某席位的滤镜。只动该席位的盘（双人对战里两个人各有一块，互不影响）。
+FN.takeTint = function(seat, on)
+  local gb = seatBoard(seat)
+  if not gb or not gb.cells then return false end          -- 没有这个席位 / 数据盘：无事可做
+  local want = on and FN.TINT.k or nil
+  if gb.tint == want then return true end
+  gb.tint = want
+  local save = g
+  g = gb
+  renderAll()                                             -- 200 格按新口径重画
+  if renderPiece and gb.piece then pcall(renderPiece) end -- 活动块盖回棋盘之上
+  g = save
+  if FN.paintFrames then pcall(FN.paintFrames) end        -- 外框跟着染
+  print('take tint seat=' .. tostring(seat) .. ' ' .. (on and 'on' or 'off'))
+  return true
+end
+-- 所有席位的接管一并停掉（进局 / 终局 / 重开 / 回标题都走这里；幂等）
+FN.takeoverReset = function(why)
+  eachSeat(function(i, s)
+    local had = (s.tk.state == 'ai') or (s.fb.take ~= nil)
+    s.fb.take = nil
+    s.tk.state, s.tk.t, s.tk.skillT, s.tk.skillTier = 'play', 0, nil, nil
+    FN.takeTint(i, false)
+    if had then print('takeover reset seat=' .. i .. ' why=' .. tostring(why or 'new')) end
+  end)
+end
+-- 升级提示：只动技能区——等级胶囊换成新等级，状态行用 2.6 秒写这次升级多了什么，键亮一下，一声轻响。
+-- 用户 2026-11-29 裁决冷却不动 ⇒ 升级的可见收益只有两种：升档（代打更久）/ AI 档位提升；都没有就只报等级。
+FN.skillLevelUp = function(seat, up)
+  local s = seatSeat(seat)
+  if not (s and up) then return end
+  local sk = s.sk
+  local role = skRole(sk)
+  local pr = (SKILLS and SKILLS.params and SKILLS.params(sk, role)) or {}
+  local N = (SKILLS and SKILLS.NUM and SKILLS.NUM.NAHIDA) or {}
+  local lv = tonumber(up.lv) or 0
+  local function tierAt(l)
+    local t = N.TIER_BY_LV
+    if not t then return 0 end
+    local i = math.max(1, math.min(l, #t))
+    return t[i] or 0
+  end
+  local kind = 'lv'
+  if SKILLS.durTierOf and SKILLS.durTierOf(lv) ~= SKILLS.durTierOf(lv - 1) then kind = 'dur'
+  elseif tierAt(lv) ~= tierAt(lv - 1) then kind = 'ai' end
+  s.fb.lvUpT = 2.6
+  s.fb.lvUp = lv
+  s.fb.lvInfo = { kind = kind, dur = tonumber(pr.aiDur) or 0, cd = tonumber(pr.cdUse) or 0 }
+  if SFX and sfx then sfx(SFX.level or SFX.press, true) end
+  print('skill lvup show role=' .. tostring(role) .. ' lv=' .. tostring(lv) .. ' kind=' .. kind
+    .. ' dur=' .. string.format('%.1f', s.fb.lvInfo.dur) .. ' cd=' .. tostring(s.fb.lvInfo.cd)
+    .. ' seat=' .. tostring(seat))
 end
 
 -- 解锁计数（会话内累计；模块只认 "k:v,k:v" 字符串，见 skills.lua parseReason）
@@ -3355,16 +3508,38 @@ FN.skillHud = function()
   if FN.SK.hudTxt ~= txt then
     FN.SK.hudTxt = txt
     if not FN.SK.hasCtrl and guideStage == 1 and not helpOpen then setText(hint, txt) end
-    print('skill hud ' .. txt)
+    -- v6.38：日志只在「状态种类」变化时打一行（就绪 / CD / 接管中 / 能量）。
+    -- 以前冷却倒计时的每个整秒都打一条 `skill hud 纳西妲 Lv3 CD 9.8s`，真机日志里满是这一行。
+    local coarse = {}
+    for i = 1, #parts do coarse[i] = parts[i]:match('^(%S+ %S+ %S+)') or parts[i] end
+    local ckey = table.concat(coarse, '｜')
+    if FN.SK.hudCoarse ~= ckey then
+      FN.SK.hudCoarse = ckey
+      print('skill hud ' .. txt)
+    end
   end
 end
 
 -- 施放：门禁在 skills.lua（锁定→CD→能量），本层只做「效果 + 反馈」
-FN.skillCast = function(slot)
+-- v6.38 席位化：seat = 1 / 2（缺省 1）。技能作用在**该席位的盘**上、读写该席位的技能状态，
+-- 调用结束后把全局 g 还原（键盘事件到来时 g 是上一帧留下的任意盘，不能让施放把它改掉）。
+FN.skillCast = function(slot, seat)
+  seat = seat or 1
+  local gb = seatBoard(seat)
+  if not gb then return false end               -- 这个模式没有该席位（手机双人 / AI 对手的盘）
+  local saveG = g
+  g = gb
+  local ok = FN.skillCastOn(slot, seat)
+  g = saveG
+  return ok
+end
+
+FN.skillCastOn = function(slot, seat)
   if not (SK and SKILLS and SKILLS.cast) then
     print('skill cast skipped (no skills module)')
     return false
   end
+  local sk = seatSk(seat) or SK                  -- 该席位的技能状态（不在对局里时回落席位 1）
   if not g or g.gameOver or MODE_OVER then return false end
   if guideStage ~= 1 then
     -- 标题页按 Z 也要有回音（否则玩家会以为键位坏了）
@@ -3394,32 +3569,46 @@ FN.skillCast = function(slot)
     for rr = 1, ROWS do if g.board[rr] and g.board[rr][cc] ~= 0 then h2 = h2 + 1 end end
     if emptyBestH < 0 or h2 < emptyBestH then emptyBestH, emptyBest = h2, cc end
   end
-  local res = SKILLS.cast(SK, role, { mode = MODE, boardH = AEVX.stackHeight(), oppH = oppH,
+  local res = SKILLS.cast(sk, role, { mode = MODE, boardH = AEVX.stackHeight(), oppH = oppH,
     now = g.elapsed or 0, col = curCol, holdSec = holdSec, longestEmptyCol = emptyBest,
     keyHold = (FN.skillKeyHoldSec or 0) })
   print('skill cast slot=' .. tostring(slot) .. ' role=' .. role .. ' ok=' .. tostring(res.ok)
-    .. ' effect=' .. tostring(res.effect) .. ' why=' .. tostring(res.why) .. ' n=' .. tostring(res.n))
+    .. ' effect=' .. tostring(res.effect) .. ' why=' .. tostring(res.why) .. ' n=' .. tostring(res.n)
+    .. ' seat=' .. tostring(seat))
   if not res.ok then
     FN.skillFail(role, res.why, res.n)
     return false
   end
-  local pr = (SKILLS.params and SKILLS.params(SK, role)) or {}
+  local pr = (SKILLS.params and SKILLS.params(sk, role)) or {}
   local eff = tostring(res.effect or ''):gsub('_', '-')
-  -- v6.37：纳西妲接管不出棋盘下沿的名卡（手机上压拇指键）——状态改由技能区承担
-  FN.skillFeedback(role, 'cast', { tier = res.tier, n = res.n, noCard = (eff == 'ai-takeover'),
-    fxkind = (eff == 'ai-takeover') and 'vine' or (eff == 'blink' and 'bolt')
-      or (eff == 'freeze' and 'frost') or (eff == 'ripple' and 'wave') or 'ring' })
-  if eff == 'ai-takeover' then
+  local isTake = (eff == 'ai-takeover')
+  -- v6.38：纳西妲代打的施放反馈只有「淡绿滤镜 + 一声轻响」（见下面 takeTint），
+  -- 不再走 skillFeedback —— 那里的名卡 / 环波 / 描边 / 边缘光 / 两行文案是用户点名「太丑、俗气」的东西。
+  if not isTake then
+    FN.skillFeedback(role, 'cast', { tier = res.tier, n = res.n,
+      fxkind = (eff == 'blink' and 'bolt') or (eff == 'freeze' and 'frost') or (eff == 'ripple' and 'wave') or 'ring' })
+  end
+  if isTake then
     -- 纳西妲：把盘面交给智慧之神。⚠ 接管状态**不再只给 casual**用（v4.0 的 bug：
     -- ai-battle/pvp/coop 里 TK.state='ai' 没有消费方 ⇒ 按 Z 完全没反应，用户实测就撞这个）
     local tier = res.tier or pr.aiTier or 1
     local dur = tonumber(res.takeDur) or pr.aiDur or 6
-    TK.state, TK.t = 'ai', 0
+    local st = seatSeat(seat)
+    local tk = (st and st.tk) or TK
+    local fb = (st and st.fb) or FN.SK
+    tk.state, tk.t = 'ai', 0
     local lvIdx = FN.aiLevelIdxOfTier(tier)
-    TK.skillTier, TK.skillT = lvIdx, dur
-    FN.SK.take = { role = role, t = dur, tier = tier, lvIdx = lvIdx, total = dur, n = res.n }
+    tk.skillTier, tk.skillT = lvIdx, dur
+    fb.take = { role = role, t = dur, tier = tier, lvIdx = lvIdx, total = dur, n = res.n,
+      cdTotal = tonumber(res.cdUse) or tonumber(pr.cdUse) or 18 }   -- v6.38：冷却环的总时长随等级变
+    fb.cdTotal = fb.take.cdTotal
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
-      .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE))
+      .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE) .. ' seat=' .. tostring(seat))
+    FN.takeTint(seat, true)
+    if SFX and sfx then sfx((SFX.skill and SFX.skill[role]) or SFX.level, true) end
+    -- 用例 63 的锚：施放确实走到了反馈层（fx=on 表示滤镜可用，copy=on 保留给其它角色）
+    print('skill fx kind=cast role=' .. tostring(role) .. ' fx=' .. ((g.tint) and 'on' or 'off')
+      .. ' copy=on seat=' .. tostring(seat))
     -- v6.37：原来在棋盘下沿 (y=-330) 出一行「标准代打 · N 秒」浮字——手机上压住右下角拇指键、
     -- PC 上盖住盘底两行；档位与时长现在写在技能区的展示行里（「标准代打 · 还剩 N 秒」）。
   elseif eff == 'blink' then
@@ -3509,15 +3698,15 @@ FN.skillCast = function(slot)
   -- 用户核心设计（2026-10-29 第 3 点）：「哪个技能用得多、加点更多，就获得更好的效果」。
   -- v4.0 只在消行时加经验 ⇒ 偏爱某个角色但少消行时她永远不强。施放本身必须给经验。
   if SKILLS.addExp then
-    local up = SKILLS.addExp(SK, role, (SKILLS.NUM and SKILLS.NUM.EXP_SKILL) or 10)
+    local up = SKILLS.addExp(sk, role, (SKILLS.NUM and SKILLS.NUM.EXP_SKILL) or 10)
     if up and up.leveled then
       print('skill levelup role=' .. tostring(role) .. ' lv=' .. tostring(up.lv)
-        .. ' node=' .. tostring(up.node))
-      FN.skillFeedback(role, 'level', { title = FN.skillName(role) .. ' · Lv' .. tostring(up.lv),
-        body = '手感越来越熟——' .. FN.skillSkill(role) .. '又强了一档。', dur = 2.0 })
+        .. ' node=' .. tostring(up.node) .. ' seat=' .. tostring(seat))
+      -- v6.38：升级提示统一走技能区（等级胶囊 + 状态行写新数值 + 一声轻响），不再出横幅文案
+      if FN.skillLevelUp then FN.skillLevelUp(seat, up) end
     end
   end
-  FN.skillHud()
+  if seat == 1 then FN.skillHud() end
   return true
 end
 
@@ -3610,111 +3799,325 @@ FN.skillTick = function(dt)
       FN.skillCount('time', add)
     end
   end
-  local take = FN.SK.take
-  if take then
+  -- v6.38：接管倒计时按席位各走各的。结束时只撤滤镜 + 一声轻响——
+  -- 以前这里每 2.4 秒往底栏换一句轮播文案、到点再弹「纳西妲 · 收手 / 接下来的路，你自己走」+ 环波，
+  -- 用户反馈「弹出特效难看、文案俗气」。持续期的状态由技能区（圆键倒计时 + 状态行）承担。
+  eachSeat(function(i, s)
+    local take = s.fb.take
+    if not take then return end
     take.t = take.t - dt
-    -- 持续期文案：每 2.4s 换一句（COPY.hold），让"接管中"不是一行字挂 6 秒。
-    -- 第 4 参数 = 本次施放的效果量纲（纳西妲=AIdur、少女=层数），供 copy 里读具体数字。
-    take.msgT = (take.msgT or 0) - dt
-    if take.msgT <= 0 and take.t > 0.8 then
-      take.msgT = 2.4
-      local CP = FN.COPY
-      if CP and CP.hold then
-        local ok, r = pcall(CP.hold, take.role, take.total - take.t, take.t, take.n)
-        if ok and type(r) == 'table' and r.body then
-          setText(botBanner, tostring(r.body))
-          bannerTimer = math.max(bannerTimer or 0, 2.2)
-          print('skill hold role=' .. tostring(take.role)
-            .. ' left=' .. string.format('%.1f', take.t) .. ' n=' .. tostring(take.n))
-        end
-      end
+    if s.fb.lvUpT and s.fb.lvUpT > 0 then
+      s.fb.lvUpT = s.fb.lvUpT - dt
+      if s.fb.lvUpT <= 0 then s.fb.lvUpT = 0 end
     end
     if take.t <= 0 then
-      FN.SK.take = nil
-      TK.state, TK.t, TK.skillT, TK.skillTier = 'play', 0, nil, nil
-      FN.skillFeedback(take.role, 'end', { title = FN.skillName(take.role) .. ' · 收手',
-        body = '接下来的路，你自己走。', dur = 1.6, noCard = true })
-      print('skill ai end role=' .. tostring(take.role))
+      s.fb.take = nil
+      s.tk.state, s.tk.t, s.tk.skillT, s.tk.skillTier = 'play', 0, nil, nil
+      FN.takeTint(i, false)
+      local role = take.role
+      if SFX and sfx then sfx((SFX.skill and SFX.skill[role]) or SFX.level, true) end
+      print('skill fx kind=end role=' .. tostring(role) .. ' fx=on copy=on seat=' .. tostring(i))
+      print('skill ai end role=' .. tostring(role))
+      if i == 1 and FN.skillHud then FN.skillHud() end
     end
-  end
+  end)
 end
 -- @region skill-system END (writer: lead)
 -- @region skill-zone BEGIN (writer: lead)
 -- ===== v6.37 纳西妲技能区：展示行 + 圆形技能键（官方 E/Q 样式；用户 2026-11-27）=====
 -- 纯描述在 lua/tetris/view_skill.lua；这里只做三件事：装配（OnStart）、每帧出描述、命中登记。
 -- SKV 用脚本全局而不是 local：main chunk 有 200-local 硬限（见文件头）。
-SKV = { M = loadModule('view_skill'), S = nil, R = nil, sig = nil, live = false,
-  ui = { hover = false, down = false }, on = nil, logged = 0, lastSt = nil }
+-- ===== v6.38 席位化 + 按布局定位（用户 2026-11-28 试玩反馈①「手机技能图标遮住了右边的操作键」
+--       与⑤「双人对战的小草神释放技能按钮只设计了单人模式」）=====
+-- 病根两条：① 技能区只有一个实例、位置是一个常量（设计坐标 (520,-250)×S）⇒ 手机双盘（AI 对抗）
+--   布局里右下角是拇指簇，技能键热区 [1096..1224]×[46..174] 压住「锁定」「旋转」；
+--   PC 双盘里它落在右栏 = 对手那一侧。② 用例 90 只测了手机单盘，所以全绿。
+-- 现在：每个席位一个实例（独立 render 实例 = 独立 key 表），位置由「设备 × 单盘/双盘 × 席位」给。
+SKV = { M = loadModule('view_skill'), list = {}, logged = 0, audited = false }
+
+-- 该席位的技能区放哪（view_skill.M.layout 的 place 参数）
+FN.skillZonePlace = function(seat)
+  local dual = (G[2] ~= nil)
+  if IS_MOBILE then
+    if dual then return 'mid' end                 -- 手机双盘：两盘中缝底部（两个下角都是拇指簇）
+    return 'single'
+  end
+  if dual then return (seat == 2) and 'right' or 'left' end
+  return 'single'
+end
 
 -- 每帧：算三态（就绪 / 代打中 / 冷却中）→ 签名有变化才 apply。
 -- 描述里三态之间只换颜色、文字、位置，节点数恒定 ⇒ render.apply 走增量，不销毁重建。
 FN.skillZoneRender = function()
-  if not (SKV.S and SKV.R) then return end
-  local show = (guideStage == 1) and not MODE_OVER and not helpOpen
-    and not (ROSTER and ROSTER.on) and not (SETTLEV and SETTLEV.live)
-    and not (G and G[1] and G[1].gameOver)
+  if not SKV.list[1] then return end
+  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+  local mobile = IS_MOBILE and true or false
+  local function q(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
+  for seat = 1, 2 do
+    local z = SKV.list[seat]
+    local s = SEATS and SEATS[seat]
+    if z and s then
+      local inMode = (seat <= seatCount()) and (seatBoard(seat) ~= nil)
+      local show = inMode and (guideStage == 1) and not MODE_OVER and not helpOpen
+        and not (ROSTER and ROSTER.on) and not (SETTLEV and SETTLEV.live)
+        and not (G[1] and G[1].gameOver) and not (G[2] and G[2].gameOver)
+      if not show then
+        if z.live then
+          z.R.clear()
+          z.live, z.sig = false, nil
+          -- 命中登记一并撤掉：留着就是已销毁的控件，ctl dump 会把它读成画布中心的一个假热区
+          if UI4 and UI4.reg then
+            for i = #UI4.reg, 1, -1 do
+              if UI4.reg[i].name == z.regName then table.remove(UI4.reg, i) end
+            end
+          end
+        end
+      else
+        local st, cdLeft, takeLeft, takeTotal, tierName = 'ready', 0, 0, 0, nil
+        local sk, fb = s.sk, s.fb
+        local cdTotal = tonumber(fb.cdTotal) or 18
+        if fb.take then
+          st, takeLeft, takeTotal = 'take', fb.take.t or 0, fb.take.total or 0
+          tierName = ({ '陪练', '标准', '全力' })[fb.take.lvIdx] or '标准'
+          cdTotal = tonumber(fb.take.cdTotal) or cdTotal
+        elseif sk and sk.cd and (sk.cd.nahida or 0) > 0 then
+          st, cdLeft = 'cd', sk.cd.nahida
+        end
+        -- 技能区在场 ⇒ 左栏 hint 不再被「纳西妲 Lv1 CD xx.xs」每秒抢写一次（那是没有实例控件时的兜底通道）
+        if seat == 1 and FN.SK then FN.SK.hasCtrl = true end
+        local lv = (sk and sk.lv and sk.lv.nahida) or 1
+        local lvUp
+        if (fb.lvUpT or 0) > 0 then
+          local info = fb.lvInfo or {}
+          -- 这次升级多了什么由 skillLevelUp 判好（dur = 代打更久 / ai = AI 档位提升 / lv = 只是等级）
+          lvUp = { lv = fb.lvUp or lv, dur = info.dur, cd = info.cd, kind = info.kind or 'lv' }
+        end
+        local place = FN.skillZonePlace(seat)
+        local sig = table.concat({ st, tostring(q(cdLeft)), tostring(q(takeLeft)), tostring(q(takeTotal)),
+          tostring(lv), tostring(tierName), tostring(z.ui.hover), tostring(z.ui.down),
+          tostring(W) .. 'x' .. tostring(H), tostring(mobile), place, tostring(lvUp ~= nil),
+          tostring(lvUp and lvUp.kind) }, '|')
+        if sig ~= z.sig then
+          z.sig = sig
+          local nodes = z.S.zone {
+            canvas = { W, H }, device = mobile and 'mobile' or 'pc', place = place,
+            scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
+            state = st, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft, takeTotal = takeTotal,
+            tierName = tierName, lv = lv, ui = z.ui, on = z.on, lvUp = lvUp,
+            keyLabel = (seat == 2) and '/' or 'Z',
+          }
+          z.R.apply(nodes)
+          z.live = true
+          if UI4 and UI4.regAdd then
+            local ctl = z.R.get('skBtnHit')
+            if ctl then
+              local hw, hh = z.S.hitSize(z.S.lastLayout)
+              pcall(UI4.regAdd, z.regName, ctl, hw, hh)
+              -- 登记后补一次机器审计（越界 / 同屏可点区相交）：布局那次 dump 发生在本区首次 apply 之前，
+              -- 不补的话「合格按钮」的第一读数（ctl dump 里有这一行）永远看不到它。
+              -- v6.38：按「放法」各补一次——同一局里单盘 / 双盘 / 左右席位是不同的放法，只补第一次会漏掉后来的。
+              SKV.audited = SKV.audited or {}
+              if not SKV.audited[place .. seat] then
+                SKV.audited[place .. seat] = true
+                if UI4.dump and UI4.cur then pcall(UI4.dump, UI4.cur) end
+              end
+            end
+          end
+          SKV.logged = SKV.logged + 1
+          if z.logged == nil or z.logged <= 3 or st ~= z.lastSt then
+            z.logged = (z.logged or 0) + 1
+            z.lastSt = st
+            print('skill zone state=' .. st .. ' lv=' .. tostring(lv) .. ' nodes=' .. tostring(#nodes)
+              .. ' live=' .. tostring(PT and PT.liveCount and PT.liveCount() or '?')
+              .. ((seat == 2) and ' seat=2' .. ' ' .. place or '') .. ((seat == 1 and place ~= 'single') and (' ' .. place) or ''))
+          end
+        end
+      end
+    end
+  end
+end
+-- @region skill-zone END (writer: lead)
+-- @region time-settle (writer: lead) BEGIN
+-- ===== v6.38 用时 / 结算闸 / 回主页（用户 2026-11-28 试玩反馈 ⑥⑦⑧）=====
+-- ⑥「游玩过程中想回主页，没有对应的按钮，只能强行死亡重开」⇒ 对局屏右上角常驻「回主页」，二段确认防误触。
+-- ⑦⑧「玩家直接退出也结算胜利」「设计一个小区域记录玩了多久，超过 2 分钟显示可 Q 胜利结算，否则提示还不够」
+--   客户端这边：累计对局用时 → 一行小胶囊（view_skill.S.time）；不满 2 分钟按 Q / 点它只提示「还不够」；
+--   满 2 分钟后 Q / 点它走二段确认再发 tetris_settle 信号。退出关卡的那一半在服务端图里（逃跑合法性 + 120 秒定时器）。
+-- PLAYT / TMZ 用脚本全局（200-local 硬限，同 SEATS）。
+PLAYT = { t = 0 }                  -- 进关卡后的累计对局用时（秒）：时停 / 浮层 / 终局不计，重开不清
+TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, R = nil,
+  ui = { hover = false, down = false }, sig = nil, live = false, anchor = nil, on = nil, audited = false }
+
+FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 120 end
+
+-- 每帧（任何屏都走）：走时、收「还不够」提示、收回主页的二段确认、累计对局用时
+FN.timeTick = function(d)
+  TMZ.clock = TMZ.clock + d
+  if TMZ.earlyT > 0 then
+    TMZ.earlyT = TMZ.earlyT - d
+    if TMZ.earlyT <= 0 then TMZ.earlyT = 0 end
+  end
+  if TMZ.homeArmT > 0 and TMZ.clock >= TMZ.homeArmT then
+    TMZ.homeArmT = 0
+    FN.homeLabel('回主页')
+  end
+  if TMZ.armT > 0 and TMZ.clock >= TMZ.armT then TMZ.armT = 0 end
+  if guideStage == 1 and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
+    and not (SETTLEV and SETTLEV.live) and G[1] and not G[1].gameOver then
+    PLAYT.t = PLAYT.t + d
+  end
+end
+
+FN.timeState = function()
+  if TMZ.armT > TMZ.clock then return 'armed' end
+  if TMZ.earlyT > 0 then return 'early' end
+  if PLAYT.t >= FN.settleMinT() then return 'ready' end
+  return 'wait'
+end
+
+-- 不满 2 分钟就要求结算：提示「还不够」，不打断游戏（局内写在用时区；结算页写进结算卡的旁白行）
+FN.settleEarly = function(via)
+  TMZ.earlyT = 2.2
+  local left = math.max(0, FN.settleMinT() - PLAYT.t)
+  local msg = '游玩时间还不够 · 再玩 ' .. SKV.M.fmtClock(left) .. ' 可结算胜利'
+  if SETTLEV and SETTLEV.live and SETTLEV.detail then
+    pcall(SETTLEV.detail, msg, true)
+  end
+  if SFX and sfx then sfx(SFX.skillFail or SFX.over, true) end
+  print('settle early via=' .. tostring(via) .. ' left=' .. string.format('%.0f', left))
+end
+
+-- 局内主动结算的落点：发一次信号（每局一次），由服务端图收尾
+local function trySettleNow(via)
+  if not g then return false end
+  if g.settleSignaled then return true end
+  if sendSettleSignal() then
+    g.settleSignaled = true
+    print('settle reported score=' .. tostring(g.score) .. ' lines=' .. tostring(g.lines)
+      .. ' playT=' .. string.format('%.0f', PLAYT.t) .. ' via=' .. tostring(via or 'Q'))
+    return true
+  end
+  return false
+end
+
+-- 局内按 Q / 点用时区：不满 2 分钟 ⇒ 'early'；满 ⇒ 第一次 'armed'（2.5 秒内再按一次才真结算）。
+-- 结算页上的「结算」胶囊与 Q 是对着按钮按的明确动作，走 trySettle（一步到位，但也受 2 分钟闸）。
+FN.settleRequest = function(via)
+  if guideStage ~= 1 then return false end
+  if PLAYT.t < FN.settleMinT() then
+    FN.settleEarly(via)
+    return 'early'
+  end
+  if TMZ.armT > TMZ.clock then
+    TMZ.armT = 0
+    print('settle confirm via=' .. tostring(via))
+    return trySettleNow(via)
+  end
+  TMZ.armT = TMZ.clock + 2.5
+  print('settle arm via=' .. tostring(via))
+  return 'armed'
+end
+
+-- ===== 回主页（二段确认）=====
+FN.homeButton = function()
+  local U = FN.U                     -- ui 模块实例（UI4 只是 main 侧的壳表，没有 navBtns / reapply / plan）
+  if not (U and U.navBtns) then return nil end
+  for i = 1, #U.navBtns do
+    if U.navBtns[i].id == 'home' then return U.navBtns[i] end
+  end
+  return nil
+end
+FN.homeLabel = function(txt)
+  local b = FN.homeButton()
+  if not b or b.label == txt then return end
+  b.label = txt
+  if FN.U and FN.U.reapply then pcall(FN.U.reapply) end
+end
+FN.homeRequest = function(via)
+  if guideStage ~= 1 then return false end
+  if TMZ.homeArmT > TMZ.clock then
+    TMZ.homeArmT = 0
+    print('home go via=' .. tostring(via))
+    FN.exitToMenu()
+    FN.homeLabel('回主页')
+    return true
+  end
+  TMZ.homeArmT = TMZ.clock + 2.5
+  FN.homeLabel('再按一次')
+  print('home arm via=' .. tostring(via))
+  return 'armed'
+end
+
+-- ===== 用时区：放哪（按布局现算，不写死坐标）=====
+--   PC / 手机单盘：左栏「战况行」与左上「角色」键之间的空带（同一列）
+--   手机双盘：右栏「下一个」标签下方（左栏那点空带只有 20px，放不下）
+FN.timeAnchor = function()
+  local okP, p = pcall(function() return FN.U.plan('game') end)
+  if not (okP and p and p.text and p.text.hud) then return nil end
+  local hud, nav = p.text.hud, (p.nav or {})
+  if IS_MOBILE and p.dual then
+    local hn = p.text.hudNext
+    if hn then return { x = hn.x, y = hn.y - 62 * (p.scale or 1) } end
+    return nil
+  end
+  local roster
+  for i = 1, #nav do
+    if nav[i].id == 'roster' then roster = nav[i] end
+  end
+  if roster and roster.y > hud.y then
+    local gap = (roster.y - roster.h / 2) - (hud.y + hud.h / 2)
+    if gap >= 30 then return { x = hud.x, y = (hud.y + hud.h / 2 + roster.y - roster.h / 2) / 2 } end
+  end
+  return { x = hud.x, y = hud.y + hud.h / 2 + 20 }
+end
+
+FN.timeZoneRender = function()
+  if not (TMZ.R and SKV and SKV.list[1] and SKV.list[1].S) then return end
+  local show = (guideStage == 1) and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
+    and not (SETTLEV and SETTLEV.live) and G[1] and not G[1].gameOver
   if not show then
-    if SKV.live then
-      SKV.R.clear()
-      SKV.live, SKV.sig = false, nil
-      -- 命中登记一并撤掉：留着就是已销毁的控件，ctl dump 会把它读成画布中心的一个假热区
+    if TMZ.live then
+      TMZ.R.clear()
+      TMZ.live, TMZ.sig = false, nil
       if UI4 and UI4.reg then
         for i = #UI4.reg, 1, -1 do
-          if UI4.reg[i].name == 'skill.skBtnHit' then table.remove(UI4.reg, i) end
+          if UI4.reg[i].name == 'time.settleHit' then table.remove(UI4.reg, i) end
         end
       end
     end
     return
   end
-  local st, cdLeft, takeLeft, takeTotal, tierName = 'ready', 0, 0, 0, nil
-  local take = FN.SK.take
-  if take then
-    st, takeLeft, takeTotal = 'take', take.t or 0, take.total or 0
-    tierName = ({ '陪练', '标准', '全力' })[take.lvIdx] or '标准'
-  elseif SK and SK.cd and (SK.cd.nahida or 0) > 0 then
-    st, cdLeft = 'cd', SK.cd.nahida
-  end
-  local cdTotal = (NUM and NUM.CD and NUM.CD.nahida) or 18
-  -- 技能区在场 ⇒ 左栏 hint 不再被「纳西妲 Lv1 CD xx.xs」每秒抢写一次（那是没有实例控件时的兜底通道）
-  if FN.SK then FN.SK.hasCtrl = true end
-  local lv = (SK and SK.lv and SK.lv.nahida) or 1
   local W, H = CANVAS_W or 1600, CANVAS_H or 900
   local mobile = IS_MOBILE and true or false
-  local function q(v) return math.floor((tonumber(v) or 0) * 10 + 0.5) / 10 end
-  local sig = table.concat({ st, tostring(q(cdLeft)), tostring(q(takeLeft)), tostring(q(takeTotal)),
-    tostring(lv), tostring(tierName), tostring(SKV.ui.hover), tostring(SKV.ui.down),
-    tostring(W) .. 'x' .. tostring(H), tostring(mobile) }, '|')
-  if sig == SKV.sig then return end
-  SKV.sig = sig
-  local nodes = SKV.S.zone {
+  local st = FN.timeState()
+  local sig = table.concat({ st, SKV.M.fmtClock(PLAYT.t), tostring(TMZ.ui.hover), tostring(TMZ.ui.down),
+    tostring(W) .. 'x' .. tostring(H), tostring(mobile), tostring(G[2] ~= nil) }, '|')
+  if sig == TMZ.sig then return end
+  TMZ.sig = sig
+  local anchor = FN.timeAnchor() or TMZ.anchor or { x = 0, y = 300 }
+  TMZ.anchor = anchor
+  local S1 = SKV.list[1].S
+  local nodes = S1.time {
     canvas = { W, H }, device = mobile and 'mobile' or 'pc',
     scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
-    state = st, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft, takeTotal = takeTotal,
-    tierName = tierName, lv = lv, ui = SKV.ui, on = SKV.on,
+    anchor = anchor, state = st, playT = PLAYT.t, minT = FN.settleMinT(), ui = TMZ.ui, on = TMZ.on,
   }
-  SKV.R.apply(nodes)
-  SKV.live = true
+  TMZ.R.apply(nodes)
+  TMZ.live = true
   if UI4 and UI4.regAdd then
-    local ctl = SKV.R.get('skBtnHit')
+    local ctl = TMZ.R.get('tmBtnHit')
     if ctl then
-      local hw, hh = SKV.S.hitSize(SKV.S.lastLayout)
-      pcall(UI4.regAdd, 'skill.skBtnHit', ctl, hw, hh)
-      -- 登记后补一次机器审计（越界 / 同屏可点区相交）：布局那次 dump 发生在本区首次 apply 之前，
-      -- 不补的话「合格按钮」的第一读数（ctl dump 里有这一行）永远看不到它。
-      if not SKV.audited then
-        SKV.audited = true
+      local hw, hh = S1.timeHitSize(S1.lastTimeLayout)
+      pcall(UI4.regAdd, 'time.settleHit', ctl, hw, hh)
+      if not TMZ.audited then
+        TMZ.audited = true
         if UI4.dump and UI4.cur then pcall(UI4.dump, UI4.cur) end
       end
     end
   end
-  SKV.logged = SKV.logged + 1
-  if SKV.logged <= 3 or st ~= SKV.lastSt then
-    SKV.lastSt = st
-    print('skill zone state=' .. st .. ' lv=' .. tostring(lv) .. ' nodes=' .. tostring(#nodes)
-      .. ' live=' .. tostring(PT and PT.liveCount and PT.liveCount() or '?'))
-  end
 end
--- @region skill-zone END (writer: lead)
+-- @region time-settle (writer: lead) END
+
 -- @region ui-roster BEGIN (writer: ui-mobile)
 -- ===== v4.0 ③ 角色名册（契约与解锁进度）=====
 -- 用户口径：「四个角色，初始就只解锁小草神的部分机制吧，剩下的设计一定的条件在解锁」
@@ -3777,6 +4180,8 @@ end
 -- exitToMenu：非 casual 模式的 R=回标题菜单（清 AI 盘/镜像队列，回 stage0 演出）。
 FN.exitToMenu = function()
   MODE_OVER = false                    -- v2.2 ③：终局标志复位（R 回菜单）
+  -- v6.38：回标题前先把两席位的接管停掉（淡绿滤镜不带到标题页）
+  if FN.takeoverReset then FN.takeoverReset('menu') end
   if DUAL_DECO.on then                 -- v2.4 ③/v6.6：中缝装饰交给 render 记总账（防实例累积）
     DUAL_DECO.on = nil
     if BR then BR.despawn({ 'dualDeco1', 'dualDeco2' }) end
@@ -3811,7 +4216,7 @@ end
 restartMatch = function()
   local mode = MODE
   MODE_OVER = false
-  TK.state, TK.t = 'play', 0
+  if FN.takeoverReset then FN.takeoverReset() else TK.state, TK.t = 'play', 0 end
   settleDestroy()
   -- v6.17（用户 2026-11-03 图一①）：结算态的横幅/遮罩**先**清，再由各分支写回该有的文案。
   -- 旧顺序是「分支写文案 → 函数末尾清 botBanner」，于是 casual 分支刚写好的常驻键位提示
@@ -4646,7 +5051,8 @@ do
         return
       end
       if action == 'home' then
-        if FN.exitToMenu then FN.exitToMenu() end
+        -- v6.38：二段确认（第一次只把键名换成「再按一次」），防误触丢掉正在打的一局
+        if FN.homeRequest then FN.homeRequest('btn') elseif FN.exitToMenu then FN.exitToMenu() end
         return
       end
       if action == 'page' then
@@ -4995,20 +5401,40 @@ function OnStart()
     print('v6 settle view ok')
   end
   -- v6.37 纳西妲技能区装配：纯描述 view_skill + 独立 render 实例（与预览列 PVW 同一手法）。
-  -- 回调只建一次（render 只在创建控件时绑定光标事件）⇒ 闭包里只改 SKV.ui，渲染每帧读它。
+  -- 回调只建一次（render 只在创建控件时绑定光标事件）⇒ 闭包里只改自己的 ui，渲染每帧读它。
+  -- v6.38：两个席位各一套（独立 S / R / ui；热区名 skill.skBtnHit / skill.skBtnHit2），点哪一套就给哪个席位施放。
   if SKV.M and PT and VIEW_LAYERS_M and RENDER_M and SETTLEV.KIT then
-    SKV.S = SKV.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT, copy = FN.COPY })
-    SKV.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
-    SKV.on = {
-      CursorEnter = function() SKV.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
-      CursorExit = function() SKV.ui.hover = false SKV.ui.down = false end,
-      CursorDown = function() SKV.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
-      CursorUp = function() SKV.ui.down = false end,
-      CursorClick = function() if FN.skillCast then FN.skillCast(1) end end,
-    }
-    print('v6 skill zone assembled')
+    for seat = 1, 2 do
+      local z = { ui = { hover = false, down = false }, live = false, sig = nil,
+        regName = (seat == 2) and 'skill.skBtnHit2' or 'skill.skBtnHit' }
+      z.S = SKV.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT, copy = FN.COPY })
+      z.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+      z.on = {
+        CursorEnter = function() z.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
+        CursorExit = function() z.ui.hover = false z.ui.down = false end,
+        CursorDown = function() z.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
+        CursorUp = function() z.ui.down = false end,
+        CursorClick = function() if FN.skillCast then FN.skillCast(1, seat) end end,
+      }
+      SKV.list[seat] = z
+    end
+    print('v6 skill zone assembled n=2')
   else
     print('v6 skill zone MISSING: view_skill / view_kit（对局屏不出纳西妲技能区）')
+  end
+  -- v6.38 用时区：自己一个 render 实例（5 个节点），纯描述是 view_skill.S.time
+  if TMZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
+    TMZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+    TMZ.on = {
+      CursorEnter = function() TMZ.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
+      CursorExit = function() TMZ.ui.hover = false TMZ.ui.down = false end,
+      CursorDown = function() TMZ.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
+      CursorUp = function() TMZ.ui.down = false end,
+      CursorClick = function() if FN.settleRequest then FN.settleRequest('tap') end end,
+    }
+    print('v6 time zone assembled')
+  else
+    print('v6 time zone MISSING（对局屏不出用时区）')
   end
   -- v6.3 说明页装配：自己一份 kit 实例 + 自己一个 render 实例（与结算 SR 互不相干）
   if HLV.M and HLV.KIT_M and PT then
@@ -5188,36 +5614,36 @@ function OnStart()
 
   -- 每个动作前先 startIfWaiting()：入场态按的第一个键既开始游戏也执行该动作
   -- （不吞键，用例与手感一致）；stage 2 键位表期间除 H/R 外全部忽略。
-  -- T6a casual 接管打点：玩家任何游戏键=「玩家在场」——接管中则交还（横幅+日志），计时归零。
-  local function playerTouched()
-    if TK.state == 'ai' then
-      TK.state = 'play'
+  -- T6a casual 接管打点：玩家任何游戏键=「玩家在场」——接管中则交还（日志），计时归零。
+  -- v6.38：按席位交还——双人对战里 P2 按键只收回 P2 自己的代打，不会把 P1 的纳西妲赶下来。
+  local function playerTouched(seat)
+    seat = seat or 1
+    local st = seatSeat(seat)
+    local tk = (st and st.tk) or TK
+    local fb = (st and st.fb) or FN.SK
+    if tk.state == 'ai' then
+      tk.state = 'play'
       setText(topBanner, '')
       trySet(topBanner, 'fontColor', THEME.textMain)
       -- v6.37（用户 2026-11-27：交还时名条和倒计时要一起清掉）：以前这里只把 TK.state 置回 play
       -- （AI 停手），FN.SK.take 还在计时 ⇒ 「纳西妲」名条与进度条会残留到时间走完、状态行还写「接管中」。
       -- core_takeover.onInput 的语义是「立即回 play 且时间归零」，这里补齐同一口径。
-      if FN.SK.take then
-        local role = FN.SK.take.role
-        FN.SK.take = nil
-        TK.skillT, TK.skillTier = nil, nil
+      if fb.take then
+        local role = fb.take.role
+        fb.take = nil
+        tk.skillT, tk.skillTier = nil, nil
+        FN.takeTint(seat, false)                       -- v6.38：淡绿滤镜一起撤
         print('skill giveback role=' .. tostring(role))
-        if FN.skillHud then FN.skillHud() end      -- 状态行立刻从「接管中」回到 CD，不等下一秒的刷新
+        if seat == 1 and FN.skillHud then FN.skillHud() end      -- 状态行立刻从「接管中」回到 CD，不等下一秒的刷新
       end
-      -- v3.2 原神文案：交还反馈一句话（底部横幅 0.8s，到点由 OnUpdate 落回常驻键位提示）。
-      -- 只在不抢横幅时写（bannerTimer>0 表示别处正在演升级/消行，别覆盖）。
-      local back = CFG.COPY.takeover.back
-      if back and back.live and bannerTimer <= 0 then
-        setText(botBanner, back.text)
-        trySet(botBanner, 'fontColor', back.color)
-        bannerTimer = NUM.COMBO_TIP
-      end
+      -- v6.38：交还不再往底栏写一句话（用户反馈接管相关的弹出文案「俗气」）——
+      -- 滤镜撤掉 + 技能区状态行回到冷却，已经是明确的「还给你了」。
       print('takeover back')           -- 玩家任意键交还（v2-plan T6 验收锚）
-    elseif TK.state == 'hint' then
-      TK.state = 'play'
+    elseif tk.state == 'hint' then
+      tk.state = 'play'
       setText(topBanner, '')
     end
-    TK.t = 0
+    tk.t = 0
   end
   -- T6c/d 键位路由（lead 铁律①：事件回调先设 g 再执行动作）：
   --   pvp：方向键(38/39/36/37)/X(Drop)/F(Interact) 归 P2=G[2]，WASD/Space/G 归 P1=G[1]（§3.3 定版）
@@ -5277,7 +5703,7 @@ function OnStart()
       if guideStage == 2 or guideStage == 3 then return end
       if MODE_OVER then return end       -- v2.2 ③：模式终局后冻结双方输入（R 回菜单走独立监听）
       g = routePlayer(keyName)          -- 铁律①：回调内先绑定目标实例
-      playerTouched()
+      playerTouched(seatOfKey(keyName)) -- v6.38：只交还「这颗键的主人」的代打
       fn()
     end
   end
@@ -5358,8 +5784,12 @@ function OnStart()
   -- Q：结算明细（结算态才有意义）。明细走左栏 hint（棋盘外，不会被实例格子盖住）
   local function actSettleQ()
     startIfWaiting()
-    if not (g.gameOver or MODE_OVER) then return end
-    -- ① 真结算优先：发信号 → 服务端图 1082130480 → 官方结算页（唯一入口，见 trySettle）
+    -- v6.38：局内按 Q = 主动结算（满 2 分钟后二段确认；不满只提示「还不够」）
+    if not (g.gameOver or MODE_OVER) then
+      if FN.settleRequest then FN.settleRequest('Q') end
+      return
+    end
+    -- ① 真结算优先：发信号 → 服务端图 1073741825 → 官方结算页（唯一入口，见 trySettle）
     if trySettle() then return end
     -- ② 本机 Lua 无信号通道时的退路：原来的「结算明细」开关
     settleOpen = not g.settleOpen
@@ -5404,7 +5834,11 @@ function OnStart()
       keyConsumedFrame = frameSeq
       print('menu back V')
       FN.exitToMenu()
+      return
     end
+    -- v6.38：局内按 V = 与右上角「回主页」同一条二段确认（以前局内按 V 没有任何反应）
+    keyConsumedFrame = frameSeq
+    if FN.homeRequest then FN.homeRequest('V') end
   end
   SETTLE_ACT.detail = function()    -- 结算页第三颗胶囊「结算」：先真结算，发不出去才退回明细
     -- v5.5 修用户 2026-10-30 二轮反馈：「点 Q / 按 Q 都不触发结算」。
@@ -5523,6 +5957,21 @@ function OnStart()
     end
   else
     print('skills module=none')
+  end
+  -- v6.38 席位表：席位 1 复用 SK / TK / FN.SK（158 处旧引用继续有效），席位 2 自己一份。
+  -- 席位 2 只在双人对战里在场（seatCount 现算），但状态现在就建好——模式切换不用再建。
+  do
+    local sk2 = nil
+    if SKILLS and SKILLS.newState and SK then
+      local ok2, st2 = pcall(SKILLS.newState, { partyMax = 2, startRoles = { 'nahida' } })
+      if ok2 and st2 then sk2 = st2 end
+    end
+    SEATS = {
+      [1] = { sk = SK, tk = TK, fb = FN.SK, cdTotal = 18 },
+      [2] = { sk = sk2, tk = { state = 'play', t = 0, prevState = nil },
+              fb = { topT = 0, lastKind = '', lastRole = '', hudTxt = nil, take = nil }, cdTotal = 18 },
+    }
+    print('seats ready n=2 sk2=' .. tostring(sk2 ~= nil))
   end
   -- Z=技能1（CraftspersonKey12）/ U=技能2（11）/ Y=切前台（13）
   -- ⚠ 这三条**不走 act() 包装**：act() 会调 playerTouched()（把"任何游戏键"当成玩家要接回控制权），
@@ -5658,9 +6107,22 @@ function OnStart()
       return true
     end
     if action == 'skill2' then actSkill2() return true end
+    -- v6.38：P2 的技能键（/，工匠槽 35）——双人对战里给席位 2 施放；合作模式两人共盘 ⇒ 也归席位 1
+    if action == 'skillP2' then
+      skillKey(function() FN.skillCast(1, (MODE == 'coop') and 1 or 2) end, 'skillP2')()
+      return true
+    end
     if action == 'skillSwitch' then actSkillSwitch() return true end
     if action == 'roster' then actRoster() return true end
     if action == 'debugUnlock' then actDebugUnlock() return true end
+    -- v6.38：F10 = 调试，对局用时 +300 秒（用例要验「满 2 分钟才能 Q 胜利结算」，真等 2 分钟太慢）
+    if action == 'debugTime' then
+      if PLAYT then
+        PLAYT.t = PLAYT.t + 300
+        print('debug playt +' .. 300 .. ' -> ' .. string.format('%.0f', PLAYT.t))
+      end
+      return true
+    end
     if action == 'anyKey' then anyKeyStart() return true end
     return false
   end
@@ -5815,27 +6277,40 @@ function OnUpdate(dt)
   end
   -- v6.37：纳西妲技能区（展示行 + 圆形技能键）——每帧按最新状态出描述（签名不变就不写控件）
   if FN.skillZoneRender then pcall(FN.skillZoneRender) end
-  -- v6 天赋：执行延后效果（甘雨冰莲到点绽放等）
-  if SK and SKILLS and SKILLS.drain then
-    local okD, listD = pcall(SKILLS.drain, SK)
-    if okD and type(listD) == 'table' then
-      for di = 1, #listD do pcall(FN.dispatchEffect, g, listD[di]) end
-    end
-  end
+  -- v6.38：用时区（走时 / 收提示 / 收二段确认 + 按状态出描述）
+  if FN.timeTick then pcall(FN.timeTick, d) end
+  if FN.timeZoneRender then pcall(FN.timeZoneRender) end
+  -- v6.38：技能计时按席位各走各的（冷却 / 能量 / 天赋计时器 / 到期效果）。
+  -- 到期效果的落点 = 该席位自己的盘（以前派发给上一帧留下的任意盘 g）。
   if SK and SKILLS and SKILLS.tick then
-    pcall(SKILLS.tick, SK, d)
-    SK.hudT = (SK.hudT or 0) + d
-    if SK.hudT >= 1 then
-      SK.hudT = 0
-      FN.skillHud()
-    end
-    SK.logT = (SK.logT or 0) + d
-    if SK.logT >= 5 then
-      SK.logT = 0
-      local snap = SKILLS.snapshot and SKILLS.snapshot(SK) or {}
-      print('skill state active=' .. tostring(snap.active) .. ' lv=' .. tostring(snap.lv)
-        .. ' tier=' .. tostring(snap.tier) .. ' cd=' .. tostring(snap.cd) .. ' energy=' .. tostring(snap.energy))
-    end
+    eachSeat(function(i, s)
+      local sk = s.sk
+      if not sk then return end
+      if SKILLS.drain then
+        local okD, listD = pcall(SKILLS.drain, sk)
+        if okD and type(listD) == 'table' and #listD > 0 then
+          local saveD = g
+          g = seatBoard(i) or g
+          for di = 1, #listD do pcall(FN.dispatchEffect, g, listD[di]) end
+          g = saveD
+        end
+      end
+      pcall(SKILLS.tick, sk, d)
+      if i == 1 then
+        sk.hudT = (sk.hudT or 0) + d
+        if sk.hudT >= 1 then
+          sk.hudT = 0
+          FN.skillHud()
+        end
+        sk.logT = (sk.logT or 0) + d
+        if sk.logT >= 5 then
+          sk.logT = 0
+          local snap = SKILLS.snapshot and SKILLS.snapshot(sk) or {}
+          print('skill state active=' .. tostring(snap.active) .. ' lv=' .. tostring(snap.lv)
+            .. ' tier=' .. tostring(snap.tier) .. ' cd=' .. tostring(snap.cd) .. ' energy=' .. tostring(snap.energy))
+        end
+      end
+    end)
   end
   -- v2.8 ②：局内开帮助=游戏时停（重力/AI/接管计时全停；结算态不冻结）。关闭即恢复。
   -- v6.11（用户 2026-11-02 图一「角色点击之后应该暂停游戏，和右边的说明按钮一个逻辑」）：
@@ -5953,6 +6428,7 @@ function OnUpdate(dt)
   -- `skill cast ok=true effect=ai-takeover` 之后没有任何 `skill ai` 后续动作，正是这个）。
   -- 现在拆成两段：①「闲置自动接管」只在 casual（idle 判定本局语义务）②「接管执行」所有模式共用。
   TK.takeFrame = false
+  TAKE_FRAME[1], TAKE_FRAME[2] = false, false
   if not g.gameOver then
     if MODE == 'casual' then
       TK.t = TK.t + d
@@ -5988,29 +6464,36 @@ function OnUpdate(dt)
         print('takeover ai')
       end
     end
-    if TK.state == 'ai' then
-      local saveG2 = g
-      g = G[1]
-      local tier = TK.skillTier
-      if not tier then
-        if TK.prevState ~= 'ai' then
-          local lv = 1
-          if g.level >= 8 then lv = 3
-          elseif g.level >= 5 then lv = 2 end
-          if g.AI.assistLv ~= lv then
-            g.AI.assistLv = lv
-            print('ai assist lv=' .. lv)
+    -- v6.38：接管执行按席位——哪个席位在代打，就驱动**它自己的那块盘**（以前写死 G[1]，
+    -- 所以双人对战里 P2 按 Z 等于没反应）。每个席位有自己的技能档位与计时。
+    eachSeat(function(i, s)
+      local tk = s.tk
+      local gb = seatBoard(i)
+      if tk.state == 'ai' and gb and not gb.gameOver then
+        local saveG2 = g
+        g = gb
+        local tier = tk.skillTier
+        if not tier then
+          if tk.prevState ~= 'ai' then
+            local lv = 1
+            if g.level >= 8 then lv = 3
+            elseif g.level >= 5 then lv = 2 end
+            if g.AI.assistLv ~= lv then
+              g.AI.assistLv = lv
+              print('ai assist lv=' .. lv)
+            end
+            tk.prevState = 'ai'
           end
-          TK.prevState = 'ai'
+          tier = g.AI.assistLv or 1
         end
-        tier = g.AI.assistLv or 1
+        FN.aiTickCore(d, 'stop', tier)
+        if i == 1 then TK.takeFrame = true end     -- 旧读数保留（其它地方还在读 TK.takeFrame）
+        TAKE_FRAME[i] = true
+        g = saveG2
+      elseif tk.state ~= 'ai' then
+        tk.prevState = nil
       end
-      FN.aiTickCore(d, 'stop', tier)
-      TK.takeFrame = true
-      g = saveG2
-    elseif TK.state ~= 'ai' then
-      TK.prevState = nil
-    end
+    end)
   end
   -- v2.2 ③：模式终局——冻结两盘（重力/DAS/AI 全停），只推终局方的结算层动画。
   if MODE_OVER then
@@ -6023,7 +6506,9 @@ function OnUpdate(dt)
   for i = 1, #ACTIVE do
     g = ACTIVE[i] and G[ACTIVE[i]] or G[1]
     -- v5.0：接管帧里玩家盘由 aiTickCore 驱动，别再叠加一次重力/锁定 tick（会双倍下落）
-    local skipTick = TK.takeFrame and (G[ACTIVE[i]] == G[1])
+    -- v6.38：按席位判（席位 i 的盘 = G[i]；只有双人对战才有席位 2）
+    local skipTick = ((ACTIVE[i] == 1) and TAKE_FRAME[1])
+      or ((ACTIVE[i] == 2) and TAKE_FRAME[2] and MODE == 'pvp')
     -- T6b：AI 盘驱动（i==2）——作用于 G[2]（闭包 g 已切）；盘死即停（胜负在 showGameOver 收口）
     if (MODE == 'ai-battle' or MODE == 'coop') and i == 2 then
       FN.aiTickCore(d, 'stop')

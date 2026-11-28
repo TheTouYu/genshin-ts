@@ -177,19 +177,32 @@ M.new = function(spec)
   local function T(name, x, y, w, h, fs) return { name = name, x = x, y = y, w = w, h = h, fs = fs } end
   local function B(id, x, y, w, h, fs) return { id = id, x = x, y = y, w = w, h = h, fs = fs } end
 
-  -- 导航键（角色 / 说明）的**画布两角**：PC 与移动端同一份几何 ——
+  -- 顶部导航带要给横幅让出的宽度（单侧）：v6.14 是一颗键（116 + 18 + 16）；
+  -- v6.38 起右上角两颗（说明 + 回主页）⇒ 两颗键宽 + 键间距 + 边距 + 净空。
+  local NAV_GAP = 10
+  local function navInset()
+    local nw = (NUM.PHONE and NUM.PHONE.NAV_W) or 116
+    return 2 * nw + NAV_GAP + (KIT.MARGIN or 18) + 16
+  end
+  U.navInset = navInset
+
+  -- 导航键（角色 / 说明 / 回主页）的**画布两角**：PC 与移动端同一份几何 ——
   -- v6.12（用户 2026-11-02「pc 端没有移动端的角色和帮助按钮，需要统一」）：
   -- 以前只有移动端 nav，PC 只能靠键盘 H / 名册键；现在两端都出这两颗胶囊（鼠标点 ≡ 键盘）。
+  -- v6.38（用户 2026-11-28 试玩反馈⑥「游玩过程中想回主页，没有对应的按钮，只能强行死亡重开」）：
+  -- 对局屏右上角再出一颗「回主页」（说明键左边）。二段确认在 main 的 FN.homeRequest 里。
+  -- 左上 = 角色，右上 = 说明 + 回主页（PC 的 topBanner 已按 navInset 留边 ⇒ 不压字）
   local function navCorners(W, H)
     local halfW, halfH = W / 2, H / 2
     local nw, nh = (NUM.PHONE and NUM.PHONE.NAV_W) or 116, (NUM.PHONE and NUM.PHONE.NAV_H) or 56
     local pad = KIT.MARGIN or 18
-    -- 左上 = 角色，右上 = 说明（两角对称；PC 的 topBanner 已按 W-180 宽留出 90px 边距 ⇒ 不压字）
     return {
       B('roster', -halfW + pad + nw / 2, halfH - pad - nh / 2, nw, nh, KIT.FS),
       B('help', halfW - pad - nw / 2, halfH - pad - nh / 2, nw, nh, KIT.FS),
+      B('home', halfW - pad - nw * 1.5 - NAV_GAP, halfH - pad - nh / 2, nw, nh, KIT.FS),
     }
   end
+  U.navCorners = navCorners
 
   -- PC：逐字保留 v4.0 `layout()` 的数值（PC 不许因为移动端改动而变样）
   local function planPC(W, H)
@@ -211,7 +224,7 @@ M.new = function(spec)
       keyC = T('keyC', rightCX, -120, panelW, 38, 22),
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
     }
     -- 实例份尺寸与 textbox 份不同（历史上按实测定的，见 v3.5 ④）：hudNext 240 / 其余同宽
@@ -225,7 +238,7 @@ M.new = function(spec)
       keyC = T('keyC', rightCX, -120, panelW, 38, 22),
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
     }
     -- 技能 HUD（PC 也上屏：用户 2026-10-29「四个角色技能和没做没区别」）；摆在左栏 hint 下方
@@ -260,7 +273,7 @@ M.new = function(spec)
       -- 位置由 coop 分支自己写，本模块一律不碰（用例 33 断言 keyA.x=-280）。
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
       -- 🔴 v6.25（ui_plan_test P4 实测）：420 宽居中在 gutterX=-(halfW-186) ⇒ 1600 宽下左缘
       -- -824 出画布 24px。本屏 title 恒为空串（main 的 setText(title,'')），属**潜在**裁切；
@@ -414,7 +427,7 @@ M.new = function(spec)
       -- 审计报 `over-text:right@topBanner` / `over-text:soft@topBanner`。
       -- 收窄到两簇净空（372..908）以内并居中：宽 500 ⇒ x∈[390,890]，左右各留 18px。
       t.topBanner = T('topBanner', 0, -((H / 2) - 34), math.min(500, W - 200), 40, 22)
-      t.botBanner = T('botBanner', 0, g5.topY, W - 360, 44, 20)
+      t.botBanner = T('botBanner', 0, g5.topY, W - 2 * navInset(), 44, 20)   -- v6.38：右上角两颗导航键 ⇒ 让出 navInset
       t.keyA = T('keyA', colR, -4000, tw, 34, 18)      -- 单盘无对家盘：挪出画布
       t.keyB = T('keyB', colR, -4000, tw, 34, 18)
       t.keyC = T('keyC', colR, -4000, tw, 34, 18)
@@ -456,6 +469,7 @@ M.new = function(spec)
       -- overlap:hard∩help），放右上角又会压常驻提示条 —— 左列在 sk2bar 与拇指簇之间有一条 130px 空带。
       local nw, nh = NUM.PHONE.NAV_W, NUM.PHONE.NAV_H
       nav[#nav + 1] = B('help', halfW - g5.pad - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+      nav[#nav + 1] = B('home', halfW - g5.pad - nw * 1.5 - NAV_GAP, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
       nav[#nav + 1] = B('roster', -halfW + g5.pad + nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
       -- 技能 HUD：**紧凑卡片**（lead 2026-10-29 复核：旧版横向铺满屏宽、条 500×8 看不出是能量条）
       -- 每卡 300×64：左侧 6px 主题色竖条 + 第一行「角色名 + 台前」+ 第二行「状态/倒计时」+ 底部 220×14 能量条
@@ -482,7 +496,7 @@ M.new = function(spec)
     -- 双盘：棋盘 ±280（x∈[-430,-130] / [130,430]），侧栏各 206px、中缝列 260px。
     -- 布局分区（自上而下，三个区互不重叠）：上带=战况一行 / 中缝列=横幅+技能行+技能HUD+导航 / 侧栏=标题+拇指簇
     local gutL, gutR = -(halfW - 103), halfW - 103
-    t.hud = T('hud', 0, g5.topY, W - 360, 44, 20)
+    t.hud = T('hud', 0, g5.topY, W - 2 * navInset(), 44, 20)     -- v6.38：右上角两颗导航键 ⇒ 让出 navInset
     -- v6.16（用户 2026-11-02 图三「PC 有、手机没有」的同一族问题）：手机双盘左栏
     -- y∈[285,575] 实测是空的（只有背景装饰），把「最高分」放回来。
     -- 判据：node qxqy/visible-text.mjs 的两端清单里都要出现 ibest。
@@ -559,7 +573,11 @@ M.new = function(spec)
     slots[#slots + 1] = B('skill2', 0, 80, sw, sh, KIT.FS)
     slots[#slots + 1] = B('switch', 0, 10, sw, sh, KIT.FS)
     local nw, nh = NUM.PHONE.NAV_W, NUM.PHONE.NAV_H
-    nav[#nav + 1] = B('help', halfW - g5.pad - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+    -- v6.38：双盘右上角要放两颗（说明 + 回主页）。右栏只有 240 宽、右板沿在 x=+386（1280 画布 px 1026）：
+    -- 照单盘的 pad 18 / 间距 10 放，「回主页」左缘 px 1018 会压进棋盘 8px（审计 over-board:home）⇒ 挤成 pad 12 / 间距 6。
+    local padX, gapX = 12, 6
+    nav[#nav + 1] = B('help', halfW - padX - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+    nav[#nav + 1] = B('home', halfW - padX - nw * 1.5 - gapX, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
     nav[#nav + 1] = B('roster', -halfW + g5.pad + nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
     local sk = {}
     sk.skRole = T('skRole', 0, -50, 240, 32, 18)
@@ -1336,11 +1354,13 @@ M.new = function(spec)
         if ov then note('overlap:' .. rects[i].name .. '∩' .. rects[j].name) end
       end
     end
-    -- 棋盘（按钮禁区）：单盘 300×600 居中；双盘 = 两块 ±280
+    -- 棋盘（按钮禁区）：单盘 300×600 居中；双盘 = 两块 ±BOARD_CX（236）。
+    -- v6.38：这里原来写死 ±280（v5.4 起盘心已改成 ±236，见上面的 BOARD_CX）⇒ 手机双盘每帧审计都误报
+    --   `over-board:right/rot/soft/hold` 四条（内列拇指键离真盘沿还有 17px），真问题反而被淹没。
     local boards = {}
     if #(p.slots or {}) > 0 then     -- 只有局内屏才有"棋盘"这回事（覆盖层棋盘被面板盖住）
-      boards = p.dual and { { cx = -280, cy = 0, w = 304, h = 604 },
-                            { cx = 280, cy = 0, w = 304, h = 604 } }
+      boards = p.dual and { { cx = -BOARD_CX, cy = 0, w = 304, h = 604 },
+                            { cx = BOARD_CX, cy = 0, w = 304, h = 604 } }
         or { { cx = 0, cy = 0, w = 304, h = 604 } }
     end
     for _, a in ipairs(rects) do

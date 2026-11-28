@@ -1,7 +1,7 @@
 {
   "format": "qxqy-autotest",
   "version": 1,
-  "name": "26 pvp 双 ready+键位分区：双方确认→倒计时→P2 方向键操作 G[2]",
+  "name": "26 pvp 双 ready+键位分区：双方确认→倒计时→P2 方向键操作 G[2]（v6.38：P2 直落 = 右Shift，工匠槽 41）",
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
@@ -48,12 +48,12 @@
     {
       "t": 6.5,
       "kind": "key",
-      "typeName": "KeyboardDropKeyDown"
+      "typeName": "KeyboardCraftspersonKey41Down"
     },
     {
       "t": 6.52,
       "kind": "key",
-      "typeName": "KeyboardDropKeyUp"
+      "typeName": "KeyboardCraftspersonKey41Up"
     },
     {
       "t": 7.3,

@@ -1,29 +1,101 @@
-// 俄罗斯方块「真结算」服务端节点图（地图 hl 1073741834，图 id 1082130480）
+// 俄罗斯方块「真结算」服务端节点图（地图 hl 1073741834，地图内图名 _GSTS_graph）
+// ⚠ 地图里这张图的实际 id 是 1073741825（首次 create 自动分配，2026-11-29 读图实测）；下面 g.server 的 id
+//   只是编写期的值，注入（replace 模式）时会被替换成目标图 id。挂在关卡实体 1094713345 上。
 //
-// 入口：监听信号 tetris_settle（空参，已在信号管理器注册）
-// 链路：monitor_signal → set_player_settlement_success_status(Victory) → settle_stage
+// v6.38（用户 2026-11-28 试玩反馈 ⑦⑧⑨）——三件事：
+//   ① 玩家**直接退出**也结算胜利：官方没有「玩家离开关卡」的事件；机制是每玩家的
+//      「逃跑合法性 + 结算状态」两个属性（docs/ui-tutorial/official-guide-concepts.md:7666-7678）：
+//      合法性 = 否 ⇒ 一律按「逃跑状态」结算；合法性 = 是 时才看结算状态（胜利 / 失败 / 未定）。
+//      中途退出时引擎按当时的值结算。所以做法 = 用户参考图那套：进关后起定时器，
+//      到点把逃跑合法性设「是」、结算状态设「胜利」；不到点退出不算胜利。
+//   ② 门槛 120 秒：与客户端 config.lua 的 NUM.SETTLE_MIN_T 同一个数（两处要一起改）。
+//   ③ 玩家主动结算（tetris_settle 信号）时把成就进度写满，极致成就在全部普通成就完成后自动达成
+//      （official-guide-concepts.md:7611）。
 //
-// 顺序依据（不是随手写的）：官方文档 docs/ui-tutorial/official-guide-concepts.md:7666
-//   「关卡结算状态需要在游玩过程中动态修改，在调用结算关卡节点后，会按各玩家当前的结算状态进行结算」
-//   ⇒ 必须先设状态，再调结算关卡；反过来状态不会被读到。
-// 玩家实体的取法与 examples/lantern/src/game.ts:88-93、examples/yunjie/src/game.ts:56-66 一致
-//   （getListOfPlayerEntitiesOnTheField + getCorrespondingValueFromList，避开 PlayerEntity 品牌类型不可构造的问题）
+// 与参考图的两处差别（都是因为本图挂在**静态实体**上，不是玩家实体）：
+//   · 参考图挂在玩家实体上，每个玩家进关各起一个 60 秒定时器；本图只有一份实例 ⇒ 到点给
+//     「场上所有玩家」盖章，并每 120 秒重复一次（晚进场的玩家最晚等一个周期）。
+//   · 进关 3 秒后先给在场玩家盖「失败 + 合法退出」的底章：不满 2 分钟就走的，按普通失败算，
+//     不按「逃跑」算（逃跑有单独的逃跑分数和连续逃跑惩罚）。
+//
+// 前置条件（编辑器里，代码做不了）：
+//   · 外围系统管理 → 成就：至少配 5 个普通成就（名称 + 图标齐全）极致成就才会生效；
+//     「允许房间内游玩结算成就」要勾上，否则房间组队时本图的成就节点不生效。
+//   · 普通成就的序号要在 1..ACH_MAX 里（下面有常量）；超出的话把常量调大再重新编译注入。
+//
+// 顺序依据：官方文档「关卡结算状态需要在游玩过程中动态修改，在调用结算关卡节点后，会按各玩家当前的
+// 结算状态进行结算」⇒ 必须先设状态，再调结算关卡。
+// 玩家实体的取法与 examples/lantern/src/game.ts:87-93 一致（getListOfPlayerEntitiesOnTheField）。
 import { g } from 'genshin-ts/runtime/core'
+import { str } from 'genshin-ts/runtime/value'
 import { SettlementStatus } from 'genshin-ts/definitions/enum'
 import { Signal } from './resources/signals.js'
 
+// 进关后先等 3 秒（实体创建落在批量创建期，太早起定时器可能注册失败），
+// 再起每 120 秒重复一次的宽限定时器；第一次到点 ≈ 进关 123 秒。
+const BOOT_SEC = 3
+const GRACE_SEC = 120
+const TIMER_BOOT = 'tetris_boot'
+const TIMER_GRACE = 'tetris_grace'
+// 主动结算时写满成就的序号范围 1..ACH_MAX（编辑器里配几个就生效几个）
+const ACH_MAX = 10n
+
 const graph = g
-  .server({ id: 1082130480 })
+  .server({ id: 1082130480, variables: { armed: false } })
+  // ① 进关：先起一个 3 秒的一次性定时器（真正的初始化放到它的回调里）
+  .on('whenEntityIsCreated', (_e: any, f: any) => {
+    f.startTimer(f.getSelfEntity(), TIMER_BOOT, false, [BOOT_SEC])
+  })
+  // ② 定时器：boot = 盖底章 + 起宽限定时器；grace = 到点盖「胜利」章（每 120 秒重复）
+  .on('whenTimerIsTriggered', (evt: any, f: any) => {
+    f.doubleBranch(
+      f.equal(evt.timerName, new str(TIMER_BOOT)),
+      () => {
+        f.printString('tetris-boot')
+        f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
+          f.setPlayerEscapeValidity(p, true)
+          f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Defeat)
+        })
+        f.startTimer(f.getSelfEntity(), TIMER_GRACE, true, f.assemblyList([GRACE_SEC], 'float'))
+      },
+      () => {
+        f.doubleBranch(
+          f.equal(evt.timerName, new str(TIMER_GRACE)),
+          () => {
+            f.set('armed', true)
+            f.printString('tetris-grace-victory')
+            f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
+              f.setPlayerEscapeValidity(p, true)
+              f.setPlayerSettlementSuccessStatus(p, SettlementStatus.Victory)
+            })
+          },
+          () => {}
+        )
+      }
+    )
+  })
+  // ③ 主动结算：客户端满 2 分钟后才发信号。这里再核一次 armed（服务端自己的时钟），
+  //    没到点就按「未定」结算（不给胜利也不给失败）；到点 = 胜利 + 成就写满。
+  //    成就：序号 1..ACH_MAX 各写一次到 999999（目标计数配在编辑器里、图里读不到，≥ 目标即视为完成）。
+  //    用户 2026-11-29：「你把代码写好，我等下直接配置好」⇒ 以后在编辑器里加成就（序号 ≤ ACH_MAX）
+  //    不用再改这张图。⚠ 没配的序号预期被引擎忽略——这一条没在真机验证过，验收时看日志有没有报错。
   .onSignal(Signal.tetris_settle, (_evt: any, f: any) => {
-    // 入口打点：真机日志里看到这一行才说明图真的执行了
     f.printString('settle-recv')
     const players = f.getListOfPlayerEntitiesOnTheField()
     if (f.getListLength(players) > 0n) {
-      f.setPlayerSettlementSuccessStatus(
-        f.getCorrespondingValueFromList(players, 0n),
-        SettlementStatus.Victory
-      )
-      f.printString('settle-victory')
+      const player = f.getCorrespondingValueFromList(players, 0n)
+      if (f.get('armed')) {
+        f.setPlayerEscapeValidity(player, true)
+        f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Victory)
+        for (let i = 0n; i < ACH_MAX; i++) {
+          f.setAchievementProgressTally(player, i + 1n, 999999n)
+        }
+        f.printString('settle-victory')
+      } else {
+        f.setPlayerEscapeValidity(player, true)
+        f.setPlayerSettlementSuccessStatus(player, SettlementStatus.Undefined)
+        f.printString('settle-early')
+      }
     } else {
       f.printString('settle-noplayer')
     }

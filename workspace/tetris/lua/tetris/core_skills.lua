@@ -789,7 +789,7 @@ M.new = function(spec)
       local N = NUM.NAHIDA or {}
       local takeDur = p.aiDur + nahidaAbsorb(state, role)
       amount = p.aiTier
-      -- v6.38：冷却随等级下降（公式在 NUM.cdOf，与 skills.lua 共用同一份）
+      -- v6.38：冷却仍走 NUM.cdOf（与 skills.lua 共用同一份）；用户 2026-11-29 裁决「冷却不动」⇒ 任何等级都是 18 秒
       useCd = isTable(NUM) and type(NUM.cdOf) == 'function' and NUM.cdOf('nahida', lv)
         or numOr((NUM.CD or {}).nahida, 0)
       -- 蕴种印 + 摩耶之殿 + 净善摄受明论 同时就位（官方：E 上印、Q 展开领域）

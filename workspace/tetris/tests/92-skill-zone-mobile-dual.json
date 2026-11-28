@@ -1,0 +1,56 @@
+{
+ "format": "qxqy-autotest",
+ "version": 1,
+ "name": "92 v6.38 手机 AI 对抗（1280×720）：技能键放两盘中缝，不压右下角拇指簇；点一下真的施放",
+ "dt": 0.016666666666666666,
+ "canvasId": "mobile-16-9",
+ "events": [
+  {
+   "t": 0.8,
+   "kind": "click",
+   "name": "menuZone2"
+  },
+  {
+   "t": 1.6,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyDown"
+  },
+  {
+   "t": 1.62,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyUp"
+  },
+  {
+   "t": 6.4,
+   "kind": "pointer",
+   "type": "down",
+   "x": 640,
+   "y": 128
+  },
+  {
+   "t": 6.7,
+   "kind": "pointer",
+   "type": "up",
+   "x": 640,
+   "y": 128
+  }
+ ],
+ "asserts": [
+  {
+   "at": 5.8,
+   "kind": "lua",
+   "source": "assert(query.logContains('mode=ai-battle'),'没进 AI 对抗') assert(query.logContains('guide start'),'没进对局') assert(query.logContains('skill zone state=ready'),'技能区没进就绪态') assert(query.logContains('ctl skill.skBtnHit px=640 py=128 w=116 h=116'),'技能键热区不在两盘中缝（期望 px=640 py=128 w=116）') local hard,rot2 for _,l in ipairs(query.logs()) do if l:find('ctl phone.hard ',1,true) then hard=l end if l:find('ctl phone.rot2 ',1,true) then rot2=l end end assert(hard and rot2,'没读到拇指簇读数') assert(not query.logContains('ctl skill.skBtnHit2'),'手机双盘不该有第二个席位的技能区') return 'mid zone ok'"
+  },
+  {
+   "at": 6.0,
+   "kind": "lua",
+   "source": "local function rect(prefix) for _,l in ipairs(query.logs()) do local x,y,w,h = l:match('^'..prefix..' px=(%-?%d+) py=(%-?%d+) w=(%d+) h=(%d+)$') if x then return {x=tonumber(x),y=tonumber(y),w=tonumber(w),h=tonumber(h)} end end end local function hit(a,b) return math.abs(a.x-b.x)*2 < a.w+b.w and math.abs(a.y-b.y)*2 < a.h+b.h end local names={'ctl phone.hard','ctl phone.rot2','ctl phone.soft','ctl phone.hold','ctl phone.left','ctl phone.right','ctl phone.rot','ctl phone.hold2'} local sk=rect('ctl skill.skBtnHit') assert(sk,'无技能键热区') for i=1,#names do local r=rect(names[i]) assert(r==nil or not hit(sk,r),'技能键热区与 '..names[i]..' 相交') end assert(not query.logContains('overlap:skill') and not query.logContains('oob:skill'),'审计报了技能键相交/出界') return 'no overlap with thumb cluster'"
+  },
+  {
+   "at": 8.0,
+   "kind": "lua",
+   "source": "assert(query.logContains('skill ai start tier='),'点技能键没有施放') assert(query.logContains('mode=ai-battle seat=1'),'施放不在席位 1') assert(query.logContains('take tint seat=1 on'),'淡绿滤镜没开') assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text and s.text:find('代打',1,true),'状态行没有进入代打：'..tostring(s and s.text)) return s.text"
+  }
+ ],
+ "note": "v6.38（用户 2026-11-28 试玩反馈①「移动端的技能图标把原本右边的操作按键遮挡了」）：根因是技能键位置是常量 (520,-250)xS，手机双盘布局里右下角是拇指簇——旧热区 [1096..1224]x[46..174] 压住 phone.hard 与 phone.rot2。现在双盘放两盘中缝底部（键 ⌀88，热区 116），用例 90 只测单盘所以没抓到。pointer 坐标左下原点 → 键心 (640,128)。"
+}

@@ -1,7 +1,7 @@
 {
   "format": "qxqy-autotest",
   "version": 1,
-  "name": "27 coop 双 ready+分工：P1 W/P2 方向键确认→倒计时→coop act 分工日志",
+  "name": "27 coop 双 ready+分工：P1 W/P2 方向键确认→倒计时→coop act 分工日志（v6.38：P2 直落 = 右Shift）",
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
@@ -68,12 +68,12 @@
     {
       "t": 7.3,
       "kind": "key",
-      "typeName": "KeyboardDropKeyDown"
+      "typeName": "KeyboardCraftspersonKey41Down"
     },
     {
       "t": 7.32,
       "kind": "key",
-      "typeName": "KeyboardDropKeyUp"
+      "typeName": "KeyboardCraftspersonKey41Up"
     }
   ],
   "asserts": [

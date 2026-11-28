@@ -1,0 +1,82 @@
+{
+ "format": "qxqy-autotest",
+ "version": 1,
+ "name": "93 v6.38 用时区与 2 分钟结算闸（PC 休闲）：不满 2 分钟按 Q 只提示「还不够」；满了之后二段确认才发结算信号",
+ "dt": 0.016666666666666666,
+ "canvasId": "pc-16-9",
+ "events": [
+  {
+   "t": 0.2,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyDown"
+  },
+  {
+   "t": 0.21,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyUp"
+  },
+  {
+   "t": 1.5,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyDown"
+  },
+  {
+   "t": 1.51,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyUp"
+  },
+  {
+   "t": 2.5,
+   "kind": "key",
+   "typeName": "KeyboardCraftspersonKey28Down"
+  },
+  {
+   "t": 2.52,
+   "kind": "key",
+   "typeName": "KeyboardCraftspersonKey28Up"
+  },
+  {
+   "t": 3.0,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyDown"
+  },
+  {
+   "t": 3.01,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyUp"
+  },
+  {
+   "t": 3.5,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyDown"
+  },
+  {
+   "t": 3.51,
+   "kind": "key",
+   "typeName": "KeyboardCharacterSkill2KeyUp"
+  }
+ ],
+ "asserts": [
+  {
+   "at": 1.2,
+   "kind": "lua",
+   "source": "assert(query.logContains('guide stage=1') or query.logContains('newgame'),'没进对局') assert(query.logContains('v6 time zone assembled'),'用时区没装配') assert(query.logContains('ctl time.settleHit px='),'用时区热区没登记') local t=query.control('tmBtnT') assert(t and t.text and t.text:match('^用时 %d:%d%d · 满 2:00 可结算$'),'用时区文案不对：'..tostring(t and t.text)) for _,l in ipairs(query.logs()) do assert(not l:find('overlap:time',1,true) and not l:find('oob:time',1,true) and not l:find('over-text:phone.home',1,true) and not l:find('overlap:phone.home',1,true),'用时区/回主页键与别的控件相交：'..l) end return t.text"
+  },
+  {
+   "at": 2.3,
+   "kind": "lua",
+   "source": "assert(query.logContains('settle early via=Q'),'不满 2 分钟按 Q 没有被拦') assert(not query.logContains('settle signal sent'),'不满 2 分钟竟然发了结算信号') assert(not query.logContains('settle arm'),'不满 2 分钟不该进入二段确认') local t=query.control('tmBtnT') assert(t and t.text and t.text:find('还不够',1,true),'用时区没有提示「还不够」：'..tostring(t and t.text)) return t.text"
+  },
+  {
+   "at": 3.3,
+   "kind": "lua",
+   "source": "assert(query.logContains('debug playt'),'F10 调试键没生效') assert(query.logContains('settle arm via=Q'),'满 2 分钟后第一次 Q 没进入二段确认') assert(not query.logContains('settle signal sent'),'二段确认的第一下就发了信号') local t=query.control('tmBtnT') assert(t and t.text == '再按一次 Q 结算胜利','二段确认的文案不对：'..tostring(t and t.text)) return t.text"
+  },
+  {
+   "at": 4.3,
+   "kind": "lua",
+   "source": "assert(query.logContains('settle confirm via=Q'),'第二次 Q 没有确认') assert(query.logContains('settle signal sent'),'确认后没发结算信号') local hit=nil for _,l in ipairs(query.logs()) do if l:find('settle reported score=',1,true) then hit=l end end assert(hit and hit:find('via=Q',1,true),'上报行不对：'..tostring(hit)) return hit"
+  }
+ ],
+ "note": "v6.38（用户 2026-11-28 试玩反馈⑦⑧）：对局屏左栏（战况行与「角色」键之间）出一行用时胶囊；游玩不满 NUM.SETTLE_MIN_T=120 秒时按 Q 只提示「还不够 · 再玩 m:ss 可结算」；满 2 分钟后 Q = 二段确认（第一次「再按一次 Q 结算胜利」，2.5 秒内再按才发 tetris_settle）。F10（工匠槽 28）是调试键：对局用时 +300 秒，用例靠它跳过真实等待。"
+}

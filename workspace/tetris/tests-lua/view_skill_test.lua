@@ -139,6 +139,111 @@ do
   end
 end
 
+print('== E. v6.38 按布局定位：PC 双盘左/右席位、手机双盘中缝 ==')
+do
+  local LYL = M.layout('pc', 1600, 900, 1, 'left')
+  ok(LYL.cx == -718 and LYL.rowX == -578 and LYL.rowY == -290 and LYL.btnY == -300 and LYL.d == 88
+    and LYL.badge == false and LYL.compact == true and LYL.side == 'left',
+    'E1 PC 双盘左席位：键心 (-718,-300) ⌀88 贴左外沿，展示行中心 (-578,-290) 在键右侧（side），无徽标')
+  local LYR = M.layout('pc', 1600, 900, 1, 'right')
+  ok(LYR.cx == 718 and LYR.rowX == 578 and LYR.btnY == -300 and LYR.side == 'right', 'E2 PC 双盘右席位：镜像 (718,-300)，展示行在键左侧')
+  -- 侧栏纵向净空（PC 1600×900 双盘实测）：左栏暂存预览方块底 y≈-210，右栏战况末行底 y≈-190；底部横幅顶 y≈-398
+  local BL = M.bounds(LYL)
+  local BR = M.bounds(LYR)
+  ok(BL.y2 >= -398 and BL.y1 <= -215 and BR.y2 >= -398 and BR.y1 <= -195,
+    'E2a 双盘技能区落在侧栏底部空带里：左 ' .. math.floor(BL.y2) .. '..' .. math.floor(BL.y1)
+    .. '，右 ' .. math.floor(BR.y2) .. '..' .. math.floor(BR.y1))
+  ok(BL.x1 >= -800 and BL.x2 <= -486 and BR.x1 >= 486 and BR.x2 <= 800,
+    'E2b 左右栏各 314 宽（盘沿 ±486 到画布边 ±800）：技能区不出侧栏')
+  local LYM = M.layout('mobile', 1280, 720, 1, 'mid')
+  ok(LYM.cx == 0 and LYM.d == 88 and LYM.compact == true and LYM.badge == false,
+    'E3 手机双盘：键心 x=0 ⌀88、紧凑展示行、无徽标')
+  local LYM2 = M.layout('mobile', 2400, 1080, 1.5, 'mid')
+  ok(LYM2.d == 132 and LYM2.btnY == -232 * 1.5, 'E4 手机 2400×1080：中缝位置随 S=1.5 放大')
+  -- 中缝净空（1280×720 双盘）：两盘内沿在 x=±86（盘心 ±236、半宽 150）；底部横幅上沿 y=-306
+  local B = M.bounds(LYM)
+  ok(B.x1 >= -86 and B.x2 <= 86, 'E5 中缝布局的外接矩形不压到两块盘', B.x1 .. '..' .. B.x2)
+  ok(B.y2 >= -306, 'E6 键底（含发光）不压到底部横幅（y ≥ -306）', B.y2)
+  -- 节点数：中缝布局与常规手机布局相同（同一席位换布局时 render 走增量，不销毁重建）
+  local nm = build('mobile', nil, nil, { place = 'mid' })
+  local ns = build('mobile')
+  ok(#nm == #ns and parked(get(nm, 'skBarTrack')) and parked(get(nm, 'skBarFill')),
+    'E7 中缝布局节点数不变（' .. #nm .. '），状态条挪出画布')
+  local iss = V.lint(nm)
+  ok(#iss == 0, 'E8 中缝布局 lint 0 issue', iss[1] and (iss[1].key .. ':' .. iss[1].msg))
+  local hit = get(nm, 'skBtnHit')
+  ok(hit and hit.pos[1] == 0 and hit.size[1] == 116, 'E9 中缝热区居中、116 宽（88 + 28）')
+  -- 反例守卫（2026-11-28 真机反馈的根因）：单盘键位的热区 [456,584] 落在双盘右簇 [392,632] 里
+  --   （右簇 phone.hard px=1155 ⇒ 设计 x=515，宽 114）⇒ 手机双盘必须换位置，不能沿用 single
+  local LYS = M.layout('mobile', 1280, 720, 1)
+  local hitL, hitR = LYS.cx - (LYS.d + 28) / 2, LYS.cx + (LYS.d + 28) / 2
+  ok(hitL < 632 and hitR > 392, 'E10 （反例）单盘热区 [' .. hitL .. ',' .. hitR .. '] 与双盘右簇 [392,632] 相交')
+end
+
+print('== F. v6.38 升级提示（状态行直接写新数值）==')
+do
+  local up = build('pc', nil, nil, { state = 'cd', cdLeft = 9, cdTotal = 18, lv = 4,
+    lvUp = { lv = 4, dur = 10.44, cd = 18, kind = 'ai' } })
+  ok(get(up, 'skStatus').text == '升级 Lv4 · 代打 AI 更强' and not parked(get(up, 'skGlow1'))
+    and get(up, 'skLvKT').text == 'Lv4', 'F1 升级提示：AI 档位提升写进状态行、冷却态下发光也亮、等级胶囊已换新')
+  ok(get(build('pc', nil, nil, { state = 'ready', lv = 7, lvUp = { lv = 7, kind = 'lv' } }), 'skStatus').text == '升级 Lv7',
+    'F1b 没有档位变化的那级只报等级（冷却用户定死不动，不报冷却）')
+  local up2 = build('pc', nil, nil, { state = 'ready', lv = 3, lvUp = { lv = 3, dur = 15, cd = 17, kind = 'dur' } })
+  ok(get(up2, 'skStatus').text == '升级 Lv3 · 代打 15 秒', 'F2 升档的那一级报代打时长')
+  local upm = build('mobile', nil, nil, { place = 'mid', state = 'ready', lv = 5,
+    lvUp = { lv = 5, dur = 20, cd = 16, kind = 'dur' } })
+  ok(get(upm, 'skStatus').text == 'Lv5 · 代打 20 秒', 'F3 手机文案更短')
+  -- side（PC 双盘）：胶囊显示键位、等级进状态行；头像与状态条不出；文字宽度都在 136 的框里
+  local sdL = build('pc', nil, nil, { place = 'left', keyLabel = 'Z' })
+  local sdR = build('pc', nil, nil, { place = 'right', keyLabel = '/', state = 'take', takeLeft = 9.5, takeTotal = 10.5 })
+  ok(get(sdL, 'skLvKT').text == 'Z' and get(sdL, 'skStatus').text == 'Lv1 · 就绪'
+    and parked(get(sdL, 'skAvaDisc')) and parked(get(sdL, 'skBarTrack')) and get(sdL, 'skKeyKT') == nil,
+    'F4 PC 双盘左席位：胶囊 = 键位 Z、状态行「Lv1 · 就绪」、头像与状态条不出、无徽标')
+  ok(get(sdR, 'skLvKT').text == '/' and get(sdR, 'skStatus').text == 'Lv1 · 代打 9.5 秒',
+    'F5 PC 双盘右席位：胶囊 = 键位 /、状态行「Lv1 · 代打 9.5 秒」')
+  ok(get(sdR, 'skStatus').pos[1] < get(sdR, 'skBtnB').pos[1] and get(sdL, 'skStatus').pos[1] > get(sdL, 'skBtnB').pos[1],
+    'F6 展示行在键的内侧（左席位在键右、右席位在键左）')
+  local issS = V.lint(sdL)
+  local issS2 = V.lint(sdR)
+  ok(#issS == 0 and #issS2 == 0, 'F7 side 布局两种状态 lint 0 issue',
+    (issS[1] or issS2[1]) and ((issS[1] or issS2[1]).key .. ':' .. (issS[1] or issS2[1]).msg))
+end
+
+print('== G. v6.38 用时区（S.time）：一行小胶囊，四态 ==')
+do
+  local function tm(extra)
+    local o = { canvas = { 1600, 900 }, device = 'pc', anchor = { x = -570, y = 339 }, state = 'wait',
+      playT = 83, minT = 120, ui = { hover = false, down = false }, on = ON }
+    if extra then for k, v in pairs(extra) do o[k] = v end end
+    return S.time(o)
+  end
+  local w1 = tm()
+  ok(#w1 == 5 and get(w1, 'tmBtnT').text == '用时 1:23 · 满 2:00 可结算'
+    and get(w1, 'tmBtnHit') and get(w1, 'tmBtnHit').layer == 'touch' and get(w1, 'tmBtnHit').on == ON,
+    'G1 wait：5 个节点、文案「用时 1:23 · 满 2:00 可结算」、热区在 touch 层且挂了回调')
+  ok(M.fmtClock(0) == '0:00' and M.fmtClock(119.6) == '2:00' and M.fmtClock(3725) == '62:05',
+    'G2 fmtClock 四舍五入到秒')
+  local bad = nil
+  for _, st in ipairs({ 'wait', 'ready', 'armed', 'early' }) do
+    local n = tm({ state = st })
+    if #n ~= 5 and not bad then bad = st .. ' 节点数 ' .. #n end
+    local iss = V.lint(n)
+    if #iss > 0 and not bad then bad = st .. ' lint ' .. iss[1].key .. ':' .. iss[1].msg end
+  end
+  ok(bad == nil, 'G3 四态节点数恒为 5、lint 0 issue（文字都放得下）', bad)
+  ok(get(tm({ state = 'ready' }), 'tmBtnT').text == '用时 1:23 · 可按 Q 结算胜利', 'G4 ready 文案')
+  ok(get(tm({ state = 'armed' }), 'tmBtnT').text == '再按一次 Q 结算胜利', 'G5 armed 文案（二段确认）')
+  ok(get(tm({ state = 'early', playT = 83 }), 'tmBtnT').text == '还不够 · 再玩 0:37 可结算', 'G6 early 文案（还差 37 秒）')
+  ok(get(tm({ state = 'ready', device = 'mobile' }), 'tmBtnT').text == '用时 1:23 · 可点此结算'
+    and get(tm({ state = 'armed', device = 'mobile' }), 'tmBtnT').text == '再点一次 · 结算胜利',
+    'G7 手机文案（没有 Q 键）')
+  local m2 = tm({ state = 'wait', device = 'mobile', scale = 1.5 })
+  ok(get(m2, 'tmBtnHit').size[1] == 315 and get(m2, 'tmBtnHit').size[2] == 60
+    and get(m2, 'tmBtnT').font == 21 and get(m2, 'tmBtnT').pos[1] == -570,
+    'G8 手机随 S=1.5 放大：热区 315×60、字号 14→21，位置仍由 anchor 给')
+  ok(get(w1, 'tmBtnT').pos[1] == -570 and get(w1, 'tmBtnHit').pos[2] == 339, 'G9 位置 = anchor（画布坐标）')
+end
+
 print('')
 print(string.format('== view_skill_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end

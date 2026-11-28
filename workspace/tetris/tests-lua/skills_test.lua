@@ -145,10 +145,10 @@ eq(p1.cdUse, 18, '3.02b lv1 冷却 18 秒（= CD.nahida）')
 
 -- v6.38（用户 2026-11-28 试玩：「全程 CD 一样、测不出升级」）：等级必须带来看得见的变化
 --   接管三档挂角色等级：Lv1–2 → 10 秒、Lv3–4 → 15 秒、Lv5 起 → 20 秒
---   冷却每 2 级 −1 秒：18 → 13（CD_BY_LV）
+--   冷却：首版做成每 2 级 −1 秒，用户 2026-11-29 裁决「冷却时间不动」⇒ 整列回到 18（CD_BY_LV）
 local SDur = M.newState()
 local wantDur = { 10, 10, 15, 15, 20, 20, 20, 20, 20, 20, 20, 20 }
-local wantCd = { 18, 18, 17, 17, 16, 16, 15, 15, 14, 14, 13, 13 }
+local wantCd = { 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18 }   -- 用户 2026-11-29：冷却不动
 local badDur, badCd, badTier = nil, nil, nil
 for lv = 1, M.NUM.LEVEL_MAX do
   SDur.lv.nahida = lv
@@ -159,7 +159,7 @@ for lv = 1, M.NUM.LEVEL_MAX do
   if p.durTier ~= (lv >= 5 and 3 or lv >= 3 and 2 or 1) then badTier = lv .. ':' .. p.durTier end
 end
 eq(badDur, nil, '3.08 接管基础时长 = 10 / 15 / 20 秒，按 Lv3 / Lv5 升档（逐级核对 1..12）')
-eq(badCd, nil, '3.09 冷却每 2 级 −1 秒：18 → 13（逐级核对 1..12）')
+eq(badCd, nil, '3.09 冷却任何等级都是 18 秒（用户 2026-11-29 裁决「冷却时间不动」，逐级核对 1..12）')
 eq(badTier, nil, '3.09a durTier = 1 / 2 / 3（Lv1–2 / Lv3–4 / Lv5 起）')
 eq(M.durTierOf(0), 1, '3.09b durTierOf 下界收敛到 1')
 eq(M.durTierOf(999), 3, '3.09c durTierOf 上界收敛到 3')
@@ -167,8 +167,8 @@ eq(M.cdOf('ganyu', 9), M.NUM.CD.ganyu, '3.09d 其它角色冷却不随级变（�
 SDur.lv.nahida = 5
 local c5 = M.cast(SDur, 'nahida', { mode = 'casual' })
 eq(c5.durTier, 3, '3.09e cast 结果带 durTier=3')
-eq(c5.cdUse, 16, '3.09f cast 结果带 cdUse=16')
-near(SDur.cd.nahida, 16, '3.09g Lv5 施放后冷却按等级起算（16 而不是 18）')
+eq(c5.cdUse, 18, '3.09f cast 结果带 cdUse=18（不随级变）')
+near(SDur.cd.nahida, 18, '3.09g Lv5 施放后冷却仍是 18 秒')
 
 -- v6.38（用户 2026-11-28 试玩：「按 Z 之后随便消一行都给对手塞垃圾」）：
 --   对战里蕴种印只给多消追加，单消不送垃圾；单人模式照旧每次消行清盘底

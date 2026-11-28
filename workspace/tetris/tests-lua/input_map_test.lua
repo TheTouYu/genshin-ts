@@ -72,17 +72,42 @@ ok(#issues == 0, 'A1 动作表体检 0 issue（A1..A8 全过）',
   issues[1] and (issues[1].code .. ' ' .. issues[1].msg))
 
 local st = imap.stats()
-ok(st.actions == 22, 'A2 动作数 = 22（' .. st.actions .. '）')
-ok(st.keys == 47, 'A3 动作表认领的键数 = 42 down + 5 up = 47（' .. st.keys .. '）')
+-- v6.38：+1 个动作 skillP2（/ 键 = 工匠槽 35），+3 个键（35 / 40 右Ctrl / 41 右Shift）⇒ 23 动作 / 50 键 / 兜底池 24
+ok(st.actions == 24, 'A2 动作数 = 24（v6.38 起含 skillP2 与 debugTime；' .. st.actions .. '）')
+ok(st.keys == 51, 'A3 动作表认领的键数 = 46 down + 5 up = 51（' .. st.keys .. '）')
+
+-- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的键必须全在键盘**右半边**。
+-- 物理键对照（模拟器 studio/play/key-bindings.js 的 craftCodes，与真机同表）：
+--   36–39 = ↑ ↓ ← →，40 = 右Ctrl，41 = 右Shift，35 = /（斜杠）；X（Drop）与 F（Interact）在左半边，归 P1。
+do
+  local RIGHT_SIDE = { [35] = true, [36] = true, [37] = true, [38] = true, [39] = true, [40] = true, [41] = true }
+  local badP2, nP2 = nil, 0
+  for key in pairs(imap.P2KEYS) do
+    nP2 = nP2 + 1
+    if not RIGHT_SIDE[craftNum(key)] then badP2 = key end
+  end
+  ok(badP2 == nil and nP2 == 6, 'A2a P2 的 6 颗键全在键盘右半边（方向键 / 右Shift / 右Ctrl）', badP2 or nP2)
+  ok(imap.playerOf('KeyboardCraftspersonKey41Down') == 'p2' and imap.playerOf('KeyboardCraftspersonKey40Down') == 'p2',
+    'A2b 右Shift（41）/ 右Ctrl（40）归 P2')
+  ok(imap.playerOf('KeyboardDropKeyDown') == 'p1' and imap.playerOf('KeyboardInteractKeyDown') == 'p1',
+    'A2c X / F 不再归 P2（留作 P1 一侧的隐藏别名）')
+  local hard = imap.namesOf(imap.ACTIONS, 'hard')
+  local hold = imap.namesOf(imap.ACTIONS, 'hold')
+  local skillP2 = imap.namesOf(imap.ACTIONS, 'skillP2')
+  local function has(list, k) for i = 1, #list do if list[i] == k then return true end end return false end
+  ok(has(hard, 'KeyboardCraftspersonKey41Down') and has(hold, 'KeyboardCraftspersonKey40Down')
+    and #skillP2 == 1 and skillP2[1] == 'KeyboardCraftspersonKey35Down',
+    'A2d 右Shift → hard、右Ctrl → hold、/ → skillP2')
+end
 
 -- 每个动作至少 1 个键（A1 已经兜住，但逐个点名更好读日志）
 local emptyAction = nil
 for _, a in ipairs({ 'left', 'right', 'rot', 'soft', 'hard', 'hold', 'restart', 'settle', 'help',
   'debugFill', 'back', 'level', 'mode1', 'mode2', 'mode3', 'mode4', 'confirm', 'roster',
-  'skill1', 'skill2', 'skillSwitch', 'debugUnlock' }) do
+  'skill1', 'skill2', 'skillSwitch', 'skillP2', 'debugUnlock', 'debugTime' }) do
   if #imap.namesOf(imap.ACTIONS, a) == 0 then emptyAction = a break end
 end
-ok(emptyAction == nil, 'A4 22 个动作每个都有键名', emptyAction)
+ok(emptyAction == nil, 'A4 24 个动作每个都有键名', emptyAction)
 
 -- 6 个玩家动作名必须与 main.lua doPlay 的分支字面量一致
 local gameplay = { 'left', 'right', 'rot', 'soft', 'hard', 'hold' }
@@ -216,7 +241,7 @@ else
 end
 
 local pool = imap.fallbackPool()
-ok(#pool == 27, 'B7 兜底池 27 个键（43 - 16 个已被动作认领；迁移前 main 是 33）', #pool)
+ok(#pool == 23, 'B7 兜底池 23 个键（43 - 20 个已被动作认领；v6.38 前 = 27）', #pool)
 -- 迁移进度读数：main 的兜底比收表池多注册几个键。6 = 6 个重复注册还在（接线 Step1 前）；
 -- 0 = 已修。别的数字说明又冒出新的交叉，立刻红。
 if hasMapped then

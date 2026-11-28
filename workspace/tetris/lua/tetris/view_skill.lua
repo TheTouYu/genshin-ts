@@ -57,21 +57,50 @@ M.BTN = {
 M.GEO = {
   pc = { d = 104, rowY = -150, btnY = -272, badgeDy = 76, cxInset = 188, badge = true },
   mobile = { d = 100, rowY = -112, btnY = -250, badgeDy = 74, badge = false },
+  -- v6.38 手机双盘：两盘中缝底部。双盘的两个下角都是拇指簇（1280×720 实测右簇 x∈[1032,1272]），
+  -- 右栏「下一个」到拇指簇之间只有约 135px，放不下键 + 展示行；中缝宽 172、下半段是空的。
+  mobileMid = { d = 88, rowY = -138, btnY = -232 },
+  -- v6.38 PC 双盘：侧栏只有**底部一条带**是空的（900 高时 y∈[-398,-215]：上面是战况 / 暂存预览 /
+  -- 右栏的「P2 盘 · 得分 · 等级」三行，下面是底部横幅）。键缩到 ⌀88 贴画布外侧放，
+  -- 展示行放在键的旁边（side：左席位在键右侧、右席位在键左侧）。
+  -- pcSide 的三个横向数（1600 宽实测：侧栏 = 盘沿 ±486 到画布边 ±800，共 314 宽）：
+  --   inset  键心离画布边的距离（发光 ⌀132 ⇒ 离边 82-66 = 16px）
+  --   rowDx  展示行中心到键心的距离（状态行文字框 128 宽 ⇒ 右沿离盘沿约 28px）
+  pcSide = { d = 88, inset = 82, rowDx = 140, btnUp = 150, rowDy = 10, statusW = 128 },
 }
 M.PARK = { 0, -4000 }        -- 运行时实例的 SetVisible 在真机不可靠 ⇒ 「藏」唯一可靠的做法是挪出画布
 
--- 布局：返回 { cx, rowY, btnY, d, badgeDy, badge, k, f = 字号换算 }
+-- 布局：返回 { cx, rowX, rowY, btnY, d, badgeDy, badge, k, f = 字号换算, place, compact, side }
 --   device='pc'：cx = W/2 - 188，rowY/btnY 以画布下沿锚定（900 高时正好是 -150 / -272）
 --   device='mobile'：设计坐标 × scale（cfg.viewScale(W,H,true)，同 ui.lua 的设计空间缩放）
-M.layout = function(device, W, H, scale)
+--   place（v6.38，位置由「设备 × 单盘/双盘 × 席位」给，不再是一个常量）：
+--     'single' 单盘：PC 右下角 / 手机拇指簇右侧空带
+--     'left'   PC 双盘的左席位：左栏底部，键贴外沿、展示行在键右侧（side）
+--     'right'  PC 双盘的右席位：右栏底部，镜像
+--     'mid'    手机双盘：两盘中缝底部，键缩到 ⌀88、展示行收紧成一行（compact，在键上方）
+M.layout = function(device, W, H, scale, place)
   W, H = W or 1600, H or 900
   local dev = (device == 'mobile') and 'mobile' or 'pc'
+  place = place or 'single'
   local G = M.GEO[dev]
   local k = 1
-  local cx, rowY, btnY
+  local cx, rowX, rowY, btnY, d = 0, nil, 0, 0, G.d
   if dev == 'mobile' then
     k = scale or 1
-    cx, rowY, btnY = 520 * k, G.rowY * k, G.btnY * k
+    if place == 'mid' then
+      local Gm = M.GEO.mobileMid
+      cx, rowY, btnY, d = 0, Gm.rowY * k, Gm.btnY * k, Gm.d * k
+    else
+      cx, rowY, btnY, d = 520 * k, G.rowY * k, G.btnY * k, G.d * k
+    end
+  elseif place == 'left' or place == 'right' then
+    local Gs = M.GEO.pcSide
+    local kx = W / 2 - Gs.inset
+    cx = (place == 'left') and -kx or kx
+    rowX = (place == 'left') and (cx + Gs.rowDx) or (cx - Gs.rowDx)
+    btnY = -H / 2 + Gs.btnUp
+    rowY = btnY + Gs.rowDy
+    d = Gs.d
   else
     cx = W / 2 - G.cxInset
     rowY = -H / 2 + 300          -- = G.rowY when H = 900
@@ -82,8 +111,39 @@ M.layout = function(device, W, H, scale)
     if r < 12 then r = 12 end    -- 引擎小字号会静默回落，给个下限
     return r
   end
-  return { cx = cx, rowY = rowY, btnY = btnY, d = G.d * k, badgeDy = G.badgeDy * k,
-    badge = G.badge, k = k, f = f, device = dev }
+  local side = (place == 'left' or place == 'right') and place or nil
+  return { cx = cx, rowX = rowX, rowY = rowY, btnY = btnY, d = d, badgeDy = G.badgeDy * k,
+    badge = G.badge and place == 'single', k = k, f = f, device = dev, place = place,
+    compact = (place == 'mid') or (side ~= nil), side = side }
+end
+
+-- 技能区的外接矩形（设计坐标 × k；给 main 的审计与单测用）
+--   x1/x2 = 整个区的左右沿（含键的发光），y1 = 最上一行文字的顶，y2 = 键底 + 发光
+M.bounds = function(LY)
+  local k, cx, d = LY.k, LY.cx, LY.d
+  local half = d / 2 + 22 * k
+  local xs = { cx - half, cx + half }
+  local y1
+  if LY.side then
+    local rx = LY.rowX or cx
+    xs[#xs + 1] = rx - 84 * k
+    xs[#xs + 1] = rx + 84 * k
+    y1 = LY.rowY + 32 * k
+  elseif LY.compact then
+    xs[#xs + 1] = cx - 84 * k
+    xs[#xs + 1] = cx + 84 * k
+    y1 = LY.rowY + 32 * k
+  else
+    xs[#xs + 1] = cx - 88 * k
+    xs[#xs + 1] = cx + (LY.device == 'mobile' and 90 or 127) * k   -- 状态行文字框的右沿最远
+    y1 = LY.rowY + 32 * k
+  end
+  local x1, x2 = math.huge, -math.huge
+  for i = 1, #xs do
+    if xs[i] < x1 then x1 = xs[i] end
+    if xs[i] > x2 then x2 = xs[i] end
+  end
+  return { x1 = x1, x2 = x2, y1 = y1, y2 = LY.btnY - half }
 end
 
 -- 状态行文案（短句从 opts 取，缺省写在这里；手机文案更短——状态框只有 136 设计宽）
@@ -121,7 +181,7 @@ M.new = function(spec)
   S.zone = function(o)
     o = o or {}
     local W, H = (o.canvas or { 1600, 900 })[1] or 1600, (o.canvas or { 1600, 900 })[2] or 900
-    local LY = M.layout(o.device, W, H, o.scale)
+    local LY = M.layout(o.device, W, H, o.scale, o.place)
     local st = (o.state == 'take' or o.state == 'cd') and o.state or 'ready'
     local k = LY.k
     local out = {}
@@ -137,54 +197,92 @@ M.new = function(spec)
     local cx = LY.cx
 
     -- ===== ① 展示行（头像 + 名字 + 等级 + 状态条 + 状态行）=====
-    local ax, ay, ry = cx - 66 * k, LY.rowY + 10 * k, LY.rowY
-    out[#out + 1] = shape('skAvaDisc', ax, ay, 44 * k, 44 * k, COL.green, 'circle')
+    -- v6.38 三种排法（节点数与常规布局相同 ⇒ 同一席位换布局时 render 仍走增量，不销毁重建）：
+    --   常规（单盘）：头像 / 名字 / 等级 / 状态条 / 状态行
+    --   compact（手机双盘的中缝，净宽只有 172）：头像 / 名字 / 等级排成一行，状态条不出，状态行收窄到 136
+    --   side（PC 双盘的侧栏底部）：头像与状态条不出；名字 + 键位胶囊一行（胶囊显示 Z 或 /），等级写进状态行
+    local cp, side = LY.compact, LY.side
+    local rx = LY.rowX or cx                 -- 展示行的中心 x（side 时在键的旁边）
+    local ry = LY.rowY
+    local sgn = (side == 'left') and 1 or -1 -- 左席位：展示行在键右侧；右席位：镜像
+    local ax = rx - (cp and 62 or 66) * k
+    local ay = ry + 10 * k
+    local hideAva = (side ~= nil)
+    out[#out + 1] = shape('skAvaDisc', ax, ay, 44 * k, 44 * k, COL.green, 'circle', hideAva)
     local leaf = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
     for i = 1, 4 do
       out[#out + 1] = shape('skAvaLeaf' .. i, ax + leaf[i][1] * 10 * k, ay + leaf[i][2] * 10 * k,
-        9 * k, 9 * k, COL.cream)
+        9 * k, 9 * k, COL.cream, nil, hideAva)
     end
     -- 名字框 80 宽：三个字 × 19 号 = 57，引擎两侧还要留白（60 宽时第三个字「妲」被裁掉——出图实测）
-    out[#out + 1] = text('skName', cx - 4 * k, ry + 20 * k, 80 * k,
+    local nameX = side and (rx - 34 * k * sgn) or (rx - (cp and 2 or 4) * k)
+    out[#out + 1] = text('skName', nameX, ry + 20 * k, 80 * k,
       o.name or role.name or '纳西妲', LY.f(19), COL.text)
-    -- 等级小胶囊：高 22（引擎文字合同：12 号字需 1.2×12 + 0.25×12 + 4 = 21.4）
-    push(K.keycap { key = 'skLv', x = cx + 60 * k, y = ry + 20 * k, w = 40 * k, h = 22 * k,
-      label = 'Lv' .. tostring(o.lv or 1), font = LY.f(12), color = COL.chip, ink = COL.ink,
+    -- 小胶囊：高 22（引擎文字合同：12 号字需 1.2×12 + 0.25×12 + 4 = 21.4）
+    --   常规 / compact = 等级；side = 键位（Z / /），等级挪到状态行——侧栏底部只有一条带，省一行
+    local lvTxt = 'Lv' .. tostring(o.lv or 1)
+    local chipX = side and (rx + 46 * k * sgn) or (rx + 60 * k)
+    push(K.keycap { key = 'skLv', x = chipX, y = ry + 20 * k, w = 40 * k, h = 22 * k,
+      label = side and (o.keyLabel or 'Z') or lvTxt, font = LY.f(12), color = COL.chip, ink = COL.ink,
       layer = M.LAYER.text })
     -- 状态条：就绪满格；代打 = 剩余；冷却 = 已回复
     local ratio, barCol = 1, COL.green
     if st == 'take' then ratio = frac(o.takeLeft, o.takeTotal)
     elseif st == 'cd' then ratio, barCol = 1 - frac(o.cdLeft, o.cdTotal), C(255, 168, 216, 150) end
     local barW, barH = 116 * k, 8 * k
-    out[#out + 1] = shape('skBarTrack', cx + 22 * k, ry - 2 * k, barW, barH, COL.track)
-    out[#out + 1] = shape('skBarFill', cx - 36 * k + barW * ratio / 2, ry - 2 * k,
-      math.max(1, barW * ratio), barH, barCol, nil, ratio <= 0.02)
+    out[#out + 1] = shape('skBarTrack', rx + 22 * k, ry - 2 * k, barW, barH, COL.track, nil, cp)
+    out[#out + 1] = shape('skBarFill', rx - 36 * k + barW * ratio / 2, ry - 2 * k,
+      math.max(1, barW * ratio), barH, barCol, nil, cp or ratio <= 0.02)
     -- 状态行
     local T = M.TEXT
     local mobile = (LY.device == 'mobile')
     local status, statusCol
-    if st == 'take' then
-      status = string.format(mobile and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
+    -- v6.38 升级提示（用户：「没有任何提示告诉我技能升级了」）：2.6 秒内状态行直接写这次升级多了什么。
+    -- kind 由 main 判：dur = 代打更久（升档的那级）/ ai = AI 档位提升 / lv = 只是等级（冷却用户定死不动）。
+    local lvUp = o.lvUp
+    local short = mobile or side                   -- 短文案（状态框只有 136 宽）
+    if type(lvUp) == 'table' then
+      local nn = tostring(lvUp.lv or o.lv or 1)
+      local durS = math.floor((tonumber(lvUp.dur) or 0) + 0.5)
+      if lvUp.kind == 'dur' then
+        status = string.format(short and 'Lv%s · 代打 %d 秒' or '升级 Lv%s · 代打 %d 秒', nn, durS)
+      elseif lvUp.kind == 'ai' then
+        status = string.format(short and 'Lv%s · 代打更强' or '升级 Lv%s · 代打 AI 更强', nn)
+      else
+        status = string.format(short and 'Lv%s' or '升级 Lv%s', nn)
+      end
+      statusCol = COL.ink
+    elseif st == 'take' then
+      status = string.format(short and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
       statusCol = COL.ink
     elseif st == 'cd' then
-      status = string.format(mobile and T.cdFmtMobile or T.cdFmtPC, o.cdLeft or 0)
+      status = string.format(short and T.cdFmtMobile or T.cdFmtPC, o.cdLeft or 0)
       statusCol = COL.dim
     else
-      status = mobile and T.readyMobile or T.readyPC
+      status = short and T.readyMobile or T.readyPC
       statusCol = COL.ink
     end
-    out[#out + 1] = text('skStatus', cx + 22 * k, ry - 24 * k, (mobile and 136 or 210) * k,
-      status, LY.f(mobile and 13 or 14), statusCol)
+    if side and type(lvUp) ~= 'table' then
+      -- side：胶囊位给了键位，等级写进状态行开头（框宽 136：不带档位名才放得下）
+      if st == 'take' then status = string.format('%s · 代打 %.1f 秒', lvTxt, o.takeLeft or 0)
+      elseif st == 'cd' then status = string.format('%s · 冷却 %.1f 秒', lvTxt, o.cdLeft or 0)
+      else status = lvTxt .. ' · 就绪' end
+    end
+    -- 状态行框宽：side 128（侧栏窄）/ 手机与 compact 136 / 常规 PC 210
+    local sw = side and (M.GEO.pcSide.statusW or 128) or ((cp or mobile) and 136 or 210)
+    out[#out + 1] = text('skStatus', (cp or side) and rx or (rx + 22 * k), ry - 24 * k,
+      sw * k, status, LY.f((mobile or side) and 13 or 14), statusCol)
 
     -- ===== ② 圆形技能键（官方 E/Q 样式）=====
     local ui = o.ui or {}
     local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
     local lift = (uist == 'hover') and 4 * k or ((uist == 'press') and (-2 * k) or 0)
     local bx, by, d = cx, LY.btnY + lift, LY.d
-    -- 发光：三圈不透明预混色（仅就绪）
+    -- 发光：三圈不透明预混色（就绪；v6.38 升级提示的 2.6 秒里也亮，当作「升级了」的视觉提示）
+    local glowOn = (st == 'ready') or (type(o.lvUp) == 'table')
     for i = 1, 3 do
       local gd = d + (44 - 14 * (i - 1)) * k
-      out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, 0.14 * i), 'circle', st ~= 'ready')
+      out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, 0.14 * i), 'circle', not glowOn)
     end
     -- 外圈：就绪白边 / 代打亮绿 / 冷却浅灰
     local ringD, ringCol
@@ -227,8 +325,73 @@ M.new = function(spec)
     return out
   end
 
-  -- 热区尺寸（给 UI4.regAdd 用）：键直径 + 两侧外扩
+  -- 热区尺寸（给 UI4.regAdd 用）：键直径 + 两侧外扩（v6.38：按布局的实际键径算，中缝里是 ⌀88）
   S.hitSize = function(LY) return LY.d + 28 * LY.k, LY.d + 28 * LY.k end
+
+  -- ===== v6.38 用时区（用户 2026-11-28 试玩反馈⑧）：一行小胶囊，记录玩了多久、提示能不能结算 =====
+  -- 四态（节点数恒定 = K.button 的 5 个）：
+  --   wait   用时 m:ss · 满 m:ss 可结算       （浅色胶囊、墨字）
+  --   ready  用时 m:ss · 可按 Q 结算胜利       （草绿胶囊 = 可以点了；手机写「可点此结算」）
+  --   armed  再按一次 Q 结算胜利               （二段确认，深绿白字；手机「再点一次 · 结算胜利」）
+  --   early  还不够 · 再玩 m:ss 可结算         （不满 2 分钟就按了：暖色胶囊，2.2 秒后回 wait）
+  -- 放哪由 main 按布局给（anchor = {x,y}，画布坐标）；本模块只管长相与文案。
+  M.TIME = { w = 200, h = 30, font = 14, minT = 120 }
+  M.fmtClock = function(sec)
+    sec = math.max(0, math.floor((tonumber(sec) or 0) + 0.5))
+    return string.format('%d:%02d', sec // 60, sec % 60)
+  end
+  S.timeLayout = function(device, scale, anchor)
+    local k = (device == 'mobile') and (scale or 1) or 1
+    local a = anchor or { x = 0, y = 0 }
+    local function f(d)
+      local r = math.floor(d * k + 0.5)
+      if r < 12 then r = 12 end
+      return r
+    end
+    return { x = a.x, y = a.y, w = M.TIME.w * k, h = M.TIME.h * k, k = k, f = f }
+  end
+  S.time = function(o)
+    o = o or {}
+    local W = (o.canvas or { 1600, 900 })[1] or 1600
+    local dev = (o.device == 'mobile') and 'mobile' or 'pc'
+    local LY = S.timeLayout(dev, o.scale, o.anchor)
+    local st = (o.state == 'ready' or o.state == 'armed' or o.state == 'early') and o.state or 'wait'
+    local mobile = (dev == 'mobile')
+    local playT = tonumber(o.playT) or 0
+    local minT = tonumber(o.minT) or M.TIME.minT
+    local label
+    if st == 'armed' then
+      label = mobile and '再点一次 · 结算胜利' or '再按一次 Q 结算胜利'
+    elseif st == 'early' then
+      label = '还不够 · 再玩 ' .. M.fmtClock(math.max(0, minT - playT)) .. ' 可结算'
+    elseif st == 'ready' then
+      label = '用时 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算胜利')
+    else
+      label = '用时 ' .. M.fmtClock(playT) .. ' · 满 ' .. M.fmtClock(minT) .. ' 可结算'
+    end
+    local pal = {
+      wait = { fill = COL.chip, ink = COL.ink },
+      ready = { fill = COL.greenL, ink = COL.ink },
+      armed = { fill = COL.green, ink = COL.white },
+      early = { fill = C(255, 250, 214, 176), ink = C(255, 150, 92, 40) },
+    }
+    local c = pal[st]
+    local ui = o.ui or {}
+    local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
+    local fill = c.fill
+    if uist == 'hover' then fill = mix(c.fill, COL.white, 0.25)
+    elseif uist == 'press' then fill = mix(c.fill, COL.ink, 0.12) end
+    local lift = (uist == 'hover') and 3 * LY.k or ((uist == 'press') and (-2 * LY.k) or 0)
+    local out = {}
+    local btn = K.button { key = 'tmBtn', x = LY.x, y = LY.y + lift, w = LY.w, h = LY.h, label = label,
+      font = LY.f(M.TIME.font), fill = fill, ink = c.ink, layer = M.LAYER.text, hitLayer = M.LAYER.hit,
+      pad = 6, hitPadW = 10 * LY.k, hitPadH = 10 * LY.k, on = o.on }
+    for i = 1, #btn do out[#out + 1] = btn[i] end
+    S.lastTimeLayout = LY
+    return out
+  end
+  -- 热区尺寸（给 UI4.regAdd 用）
+  S.timeHitSize = function(LY) return LY.w + 10 * LY.k, LY.h + 10 * LY.k end
 
   return S
 end
