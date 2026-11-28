@@ -14,6 +14,8 @@
 - 候选独立回读：`_GSTS_graph` 44 节点、4 个内置复合定义齐全、`gil-header-check` 0 问题、`gil-guard` PASS、挂载不变、信号 `tetris_settle` 监听 1 处。
 - 写入：9 条脚本 `--write` → 结算图 replace → Temp 同步；写后地图 = Temp = 候选 SHA 一致；43 条登记 × 43 个 external 文件逐字节一致。
 - 写后真实地图回读：图 44 节点、执行流与候选一致、`check-gil-composite-refs --incoming` 0 悬空、`gil-header-check` 0 问题、`gil-guard` PASS。
+- 收尾补写（02:2x）：`tetris_core_skills` 的注释在部署后改过一行（代码相同）⇒ 用同一条 `assets:scripts update --write` 单独补写，
+  地图 SHA 变为 **`fee93b33…`**（1,691,622 B），Temp 同步一致，`gil-guard` PASS / `gil-header-check` 0 问题 / 登记仍 43。
 - ⚠ 结算图 id 修正：地图里这张图的实际 id 是 **1073741825**（首次 create 自动分配），配置里原写的 1082130480 会报「target NodeGraph not found」；`examples/tetris-settle/gsts.config.ts` 与 main.lua 注释已改对。
 
 ## 用户反馈（2026-11-28 22:5x，PC + 手机真机）与对应改动
