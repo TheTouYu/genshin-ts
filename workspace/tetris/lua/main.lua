@@ -861,7 +861,8 @@ local function sendSettleSignal()
   -- v6.40：**优先工厂形态**（只有工厂形态能带 who 参数）；静态形态退为兜底（不带参数 ⇒ 服务端回落 players[0]）
   local ok2, err2 = pcall(function()
     local sig = game.ServerSignal('tetris_settle')
-    sig:AddEntity(whoParam())
+    -- who 单独 pcall：AddEntity 的类型/取值在真机上还没实证过，加不上也不能让整个信号发不出去
+    pcall(function() sig:AddEntity(whoParam()) end)
     sig:SendSignal()
   end)
   if ok2 then
@@ -919,7 +920,9 @@ local function achPost(id, delta, once)
       local sig = game.ServerSignal('tetris_ach')
       sig:AddInt(id)
       sig:AddInt(delta)
-      sig:AddEntity(whoParam())   -- v6.40：发送者玩家实体（PlayerSelf 符号值）
+      -- v6.40：发送者玩家实体（PlayerSelf 符号值）。单独 pcall：加不上也照样发送，
+      -- 服务端 queryIfEntityIsOnTheField(who)=false 会回落到老的 players[0] 路径。
+      pcall(function() sig:AddEntity(whoParam()) end)
       sig:SendSignal()
     end)
     if ok then
