@@ -125,7 +125,7 @@ M.CARD = {
 
 -- 两张入口卡（角色档案 / 说明）
 M.ENTRY = {
-  exMax = 520, exInset = 169, eyPc = 302, eyMobileInset = 138, helpDx = -240,
+  exMax = 520, exInset = 169, eyPc = 242, eyMobileInset = 198, helpDx = -240,
   -- v6.14（设计审计：两张入口卡高度 96/78、标题 22/20、副标 13/12 互不相同，看着像没做完）：
   -- 统一 h=88、标题 22、副标 13，只保留宽度差表达主次（角色档案宽、说明窄）。
   roster = { w = 290, h = 88, fs = 22, subFs = 13, pad = 86, padSub = 16,

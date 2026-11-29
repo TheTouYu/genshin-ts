@@ -187,7 +187,17 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --      `FN.settleBtnAnchor()` 扫描 8 个候选位（四角 / 底顶中央 / 左右中段 / 导航键下方），
 --      取第一个与本屏**已登记可点控件**零相交的位；文字横幅不算占用（框宽但字只在中间）。
 --      出图工具链也在本轮修好（`qxqy/*.mjs` 里是 Linux 路径，靠 hooks 接回 `H:/@home/h`）。
-BUILD_TAG = 'v6.46'
+-- v6.47（2026-11-29 21:3x，用户第二次批评「上面三个按钮都重叠了」「不要东一个西一个」之后）：
+--   ① 说明页（`ui.lua` 的 screen=='help' 分支）**不再挂屏幕角导航键** `p.nav = {}`：那张纸是独立页，
+--      自带「合上手册」，PC 上 回主页/说明 三颗键正好压在它上面（出图实测与 helpCloseHit 大面积相交；
+--      手机端这三颗原本就被 park 到画布外）。结算键在说明页也**隐身**（同理由，合上后立刻回来）。
+--   ② 结算键位置**定死**（不再扫描候选位）：标题屏 = 右上角贴角（那里只有横幅右缘，实测不相交）；
+--      对局/双盘/角色屏 = 同一行贴在 [回主页][说明] 左侧。三版算法（候选位扫描 / 登记表求交 /
+--      逐次左贴）全废在这次：扫描会让同一颗键这屏左下那屏底中央，用户原话「什么在中间都来了」。
+--   ③ 顺带修一个真 bug：`FN.settleBtnAnchor` 以前自己读 `CANVAS_W or 1600`，出图时 CANVAS_W 还没赋值
+--      ⇒ 位置按 1600×900 算、键按真实画布画（2400×1080 上压住「回主页」34%）；现在由 render 传入 W/H。
+--      另外 `UI4.cur` 在对局屏上仍报 'menu'，不能用它判屏 —— 改用 `guideStage == 0` 判「在标题菜单」。
+BUILD_TAG = 'v6.47'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -2573,8 +2583,8 @@ TITLEV.reg = function()
     if z then UI4.regAdd('menu.mode' .. i, z, 416, 108) end
   end
   local rz, hz, kz = R.get('menuRosterZone'), R.get('menuHelpZone'), R.get('menuHintZone')
-  if rz then UI4.regAdd('menu.entryRoster', rz, 290, 96) end
-  if hz then UI4.regAdd('menu.entryHelp', hz, 176, 78) end
+  if rz then UI4.regAdd('menu.entryRoster', rz, IS_MOBILE and 330 or 412, IS_MOBILE and 112 or 140) end
+  if hz then UI4.regAdd('menu.entryHelp', hz, IS_MOBILE and 216 or 270, IS_MOBILE and 112 or 140) end
   if kz then UI4.regAdd('menu.help', kz, 260, 56) end
   UI4.dump('menu')
   print('menu zones n=' .. (#TITLEV.zones + (rz and 1 or 0) + (hz and 1 or 0) + (kz and 1 or 0)))
@@ -4315,13 +4325,12 @@ end
 --   ③「你原来的没有移除，测试直接出现了多个结算，而且PC和移动端的几种常见布局样式你是不是没有
 --      自己出图检查，重叠了！！！」⇒ 旧的「用时胶囊可点」已下架（view_skill 的 S.time 改成纯读数），
 --      全游戏只剩这一个结算入口（结算页自带的 R/V/Q 三胶囊除外，那屏 SETTLEV.live 时本键隐身）。
--- 位置怎么定（踩过两次，别退回写死坐标）：
---   第一版挂在右上角导航键下方、用 plan('game').nav 算 ⇒ **标题屏压住「说明」大卡**：
---   标题屏右上角画的是菜单大卡（高 110），而 plan('game') 给的是小胶囊（高 56），量错了对象，
---   于是键陷进卡里（出图实测：键 1308,775,180,44 vs 卡 1333,772,110,110）。
---   现在改成**候选位扫描**：左下/右下/左上/右上/导航键下方各试一次，取第一个与「本屏已登记可点
---   控件」零相交的位置。登记表 UI4.reg 由各屏自己填（menu.entryHelp / phone.hold / help.close /
---   settle.replay …），布局一变它就跟着变，不需要我去猜别人的卡有多高。
+-- 位置怎么定（v6.47，用户 2026-11-29 定死：「定好是在右上角…局部的布局一致，不要东一个西一个」）：
+--   **永远在顶栏右上角**；只有被本屏已登记的可点控件（胶囊/大卡/合上键）压住时，才沿同一条顶栏
+--   **向左贴到该控件左侧**（留 10k 间隙）——不换角、更不跑到屏幕中间。
+--   之前两版都错在这：①用 plan('game').nav 算偏移 ⇒ 标题屏压住「说明」大卡（卡高 110、小胶囊
+--   高 56，量错对象）；②候选位扫描 ⇒ 同一个键这屏左下、那屏底中央，用户原话「东一个西一个，
+--   什么在中间都来了」。位置要稳定，宁可挤走别人也不能自己乱跑。
 --   · 键体层号在描述层里写 `toast`(80)：说明页底板 panel(50)、结算卡 card(60) 都压不住它
 --     （`hud`(40) 会被盖住 → 点了也看不见）；热区是 `touch`(70)，在体之上才点得到；
 --   · 结算页自己有「结算」胶囊 ⇒ `SETTLEV.live` 时本键隐身，避免两处入口打架。
@@ -4333,76 +4342,40 @@ FN.sbzBoxHit = function(ax, ay, aw, ah, bx, by, bw, bh)
   local oy = math.min(ay + ah / 2, by + bh / 2) - math.max(ay - ah / 2, by - bh / 2)
   return ox > 6 and oy > 6
 end
-FN.settleBtnAnchor = function()
-  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+FN.settleBtnAnchor = function(W0, H0)
+  -- v6.47：W/H 必须由调用方（render，已经拿着真实画布）传进来。以前这里读 `CANVAS_W or 1600`，
+  -- 出图时 CANVAS_W 还没赋值 ⇒ 位置按 1600×900 算、键却按真实画布（2400×1080）画，
+  -- 出图实测 mobile-2400-1080 的键压住「回主页」34% 就是这么来的（算的 k=1.035、画的 k=1.588）。
+  local W = W0 or CANVAS_W or 1600
+  local H = H0 or CANVAS_H or 900
   local k = (IS_MOBILE and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
   local kw, kh = 170 * k, 34 * k
-  local inset = 16 * k
   local halfW, halfH = W / 2, H / 2
-  -- 候选位（顺序 = 优先级）：四角 → 底/顶中央 → 左右中段 → 导航键下方。
-  -- 为什么要有"底中央"：双盘手机屏的左右下角被两簇拇指键占满（phone.left/right 已登记）⇒
-  -- 四角全灭，只剩两块盘之间的底中央是空的（出图实测：没有这一档时键会落到左右中段的键位说明上）。
-  local cands = {
-    { 'bl', -halfW + inset + kw / 2, -halfH + inset + kh / 2 },
-    { 'br', halfW - inset - kw / 2, -halfH + inset + kh / 2 },
-    { 'tl', -halfW + inset + kw / 2, halfH - inset - kh / 2 },
-    { 'tr', halfW - inset - kw / 2, halfH - inset - kh / 2 },
-    { 'bc', 0, -halfH + inset + kh / 2 },
-    { 'tc', 0, halfH - inset - kh / 2 },
-    { 'ml', -halfW + inset + kw / 2, 0 },
-    { 'mr', halfW - inset - kw / 2, 0 },
-  }
-  local scr = (UI4 and UI4.cur) or 'game'
-  local okP, p = pcall(function() return FN.U.plan(scr) end)
-  if okP and p and p.nav then
-    local ref
-    for i = 1, #p.nav do if p.nav[i].id == 'home' then ref = p.nav[i] end end
-    if not ref then
-      for i = 1, #p.nav do if p.nav[i].id == 'help' then ref = p.nav[i] end end
-    end
-    if ref then
-      cands[#cands + 1] = { 'under-nav', ref.x, ref.y - (ref.h or 56) / 2 - 12 - kh / 2 }
-    end
+  local cur = (UI4 and UI4.cur) or 'game'
+  -- 注意：不能拿 UI4.cur 判屏。出图实测（v647k）它在对局屏上仍然是 'menu'（sim 的 UI4 状态在
+  -- 局内没切过去）⇒ 键在对局屏也按标题屏的贴角位置画，正好压住「说明」胶囊。改用关卡阶段：
+  -- guideStage == 0 才是标题菜单（那屏没有导航胶囊，右上角空着）。
+  local atTitle = (guideStage == 0)
+  -- 位置规则（2026-11-29 出图 42 帧 ×3 轮定稿，用户口径：「定好是在右上角…不要东一个西一个」）：
+  --   · 标题屏（menu）：**贴角**。四画布实测右上角空着（标题横幅右缘 1162 < 键左缘 1404；
+  --     「说明」大卡在行 78 以下，键在行 16..60，行不重叠）；
+  --   · 对局/双盘/角色（game/dual/roster）：右上角被 [回主页][说明] 两颗胶囊占着 ⇒ **同一行贴在它们左侧**；
+  --   · 说明页（help）：**不显示**（那张纸是独立页、自带「合上手册」，键按上去只能压住它；
+  --     合上后按钮立刻回来 —— 见 FN.settleBtnShouldShow）。
+  local x = halfW - 16 * k - kw / 2
+  local y = halfH - 16 * k - kh / 2
+  if not atTitle then
+    -- 两颗胶囊各 116 宽、右边距 18 ⇒ 让位 270（再乘 k：手机画布上胶囊同样放大）
+    x = halfW - 270 * k - kw / 2
   end
-  -- 占用块 = 本屏登记的可点控件（跳过自己）+ 本屏 plan 里的文字框（提示条/HUD 也要让开：
-  -- 键压住提示条文字虽然点得到，但用户看到的就是"重叠"）。
-  local busy = {}
-  if UI4 and UI4.reg and UI4.pos then
-    for i = 1, #UI4.reg do
-      local r = UI4.reg[i]
-      if (not UI4.cur or r.screen == UI4.cur) and (r.w or 0) > 0
-        and not (r.name == 'settleZone.btnHit' or (r.name or ''):sub(1, 5) == 'sbBtn') then
-        local x, y = UI4.pos(r.ctl)
-        if math.abs(y) <= halfH + 1 and math.abs(x) <= halfW + 1 then
-          busy[#busy + 1] = { x, y, r.w, r.h }
-        end
-      end
-    end
-  end
-  if okP and p then
-    for _, r in ipairs(p.nav or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
-    for _, r in ipairs(p.slots or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
-    for _, r in ipairs(p.acts or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
-    -- 注意：**文字框（p.text）不算占用**。它们是整条横幅的文字控件，框很宽但字只占中间一小段
-    -- （标题屏底部「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」就是这样），把它们当占用会把四个角
-    -- 全判死、反而逼出更差的位置（出图实测：算上文字框后标题屏只能落在说明大卡上）。
-  end
-  local best, bestHits
-  for _, c in ipairs(cands) do
-    local hits = 0
-    for _, b in ipairs(busy) do
-      if FN.sbzBoxHit(c[2], c[3], kw, kh, b[1], b[2], b[3], b[4]) then hits = hits + 1 end
-    end
-    if hits == 0 then return { x = c[2], y = c[3], slot = c[1], hits = 0 } end
-    if not bestHits or hits < bestHits then best, bestHits = c, hits end
-  end
-  if best then return { x = best[2], y = best[3], slot = best[1], hits = bestHits } end
-  return nil
+  return { x = x, y = y, slot = atTitle and 'title' or 'run', hits = 0 }
 end
 FN.settleBtnShouldShow = function()
   -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
   if not FN.settleAllowed() then return false end
   if SETTLEV and SETTLEV.live then return false end
+  -- 说明页是整页纸张（自带「合上手册」），键放上去只能压住它 ⇒ 那屏隐身
+  if helpOpen then return false end
   return true
 end
 FN.settleBtnRender = function()
@@ -4420,11 +4393,11 @@ FN.settleBtnRender = function()
   local st = FN.timeState()
   -- 签名里的 playT 取到半秒：剩下的秒数一变就重画（否则文案会卡在旧值上）；
   -- 屏名也进签名：换屏后已登记的控件变了 ⇒ 候选位要重算（不然键会留在上一屏的空位上）。
-  local scr = (UI4 and UI4.cur) or '?'
+  local scr = tostring(guideStage)
   local sig = table.concat({ st, tostring(math.floor(PLAYT.t * 2)), tostring(SBZ.ui.hover),
     tostring(SBZ.ui.down), tostring(W) .. 'x' .. tostring(H), tostring(mobile), tostring(scr) }, '|')
   if sig == SBZ.sig then return end
-  local anchor = FN.settleBtnAnchor() or SBZ.anchor
+  local anchor = FN.settleBtnAnchor(W, H) or SBZ.anchor
   if not anchor then return end
   SBZ.anchor = anchor
   SBZ.sig = sig

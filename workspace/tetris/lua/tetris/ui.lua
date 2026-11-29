@@ -651,16 +651,13 @@ M.new = function(spec)
     if screen == 'help' then
       p.slots = {}
       p.acts = {}
-      -- 帮助页自己的「合上」热区由 main 的 buildHelpLayer 建；这里只留移动端可点的
-      -- 合上 / 回标题 / 翻页 三颗（触屏没有 H / Q 物理键）
-      -- 帮助页 nav 放**顶部两角**：底部中间是标题展台的「H 游戏说明」热区（menuHelpZone
-      -- x∈[160,420]），叠上去 qa-shots 判 overlap 24.6%（点下去只有上层收得到）。
-      -- 帮助页 nav：**不放合一键**（帮助层自带「合上手册」热区 helpCloseHit，放重叠会被判
-      -- 点不动）；回标题/翻页放左下角，避开顶部右上合上键与底部中间的展台 H 热区。
-      p.nav = isMobile and {
-        B('page', -halfW + pad + nw / 2, -(halfH - pad - nh / 2), nw, nh, KIT.FS),
-        B('home', -halfW + pad + nw / 2, -(halfH - pad - nh / 2) + 70, nw, nh, KIT.FS),
-      } or navCorners(W, H)
+      -- v6.47（用户 2026-11-29 截图：「上面三个按钮都重叠了」）：说明页**不再出屏幕角上的导航键**。
+      -- 说明页是一张整页纸张（paper 几乎盖满画布），把 回主页/说明 摆在屏幕右上角必然压住纸张自己的
+      -- 「合上手册」按钮（实测三颗重叠：ptnhome/ptnhelp 在 y 826..882，helpCloseHit 在 788..868）。
+      -- 而且「说明」这颗在说明页上本身就是自我指向的冗余键。
+      -- 现在：关闭只走纸张自带的「合上手册」（PC 键盘 H/E 亦可）；回主页 = 先合上再回。
+      -- 手机端原本这两颗就被 parkGroup 停到画布外（y≈-3668），删掉等于把"看不见"变成"不存在"。
+      p.nav = {}
       p.text.topBanner = T('topBanner', 0, -4000, W, 64, 34)
       p.inst.topBanner = T('topBanner', 0, -4000, W, 64)
       p.text.botBanner = T('botBanner', 0, -4000, W - 180, 48, 20)
