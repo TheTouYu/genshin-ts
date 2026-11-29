@@ -1,0 +1,7 @@
+# Large parsed reports and isolated compiler inputs can be regenerated from the GIL candidate.
+compile-save/
+candidate-*.json
+candidate-force-verification.log
+!candidate-manifest.json
+!candidate-verification.json
+skill-inventory.json

@@ -5,15 +5,17 @@
 > 规则：一票一文件；完成 = 勾 checkbox + 票移入已完成划掉区 + PROGRESS 记轮次 + 精确 commit。
 > 做完的划掉、没做的继续——本板永远反映真实状态，禁止在板外另立进度。
 
-## 当前前沿（2026-11-30，票 30）
+## 当前前沿（2026-11-30，票 31）
 
-**最新反馈3539**：参数异常已定位（GUID=0查询423次）；运动中8组接收处理空洞.839–1.260秒，client/listen详情不重叠，render无详情。分析交付，未改玩法/未部署；下一步先修空GUID契约，再同窗对齐发送→接收→显示球。详见[3539报告](../../examples/football/evidence/session-3539-20261130/REPORT.md)。
+**最新动作：降通信/渲染节拍已部署**。客户端积分仍1/15秒；常规B平均0.18秒（15Hz相位累计，270拍/100包，间隔2/3拍）；服务端root12 `fb_rtick=.18`，`fb_rdur=.22`。重置/进球即时发，静止心跳约1秒。候选与真实读回通过；下一步用户重载、完整开服务端日志试玩，检查参数报错与发送→接收→显示球的同窗链路。详见[票31](issues/31-football-cadence.md)、[部署清单](../../examples/football/evidence/cadence-20261130/deployment-manifest.json)与[3539报告](../../examples/football/evidence/session-3539-20261130/REPORT.md)。
 
-> HEAD：`4247e520`（3539分析提交前基线）
+> HEAD：`87e7feea`（本轮提交前基线；节拍改造待精确提交）
 
 票30已部署并实际回读，待重载后PC＋手机合测。写后核验时Save/Temp SHA `dcf6c782…5757a57`（1,143,302B）；五图1603/414/103/461/108，结构通过；游戏行为待验。
 部署状态由`examples/football/evidence/coop-20261129/release-status.md`生成；修复代码`d610dd95`。
 入口：[票30](issues/30-roster-force-pc-rescue.md) → [交付报告](../../examples/football/REPAIR-20261130.md)。
+
+- [x] 票31：客户端状态包与服务端渲染倒计时降至0.18秒，地图已写入并回读；待用户重载后开完整服务端日志验证运行时。
 
 ## 历史基线（2026-09-30 换机交接轮更新）
 

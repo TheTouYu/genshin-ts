@@ -2,7 +2,7 @@
 
 > 状态：当前实现（**读数以本文件为准；改动后立刻更新，过期读数比没有更危险**）
 > 来源：只读实测（进程/窗口/门禁/工具自报），每条注明测量时间
-> 最近校验：2026-11-30（仅更新 `[football]`：票30已部署并实际回读，待双端合测；共享面和别线保留原读数）
+> 最近校验：2026-11-30（仅更新 `[football]`：票31节拍改造部署并结构回读通过，待用户日志试玩；共享面和别线保留原读数）
 > 读法：先看 §一 找"我这条线的读数在哪" → 只读本文件里属于你那条线的分节，别改别线的
 
 ---
@@ -12,7 +12,7 @@
 | 线 id | 断点与现状读数在哪 | 本文件里属于它的分节 |
 |---|---|---|
 | `football` | [`dossiers/football-v3.md`](dossiers/football-v3.md) 文末2026-11-30节 | §三 标 `[football]` 的行 |
-| `[football]`最新分析 | [3539全链路报告](../../examples/football/evidence/session-3539-20261130/REPORT.md) | 423次空GUID诊断；8组运动包处理空洞；render和同窗发送接收仍缺证据，未新部署 |
+| `[football]`最新状态 | [票31节拍部署](../../examples/football/evidence/cadence-20261130/deployment-manifest.json) | 物理1/15s；状态发送与root12=.18s、段长.22s；Save/Temp SHA `a9e61675…a01d6512b`；待用户开完整服务端日志验证运行时 |
 | `sim-2d` | [`dossiers/simulator-2d.md`](dossiers/simulator-2d.md) §三/§五 | §三 标 `[sim-2d]` 的行 |
 | `gui-agi` | **已迁出**（11-26，权威仓 `TheTouYu/gui-agi`）：[`dossiers/gui-agi.md`](dossiers/gui-agi.md) §〇；本仓 `.scratch/gui-stack/STATE.md` 是冻结快照 | §二 全部、§三 标 `[gui-agi]` 的行、§五 |
 
@@ -54,6 +54,7 @@
 | `[football]` | 施力/载体/UI 定向验证 | 力 28 组数值＋6 组边界、载体 28 组边界通过；UI 四画布×23 热区通过，缺模板负例保留输入。UI 预览为离线渲染；2m 是救援门限，非已测节流边界。**游戏行为与真实场景显示仍待用户重载验收** | 2026-11-26 |
 | `[football]` | 3523反馈修复与三处部署 | Save/Temp `5b705804…aa26ee` 1,073,422B；五图1596/240/103/312/102，255变量节点pin完整/复合0悬空/forest通过；33生产图场景＋七画布通过。旧内核14.955801Hz，dt修至1/15。PC＋手机手感/新负载待验；build/git根锁阻断，18源文件类型检查0诊断，未提交 | 2026-11-28 |
 | `[football]` | 票30部署 | 写后核验时Save/Temp SHA `dcf6c782…5757a57`（1,143,302B）；五图1603/414/103/461/108，结构通过；游戏行为待验。 状态来源`examples/football/evidence/coop-20261129/release-status.md` | 2026-11-30 |
+| `[football]` | 票31节拍降载 | build通过；候选/实际读回五图1618/414/103/461/108、40技能变量；270物理拍/100常规包（间隔2/3拍），静止心跳与即时reset/goal通过；Save/Temp SHA `a9e61675…a01d6512b`，备份见`examples/football/evidence/cadence-20261130/deployment-manifest.json`；待真机日志/手感 | 2026-11-30 |
 | `[global]` | `npm run build` / `npm run quicktest` | 未在本轮复跑（本轮只改文档） | 2026-10-24 |
 
 ## 四、机器与常驻服务

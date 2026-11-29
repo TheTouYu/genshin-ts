@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "deployedAt": "2026-11-29T18:05:36.209Z",
+  "save": "C:/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741827/1073741827.gil",
+  "temp": "C:/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Temp/1073741827.gil",
+  "sha256": "a9e61675d65af746e5d53f368b7b4c7197467d67b41781851448948a01d6512b",
+  "bytes": 1116610,
+  "backup": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\.gsts\\backups\\football-cadence-2026-11-29T18-05-28-597Z",
+  "originals": [
+    {
+      "path": "C:/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741827/1073741827.gil",
+      "backup": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\.gsts\\backups\\football-cadence-2026-11-29T18-05-28-597Z\\Save.gil",
+      "sha256": "8a2bc3858d8004a0c87a6f538009ea3dedd466d29d1d3a86b231fea2935d0880"
+    },
+    {
+      "path": "C:/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Temp/1073741827.gil",
+      "backup": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\.gsts\\backups\\football-cadence-2026-11-29T18-05-28-597Z\\Temp.gil",
+      "sha256": "8a2bc3858d8004a0c87a6f538009ea3dedd466d29d1d3a86b231fea2935d0880"
+    }
+  ],
+  "cadence": {
+    "physics": 0.06666666666666667,
+    "send": 0.18,
+    "render": 0.18,
+    "duration": 0.22,
+    "skillSlots": 40
+  },
+  "structuralOnly": true
+}

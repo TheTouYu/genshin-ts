@@ -167,6 +167,7 @@ const S_P_MAXV = 1207959579n
 const S_P_REST = 1207959580n
 const S_P_INIT = 1207959581n
 const S_HB = 1207959582n
+const S_SEND_PHASE = 1207959592n // 15Hz 下每拍 +10，满27发送：平均0.18s，跨施放保相位。
 const S_PSPD1 = 1207959583n
 const S_TCD = 1207959584n // 触碰冷却截止拍（deadline 式：触发时写 tick+6，条件 tcd≤tick） // 修1：上拍 pSpd（差分塌缩防护，2 拍滑动最大值的另一半） // S3 心跳计数：静止期连续静止拍数（满 15 发一条 'B' 保 kit-listen 时钟）
 
@@ -1414,7 +1415,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
 
   // ═════════════ 20. 回传（S3：静止跳发 + 15 拍心跳；进球额外一条 'G'）═════════════════
   // 心跳不是可选项：kit-listen 的 'B' 处理体里住着 fbc_e 解析、fb_yaw、玩家位置兜底三件事，
-  // 完全断发 ⇒ 开局（球静止）解析不到角色实体 ⇒ 踢球死锁。每 15 拍（≈2s）一条保时钟。
+  // 完全断发 ⇒ 开局（球静止）解析不到角色实体 ⇒ 踢球死锁。满15拍后在下一个发送拍保时钟。
   const hbV = f.localVariable('int')
   hbV.set(f.dataTypeConversion(f.querySkillVariableValue(S_HB), 'int'))
   const hbNext = f.localVariable('int')
@@ -1423,7 +1424,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     () => {
       f.doubleBranch(
         f.greaterThan(hbV.value, 14n),
-        () => { hbNext.set(0n) },
+        () => { hbNext.set(hbV.value) },
         () => { hbNext.set(f.addition(hbV.value, 1n)) }
       )
     },
@@ -1446,13 +1447,19 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
     },
     () => {}
   )
-  // 发送门：非静止（含玩家在动=pstep 项）∥ 复位拍 ∥ warmup 拍（兜底初始化跳变）∥ 心跳到点。
+  const sendPhase = f.localVariable('int')
+  const sendDue = f.localVariable('bool')
+  sendPhase.set(f.addition(f.dataTypeConversion(f.querySkillVariableValue(S_SEND_PHASE), 'int'), 10n))
+  sendDue.set(f.greaterThan(sendPhase.value, 26n))
+  f.doubleBranch(sendDue.value, () => { sendPhase.set(f.subtraction(sendPhase.value, 27n)) }, () => {})
+  f.setSkillVariable(S_SEND_PHASE, f.dataTypeConversion(sendPhase.value, 'float'))
+  // 常规包按2/3拍交错发送；初始化、复位、进球的瞬移标记当拍发布，避免跨拍丢失。
   f.doubleBranch(
     f.logicalOrOperation(
-      f.logicalNotOperation(restNow),
-      f.logicalOrOperation(
-        f.equal(resetFlag.value, 1n),
-        f.logicalOrOperation(warm, f.greaterThan(hbV.value, 14n))
+      f.equal(teleportFlag.value, 1n),
+      f.logicalAndOperation(
+        sendDue.value,
+        f.logicalOrOperation(f.logicalNotOperation(restNow), f.logicalOrOperation(warm, f.greaterThan(hbV.value, 14n)))
       )
     ),
     () => {
@@ -1466,6 +1473,7 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
         f.create3dVector(wx.value, wy.value, wz.value),
         f.addition(mode.value, f.multiplication(teleportFlag.value, 16n))
       )
+      f.setSkillVariable(S_HB, 0.0)
     },
     () => {}
   )

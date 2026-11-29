@@ -1,0 +1,36 @@
+{
+  "source": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\cadence-20261130\\before.gil",
+  "sourceSha256": "8a2bc3858d8004a0c87a6f538009ea3dedd466d29d1d3a86b231fea2935d0880",
+  "output": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\cadence-20261130\\cadence.candidate.gil",
+  "sha256": "a9e61675d65af746e5d53f368b7b4c7197467d67b41781851448948a01d6512b",
+  "bytes": 1116610,
+  "graphs": [
+    {
+      "id": 1082130436,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-loop.gia",
+      "sha256": "84b67997fc8a6a06c5db7082f82cbeacf68df5e83b4dd67bcd6f82a4f9ebadac"
+    },
+    {
+      "id": 1073741828,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-render.gia",
+      "sha256": "36b51345affd7d1edd58b4c6702e9fec8dfda2efa3399873101e422e90e8bbf0"
+    }
+  ],
+  "script": {
+    "sha256": "8a8f6f60be31d4fd19b69f9bcca2911013d8180b51f7c8bbaeffd211c90acc3b"
+  },
+  "changedRoots": [
+    5,
+    10,
+    12,
+    15
+  ],
+  "cadence": {
+    "physics": 0.06666666666666667,
+    "send": 0.18,
+    "render": 0.18,
+    "duration": 0.22,
+    "skillSlots": 40
+  },
+  "structuralOnly": true
+}

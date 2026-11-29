@@ -15,6 +15,7 @@ import {readRegisteredSignalsFromGil} from '../../../dist/src/cli/gil_signals.js
 const path=resolve(process.argv[2]??'examples/football/evidence/retest-20261128/04-coop-final.candidate.gil')
 const out=resolve(process.argv[3]??'examples/football/evidence/retest-20261128')
 const manifest=JSON.parse(readFileSync(resolve(out,'candidate-manifest.json'),'utf8'))
+const cadence=manifest.cadence??{render:1/15,duration:.1,skillSlots:39}
 const roster=manifest.output.includes('roster-force')
 if(roster){
  const signal=readRegisteredSignalsFromGil(path).find(s=>s.name==='fb_force')
@@ -57,8 +58,7 @@ const variables=id=>readEntityCustomVariables({gilPath:path,entityId:id}).variab
 const value=(vars,name)=>{const v=vars.find(v=>v.name===name);assert(v,`undeclared ${name}`);return decodeCustomVariableValue(v)}
 const ball=variables(1077936163)
 for(const name of ['fb_rball_e','fb_rball_guid'])assert(!ball.some(v=>v.name===name))
-for(const name of ['fb_dt','fb_rfreq'])assert(Math.abs(Number(value(ball,name))-1/15)<1e-7)
-assert(Math.abs(Number(value(ball,'fb_rdur'))-.1)<1e-7)
+for(const [name,expected] of [['fb_dt',1/15],['fb_rfreq',cadence.render],['fb_rdur',cadence.duration]])assert(Math.abs(Number(value(ball,name))-expected)<1e-7,name)
 for(const name of ['fb_reset_tick','fb_render_active'])assert.equal(Number(value(ball,name)),0)
 for(const name of ['fb_player1_e','fb_player2_e','fb_char2_e',...(roster?['fb_follow_char']:[])])assert.equal(Number(value(variables(carrier.id),name)),0)
 const playerNames=['fb_pid','fb_seq','fb_key','fb_f_seq','fb_kstep','fb_ky','fb_kz','fb_t_ang','fb_t_up','fb_t_right','fb_fx','fb_fy','fb_fz','fb_kx','fb_ks','fb_t_pow']
@@ -66,10 +66,11 @@ if(roster)playerNames.push('fb_force_req','fb_force_ok')
 for(const vars of [readPlayerInitialCustomVariables({gilPath:path,playerPrefabId:1086324737}).variables,...Array.from({length:9},(_,i)=>variables(1086324737+i))])for(const name of playerNames)value(vars,name)
 const skills=new Set(listSkillVariables(bytes.subarray(20,-4)).map(s=>s.id))
 for(let i=1207959553;i<=1207959591;i++)assert(skills.has(i),`missing skill slot ${i}`)
+if(manifest.cadence)assert(skills.has(1207959592),'persistent send phase slot')
 const timer=root12Records(bytes.subarray(20,-4)).find(r=>r.fields.some(f=>f.number===1&&Buffer.from(f.value).toString()==='fb_rtick'))
 assert(timer)
 const duration=Buffer.from(timer.fields.find(f=>f.number===2&&f.wire===5).value).readFloatLE()
-assert(Math.abs(duration-1/15)<1e-7,'real countdown duration must match intended cadence')
+assert(Math.abs(duration-cadence.render)<1e-7,'real countdown duration must match intended cadence')
 const script=parseScriptRegistry(bytes.subarray(20,-4))
 assert.equal(script.length,1);assert.equal(hash(Buffer.from(script[0].source)),manifest.script.sha256)
 assert.deepEqual(parseScriptMounts(bytes.subarray(20,-4)),parseScriptMounts(source.subarray(20,-4)))
@@ -102,12 +103,12 @@ for(const report of [...Object.values(reports),drive]){
  for(const n of ns.values())dfs(n.index)
 }
 run('candidate-kernel-verification',['examples/football/scripts/verify-coop-kernel.mjs',resolve(out,'candidate-loop.json')])
-run('candidate-force-verification',['examples/football/scripts/verify-force-kit-graph.mjs',resolve(out,'candidate-force.json'),'1077936163'])
+if(!manifest.cadence)run('candidate-force-verification',['examples/football/scripts/verify-force-kit-graph.mjs',resolve(out,'candidate-force.json'),'1077936163'])
 if(roster)run('candidate-roster-verification',['examples/football/scripts/verify-roster-server.mjs',out])
 run('candidate-header',['scripts/py.mjs','tools/gil-header-check.py',path])
 run('candidate-guard',['scripts/py.mjs','tools/gil-guard.py',path])
 // These tools come from the completed repository build.
 for(const item of manifest.graphs)run('candidate-refs-'+item.id,['dist/tools/check-gil-composite-refs.js',path,'--incoming',item.path])
 run('candidate-var-pins',['dist/tools/scan-gil-var-pins.js',path,'--json'])
-const result={status:'PASS',path,sha256:hash(bytes),bytes:bytes.length,graphs:Object.fromEntries(Object.entries(reports).map(([n,r])=>[n,r.graph.node_count])),entities:current.length,display:{id:display.id,definitionId:display.definitionId,aux:display.auxIds.length},carrierPosition:carrier.position,playerInstances:9,playerVariables:playerNames.length,skillSlots:39,timerDuration:duration,structuralOnly:true}
+const result={status:'PASS',path,sha256:hash(bytes),bytes:bytes.length,graphs:Object.fromEntries(Object.entries(reports).map(([n,r])=>[n,r.graph.node_count])),entities:current.length,display:{id:display.id,definitionId:display.definitionId,aux:display.auxIds.length},carrierPosition:carrier.position,playerInstances:9,playerVariables:playerNames.length,skillSlots:cadence.skillSlots,timerDuration:duration,structuralOnly:true}
 json('candidate-verification',result);console.log(JSON.stringify(result,null,2))

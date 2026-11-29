@@ -157,4 +157,23 @@ for(const distance of [7.99,8,8.01]){
  w.positions.delete(102);const count=w.teleports.length;w.step();assert.equal(w.teleports.length,count,'missing follow character cannot teleport')
  results.push({followIndependentOfActor:true,missingTarget:true})
 }
+if(process.argv.includes('--cadence')){
+ const w=world();w.step();assert.equal(w.packets.at(-1)?.tick,1,'initial state is immediate')
+ w.warm();w.packets.length=0
+ for(let i=0;i<270;i++){
+  w.positions.set(101,[-30,0,-25]);w.positions.set(102,[-25,0,-25])
+  for(const [slot,v] of [[1207959553,0],[1207959554,3],[1207959555,0],[1207959556,1],[1207959559,0],[1207959560,0]])w.slots.set(slot,v)
+  w.step()
+ }
+ const packets=w.packets.filter(p=>p.tag==='B');assert.equal(packets.length,100,'270 physical steps publish exactly 100 regular packets')
+ const gaps=packets.slice(1).map((p,i)=>p.tick-packets[i].tick);assert(gaps.every(g=>g===2||g===3));assert(gaps.includes(2)&&gaps.includes(3))
+ w.slots.set(1207959592,0);w.key(2,6);w.step();assert.equal(w.packets.at(-1).tick,w.slots.get(1207959557));assert(w.packets.at(-1).state>=16,'off-cadence reset publishes marker immediately')
+ const idle=isolated([0,.25,0],[0,0,0]);idle.packets.length=0
+ for(let i=0;i<90;i++)idle.step()
+ const heartbeats=idle.packets.filter(p=>p.tag==='B');assert(heartbeats.length>=4&&heartbeats.length<=6,'rest heartbeat survives cadence gating')
+ const goal=isolated([51.8,1,0],[15,0,0]);goal.slots.set(1207959592,0);goal.step()
+ assert(goal.packets.some(p=>p.tag==='G'&&p.tick===goal.slots.get(1207959557)),'goal event is immediate')
+ assert(goal.packets.some(p=>p.tag==='B'&&p.tick===goal.slots.get(1207959557)&&p.state>=16),'goal reset marker is immediate')
+ results.push({cadence:true,physicalTicks:270,regularPackets:packets.length,gaps:[...new Set(gaps)],heartbeatPackets:heartbeats.length,resetImmediate:true,goalImmediate:true,maxExec:w.maxExec})
+}
 console.log(JSON.stringify({status:'PASS',graph:graph.id,nodes:graph.node_count,cases:results.length,results},null,2))

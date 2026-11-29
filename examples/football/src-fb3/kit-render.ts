@@ -19,7 +19,7 @@ const ALIVE_VEL = 0.08 // 休眠门：镜像速度 ≤ 此值且已到位 ⇒ �
 const ALIVE_OFF = 0.25 // 休眠门：|loc − pos| ≤ 此值 ⇒ 已到位
 const SPIN_EPS = 0.05 // Below this spin, publish a zero-angle rotation segment.
 const BALL_DUR_VAR = 'fb_rdur' // 球实体上的段长参数（秒，2026-11-17 用户口径）
-const BALL_DUR_DEFAULT = 0.1 // Overlap the configured 1/15s global countdown.
+const BALL_DUR_DEFAULT = 0.22 // Overlap the configured 0.18s global countdown.
 const FB_CLK = 'fb_clk' // 正计时秒表（接收时刻基准）
 const FB_RTICK = 'fb_rtick' // root12 countdown asset; fb_rfreq alone cannot change it.
 

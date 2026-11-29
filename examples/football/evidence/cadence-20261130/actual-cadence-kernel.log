@@ -1,0 +1,374 @@
+{
+  "status": "PASS",
+  "graph": 1082130436,
+  "nodes": 1618,
+  "cases": 38,
+  "results": [
+    {
+      "player": 1,
+      "speed": 2,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 2,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 2,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 2,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 4,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 4,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 4,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 4,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 249,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 1,
+      "speed": 7,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 249,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 1,
+      "speed": 7,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 249,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 1,
+      "speed": 7,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 249,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 1,
+      "speed": 7,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 249,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 2,
+      "speed": 2,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 2,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 2,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 2,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.9861130027516367,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 4,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 4,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 4,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 4,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.5687012491608705,
+      "maxExec": 250,
+      "maxDataReads": 1061
+    },
+    {
+      "player": 2,
+      "speed": 7,
+      "dir": [
+        1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 250,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 2,
+      "speed": 7,
+      "dir": [
+        0,
+        1
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 250,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 2,
+      "speed": 7,
+      "dir": [
+        -1,
+        0
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 250,
+      "maxDataReads": 1076
+    },
+    {
+      "player": 2,
+      "speed": 7,
+      "dir": [
+        0,
+        -1
+      ],
+      "touches": 1,
+      "maxGap": 2.1489879230070805,
+      "maxExec": 250,
+      "maxDataReads": 1076
+    },
+    {
+      "simultaneousInputs": true,
+      "repeatedShots": 34,
+      "player2Reset": true,
+      "rejoin": true,
+      "maxExec": 251
+    },
+    {
+      "noCharacter": true,
+      "maxExec": 249
+    },
+    {
+      "hardBounce": true,
+      "vy": 3.998535892243516,
+      "y": 0.4300000071525574
+    },
+    {
+      "mixedVectorCap": true,
+      "speed": 22
+    },
+    {
+      "finitePostSegment": true,
+      "sign": -1,
+      "z": -3.6,
+      "reflectedVx": 8.954575562026896
+    },
+    {
+      "finitePostSegment": true,
+      "sign": -1,
+      "z": 3.6,
+      "reflectedVx": 8.954575562026896
+    },
+    {
+      "finitePostSegment": true,
+      "sign": 1,
+      "z": -3.6,
+      "reflectedVx": -8.954575562026896
+    },
+    {
+      "finitePostSegment": true,
+      "sign": 1,
+      "z": 3.6,
+      "reflectedVx": -8.954575562026896
+    },
+    {
+      "dualForce": true,
+      "pulseTicks": 3,
+      "sharedGravity": true
+    },
+    {
+      "rescueDistance": 7.99,
+      "teleports": 0
+    },
+    {
+      "rescueDistance": 8,
+      "teleports": 0
+    },
+    {
+      "rescueDistance": 8.01,
+      "teleports": 1
+    },
+    {
+      "followIndependentOfActor": true,
+      "missingTarget": true
+    },
+    {
+      "cadence": true,
+      "physicalTicks": 270,
+      "regularPackets": 100,
+      "gaps": [
+        3,
+        2
+      ],
+      "heartbeatPackets": 5,
+      "resetImmediate": true,
+      "goalImmediate": true,
+      "maxExec": 249
+    }
+  ]
+}
