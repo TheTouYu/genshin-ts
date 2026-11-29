@@ -1,0 +1,31 @@
+{
+  "status": "DEPLOYED-STRUCTURE-VERIFIED",
+  "mapId": 1073741827,
+  "sourceSha256": "46ed0e2a5397ba0f52b45eff33574550103ca60b0c041b3db76679d4445ca367",
+  "candidateSha256": "dcf6c7825899e1a7ef78759c34a1aa6ba3d8446846e497c8b8be47d2b5757a57",
+  "bytes": 1143302,
+  "backup": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\.gsts\\backups\\football-coop-2026-11-29T16-20-59-125Z",
+  "targets": [
+    "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\1073741827.gil",
+    "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Temp\\1073741827.gil",
+    "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\external_lua_file\\default_import_file\\fb-input.lua"
+  ],
+  "originals": [
+    {
+      "path": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\1073741827.gil",
+      "sha256": "46ed0e2a5397ba0f52b45eff33574550103ca60b0c041b3db76679d4445ca367"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Temp\\1073741827.gil",
+      "sha256": "46ed0e2a5397ba0f52b45eff33574550103ca60b0c041b3db76679d4445ca367"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741827\\external_lua_file\\default_import_file\\fb-input.lua",
+      "sha256": "719ad188a9b3a2731051da84c6652ed06b792146612f32ecbcf15a4b194da532"
+    }
+  ],
+  "changes": "stable two-seat roster; directed seat and full force snapshot/ack; PC priority 8m rescue; preserve scene, ball, UI and tuning",
+  "authorization": "requires explicit current-session authorization before --write",
+  "scriptExternalSha256": "7d9124a928d6610e6943aa4ec6bb0a92284f0ebac262bbce371a631950b057b3",
+  "requires": "reload map before saving; PC/mobile behavior and new render cadence require playtest"
+}

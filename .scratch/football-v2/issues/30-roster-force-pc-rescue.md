@@ -1,7 +1,7 @@
 # 票30：3537多人身份、完整施力快照与PC优先8m救援
 
 > doc-type: S · status: active · updated: 2026-11-30
-> 状态：候选与离线/结构核验完成，待用户确认真实地图写回；游戏行为尚未验收。
+> 状态：用户本轮确认后已部署，三处备份/写回与实际GIL回读通过；PC＋手机游戏行为尚未验收。
 > 来源：用户11-29试玩反馈、3537全量日志、当前GIL与生产图回放。
 > 最近校验：2026-11-30
 
@@ -28,12 +28,14 @@
 - [x] 移除预置控件OnDestroy重复销毁。
 - [x] 五图noinject编译、根build通过；37物理核场景、28数值+边界、服务端名册/快照回放、七画布严格Lua及Lua→生产图闭环。
 - [x] 完整候选回读：27实体/120球装饰保留，五图1603/414/103/461/108；变量pin/复合/控制流/header/guard通过。
-- [ ] 用户明确确认本轮写回地图1073741827。
-- [ ] 三处备份/写回、实际Save/Temp回读，再PC＋手机合测取新日志。
+- [x] 用户明确确认本轮写回地图1073741827（2026-11-30回复“是”）。
+- [x] 三处备份/写回、实际Save/Temp回读；双址等于最终候选SHA，外置Lua校验通过。
+- [ ] 重载地图后PC＋手机合测取新日志，验证两端输入/完整施力/PC优先8m救援及手感。
 
 ## 交付断点
 
 候选 `examples/football/evidence/coop-20261129/roster-force.candidate.gil`，
 SHA `dcf6c7825899e1a7ef78759c34a1aa6ba3d8446846e497c8b8be47d2b5757a57`，1,143,302B。
 源SHA `46ed0e2a5397ba0f52b45eff33574550103ca60b0c041b3db76679d4445ca367`。
-交付报告 `examples/football/REPAIR-20261130.md`；写回前运行deploy脚本安全门，不得越权加`--write`。
+交付报告 `examples/football/REPAIR-20261130.md`；部署证据 `examples/football/evidence/coop-20261129/deployment-manifest.json`。
+备份在目标地图`.gsts/backups/football-coop-2026-11-29T16-20-59-125Z/`；下一步重载地图进行双端行为合测。
