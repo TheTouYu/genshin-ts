@@ -279,6 +279,9 @@ helpPage = 1                     -- （保留：单页版恒 1；多页时按 �
 local toggleHelp                       -- 前向声明（实现见 UI 段；startIfWaiting/H 键都在更早处调用）
 local closeHelp                        -- 前向声明（v2.7：act()/R/V 等按键回调先关页）
 local buildMenuCards, destroyMenuCards -- 前向声明（实现见 UI 段；startIfWaiting/demoLoopReset/OnStart 都在更早处调用）
+-- v6.50：菜单层重建代数。结算键（SBZ）靠它判断"键体是不是建早了、被新菜单层压住了"——
+-- 本引擎 DrawOrder 只认创建顺序（SetAsLastSibling 空操作，见 lua/main.lua:2498 的实测记录）。
+MS_EPOCH = 0
 -- casual 局中接管状态机（v2-plan §三 T6）：'play'（玩家操作）→5s 无操作→'hint'（提示 2s）
 -- →'ai'（AI 代打：aiTickCore 驱动，横幅常驻，分数继续入玩家账=裁决⑤）→任意游戏键→'play'。
 -- 接管不设 autoDriving（分数/音效走玩家路径=裁决②⑤天然满足）；教学抑制不受影响。
@@ -707,8 +710,13 @@ CORE.onClearEvent = function(e)
     FN.skillUnlockTick()
     -- v6.39 成就「积少成多 / 四行归元」：只算玩家自己的盘（AUTO 自演与 AI 对手的盘不算）。
     -- 累计型传本次行数（服务端是 change = 加法）；四消一次性。
+    -- 🔴 v6.50（用户 2026-11-29 试玩反馈②「消除多行的成就反复触发了」）：这里的累计型**必须封顶**。
+    -- 服务端每收到一次 changeAchievementProgressTally 就无条件推一张 `tetris_ach_toast`
+    -- （节点没有任何「是否刚好完成」的输出、也读不回当前进度），所以客户端不封顶的话，
+    -- 成就满了以后每消一次行都会再弹一次「达成」。达标后**不再上报**才是唯一可靠解。
     if FN.achPost then
-      FN.achPost(FN.achId.LINES, cleared)
+      local add = FN.achLinesTake(cleared)
+      if add > 0 then FN.achPost(FN.achId.LINES, add) end
       if cleared >= 4 then FN.achPost(FN.achId.TETRIS, 1, true) end
     end
   end
@@ -1018,7 +1026,25 @@ local ACH_ID = {
   TAKE = 5,     -- 小草神的援手：让纳西妲接管一次（隐藏）
   HELP = 6,     -- 翻开手册：第一次打开说明页（隐藏）
 }
-local ACH = { form = nil, sent = {}, warned = false }   -- sent[id]=true ⇒ 一次性成就已报过
+local ACH = { form = nil, sent = {}, warned = false, lines = 0, startArmed = false }   -- sent[id]=true ⇒ 一次性成就已报过
+-- 「初来乍到」的门槛秒数（用户 2026-11-29 口径：进局 **且** 游玩总时长 > 120s）。
+-- 与结算闸 NUM.SETTLE_MIN_T（60）无关，别合并。
+local ACH_START_MIN_T = 120
+-- 「积少成多」的目标行数（真源 = 地图成就表：10 行）。客户端这份只用于**封顶**，不做判定：
+-- 达标后不再上报，服务端就不会再推「达成」卡（见上面 achLinesTake 的注释）。
+local ACH_LINES_TARGET = 10
+-- achLinesTake(cleared)：把本次消行折算成还能上报的增量，并推进本地累计。
+-- 返回 0 ⇒ 已达上限，调用方不要再发信号。
+function FN.achLinesTake(cleared)
+  local left = ACH_LINES_TARGET - ACH.lines
+  if left <= 0 then return 0 end
+  local n = tonumber(cleared) or 0
+  if n <= 0 then return 0 end
+  if n > left then n = left end
+  ACH.lines = ACH.lines + n
+  if ACH.lines >= ACH_LINES_TARGET then print('ach lines capped total=' .. tostring(ACH.lines)) end
+  return n
+end
 -- 形态探测与结算共用一套语义（真机=工厂形态 2 才能带参，模拟器=静态形态 1 不带参）。
 local function achProbeForm()
   if ACH.form then return ACH.form end
@@ -1604,7 +1630,11 @@ local function startIfWaiting()
     FN.skillUnlockTick()
   end
   -- v6.39 成就「初来乍到」：玩家真正开局的这一刻（guideStage 0→1 且非自演/复局，本函数开头已判）
-  if FN.achPost then FN.achPost(FN.achId.START, 1, true) end
+  -- 🔴 v6.50（用户 2026-11-29 试玩反馈③「修改一个成就的触发条件从进入就触发修改为进入并且游玩
+  -- 总时间超过 120s 触发」）：这里只**上膛**，不再当场上报。真正的上报在 FN.timeTick 里按
+  -- PLAYT.t（从进关卡起算的总时长，跨屏累计、重开不清）判一次。120 秒是用户口径，别改成 60
+  -- ——那是结算闸 NUM.SETTLE_MIN_T 的数，两件事。
+  ACH.startArmed = true
   pendingMode = nil                    -- v2.1 ②：任何开局路径都清动画窗状态
   -- v6.28（用户真机图三「出现这个页面直接就结算了……这是 bug，是我们在赶玩家走」）：
   -- 旧行为是 casual **接管**标题页 AI 自演的盘面（v2.3 注释「casual 接管不 newGame」）。
@@ -2730,7 +2760,11 @@ MS.teardown = function() TITLEV.close() end
 
 -- 入口函数改名不变：全体调用点（startIfWaiting / exitToMenu / closeHelp / OnStart / FN.syncStage）
 -- 继续走这两个名字，只是实现换成"清一份 + apply 一份描述"。
-buildMenuCards = function() return TITLEV.open() end
+buildMenuCards = function()
+  -- v6.50：每次重建菜单层都推进代数 ⇒ 结算键据此销毁重建，重新排到本层之后（见 FN.settleBtnRender）。
+  MS_EPOCH = (MS_EPOCH or 0) + 1
+  return TITLEV.open()
+end
 destroyMenuCards = function() return TITLEV.close() end
 
 -- @region ui-menu END (writer: ui-mobile)
@@ -4177,6 +4211,13 @@ FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 60 end
 FN.timeTick = function(d)
   TMZ.clock = TMZ.clock + d
   PLAYT.t = PLAYT.t + d                           -- 进关卡起算的总时长（结算闸就用它）
+  -- v6.50 反馈③：「初来乍到」= 进过局（startIfWaiting 上膛）**且** 总时长 ≥ 120 秒。
+  -- 放这里而不是开局处：PLAYT.t 是全屏累计的，一条判据同时满足「进过局」与「玩够 120s」。
+  if ACH.startArmed and PLAYT.t >= ACH_START_MIN_T then
+    ACH.startArmed = false
+    if FN.achPost then FN.achPost(FN.achId.START, 1, true) end
+    print('ach start fire total=' .. string.format('%.1f', PLAYT.t))
+  end
   if TMZ.earlyT > 0 then
     TMZ.earlyT = TMZ.earlyT - d
     if TMZ.earlyT <= 0 then TMZ.earlyT = 0 end
@@ -4301,7 +4342,7 @@ end
 --   · 结算页自己有「结算」胶囊 ⇒ `SETTLEV.live` 时本键隐身，避免两处入口打架。
 -- 判据：任何屏都能看到它、且与任何可点控件零相交；<60 秒显示「结算 · 剩 m:ss」，满 60 秒「结算 · 可结算」。
 SBZ = { R = nil, ui = { hover = false, down = false }, sig = nil, live = false, on = nil,
-        anchor = nil, slot = nil }
+        anchor = nil, slot = nil, epoch = nil }
 FN.sbzBoxHit = function(ax, ay, aw, ah, bx, by, bw, bh)
   local ox = math.min(ax + aw / 2, bx + bw / 2) - math.max(ax - aw / 2, bx - bw / 2)
   local oy = math.min(ay + ah / 2, by + bh / 2) - math.max(ay - ah / 2, by - bh / 2)
@@ -4345,6 +4386,21 @@ FN.settleBtnShouldShow = function()
 end
 FN.settleBtnRender = function()
   if not (SBZ.R and SKV and SKV.list[1] and SKV.list[1].S) then return end
+  -- 🔴 v6.50（用户 2026-11-29 试玩反馈⑤「游玩结束回到主页，绿色结算按键消失了，但是其实可以
+  -- 点击」）：本引擎 **DrawOrder 只认创建顺序**（main.lua:2498 早已实测：SetAsLastSibling 是
+  -- 空操作，所以 render.lua 的 R.raise 在这里没用）。`SBZ.R` 是开机就创建的实例，键体在
+  -- 第一次 apply 时就建好了；之后回主页会**重建整套菜单层**（buildMenuCards → TITLEV.open），
+  -- 新卡片/底板建在键体之后 ⇒ 压住键体，而热区在 touch 层照收点击 ⇒ 正是"看不见但能点"。
+  -- 修法：菜单重建一次就把键体**销毁重建一次**（MS_EPOCH 由 buildMenuCards 递增），让它的创建
+  -- 顺序排在菜单之后。只在 epoch 变化时做，平时仍走 apply 的字段级 diff，不闪。
+  local ep = MS_EPOCH or 0
+  if SBZ.epoch ~= ep then
+    SBZ.epoch = ep
+    if SBZ.live then
+      SBZ.R.clear()
+      SBZ.live, SBZ.sig = false, nil
+    end
+  end
   if not FN.settleBtnShouldShow() then
     if SBZ.live then
       SBZ.R.clear()

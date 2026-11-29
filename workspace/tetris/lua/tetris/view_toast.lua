@@ -91,6 +91,11 @@ function M.slide(phase, t, h)
     local p = math.min(1, math.max(0, (tonumber(t) or 0) / M.TIME.outT))
     return p * p * H                                      -- 二次缓入（越走越快）
   end
+  -- 🔴 v6.50（用户 2026-11-29 试玩反馈①「悬停一会然后上移之后，本应该消失，但是又卡住停一会」）：
+  -- 这里原来一律 return 0 ⇒ `out` 结束进入 `gap`（0.3s 空档）时，位移从 H **跳回 0**，
+  -- 也就是卡片上滑出场后又整张回到静止位停 0.3s，然后才被 clear —— 用户看到的「卡住」。
+  -- gap 与 idle 都属于「本帧不该看见」，必须停在画布外。
+  if phase == 'gap' or phase == 'idle' then return H end
   return 0
 end
 

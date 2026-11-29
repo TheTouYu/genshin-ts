@@ -529,6 +529,15 @@ M.new = function(spec)
     -- 而且与对局屏的「角色 / 说明」导航键同位置（同一个心智模型）。
     local ex = -(halfW - EN.exInset)
     local ey = (device == 'mobile') and (halfH - EN.eyMobileInset) or EN.eyPc
+    -- 🔴 v6.50（用户 2026-11-29 试玩反馈④「移动端布局又没检查到，重叠了」）：
+    -- 入口卡的 y 只按画布高算（halfH - 198），而四张模式卡是**固定设计坐标**（M.CARD.rows 的
+    -- ±104，按 900 高设计）。20:9 / 16:9 画布的设计空间只有 720 高 ⇒ halfH=360、入口卡落到 162，
+    -- 正好压住顶排模式卡（54..154 的卡面）：2400×1080 出图实锤「角色档案」盖住「1 休闲」左端、
+    -- 「说明」盖住「3 双人对战」右端（两项都是 clickable，会互相抢点击）。
+    -- 判据：入口卡的**下缘**不许低于顶排模式卡的上缘 + 10。PC（900 高）算出来 floor=208 < 242，
+    -- 位置不变；竖高画布才生效。
+    local entryFloor = M.CARD.rows[1][2] + M.CARD.pillH / 2 + EN.roster.h / 2 + 10
+    if ey < entryFloor then ey = entryFloor end
     local hx = halfW - EN.exInset      -- 说明：右上角（原来是 ex + helpDx，跟着角色卡往右排）
     local entryFill = K.over(wall, gold, 0.12)      -- controls.lua PRESET.gold.base
 

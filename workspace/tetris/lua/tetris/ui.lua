@@ -929,7 +929,14 @@ M.new = function(spec)
     placePill(b.edge, x, y)
     placePill(b.bg, x, y)
     if b.txt then
-      tryCall(b.txt, 'SetSizeDelta', w, h)
+      -- 🔴 v6.50（用户 2026-11-29 试玩反馈⑤「这个按钮变长了」）：
+      -- 以前文字框按**计划矩形**（可能已被 phone 的 S 放大）SetSizeDelta，而胶囊是创建时的
+      -- 原尺寸（116×56 之类）⇒ 文字框比可见胶囊宽一档（2400×1080 实测 ptnhome=174×84 vs
+      -- 胶囊 116×56）。模拟器里文字框底色是透明的所以看不出来；真机/某些模板下 textbox 自带
+      -- 底色或描边，就会露出一颗比胶囊更大的形状（且它跟随 b.label 变化，看起来就是"按钮变长"）。
+      -- 规矩：**可见部分一律按胶囊自己的尺寸**（b.w/b.h，建键时定死），只有热区跟计划矩形走
+      -- （手机上触屏目标大一圈是好事，但不能影响画出来的东西）。
+      tryCall(b.txt, 'SetSizeDelta', b.w or w, b.h or h)
       tryCall(b.txt, 'SetAnchoredPosition', x, y)
       if b.label then pcall(function() b.txt.text = b.label end) end
     end
