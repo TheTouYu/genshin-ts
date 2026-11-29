@@ -55,7 +55,7 @@ end
 -- edge=26：卡顶离画布上缘要留得能"看出来"——14 在出图上跟画布边糊成一片（v6.49 实测）；
 -- topClear=60：顶栏「结算」键占 16..50（高 34），卡顶必须在 56 以外，否则窄画布上盖住它。
 M.GEO = { w = 560, h = 92, edge = 26, topClear = 60, padX = 28, accentW = 6, accentGap = 22,
-  titleDy = 22, nameDy = -14, rarInset = 34 }
+  titleDy = 22, nameDy = -14, rarInset = 34, radius = 18 }
 
 -- 动效时长（秒）；gap 是两张卡之间的空档
 M.TIME = { inT = 0.25, holdT = 2.2, outT = 0.35, gapT = 0.3 }
@@ -149,9 +149,11 @@ M.new = function(spec)
     local out = {}
     local function push(list) for i = 1, #list do out[#out + 1] = list[i] end end
 
-    -- 卡面（胶囊：中段矩形 + 左右半圆）
-    push(K.pill { key = 'achCard', x = x, y = y, w = LY.w, h = LY.h, color = R.fill,
-      layer = M.LAYER.card })
+    -- 卡面（圆角矩形：中段横条 + 左右竖条 + 四角圆，共 7 节点）。
+    -- 早先用 K.pill（两端半圆）⇒ 卡是"药丸"形；用户反馈「圆角好看一点」后改成 rrect，
+    -- 圆角半径 18（缩放后 18k），视觉上是卡片而不是胶囊。
+    push(K.rrect { key = 'achCard', x = x, y = y, w = LY.w, h = LY.h, r = M.GEO.radius * k,
+      color = R.fill, layer = M.LAYER.card })
 
     -- 左强调条（稀有度色；纯色不透明）。两条踩过的坑都记在这：
     --   ① 别带 image 字段 —— 纯色块只写 tpl='cell' + color（同 `view_board.lua:61-64`），

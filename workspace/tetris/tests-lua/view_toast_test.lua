@@ -2,7 +2,7 @@
   tests-lua/view_toast_test.lua —— 成就通知卡（view_toast.lua）的 headless 断言（v6.49）
   跑法：node scripts/py.mjs workspace/tetris/tests-lua/run_l0_win.py --only view_toast
   守五件事：
-    ① 节点数恒定（7 个）——入场/停留/退场/不同稀有度/不同条目之间都不能变，
+    ① 节点数恒定（11 个：圆角卡 7 + 强调条 1 + 三行字 3）——入场/停留/退场/不同稀有度/不同条目之间都不能变，
        否则 render.apply 会销毁重建，动效会闪；
     ② lint 0 issue（层名、位置、尺寸都在合法面内）；
     ③ 文案来自 copy.M.ACH（名称/稀有度标签/极致标题），未知 id 也要出卡而不是空卡；
@@ -46,7 +46,7 @@ for _, dev in ipairs({ 'pc', 'mobile' }) do
     end
   end
   ok(bad == nil, 'A1 ' .. dev .. ' 三阶段 × 七条目之间节点数恒定（' .. tostring(n0) .. ' 个）', bad)
-  ok(n0 == 7, 'A2 ' .. dev .. ' 节点数 = 7（胶囊 3 + 强调条 1 + 三行字 3）', tostring(n0))
+  ok(n0 == 11, 'A2 ' .. dev .. ' 节点数 = 11（圆角卡 7 + 强调条 1 + 三行字 3）', tostring(n0))
   ok(lintBad == nil, 'A3 ' .. dev .. ' lint 0 issue', lintBad)
 end
 
