@@ -140,7 +140,7 @@ M.ENTRY = {
 }
 
 -- 品牌标（画布左上）与版本水印（画布右下）
-M.SUB = { text = 'TEYVAT SKY · 四元素街机', w = 390, h = 34, font = 16, xInset = 210, yInset = 72 }
+M.SUB = { text = 'TEYVAT SKY · 四元素街机', w = 330, h = 28, font = 13, xInset = 178, yInset = 36 }
 M.TAG = { w = 220, h = 25, font = 13, xInset = 120, yInset = 16, text = 'v6 · tetris' }
 
 -- 旅行者手记（一行；轮播是状态，交接线方按帧号换 noteIdx）

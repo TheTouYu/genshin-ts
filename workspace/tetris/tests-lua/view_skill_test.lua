@@ -209,33 +209,12 @@ do
     (issS[1] or issS2[1]) and ((issS[1] or issS2[1]).key .. ':' .. (issS[1] or issS2[1]).msg))
 end
 
-print('== G. v6.46 用时胶囊（只读）+ v6.45 全局结算键（S.settleBtn）==')
+print('== G. v6.48 用时胶囊已删除 + v6.45 全局结算键（S.settleBtn）==')
 do
-  local function tm(extra)
-    local o = { canvas = { 1600, 900 }, device = 'pc', anchor = { x = -570, y = 339 }, playT = 20 }
-    if extra then for k, v in pairs(extra) do o[k] = v end end
-    return S.time(o)
-  end
-  local w1 = tm()
-  ok(#w1 == 4 and get(w1, 'tmTxt').text == '进关 0:20', 'G1 只读胶囊：4 个节点（pill 3 + text 1），只报进关用时')
-  ok(get(w1, 'tmTxt') and not get(w1, 'tmBtnHit') and not get(w1, 'tmPillHit'),
-    'G2 没有任何热区（v6.46 单一入口：胶囊不可点，结算只在全局结算键上）')
-  local leak = nil
-  for _, n in ipairs(w1) do
-    if n.text and n.text:find('结算') then leak = n.key .. ':' .. n.text end
-  end
-  ok(leak == nil, 'G3 胶囊文案不含「结算」二字（旧版这里就是第二颗结算按钮）', leak)
+  ok(S.time == nil and S.timeLayout == nil,
+    'G1 局内「进关 0:07」胶囊已整个删除（用户 2026-11-29：结算键已经报「剩 m:ss」，这颗是多出来的）')
   ok(M.fmtClock(0) == '0:00' and M.fmtClock(119.6) == '2:00' and M.fmtClock(3725) == '62:05',
-    'G4 fmtClock 四舍五入到秒')
-  local iss = V.lint(w1)
-  ok(#iss == 0, 'G5 胶囊 lint 0 issue', iss[1] and (iss[1].key .. ':' .. iss[1].msg))
-  ok(get(tm({ playT = 0 }), 'tmTxt').text == '进关 0:00', 'G6 开局 0:00')
-  local m2 = tm({ device = 'mobile', scale = 1.5 })
-  ok(get(m2, 'tmTxt').font == 21 and get(m2, 'tmTxt').pos[1] == -570
-    and get(m2, 'tmPillB').size[1] == (200 - 30) * 1.5,
-    'G7 手机随 S=1.5 放大：字号 14→21、胶囊宽 170→255，位置仍由 anchor 给')
-  ok(get(w1, 'tmTxt').pos[1] == -570 and get(w1, 'tmTxt').pos[2] == 339, 'G8 位置 = anchor（画布坐标）')
-
+    'G4 fmtClock 四舍五入到秒（结算键文案仍在用）')
   -- ===== G10+ 全局结算键 =====
   local function sb(extra)
     local o = { canvas = { 1600, 900 }, device = 'pc', anchor = { x = 706, y = 300 }, state = 'wait',

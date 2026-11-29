@@ -331,41 +331,15 @@ M.new = function(spec)
   -- ===== v6.38 用时区 → v6.46 只读用时胶囊 =====
   -- v6.38 时它是「可点的结算入口」（wait/ready/armed/early 四态、K.button 五个节点）。
   -- v6.46 起**它不再是入口**：结算统一收到全局结算键 `S.settleBtn`（下一节），
-  -- 这里退回纯读数（K.pill 3 + K.text 1 = 4 个节点，无热区）。
+  -- v6.48 再把**读数本身**也删了（用户 2026-11-29：结算键已经报「剩 m:ss」，这颗「进关 0:07」是多出来的）。
   -- 用户原话（2026-11-29）：「我要你做一个很小的修改，修改 ui，结果你原来的没有移除，
   -- 测试直接出现了多个结算」——加新入口而不下架旧入口，等于把一颗按钮变成两颗。
-  M.TIME = { w = 200, h = 30, font = 14, minT = 60 }
+  M.TIME = { minT = 60 }
   -- 全局结算键（v6.45）：常驻在右上角导航键下方，任何屏都在、都能点。
   M.SETTLE_KEY = { w = 170, h = 34, font = 15 }
   M.fmtClock = function(sec)
     sec = math.max(0, math.floor((tonumber(sec) or 0) + 0.5))
     return string.format('%d:%02d', sec // 60, sec % 60)
-  end
-  S.timeLayout = function(device, scale, anchor)
-    local k = (device == 'mobile') and (scale or 1) or 1
-    local a = anchor or { x = 0, y = 0 }
-    local function f(d)
-      local r = math.floor(d * k + 0.5)
-      if r < 12 then r = 12 end
-      return r
-    end
-    return { x = a.x, y = a.y, w = M.TIME.w * k, h = M.TIME.h * k, k = k, f = f }
-  end
-  S.time = function(o)
-    o = o or {}
-    local W = (o.canvas or { 1600, 900 })[1] or 1600
-    local dev = (o.device == 'mobile') and 'mobile' or 'pc'
-    local LY = S.timeLayout(dev, o.scale, o.anchor)
-    local playT = tonumber(o.playT) or 0
-    local out = {}
-    local pill = K.pill { key = 'tmPill', x = LY.x, y = LY.y, w = LY.w, h = LY.h,
-      color = COL.chip, layer = M.LAYER.shape }
-    for i = 1, #pill do out[#out + 1] = pill[i] end
-    out[#out + 1] = K.text { key = 'tmTxt', x = LY.x, y = LY.y, w = LY.w, h = LY.h,
-      text = '进关 ' .. M.fmtClock(playT), font = LY.f(M.TIME.font), color = COL.ink,
-      layer = M.LAYER.text }
-    S.lastTimeLayout = LY
-    return out
   end
 
   -- ===== v6.45 全局结算键 =====

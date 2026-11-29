@@ -197,7 +197,15 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ③ 顺带修一个真 bug：`FN.settleBtnAnchor` 以前自己读 `CANVAS_W or 1600`，出图时 CANVAS_W 还没赋值
 --      ⇒ 位置按 1600×900 算、键按真实画布画（2400×1080 上压住「回主页」34%）；现在由 render 传入 W/H。
 --      另外 `UI4.cur` 在对局屏上仍报 'menu'，不能用它判屏 —— 改用 `guideStage == 0` 判「在标题菜单」。
-BUILD_TAG = 'v6.47'
+-- v6.48（2026-11-29 21:4x，用户两张截图批注）：
+--   ①「这个不是多出来的吗？之前做的结算删除呀」⇒ 删掉局内那颗 `进关 0:07` 读数胶囊（整个用时区）：
+--      `view_skill.S.time` / `S.timeLayout` / `main.FN.timeAnchor` / `FN.timeZoneRender` 连装配块与每帧调用全删，
+--      `TMZ` 只留闸门用的 `{clock, earlyT, armT, homeArmT}`。理由：结算键已经直接报「剩 m:ss」，
+--      再挂一颗「进关 m:ss」既重复又像残留入口（v6.46 把它降级成读数，但用户看到的就是"多出来的"）。
+--   ②「明显重叠，为什么不移动上去，你的审美呢」+「明显改小一点好看」⇒ 标题屏品牌副标题
+--      `TEYVAT SKY · 四元素街机`（`view_title.M.SUB`）从行 69..111 挪到 24..52 并缩小（font 16→13），
+--      与「角色档案」卡（行 93 起）完全脱开。
+BUILD_TAG = 'v6.48'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -4149,8 +4157,7 @@ end
 --   · PLAYT.t    = 进关卡后的总时长（任何屏都走，含主菜单 / 说明页 / 结算页）
 --   · PLAYT.playT = 真正在打的那部分（时停 / 浮层 / 终局不计），只用于显示「对局用时」
 PLAYT = { t = 0, playT = 0 }
-TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, R = nil,
-  ui = { hover = false, down = false }, sig = nil, live = false, anchor = nil, on = nil, audited = false }
+TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0 }
 
 -- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」⇒ 闸门 120 → 60 秒，
 -- 并且所有"能不能结算"的文案都改成**直接报剩余秒数**（剩 m:ss / 还剩 m:ss），玩家不做减法。
@@ -4262,58 +4269,6 @@ FN.homeRequest = function(via)
   return 'armed'
 end
 
--- ===== 用时区：放哪（按布局现算，不写死坐标）=====
---   PC / 手机单盘：左栏「战况行」与左上「角色」键之间的空带（同一列）
---   手机双盘：右栏「下一个」标签下方（左栏那点空带只有 20px，放不下）
-FN.timeAnchor = function()
-  local okP, p = pcall(function() return FN.U.plan('game') end)
-  if not (okP and p and p.text and p.text.hud) then return nil end
-  local hud, nav = p.text.hud, (p.nav or {})
-  if IS_MOBILE and p.dual then
-    local hn = p.text.hudNext
-    if hn then return { x = hn.x, y = hn.y - 62 * (p.scale or 1) } end
-    return nil
-  end
-  local roster
-  for i = 1, #nav do
-    if nav[i].id == 'roster' then roster = nav[i] end
-  end
-  if roster and roster.y > hud.y then
-    local gap = (roster.y - roster.h / 2) - (hud.y + hud.h / 2)
-    if gap >= 30 then return { x = hud.x, y = (hud.y + hud.h / 2 + roster.y - roster.h / 2) / 2 } end
-  end
-  return { x = hud.x, y = hud.y + hud.h / 2 + 20 }
-end
-
-FN.timeZoneRender = function()
-  if not (TMZ.R and SKV and SKV.list[1] and SKV.list[1].S) then return end
-  local show = (guideStage == 1) and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
-    and not (SETTLEV and SETTLEV.live) and G[1] and not G[1].gameOver
-  if not show then
-    if TMZ.live then
-      TMZ.R.clear()
-      TMZ.live, TMZ.sig = false, nil
-    end
-    return
-  end
-  local W, H = CANVAS_W or 1600, CANVAS_H or 900
-  local mobile = IS_MOBILE and true or false
-  -- v6.46：胶囊是纯读数（不再点亮/悬停/二段确认），签名里只留真正会变的东西
-  local sig = table.concat({ SKV.M.fmtClock(PLAYT.t),
-    tostring(W) .. 'x' .. tostring(H), tostring(mobile), tostring(G[2] ~= nil) }, '|')
-  if sig == TMZ.sig then return end
-  TMZ.sig = sig
-  local anchor = FN.timeAnchor() or TMZ.anchor or { x = 0, y = 300 }
-  TMZ.anchor = anchor
-  local S1 = SKV.list[1].S
-  local nodes = S1.time {
-    canvas = { W, H }, device = mobile and 'mobile' or 'pc',
-    scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
-    anchor = anchor, playT = PLAYT.t,
-  }
-  TMZ.R.apply(nodes)
-  TMZ.live = true
-end
 -- @region time-settle (writer: lead) END
 
 -- @region settle-entry BEGIN (writer: lead)
@@ -5735,15 +5690,6 @@ function OnStart()
   else
     print('v6 skill zone MISSING: view_skill / view_kit（对局屏不出纳西妲技能区）')
   end
-  -- v6.38 用时区 → v6.46 纯读数胶囊：自己一个 render 实例（4 个节点，K.pill 3 + K.text 1）
-  -- v6.46 起**没有光标回调、没有热区**：结算入口统一交给下面的 SBZ 全局结算键，
-  -- 否则局内屏会出现两颗都能结算的按钮（用户 2026-11-29 批评「多个结算」）。
-  if TMZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
-    TMZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
-    print('v6 time readout assembled')
-  else
-    print('v6 time zone MISSING（对局屏不出用时区）')
-  end
   -- v6.45 全局结算键：再一个 render 实例（与用时区互不影响；任何屏都在，位置由候选位扫描决定）
   if SBZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
     SBZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
@@ -6601,7 +6547,6 @@ function OnUpdate(dt)
   if FN.skillZoneRender then pcall(FN.skillZoneRender) end
   -- v6.38：用时区（走时 / 收提示 / 收二段确认 + 按状态出描述）
   if FN.timeTick then pcall(FN.timeTick, d) end
-  if FN.timeZoneRender then pcall(FN.timeZoneRender) end
   if FN.settleBtnRender then pcall(FN.settleBtnRender) end
   -- v6.38：技能计时按席位各走各的（冷却 / 能量 / 天赋计时器 / 到期效果）。
   -- 到期效果的落点 = 该席位自己的盘（以前派发给上一帧留下的任意盘 g）。
