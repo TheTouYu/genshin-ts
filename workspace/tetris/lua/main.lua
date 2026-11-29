@@ -162,7 +162,15 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --      客户端 print 不进 Beyond_Debug_Log，这是唯一能证明推送真的到达客户端的取证手段。
 -- 服务端记账口径也改了：座位号缺失时**不再房间共享**，只有场上恰好 1 人才记（`ach-single`），
 -- 多人时只打 `ach-noseat` 不记账（宁可丢一次，不错记给队友）。
-BUILD_TAG = 'v6.43'
+-- v6.44（2026-11-29 20:3x 试玩后，纯取证版本）：v6.43 的日志证明路线②有效——
+-- `push-ack` ×2（两个客户端都收到推送）、`ach-seat` ×18（座位号每次都能还原成在场玩家）、
+-- `seat-tick` ×11，零 `ach-fallback`/`ach-noseat`。但用户反馈「两端触发的成就不一样」，
+-- 于是加两个**只打点不改逻辑**的探针（文本日志就能还原，不必等执行帧）：
+--   ① ack 的 delta 改成**本机缓存的座位号**（原来固定 1）⇒ 两个 ack 的 delta 是否不同，
+--      可直接判定「发送客户端脚本信号」是按玩家派发还是广播；
+--   ② 每次落账后打两条：`ach2`..`ach6`（哪个成就）+ `p5`/`p1`（记到了哪个座位号）。
+-- 判据：手机操作、PC 空转时，日志应全是 `p1`；出现 `p5` = 该事件被记到了 PC 头上。
+BUILD_TAG = 'v6.44'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -904,8 +912,11 @@ local function onSeatPushed(signalName, params)
     print('seat pushed=' .. tostring(SEAT.value) .. ' from=' .. tostring(signalName))
     -- v6.43：收到就给服务端回一条 ack（用成就信号的 id=98 哨兵，不占新信号）。
     -- 客户端 print 不进 Beyond_Debug_Log，这是唯一能证明「定向推送真的到了客户端」的取证手段。
+    -- v6.44：ack 的 delta 带**本客户端缓存的座位号**（原来固定 1）——
+    -- 两个客户端的 ack delta 若不同 ⇒ 推送是按玩家派的（各自拿到自己那份）；
+    -- 若相同 ⇒ 推送是广播的（于是所有人都缓存到同一个座位号，那就是串号的根因）。
     if first and FN.achPost then
-      FN.achPost(98, 1, false)
+      FN.achPost(98, SEAT.value, false)
     end
   end
 end

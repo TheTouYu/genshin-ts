@@ -179,6 +179,26 @@ const graph = g
       f.equal(achId, SEAT_ACK_ID),
       () => {
         f.printString('push-ack')
+        // v6.44 诊断：ack 的 delta 现在携带**客户端缓存的座位号**（v6.43 传的是常数 1）。
+        // 判据：两个 ack 的 delta 不同（如 d5 与 d1）⇒ 每个客户端只收到「发给自己」的推送；
+        //       两个 delta 相同 ⇒ 推送被广播给所有客户端，大家缓存到的是同一个座位号（那就是串号的根因）。
+        f.doubleBranch(
+          f.equal(achDelta, 5n),
+          () => {
+            f.printString('ack-d5')
+          },
+          () => {
+            f.doubleBranch(
+              f.equal(achDelta, 1n),
+              () => {
+                f.printString('ack-d1')
+              },
+              () => {
+                f.printString('ack-dx')
+              }
+            )
+          }
+        )
       },
       () => {
         const who = f.queryEntityByGuid(f.getPlayerGuidByPlayerId(evt.params.seat))
@@ -187,6 +207,67 @@ const graph = g
           () => {
             f.changeAchievementProgressTally(who, achId, achDelta)
             f.printString('ach-seat')
+            // v6.44 诊断：把「哪个成就」与「记到了哪个座位」拆成两条独立打点，文本日志就能还原。
+            // 先打成就序号（ach2..ach6 = 该篇成就表里的序号；1 是极致成就，不发）；
+            // 再打座位（p5 = PC 端玩家序号 5，p1 = 移动端 1；来自 2026-11-29 18:44 日志实测）。
+            f.doubleBranch(
+              f.equal(achId, 2n),
+              () => {
+                f.printString('ach2')
+              },
+              () => {
+                f.doubleBranch(
+                  f.equal(achId, 3n),
+                  () => {
+                    f.printString('ach3')
+                  },
+                  () => {
+                    f.doubleBranch(
+                      f.equal(achId, 4n),
+                      () => {
+                        f.printString('ach4')
+                      },
+                      () => {
+                        f.doubleBranch(
+                          f.equal(achId, 5n),
+                          () => {
+                            f.printString('ach5')
+                          },
+                          () => {
+                            f.doubleBranch(
+                              f.equal(achId, 6n),
+                              () => {
+                                f.printString('ach6')
+                              },
+                              () => {
+                                f.printString('ach?')
+                              }
+                            )
+                          }
+                        )
+                      }
+                    )
+                  }
+                )
+              }
+            )
+            f.doubleBranch(
+              f.equal(evt.params.seat, 5n),
+              () => {
+                f.printString('p5')
+              },
+              () => {
+                f.doubleBranch(
+                  f.equal(evt.params.seat, 1n),
+                  () => {
+                    f.printString('p1')
+                  },
+                  () => {
+                    f.printString('p?')
+                  }
+                )
+              }
+            )
           },
           () => {
             const players = f.getListOfPlayerEntitiesOnTheField()
