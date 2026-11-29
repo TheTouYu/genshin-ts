@@ -78,23 +78,23 @@ end
 print('== C. 三态读数 ==')
 do
   local ready = build('pc')
-  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmb1')) and parked(get(ready, 'skTick1'))
+  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmbArch')) and parked(get(ready, 'skDot1'))
     and not parked(get(ready, 'skGlow1')) and get(ready, 'skStatus').text == '所闻遍计 · 就绪'
     and get(ready, 'skBarFill').size[1] == 116 and get(ready, 'skKeyKT').text == 'Z',
-    'C1 就绪：星图标在、刻度收起、发光在、状态行「所闻遍计 · 就绪」、状态条满格、徽标 Z')
+    'C1 就绪：徽记在、外圈点收起、发光在、状态行「所闻遍计 · 就绪」、状态条满格、徽标 Z')
   local function litCount(nodes, st)
-    local litCol = (st == 'take') and M.C(255, 196, 255, 150) or M.C(255, 150, 226, 104)
+    local litCol = (st == 'take') and M.C(255, 236, 186, 232) or M.C(255, 126, 226, 176)
     local n = 0
-    for i = 1, M.TICKS do if get(nodes, 'skTick' .. i).color == litCol then n = n + 1 end end
+    for i = 1, M.DOTS do if get(nodes, 'skDot' .. i).color == litCol then n = n + 1 end end
     return n
   end
   local cd = build('pc', nil, nil, { state = 'cd', cdLeft = 9, cdTotal = 18 })
   local lit = litCount(cd, 'cd')
-  local half = math.floor(M.TICKS * 0.5 + 0.5)     -- v6.50：刻度 12 → 16 段，一半 = 8 段
-  ok(get(cd, 'skBtnT').text == '9.0' and lit == half and parked(get(cd, 'skEmb1')) and parked(get(cd, 'skGlow1'))
+  local half = math.floor(M.DOTS * 0.5 + 0.5)       -- v6.50 三轮：20 颗圆点，一半 = 10 颗
+  ok(get(cd, 'skBtnT').text == '9.0' and lit == half and parked(get(cd, 'skEmbArch')) and parked(get(cd, 'skGlow1'))
     and get(cd, 'skStatus').text == '所闻遍计 · 冷却 9.0 秒'
     and math.floor(get(cd, 'skBarFill').size[1] + 0.5) == 58,
-    'C2 冷却 9/18：数字 9.0、刻度亮一半（' .. half .. ' 段）、徽记与发光收起、状态行与状态条同步')
+    'C2 冷却 9/18：数字 9.0、圆点亮一半（' .. half .. ' 颗）、徽记与发光收起、状态行与状态条同步')
   local take = build('pc', nil, nil, { state = 'take', takeLeft = 5, takeTotal = 10, tierName = '标准' })
   lit = litCount(take, 'take')
   ok(get(take, 'skBtnT').text == '5.0' and lit == half and get(take, 'skStatus').text == '标准代打 · 还剩 5.0 秒'

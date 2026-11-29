@@ -3896,10 +3896,13 @@ FN.skillCastOn = function(slot, seat)
     FN.takeTint(seat, true)
     -- v6.50（用户 2026-11-29 反馈⑥ 图⑧「释放整个过程中用这个特效包裹玩家操作的屏幕边框」）：
     -- 原来只有 1 秒的施放瞬间闪光（skillFeedback 里），代打 6 秒的后半段什么都没有；
-    -- 这里按代打时长再点一次边缘光，让整段都被草神的绿框裹住（+0.35 留淡出余量）。
+    -- 这里按代打时长再点一次结界框，让整段都被草神的绿框裹住（+0.35 留淡出余量）。
+    -- v6.51 重做（用户 2026-11-30：「就一个普通的绿色边框，仔细看原始的六个素材」）：改用
+    -- fx.bedGlow —— 四角花 + 每边「点→点→细线」的古典结界框，按素材 r8 的形状，而不是 4 条粗边。
     do
       local FXU2 = FN.fxInit()
-      if FXU2 and FXU2.edgeGlow then pcall(FXU2.edgeGlow, role, dur + 0.35, 3) end
+      if FXU2 and FXU2.bedGlow then pcall(FXU2.bedGlow, role, dur + 0.35)
+      elseif FXU2 and FXU2.edgeGlow then pcall(FXU2.edgeGlow, role, dur + 0.35, 2) end
     end
     -- v6.39 成就「小草神的援手」：纳西妲接管**真的开始**的那一刻（不是按键、也不是施放失败）
     if FN.achPost then FN.achPost(FN.achId.TAKE, 1, true) end

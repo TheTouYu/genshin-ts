@@ -23,7 +23,8 @@ local M = {}
 M.VERSION = 'v6.37-skill'
 
 M.LAYER = { shape = 'hud', text = 'hud', hit = 'touch' }   -- 语义层号来自 view_layers
-M.TICKS = 16                                                -- 外圈刻度环的格数（v6.50：12→16 段细条）
+M.TICKS = 16                                                -- 保留：旧刻度格数（v6.50 三轮起外圈改用 M.DOTS 圆点）
+M.DOTS = 20                                                 -- 外圈进度圆点颗数（照素材 图⑥ 的圆环；实测 20 颗 ⌀5k 在 ⌀88 键上刚好连成环）
 
 local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
 M.C = C
@@ -52,54 +53,60 @@ M.COLOR = {
 -- v6.50：原版 Q 徽记的**图元拟合数据**（.scratch/tetris/icon5-4x.png 官方图标 4x → 18x15 网格 → 横向合并）
 -- 每行 {x, y, w}：x/y 为徽记框内归一化坐标（-0.5..0.5 / 0.5..-0.5），w 为宽度占比；行高 = 1/15。
 M.EMB = {
-  { 0.0000, 0.4667, 0.1111 },
-  { 0.0000, 0.4000, 0.3333 },
-  { 0.0000, 0.3333, 0.4444 },
-  { 0.0000, 0.2667, 0.5556 },
-  { 0.0000, 0.2000, 0.6667 },
-  { 0.0000, 0.1333, 0.7778 },
-  { -0.2222, 0.0667, 0.3333 },
-  { 0.1944, 0.0667, 0.3889 },
-  { -0.3889, 0.0000, 0.1111 },
-  { -0.2222, 0.0000, 0.1111 },
-  { 0.0000, 0.0000, 0.2222 },
-  { 0.2222, 0.0000, 0.1111 },
-  { 0.3611, 0.0000, 0.0556 },
-  { -0.3889, -0.0667, 0.1111 },
-  { -0.2222, -0.0667, 0.1111 },
-  { -0.0833, -0.0667, 0.0556 },
-  { 0.0833, -0.0667, 0.0556 },
-  { 0.2222, -0.0667, 0.1111 },
-  { 0.3889, -0.0667, 0.1111 },
-  { -0.3333, -0.1333, 0.2222 },
-  { 0.0000, -0.1333, 0.3333 },
-  { 0.3333, -0.1333, 0.2222 },
-  { -0.4167, -0.3333, 0.0556 },
-  { 0.3889, -0.3333, 0.1111 },
-  { -0.4167, -0.4000, 0.1667 },
-  { 0.4167, -0.4000, 0.1667 },
-  { 0.4167, -0.4667, 0.0556 },
+  { -0.1458, 0.2368, 0.0417, 0.4211 },
+  { 0.0000, 0.2895, 0.1667, 0.3158 },
+  { 0.1458, 0.2368, 0.0417, 0.4211 },
+  { -0.1875, 0.1579, 0.0417, 0.4737 },
+  { -0.1042, 0.2105, 0.0417, 0.3684 },
+  { 0.1042, 0.2105, 0.0417, 0.3684 },
+  { 0.1875, 0.1579, 0.0417, 0.4737 },
+  { -0.2292, 0.1316, 0.0417, 0.4211 },
+  { 0.2292, 0.1316, 0.0417, 0.4211 },
+  { -0.2708, 0.0526, 0.0417, 0.4737 },
+  { 0.2708, 0.1842, 0.0417, 0.2105 },
+  { -0.3125, 0.1579, 0.0417, 0.1579 },
+  { 0.3125, 0.1579, 0.0417, 0.1579 },
+  { -0.3542, 0.1316, 0.0417, 0.1053 },
+  { 0.3542, 0.1316, 0.0417, 0.1053 },
+  { -0.3958, -0.0263, 0.0417, 0.3158 },
+  { -0.0625, 0.1053, 0.0417, 0.0526 },
+  { 0.0625, 0.1053, 0.0417, 0.0526 },
+  { 0.3958, -0.0263, 0.0417, 0.3158 },
+  { 0.0208, 0.0263, 0.0417, 0.1053 },
+  { -0.3542, 0.0000, 0.0417, 0.0526 },
+  { -0.0417, 0.0000, 0.0833, 0.0526 },
+  { 0.0625, -0.0789, 0.0417, 0.2105 },
+  { 0.2708, -0.0789, 0.0417, 0.2105 },
+  { 0.3542, -0.0789, 0.0417, 0.2105 },
+  { -0.4375, -0.1053, 0.0417, 0.1579 },
+  { -0.0625, -0.1053, 0.0417, 0.1579 },
+  { 0.4375, -0.0789, 0.0417, 0.1053 },
+  { -0.3333, -0.1053, 0.0833, 0.0526 },
+  { -0.1250, -0.1053, 0.0833, 0.0526 },
+  { 0.1250, -0.1053, 0.0833, 0.0526 },
+  { 0.3125, -0.1053, 0.0417, 0.0526 },
+  { -0.1875, -0.1579, 0.1250, 0.0526 },
+  { 0.0000, -0.1579, 0.0833, 0.0526 },
+  { 0.1875, -0.1579, 0.1250, 0.0526 },
+  { -0.3958, -0.3947, 0.0417, 0.2105 },
+  { 0.3958, -0.3947, 0.0417, 0.2105 },
+  { -0.4583, -0.3684, 0.0833, 0.0526 },
+  { -0.3333, -0.3684, 0.0833, 0.0526 },
+  { 0.3333, -0.3684, 0.0833, 0.0526 },
+  { 0.4583, -0.3684, 0.0833, 0.0526 },
 }
-M.EMB_COLS, M.EMB_ROWS = 18, 15
+M.EMB_COLS, M.EMB_ROWS = 24, 19
 
 -- 原版拱窗/门洞的取色（比盘面更亮的绿）：同样来自 18x15 网格，只取「夹在奶油之间」的格子
-M.EMB_WIN = {
-  { -0.3056, -0.0667, 0.0556 },
-  { -0.1389, -0.0667, 0.0556 },
-  { 0.0000, -0.0667, 0.1111 },
-  { 0.1389, -0.0667, 0.0556 },
-  { 0.3056, -0.0667, 0.0556 },
-  { 0.0000, -0.2000, 0.3333 },
-  { 0.0000, -0.3333, 0.6667 },
-  { 0.0000, -0.4000, 0.5556 },
-}
+M.EMB_WIN = {}
 
 M.BTN = {
   -- v6.50：就绪态底色比原来深一档（原 150,226,104 太嫩，奶油白徽记压不住），徽记用奶油白/纯白提对比
   ready = { normal = C(255, 128, 205, 96), hover = C(255, 150, 222, 112), press = C(255, 100, 176, 76) },
   take = { normal = C(255, 78, 154, 60), hover = C(255, 98, 176, 76), press = C(255, 58, 122, 44) },
-  -- v6.50：冷却态压暗成「未充电」的深绿（原 34,46,60 太脏，像坏键；图⑥ 是暗绿盘 + 白字）
-  cd = { normal = C(255, 54, 96, 58), hover = C(255, 74, 118, 72), press = C(255, 42, 78, 46) },
+  -- v6.50 三轮：冷却盘面改成素材 图⑥ 的**近黑绿**（#06251A 系），配亮色圆环 + 白字；
+  -- 旧 54,96,58 的中深绿用户判「明显不好看」。
+  cd = { normal = C(255, 6, 37, 26), hover = C(255, 12, 52, 36), press = C(255, 4, 28, 20) },
 }
 
 -- 几何（设计单位）。PC 用画布坐标（右下角锚定）；手机用 1280×720 设计空间再整体乘缩放 S。
@@ -351,10 +358,37 @@ M.new = function(spec)
       sw * k, status, LY.f((mobile or side) and 13 or 14), statusCol)
 
     -- ===== ② 圆形技能键（官方 E/Q 样式）=====
+    -- v6.50 三轮重做（用户口径「照素材做」）：盘面自绘 + **水位从下往上灌**（图⑦的实证特征）
+    -- + 外圈进度改成 **20 颗圆点**（图⑥的圆环，不要径向细条）+ 配色全部取自官方素材采样：
+    --   空(图③)#3F4A22 / 充能底(图⑦)#1A7450 / 液面#47AF55 / 满(图⑤)#67D23B + 奶油#FFFFD8 / 冷却(图⑥)#06251A
     local ui = o.ui or {}
     local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
     local lift = (uist == 'hover') and 4 * k or ((uist == 'press') and (-2 * k) or 0)
     local bx, by, d = cx, LY.btnY + lift, LY.d
+    local rad = d / 2
+    local cols = M.BTN[st]
+    -- 三色：盘面 / 徽记 / 液体（+ 液面亮线）。
+    -- v6.51 用户口径（2026-11-30）：「满充能之前，颜色是很浅很淡的」——所以 0~99% 走**浅色盘**
+    -- （空：几乎白绿的玻璃；中段：淡薄荷），只有满格才跳到素材图⑤ 的鲜黄绿 + 奶油徽记。
+    -- 液体比盘面深一档，水位线用近白，保证"水位在涨"一眼可见。
+    local C_DISC0, C_DISC1 = C(255, 233, 244, 233), C(255, 193, 230, 203)
+    local C_LIQ0, C_LIQ1 = C(255, 158, 219, 176), C(255, 96, 196, 122)
+    local C_GLY0, C_GLY1 = C(255, 138, 176, 152), C(255, 30, 92, 62)
+    local discCol, glyphCol, liqCol, lineCol
+    if chg and st == 'ready' then
+      if full then
+        discCol, glyphCol = C(255, 103, 210, 59), C(255, 255, 250, 214)
+        liqCol, lineCol = C(255, 96, 196, 74), C(255, 240, 255, 224)
+      else
+        discCol = mix(C_DISC0, C_DISC1, enRatio)
+        glyphCol = mix(C_GLY0, C_GLY1, enRatio)
+        liqCol = mix(C_LIQ0, C_LIQ1, enRatio)
+        lineCol = C(255, 250, 255, 250)
+      end
+    else
+      discCol, glyphCol = cols[uist], COL.cream
+      liqCol, lineCol = discCol, discCol
+    end
     -- 发光：三圈不透明预混色（就绪；v6.38 升级提示的 2.6 秒里也亮，当作「升级了」的视觉提示）
     -- v6.50 反馈⑥：充能型按能量分档——空能量不亮（图③的暗态）、有能量微亮、满格呼吸（图⑤）。
     local glowOn = (st == 'ready') or (type(o.lvUp) == 'table')
@@ -381,63 +415,71 @@ M.new = function(spec)
       out[#out + 1] = shape('skFlashStar' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
         d * 0.085, d * 0.085, (flashK > 0) and COL.white or COL.greenL, 'fourstar', not flashOn)
     end
-    -- 外圈：就绪白边 / 代打亮绿 / 冷却浅灰；充能型空能量时外圈也压暗（图③）
-    local ringD, ringCol
-    if st == 'ready' then
-      ringD = d + 8 * k
-      ringCol = (chg and not full and enRatio <= 0.001) and C(255, 214, 222, 224) or COL.white
-    elseif st == 'take' then ringD, ringCol = d + 14 * k, C(255, 196, 255, 150)
-    else ringD, ringCol = d + 6 * k, C(255, 214, 222, 224) end
-    out[#out + 1] = shape('skRing', bx, by, ringD, ringD, ringCol, 'ring')
-    -- 键本体走工厂：胶囊（宽=高 ⇒ 正圆）+ 文字 + 热区（Enter/Exit/Down/Up/Click）
-    local cols = M.BTN[st]
+    -- 键本体走工厂：胶囊（宽=高 ⇒ 正圆）+ 文字 + 热区（Enter/Exit/Down/Up/Click）。
+    -- 顺序：壳（盘面+label+hit）→ 自绘水罐 → 水位 → 徽记 → 圆点环；label 只在非就绪态出现，不会被盖。
     local label, font = '', LY.f(34)
     if st == 'take' then label, font = one(o.takeLeft), LY.f(36)
     elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(36) end
     push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
       fill = cols[uist], ink = COL.white, layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    -- 就绪：**原版徽记复刻**（v6.50 二轮美术——用户口径「给你原版素材就是嫌现在这个丑」）。
-    -- 原版结构（见 .scratch/tetris/icon5-4x.png，纳西妲 Q 图标）：奶油白双瓣尖拱穹顶 + 中央长矛，
-    -- 穹顶下有 4 个小尖拱龛 + 中央大门洞，两端各一枚四角花饰，整体压在中绿圆盘里，盘内还有一圈亮绿细环。
-    -- 图元只有 圆/矩形/三角/四角星/五角星/圆环、没有遮罩 ⇒ 全部用「奶油白打底 + 盘面色盖出洞口」拼。
-    -- 盖色必须 = 键面色（hover/press 会换色），否则洞口会留一块异色。
-    local hid = (st ~= 'ready')
-    local glyphCol = COL.cream
-    if chg then
-      if enRatio <= 0.001 then glyphCol = mix(COL.greenD, COL.cream, 0.42)    -- 图③：未点亮，暗绿剪影
-      elseif full then glyphCol = COL.white                                    -- 图⑤：满格纯白
-      elseif flash > 0 then glyphCol = COL.white                               -- 图④：拿到瞬间提亮
-      else glyphCol = COL.cream end
+    -- ===== 水罐盘面（充能型就绪态；盖住按钮底）=====
+    if chg and st == 'ready' then
+      out[#out + 1] = shape('skDisc', bx, by, d, d, discCol, 'circle')
+      -- 水位：14 条按圆弦裁宽的横条，从盘底往上灌（图⑦的物理直觉）。满格时全部盖满。
+      local rows = 14
+      local step = (d * 0.96) / rows
+      local y0 = by - d * 0.48
+      local level = y0 + (d * 0.96) * enRatio
+      for i = 1, rows do
+        local yy = y0 + (i - 0.5) * step
+        local dy = yy - by
+        local half = math.sqrt(math.max(0, rad * rad - dy * dy)) * 0.985
+        local on = (yy <= level + 0.001) and (half > 0.6 * k)
+        out[#out + 1] = shape('skWater' .. i, bx, yy, math.max(1, half * 2), step * 1.04,
+          on and liqCol or discCol, 'rect', not on)
+      end
+      -- 水位亮线（满格时收到盘顶、并让位给亮环；空能量不画）
+      local dyL = level - by
+      local halfL = math.sqrt(math.max(0, rad * rad - dyL * dyL)) * 1.9
+      local bob = (full and 0) or (math.sin(pulse * 2 * math.pi) * 1.2 * k)
+      out[#out + 1] = shape('skWaterTop', bx, level + bob, math.max(2, halfL), 3 * k, lineCol, 'rect',
+        enRatio <= 0.001)
     end
-    local face = cols[uist]
-    -- 盘内亮环（原版那圈细绿边）：满格转白，其余时候跟着能量微微发绿
+    -- 就绪：**原版徽记**（18×15 像素拟合 + 两处图元补件）。
+    local hid = (st ~= 'ready')
+    -- 盘内亮环（原版那圈细白边，图⑤明显）：满格转白，其余时候跟着能量发绿
     out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94,
       (chg and full) and COL.white or mix(COL.greenL, COL.white, 0.25 + 0.5 * enRatio), 'ring',
       hid or not chg)
-    -- ===== 原版徽记（v4：图元拟合）=====
-    -- 数据来自官方图标（.scratch/tetris/icon5-4x.png）：cream 遮罩 → 32×26 网格 → 横向合并成 83 条色块。
-    -- 徽记框 = 键直径的 0.74 × 0.66，整体上移 0.02d；每条色块都用同一个 glyphCol（空态暗绿/常态奶油/满格纯白）。
-    local gw, gh = d * 0.74, d * 0.66
-    local cw = gw / M.EMB_COLS
-    local chh = gh / M.EMB_ROWS
-    local gcy = by + 0.02 * d
-    for i = 1, #M.EMB do
-      local r0 = M.EMB[i]
-      out[#out + 1] = shape('skEmb' .. i, bx + r0[1] * gw, gcy + r0[2] * gh,
-        r0[3] * gw, chh * 1.18, glyphCol, 'rect', hid)
+    -- ===== 原版徽记（v6.53：圆拱 + 双窗 + 中矛 + 地枋）=====
+    -- 迭代史（都留在这里，免得下次又走回头路）：
+    --   v4 门拱线稿（圆环挖空）→ 读作"钥匙孔"；v5 三角描边双瓣拱 → 读作"帐篷"；
+    --   v6 18×15 / 24×19 像素拟合 → 88px 上单格 2.7px，糊成一片；v6.52 三角+镂空 → 读作"山/帽"。
+    -- 结论：**单靠尖三角表达不了拱**——素材的拱肩是圆肩收尖（ogee）。这里用「圆盘肩 + 顶尖 +
+    -- 两道圆头窗 + 中矛」四件拼出哥特窗的骨架：远看是"一座发光的窗"，不是尖帽子。
+    local embCol = glyphCol
+    local cutCol = mix(liqCol, C(255, 0, 0, 0), 0.30)      -- 窗洞：液体压暗，读作凹进去
+    local relCol = mix(glyphCol, liqCol, 0.40)             -- 浮雕（中矛/珠）：比窗面深一档
+    -- ① 拱身：**直身 + 顶尖**（哥特窗的正确轮廓；只用三角会读成帽子，只用圆会读成钟）
+    out[#out + 1] = shape('skEmbStem', bx, by - 0.115 * d, 0.500 * d, 0.420 * d, embCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbArch', bx, by + 0.255 * d, 0.500 * d, 0.320 * d, embCol, 'triangle', hid)
+    -- ② 两扇圆头窗（上圆 + 下方，合成"拱窗"轮廓）
+    for s = -1, 1, 2 do
+      out[#out + 1] = shape('skEmbWinC' .. (s > 0 and 'R' or 'L'), bx + s * 0.105 * d, by + 0.055 * d,
+        0.150 * d, 0.150 * d, cutCol, 'circle', hid)
+      out[#out + 1] = shape('skEmbWinS' .. (s > 0 and 'R' or 'L'), bx + s * 0.105 * d, by - 0.115 * d,
+        0.130 * d, 0.200 * d, cutCol, 'rect', hid)
     end
-    -- 拱窗/门洞补色（原版是比盘面更亮的绿）
-    local winCol = mix(COL.green, COL.cream, 0.34)
-    for i = 1, #M.EMB_WIN do
-      local r0 = M.EMB_WIN[i]
-      out[#out + 1] = shape('skEmbW' .. i, bx + r0[1] * gw, gcy + r0[2] * gh,
-        r0[3] * gw, chh * 1.18, winCol, 'rect', hid)
-    end
-    -- 网格拟合抓不到的两件小东西，用图元补（原版左右各一枚四角花饰 + 一道地枋）
-    out[#out + 1] = shape('skEmbBase', bx, by - 0.355 * d, d * 0.52, d * 0.035, glyphCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbRosL', bx - 0.275 * d, by - 0.345 * d, d * 0.095, d * 0.095, glyphCol, 'fourstar', hid)
-    out[#out + 1] = shape('skEmbRosR', bx + 0.275 * d, by - 0.345 * d, d * 0.095, d * 0.095, glyphCol, 'fourstar', hid)
+    -- ③ 中矛（窗棂）+ 拱心珠
+    out[#out + 1] = shape('skEmbSpear', bx, by - 0.055 * d, 0.055 * d, 0.470 * d, relCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbPearl', bx, by + 0.145 * d, 0.080 * d, 0.080 * d, relCol, 'circle', hid)
+    -- ④ 地枋 + 两侧四角花
+    out[#out + 1] = shape('skEmbBase', bx, by - 0.318 * d, 0.620 * d, 0.048 * d, embCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbRosL', bx - 0.320 * d, by - 0.300 * d, 0.110 * d, 0.110 * d,
+      embCol, 'fourstar', hid)
+    out[#out + 1] = shape('skEmbRosR', bx + 0.320 * d, by - 0.300 * d, 0.110 * d, 0.110 * d,
+      embCol, 'fourstar', hid)
     for i = 1, 3 do
       local sp = (chg and full and st == 'ready')
       local a = pulse * 2 * math.pi + (i - 1) * (2 * math.pi / 3)
@@ -445,31 +487,29 @@ M.new = function(spec)
       out[#out + 1] = shape('skSpark' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
         d * 0.11, d * 0.11, COL.white, 'fourstar', not sp)
     end
-    -- 外圈刻度环：代打亮「剩余」、冷却亮「已回复」、**充能就绪亮「能量」**（图④/⑤ 的环形进度），
-    -- 从 12 点顺时针。v6.50：12 格方点 → 16 段**径向细条**（旋转对齐半径），读起来像能量环而不是钟面。
+    -- 外圈进度：**20 颗圆点**（图⑥ 的圆环），从 12 点顺时针。
+    --   充能就绪 = 已攒能量 / 代打 = 剩余时间 / 冷却 = **剩余冷却**（环随冷却消退）。
     local lit
-    if st == 'take' then lit = math.floor(M.TICKS * frac(o.takeLeft, o.takeTotal) + 0.5)
-    elseif st == 'cd' then lit = math.floor(M.TICKS * (1 - frac(o.cdLeft, o.cdTotal)) + 0.5)
-    elseif chg then lit = math.floor(M.TICKS * enRatio + 0.5)
-    else lit = 0 end
-    local r = d / 2 + 9 * k
-    -- 满格：一圈亮绿上有一段白点在绕圈（pulse 由 main 按 sin 给，看得见"在动"，
-    -- 又不靠放大尺寸做动效——放大过（0.16×）实测会把状态行文字吃掉）。
-    -- v6.50 二轮：满格时环上的点**收起来**，让「亮环 + 四角星绕圈」唱主角（原版图标里没有刻度环）。
-    local chase = (chg and full and st == 'ready') and math.floor(pulse * M.TICKS) or -1
-    local tickHid = (chg and full and st == 'ready')
-    for i = 1, M.TICKS do
-      local ang = math.pi / 2 - (i - 1) * (2 * math.pi / M.TICKS)
+    if st == 'take' then lit = math.floor(M.DOTS * frac(o.takeLeft, o.takeTotal) + 0.5)
+    elseif st == 'cd' then lit = math.floor(M.DOTS * frac(o.cdLeft, o.cdTotal) + 0.5)
+    elseif chg then lit = math.floor(M.DOTS * enRatio + 0.5)
+    else lit = M.DOTS end
+    local r = rad + 9 * k
+    -- 什么时候不画圆点环：① 非充能角色的就绪态（原版图标里没有刻度环，旧 skRing 同理会让键显脏）；
+    -- ② 充能角色满格（让位给亮环 + 四角星绕圈 + 白闪光，图⑤ 的"满"不该被刻度切碎）。
+    local dotHid = (st == 'ready' and not chg) or (chg and full and st == 'ready')
+    -- v6.51 配色：盘面变浅之后，未点亮的点要用中绿才看得见（旧浅灰在浅盘上几乎消失）。
+    local C_DOT_OFF = (chg and not full) and C(255, 122, 178, 140) or C(255, 150, 172, 152)
+    for i = 1, M.DOTS do
+      local ang = math.pi / 2 - (i - 1) * (2 * math.pi / M.DOTS)
       local on = i <= lit
       local col
-      if st == 'take' then col = on and C(255, 196, 255, 150) or C(255, 112, 150, 102)
-      elseif st == 'ready' and chg then
-        -- 充能环：亮 = 已攒到的能量（满格转白，图⑤），暗 = 还没攒到（浅灰，不用深色——深色在奶油底上像坏键）
-        col = on and (full and COL.greenL or COL.greenL) or C(255, 205, 214, 208)
-        if chase >= 0 and full and ((i - 1 - chase) % M.TICKS) < 4 then col = COL.white end
-      else col = on and C(255, 150, 226, 104) or C(255, 205, 214, 208) end
-      out[#out + 1] = shape('skTick' .. i, bx + r * math.cos(ang), by + r * math.sin(ang),
-        4 * k, 10 * k, col, 'rect', tickHid or (st == 'ready' and not chg), math.deg(ang) - 90)
+      if st == 'take' then col = on and C(255, 236, 186, 232) or C(255, 152, 170, 150)
+      elseif st == 'cd' then col = on and C(255, 126, 226, 176) or C(255, 28, 62, 46)
+      elseif chg then col = on and C(255, 74, 178, 104) or C_DOT_OFF
+      else col = on and COL.white or C(255, 186, 202, 178) end
+      out[#out + 1] = shape('skDot' .. i, bx + r * math.cos(ang), by + r * math.sin(ang),
+        5 * k, 5 * k, col, 'circle', dotHid)
     end
     -- ===== ③ 键位徽标（PC 才有键盘）=====
     if LY.badge then
