@@ -77,6 +77,8 @@ M.ACTIONS = {
   debugUnlock = { 'KeyboardCraftspersonKey30Down' },   -- 调试：解锁全部角色
   debugTime  = { 'KeyboardCraftspersonKey28Down' },    -- F10：调试，对局用时 +300 秒（用例验「满 2 分钟才能结算」），v6.38
   debugToast = { 'KeyboardCraftspersonKey29Down' },    -- F11：调试，弹一张成就通知（出图/联调通知链路用），v6.49
+  debugEnergy = { 'KeyboardCraftspersonKey27Down' },   -- F9：调试，纳西妲能量直接充满（验「满格才能放 Q」），v6.50
+  debugDumpUI = { 'KeyboardCraftspersonKey26Down' },   -- F8：调试，把当前屏控件几何打进日志（真机布局对账用），v6.50
 }
 
 -- ===== ①b 这颗键归哪块盘（pvp 双盘路由；coop 分工过滤也读它）=====

@@ -225,9 +225,19 @@ M.new = function(spec)
     push(K.keycap { key = 'skLv', x = chipX, y = ry + 20 * k, w = 40 * k, h = 22 * k,
       label = side and (o.keyLabel or 'Z') or lvTxt, font = LY.f(12), color = COL.chip, ink = COL.ink,
       layer = M.LAYER.text })
-    -- 状态条：就绪满格；代打 = 剩余；冷却 = 已回复
+    -- 状态条：充能型 = 能量百分比（v6.50 用户 2026-11-29 反馈⑥）；就绪满格；代打 = 剩余；冷却 = 已回复
+    local chg = (o.charge == true)
+    local en = tonumber(o.energy) or 0
+    local enMax = math.max(1, tonumber(o.energyMax) or 100)
+    local enRatio = math.max(0, math.min(1, en / enMax))
+    local full = chg and enRatio >= 0.999
+    local flash = tonumber(o.flash) or 0
+    local pulse = tonumber(o.pulse) or 0
     local ratio, barCol = 1, COL.green
-    if st == 'take' then ratio = frac(o.takeLeft, o.takeTotal)
+    if chg then
+      ratio = enRatio
+      barCol = full and COL.greenL or COL.green
+    elseif st == 'take' then ratio = frac(o.takeLeft, o.takeTotal)
     elseif st == 'cd' then ratio, barCol = 1 - frac(o.cdLeft, o.cdTotal), C(255, 168, 216, 150) end
     local barW, barH = 116 * k, 8 * k
     out[#out + 1] = shape('skBarTrack', rx + 22 * k, ry - 2 * k, barW, barH, COL.track, nil, cp)
@@ -259,13 +269,29 @@ M.new = function(spec)
       status = string.format(short and T.cdFmtMobile or T.cdFmtPC, o.cdLeft or 0)
       statusCol = COL.dim
     else
-      status = short and T.readyMobile or T.readyPC
-      statusCol = COL.ink
+      -- v6.50 反馈⑥：充能型就绪态改报能量——空/半满报百分比，满格改「可释放」，暗示按 Q/Z。
+      if chg then
+        if full then
+          status = short and '可释放 · 按 Z' or '能量已满 · 按 Z 释放'
+          statusCol = COL.ink
+        else
+          local pct = math.floor(enRatio * 100 + 0.5)
+          status = short and string.format('蓄能 %d%%', pct)
+            or string.format('蓄能 %d%% · 消行攒得更快', pct)
+          statusCol = COL.dim
+        end
+      else
+        status = short and T.readyMobile or T.readyPC
+        statusCol = COL.ink
+      end
     end
     if side and type(lvUp) ~= 'table' then
       -- side：胶囊位给了键位，等级写进状态行开头（框宽 136：不带档位名才放得下）
       if st == 'take' then status = string.format('%s · 代打 %.1f 秒', lvTxt, o.takeLeft or 0)
       elseif st == 'cd' then status = string.format('%s · 冷却 %.1f 秒', lvTxt, o.cdLeft or 0)
+      elseif chg then
+        -- v6.50：侧栏只有 136 宽，充能读数压成「Lv1 · 68%」/「Lv1 · 可放」
+        status = lvTxt .. ' · ' .. (full and '可放' or string.format('%d%%', math.floor(enRatio * 100 + 0.5)))
       else status = lvTxt .. ' · 就绪' end
     end
     -- 状态行框宽：side 128（侧栏窄）/ 手机与 compact 136 / 常规 PC 210
@@ -279,14 +305,26 @@ M.new = function(spec)
     local lift = (uist == 'hover') and 4 * k or ((uist == 'press') and (-2 * k) or 0)
     local bx, by, d = cx, LY.btnY + lift, LY.d
     -- 发光：三圈不透明预混色（就绪；v6.38 升级提示的 2.6 秒里也亮，当作「升级了」的视觉提示）
+    -- v6.50 反馈⑥：充能型按能量分档——空能量不亮（图③的暗态）、有能量微亮、满格呼吸（图⑤）。
     local glowOn = (st == 'ready') or (type(o.lvUp) == 'table')
+    if chg and st == 'ready' and type(o.lvUp) ~= 'table' then
+      glowOn = (enRatio > 0.001) or (flash > 0)
+    end
+    local breathe = (chg and full and st == 'ready') and (1 + 0.10 * pulse) or 1
     for i = 1, 3 do
       local gd = d + (44 - 14 * (i - 1)) * k
+      if i == 1 then gd = gd * breathe end
       out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, 0.14 * i), 'circle', not glowOn)
     end
-    -- 外圈：就绪白边 / 代打亮绿 / 冷却浅灰
+    -- 「拿到能量微粒」的那一下：再套一圈更亮的绿，flash>0 的 0.45 秒里显示（图④）。
+    -- ⚠ 直径必须 < 2×(状态行到键心的距离 64k)，否则亮绿会吃掉上一行的「可释放 · 按 Z」文字（出图实测）。
+    out[#out + 1] = shape('skFlash', bx, by, d + 20 * k, d + 20 * k, mix(COL.greenL, COL.white, 0.35), 'circle',
+      not ((chg and flash > 0) or (chg and full and st == 'ready')))
+    -- 外圈：就绪白边 / 代打亮绿 / 冷却浅灰；充能型空能量时外圈也压暗（图③）
     local ringD, ringCol
-    if st == 'ready' then ringD, ringCol = d + 8 * k, COL.white
+    if st == 'ready' then
+      ringD = d + 8 * k
+      ringCol = (chg and not full and enRatio <= 0.001) and C(255, 214, 222, 224) or COL.white
     elseif st == 'take' then ringD, ringCol = d + 14 * k, C(255, 196, 255, 150)
     else ringD, ringCol = d + 6 * k, C(255, 214, 222, 224) end
     out[#out + 1] = shape('skRing', bx, by, ringD, ringD, ringCol, 'ring')
@@ -298,22 +336,36 @@ M.new = function(spec)
     push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
       fill = cols[uist], ink = COL.white, layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    -- 就绪：四角星图标
-    out[#out + 1] = shape('skStar', bx, by, d * 0.62, d * 0.62, COL.cream, 'fourstar', st ~= 'ready')
-    -- 外圈 12 格刻度：代打亮「剩余」、冷却亮「已回复」，从 12 点顺时针
+    -- 就绪：四角星图标（充能型：空能量压暗成灰星 = 图③「初始空能量」）
+    local starCol = COL.cream
+    if chg and st == 'ready' then
+      -- 空能量 = 暗绿剪影（图③的「未点亮」观感）；半满 = 奶油白；满格 = 纯白（图⑤）
+      if enRatio <= 0.001 then starCol = COL.greenD
+      elseif full then starCol = COL.white end
+    end
+    out[#out + 1] = shape('skStar', bx, by, d * 0.62, d * 0.62, starCol, 'fourstar', st ~= 'ready')
+    -- 外圈 12 格刻度：代打亮「剩余」、冷却亮「已回复」、**充能就绪亮「能量」**（图④/⑤ 的环形进度），从 12 点顺时针
     local lit
     if st == 'take' then lit = math.floor(M.TICKS * frac(o.takeLeft, o.takeTotal) + 0.5)
     elseif st == 'cd' then lit = math.floor(M.TICKS * (1 - frac(o.cdLeft, o.cdTotal)) + 0.5)
+    elseif chg then lit = math.floor(M.TICKS * enRatio + 0.5)
     else lit = 0 end
     local r = d / 2 + 9 * k
+    -- 满格：一圈亮绿上有一段白点在绕圈（pulse 由 main 按 sin 给，12 格 ⇒ 看得见"在动"，
+    -- 又不靠放大尺寸做动效——放大过（0.16×）实测会把状态行文字吃掉。
+    local chase = (chg and full and st == 'ready') and math.floor(pulse * M.TICKS) or -1
     for i = 1, M.TICKS do
       local ang = math.pi / 2 - (i - 1) * (2 * math.pi / M.TICKS)
       local on = i <= lit
       local col
       if st == 'take' then col = on and C(255, 196, 255, 150) or C(255, 112, 150, 102)
+      elseif st == 'ready' and chg then
+        -- 充能环：亮 = 已攒到的能量（满格转白，图⑤），暗 = 还没攒到（浅灰，不用深色——深色在奶油底上像坏键）
+        col = on and (full and COL.greenL or COL.greenL) or C(255, 205, 214, 208)
+        if chase >= 0 and full and ((i - 1 - chase) % M.TICKS) < 4 then col = COL.white end
       else col = on and C(255, 150, 226, 104) or C(255, 205, 214, 208) end
       out[#out + 1] = shape('skTick' .. i, bx + r * math.cos(ang), by + r * math.sin(ang),
-        7 * k, 7 * k, col, nil, st == 'ready')
+        7 * k, 7 * k, col, nil, st == 'ready' and not chg)
     end
     -- ===== ③ 键位徽标（PC 才有键盘）=====
     if LY.badge then

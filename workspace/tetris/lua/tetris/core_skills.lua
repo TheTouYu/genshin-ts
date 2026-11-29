@@ -359,7 +359,14 @@ M.new = function(spec)
 
   -- 主动技能能量成本（少女单人分支不耗能：只吃 CD，否则没对手时按钮长期不可用）
   local function costOf(state, role, mode)
-    local cost = numOr(isTable(NUM.COST) and NUM.COST[role], 0)
+    -- v6.50：充能型（纳西妲）的代价 = CHARGE.MAX（必须充满才能放，放完清零）；
+    -- 判据与 skills.lua 共用 NUM.costOf，两份实现不会漂移。
+    local cost
+    if type(NUM.costOf) == 'function' then
+      cost = numOr(NUM.costOf(role), 0)
+    else
+      cost = numOr(isTable(NUM.COST) and NUM.COST[role], 0)
+    end
     if role == 'columbina' and not isDuelMode(mode) then
       cost = numOr(isTable(NUM.COLUMBINA) and NUM.COLUMBINA.SOLO_COST, 0)
     end
@@ -930,7 +937,6 @@ M.new = function(spec)
     if dt <= 0 then return out end
 
     local list = rolesList(state)
-    local regen = numOr(NUM.ENERGY_REGEN, 0) * dt
     local eCap = numOr(NUM.ENERGY_MAX, math.huge)
 
     for i = 1, #list do
@@ -941,6 +947,9 @@ M.new = function(spec)
           state.cd[r] = (c > 0) and c or 0
         end
         if isTable(state.energy) then
+          -- v6.50：回复速度按角色取（充能型 = 0，只能靠 addEnergy 进账）
+          local regen = (type(NUM.regenOf) == 'function' and numOr(NUM.regenOf(r), 0)
+            or numOr(NUM.ENERGY_REGEN, 0)) * dt
           local e = numOr(state.energy[r], 0) + regen
           if e > eCap then e = eCap end
           state.energy[r] = e

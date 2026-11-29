@@ -19,6 +19,7 @@ import sys
 
 from lupa import LuaError, LuaRuntime
 
+TAIL = int(os.environ.get('L0_TAIL', '40'))  # 失败时回放多少行日志（调大看早期断言）
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # workspace/tetris
 
@@ -48,12 +49,12 @@ def run_file(path: str) -> tuple[bool, str]:
         return True, ""
     except LuaError as exc:
         code_val = lua.eval("EXIT_CODE")
-        text = "\n".join(out[-40:])
+        text = "\n".join(out[-TAIL:])
         if code_val in (0, None) and "__L0_EXIT__" in str(exc):
             return True, ""
         return False, f"{exc}\n{text}"
     except Exception as exc:  # noqa: BLE001 - 断言失败/语法错都在这里
-        return False, f"{exc}\n" + "\n".join(out[-40:])
+        return False, f"{exc}\n" + "\n".join(out[-TAIL:])
 
 
 def main(argv: list[str]) -> int:

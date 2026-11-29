@@ -195,11 +195,19 @@ do
     return C.newState { startRoles = { role } }
   end
   local st = mk('nahida')
+  -- v6.50（用户 2026-11-29 反馈⑥）：纳西妲改成「充能才能放 Q」⇒ 口径从「初始即可施放」
+  -- 改成「初始空能量 ⇒ energy 拦截，充满 ⇒ ok」。故意先测空、再充满，两条判据都锁住。
   local okk, code, n, key = C.canFire(st, 'nahida')
-  eq(okk, true, '2.01 纳西妲初始即可施放')
-  eq(code, 'ok', '2.02 门禁通过 code=ok')
-  eq(key, 'skill.reason.ok', '2.03 通过时也带文案 key')
-  eq(n, 0, '2.04 通过时 n=0')
+  eq(okk, false, '2.01 纳西妲初始空能量 ⇒ 不能放')
+  eq(code, 'energy', '2.02 拦截原因 energy')
+  eq(key, 'skill.reason.energy', '2.03 文案 key')
+  near(n, NUM.CHARGE.MAX, '2.04 n = 还差多少点（满格 100）')
+  st.energy.nahida = NUM.CHARGE.MAX
+  local ok2b, code2b, n2b, key2b = C.canFire(st, 'nahida')
+  eq(ok2b, true, '2.04a 充满 ⇒ 可放')
+  eq(code2b, 'ok', '2.04b 门禁通过 code=ok')
+  eq(n2b, 0, '2.04c 通过时 n=0')
+  eq(key2b, 'skill.reason.ok', '2.04d 通过时带文案 key')
 
   eq(select(2, C.canFire(st, 'nobody')), 'unknown-role', '2.05 未知角色 ⇒ unknown-role')
   eq(select(4, C.canFire(st, 'nobody')), 'skill.reason.unknownRole',
@@ -223,6 +231,7 @@ do
   eq(key3, 'skill.reason.cd', '2.14 cd 文案 key')
 
   -- cd 边界：0 可放；极小正数仍拒绝
+  st3.energy.nahida = NUM.CHARGE.MAX      -- v6.50：充能型有能量才轮到判 cd，不先充满会被 energy 抢先拦
   st3.cd.nahida = 0
   eq(select(1, C.canFire(st3, 'nahida')), true, '2.15 cd=0 ⇒ 可放')
   st3.cd.nahida = 1e-6
@@ -256,6 +265,15 @@ end
 -- ===========================================================================
 -- 组 3：fire —— 四角色施放的 effects 与写回
 -- ===========================================================================
+-- v6.50（用户 2026-11-29 反馈⑥）：纳西妲改成「充能才能放」⇒ 本组及之后的用例默认按
+-- 「能量充足」口径跑（组 2 已经把「空能量被拦 / 充满可放」两条判据锁住了）。
+-- 需要空能量的用例自己把 energy 清零即可覆盖默认值。
+local _newStateRaw = C.newState
+C.newState = function(...)
+  local s = _newStateRaw(...)
+  if type(s.energy) == 'table' then s.energy.nahida = NUM.CHARGE.MAX end
+  return s
+end
 do
   -- 纳西妲：AI 接管
   local S3 = C.newState { startRoles = { 'nahida' } }
@@ -341,10 +359,14 @@ end
 -- ===========================================================================
 do
   local S4 = C.newState { startRoles = { 'nahida' } }
+  -- v6.50（反馈⑥）：纳西妲是充能型 ⇒ tick 不再自然回复；能量只能靠 addEnergy 事件进账。
+  -- 这一组验的是「tick 不会把充能型的能量弄丢/弄溢出」，回复口径本身在组 2 里验过了。
+  S4.energy.nahida = 40
   C.tick(S4, 10)
-  near(S4.energy.nahida, NUM.ENERGY_REGEN * 10, '4.01 能量自然回复 10s')
+  near(S4.energy.nahida, 40, '4.01 充能型 tick 10s 不自然回复（仍是 40）')
+  S4.energy.nahida = NUM.ENERGY_MAX
   C.tick(S4, 1000)
-  near(S4.energy.nahida, NUM.ENERGY_MAX, '4.02 能量封顶 ENERGY_MAX')
+  near(S4.energy.nahida, NUM.ENERGY_MAX, '4.02 能量封顶 ENERGY_MAX（不溢出）')
   S4.cd.nahida = 5
   C.tick(S4, 2)
   near(S4.cd.nahida, 3, '4.03 冷却递减 5-2=3')
@@ -636,6 +658,15 @@ end
 -- 组 7：与旧 skills.lua 差分（effects / mult / cd / energy 逐项一致）
 -- ===========================================================================
 local LEG = coreM.legacy
+
+-- v6.50（反馈⑥）：差分双方都按「能量充足」口径跑——充能门禁本身由组 2 的 2.01/2.04a 锁住，
+-- 这里若只给一边能量，差分比的是"一个能放一个不能放"，测不到规则差异。
+local _oldNewState = OLD.newState
+OLD.newState = function(...)
+  local s = _oldNewState(...)
+  if type(s.energy) == 'table' then s.energy.nahida = NUM.CHARGE.MAX end
+  return s
+end
 
 local function oldToNew(oldEffects)
   local out = {}

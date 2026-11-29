@@ -107,14 +107,38 @@ eq(S.nodes.nahida[2], 0, '1.16 N2 初始未点')
 eq(S.nodes.nahida[3], 0, '1.17 N3 初始未点')
 
 -- ===========================================================================
--- 组 2：tick —— 能量累积 / 上限 / 冷却递减 / dt<=0
+-- 组 2：tick —— 能量（充能型不自然回复，只能 addEnergy 进账）/ 上限 / 冷却递减 / dt<=0
+-- v6.50（用户 2026-11-29 反馈⑥）：纳西妲改成「充能才能放 Q」⇒ tick 不再给她自然回复；
+-- 少女等旧角色仍是老口径（6/s 自然回复 + 施放扣 60）。
 -- ===========================================================================
 local S2 = M.newState()
 M.tick(S2, 10)
-near(S2.energy.nahida, 60, '2.01 能量自然回复 10s = 60（6/s）')
+near(S2.energy.nahida, 0, '2.01 充能型不自然回复（10s 后仍是 0）')
+near(S2.energy.columbina, 60, '2.01b 非充能型仍按 ENERGY_REGEN 回复（少女 10s = 60）')
 
-M.tick(S2, 1000)
-near(S2.energy.nahida, M.NUM.ENERGY_MAX, '2.02 能量封顶 ENERGY_MAX=100')
+local g1 = M.addEnergy(S2, 'nahida', 60)
+near(S2.energy.nahida, 60, '2.02a addEnergy 进账 60')
+eq(g1.added, 60, '2.02b 实际进账 60')
+eq(g1.full, false, '2.02c 60/100 未满')
+
+local g2 = M.addEnergy(S2, 'nahida', 1000)
+near(S2.energy.nahida, M.NUM.ENERGY_MAX, '2.02d 封顶 ENERGY_MAX=100')
+eq(g2.full, true, '2.02e 满格标记 full=true')
+eq(g2.added, M.NUM.ENERGY_MAX - 60, '2.02f 只补到上限，多余丢掉')
+
+local g3 = M.addEnergy(S2, 'nahida', 100)
+eq(g3.added, 0, '2.02g 满了再进账 added=0')
+
+-- gainOfClear：单消/多消/四消的量化口径（图④「多种获取能量微粒的条件」）
+eq(M.NUM.gainOfClear(1), M.NUM.CHARGE.GAIN.line, '2.02h 单消 = GAIN.line')
+eq(M.NUM.gainOfClear(2), M.NUM.CHARGE.GAIN.line * 2 + M.NUM.CHARGE.GAIN.perExtra,
+  '2.02i 双消 = 2×line + perExtra')
+eq(M.NUM.gainOfClear(4), M.NUM.CHARGE.GAIN.line * 4 + M.NUM.CHARGE.GAIN.perExtra * 3
+  + M.NUM.CHARGE.GAIN.tetris, '2.02j 四消另给 tetris 奖励')
+eq(M.NUM.chargeOf('nahida'), true, '2.02k 纳西妲 = 充能型')
+eq(M.NUM.chargeOf('keqing'), false, '2.02l 刻晴 = 非充能型')
+eq(M.NUM.costOf('nahida'), M.NUM.CHARGE.MAX, '2.02m 充能型施放代价 = 满能量')
+eq(M.NUM.costOf('columbina'), 60, '2.02n 少女仍是 60')
 
 S2.cd.nahida = 5
 M.tick(S2, 2)
@@ -136,6 +160,14 @@ noThrow(function() M.tick({}) end, '2.08 tick 缺字段的 state 不抛错')
 -- ===========================================================================
 -- 组 3：params —— 纳西妲 tier 1→4 随 lv（初始上限 4），lv 高解锁 5..8
 -- ===========================================================================
+-- v6.50（用户 2026-11-29 反馈⑥）：纳西妲改成「充能才能放 Q」⇒ 组 1/组 2 验完"初始 0 能量 / 只靠
+-- addEnergy 进账"之后，本组起默认按「能量充足」口径跑（专门测门禁的 3.09h-k 会自己改回来）。
+local _newStateRaw = M.newState
+M.newState = function(...)
+  local s = _newStateRaw(...)
+  if type(s.energy) == 'table' then s.energy.nahida = M.NUM.CHARGE.MAX end
+  return s
+end
 local S3 = M.newState()
 local p1 = M.params(S3, 'nahida')
 eq(p1.aiTier, 1, '3.01 lv1 → AI 档 1')
@@ -165,14 +197,25 @@ eq(M.durTierOf(0), 1, '3.09b durTierOf 下界收敛到 1')
 eq(M.durTierOf(999), 3, '3.09c durTierOf 上界收敛到 3')
 eq(M.cdOf('ganyu', 9), M.NUM.CD.ganyu, '3.09d 其它角色冷却不随级变（回落 CD 表）')
 SDur.lv.nahida = 5
+-- v6.50（反馈⑥）：纳西妲改成「充能才能放」⇒ 施放前必须先把能量充满，否则 cast 会以 why='energy' 失败
+SDur.energy.nahida = M.NUM.ENERGY_MAX
 local c5 = M.cast(SDur, 'nahida', { mode = 'casual' })
 eq(c5.durTier, 3, '3.09e cast 结果带 durTier=3')
 eq(c5.cdUse, 18, '3.09f cast 结果带 cdUse=18（不随级变）')
 near(SDur.cd.nahida, 18, '3.09g Lv5 施放后冷却仍是 18 秒')
+-- v6.50 新增三条：施放必须吃满能量、放完清零（图⑥「cd 冷却并清空能量」）
+near(SDur.energy.nahida, 0, '3.09h 施放清空能量（100→0）')
+SDur.cd.nahida = 0
+local c5b = M.cast(SDur, 'nahida', { mode = 'casual' })
+eq(c5b.ok, false, '3.09i 能量空 ⇒ 放不出来')
+eq(c5b.why, 'energy', '3.09j 拦截原因 why=energy')
+near(c5b.n, M.NUM.ENERGY_MAX, '3.09k 报缺多少点（100）')
+SDur.energy.nahida = M.NUM.ENERGY_MAX
 
 -- v6.38（用户 2026-11-28 试玩：「按 Z 之后随便消一行都给对手塞垃圾」）：
 --   对战里蕴种印只给多消追加，单消不送垃圾；单人模式照旧每次消行清盘底
 local SDuel = M.newState({ startRoles = { 'nahida' } })
+SDuel.energy.nahida = M.NUM.ENERGY_MAX   -- v6.50：充能型，先充满才能触发下面的施放
 M.cast(SDuel, 'nahida', { mode = 'pvp' })
 local rSingle = M.onClear(SDuel, 'nahida', 1, { mode = 'pvp' })
 eq(#rSingle.effects, 0, '3.10a 对战单消 ⇒ 不触发灭净三业')
@@ -183,6 +226,7 @@ eq(rDouble.effects[1].kind, 'garbage-push', '3.10d 对战 ⇒ garbage-push')
 local rAi = M.onClear(SDuel, 'nahida', 1, { mode = 'ai-battle' })
 eq(#rAi.effects, 0, '3.10e AI 对抗同样单消不触发')
 local SSolo = M.newState({ startRoles = { 'nahida' } })
+SSolo.energy.nahida = M.NUM.ENERGY_MAX   -- v6.50：先充满，cast 才会真的落下「灭净三业」的状态
 M.cast(SSolo, 'nahida', { mode = 'casual' })
 local rSolo = M.onClear(SSolo, 'nahida', 1, { mode = 'casual' })
 eq(#rSolo.effects, 1, '3.10f 单人模式单消照旧清盘底（收益不削）')
@@ -377,7 +421,7 @@ eq(sp.active, 'nahida', '8.01 snapshot.active = 当前前台角色')
 eq(sp.lv, 1, '8.02 snapshot.lv=1')
 eq(sp.tier, 1, '8.03 snapshot.tier=1')
 eq(sp.cd, 0, '8.04 snapshot.cd=0')
-eq(sp.energy, 0, '8.05 snapshot.energy=0')
+eq(sp.energy, M.NUM.CHARGE.MAX, '8.05 snapshot.energy = 当前充能值（v6.50 起初始 0、本组按满能量跑）')
 eq(sp.partyMax, 2, '8.06 snapshot.partyMax=2')
 eq(sp.unlockedCount, 1, '8.07 snapshot.unlockedCount=1（只开了纳西妲）')
 

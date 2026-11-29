@@ -655,6 +655,16 @@ CORE.hooks.onLock = function(s, piece)
   -- v6.38：只结算「这块盘的主人」的天赋（AI 对手的盘 / 标题页自演没有主人）
   local sk = seatSk(seatOfBoard(s))
   if not (sk and SKILLS and SKILLS.onLock) then return end
+  -- v6.50 充能（用户 2026-11-29 反馈⑥「设计多种获取能量微粒的条件」）：
+  -- ② 每落一块给一小笔（长时间不消行也能慢慢攒，避免「卡住就完全不动」的死等）。
+  -- 走 SKILLS.addEnergy，满格自动封顶；充能型角色才有意义（addEnergy 对其它角色也能用）。
+  if SKILLS.addEnergy and SKILLS.NUM and SKILLS.NUM.CHARGE then
+    local r = skRole(sk)
+    if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(r) then
+      -- 落块这笔**只进账不高亮**：每块都闪会把图标闪成常亮，高亮留给「消行」这种值得看见的时刻
+      SKILLS.addEnergy(sk, r, SKILLS.NUM.CHARGE.GAIN.lock)
+    end
+  end
   local okL, evL = pcall(SKILLS.onLock, sk, skRole(sk),
     { piece = piece and piece.name, hard = (s.hardDrop == true),
       moved = (s.pieceMoved == true), rotated = (s.pieceRotated == true),
@@ -704,11 +714,20 @@ CORE.onClearEvent = function(e)
       if FN.skillLevelUp then FN.skillLevelUp(seatEv, up) end
     end
   end
+  -- v6.50 充能（用户 2026-11-29 反馈⑥）：①消行是主要的能量来源——多消比单消划算、四消另给奖励。
+  -- 只有「这块盘的主人」进账（AI 对手的盘、标题页自演都不进玩家的技能）。
+  -- 这一笔**要高亮**：icon 绿闪 0.45 秒，让玩家看见「刚攒到微粒」。
+  if skEv and SKILLS and SKILLS.addEnergy and SKILLS.NUM and SKILLS.NUM.CHARGE then
+    local rg = skRole(skEv)
+    if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(rg) then
+      local got = SKILLS.addEnergy(skEv, rg, SKILLS.NUM.gainOfClear(cleared))
+      if got.added > 0 then FN.energyGainFx(seatEv, got) end
+    end
+  end
   if not g.autoDriving then
     FN.skillCount('lines', cleared)
     if cleared >= 4 then FN.skillCount('tetris', 1) end
-    FN.skillUnlockTick()
-    -- v6.39 成就「积少成多 / 四行归元」：只算玩家自己的盘（AUTO 自演与 AI 对手的盘不算）。
+    FN.skillUnlockTick()    -- v6.39 成就「积少成多 / 四行归元」：只算玩家自己的盘（AUTO 自演与 AI 对手的盘不算）。
     -- 累计型传本次行数（服务端是 change = 加法）；四消一次性。
     -- 🔴 v6.50（用户 2026-11-29 试玩反馈②「消除多行的成就反复触发了」）：这里的累计型**必须封顶**。
     -- 服务端每收到一次 changeAchievementProgressTally 就无条件推一张 `tetris_ach_toast`
@@ -3471,6 +3490,26 @@ FN.skillFeedback = function(role, kind, data)
     .. ' fx=' .. ((FXU and 'on') or 'off') .. ' copy=' .. ((CP and 'on') or 'off'))
 end
 
+-- v6.50（用户 2026-11-29 反馈⑥「每次获取的瞬间图标绿色高亮一下」）：
+-- 拿到能量微粒的即时反馈。高亮本身由描述层读 SKV.flash[seat] 上色，这里只置计时；
+-- 满格时再多给一圈光 + 一行日志（真机核对「充满」这条判据要靠日志，光看画面分不清 99/100）。
+FN.energyGainFx = function(seat, got)
+  seat = tonumber(seat) or 1
+  SKV = SKV or { flash = {} }
+  SKV.flash = SKV.flash or {}
+  local fl = (SKILLS and SKILLS.NUM and SKILLS.NUM.CHARGE and SKILLS.NUM.CHARGE.FLASH) or 0.45
+  SKV.flash[seat] = fl
+  if type(got) == 'table' and got.full then
+    print('energy full seat=' .. tostring(seat) .. ' role=' ..
+      tostring((seatSk(seat) and skRole(seatSk(seat))) or '?'))
+    local FXU = FN.fxInit()
+    if FXU and FXU.burst then
+      local sk = seatSk(seat)
+      pcall(FXU.burst, 'ring', { role = sk and skRole(sk) or 'nahida', n = 8 })
+    end
+  end
+end
+
 -- 施放失败也要给足反馈（用户原话：技能按钮按下去必须有反应；不是四个字"能量不足"）
 FN.skillFail = function(role, why, n)
   local body
@@ -3855,6 +3894,13 @@ FN.skillCastOn = function(slot, seat)
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
       .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE) .. ' seat=' .. tostring(seat))
     FN.takeTint(seat, true)
+    -- v6.50（用户 2026-11-29 反馈⑥ 图⑧「释放整个过程中用这个特效包裹玩家操作的屏幕边框」）：
+    -- 原来只有 1 秒的施放瞬间闪光（skillFeedback 里），代打 6 秒的后半段什么都没有；
+    -- 这里按代打时长再点一次边缘光，让整段都被草神的绿框裹住（+0.35 留淡出余量）。
+    do
+      local FXU2 = FN.fxInit()
+      if FXU2 and FXU2.edgeGlow then pcall(FXU2.edgeGlow, role, dur + 0.35, 3) end
+    end
     -- v6.39 成就「小草神的援手」：纳西妲接管**真的开始**的那一刻（不是按键、也不是施放失败）
     if FN.achPost then FN.achPost(FN.achId.TAKE, 1, true) end
     if SFX and sfx then sfx((SFX.skill and SFX.skill[role]) or SFX.level, true) end
@@ -4051,6 +4097,14 @@ FN.skillTick = function(dt)
       FN.skillCount('time', add)
     end
   end
+  -- v6.50 充能（用户 2026-11-29 反馈⑥）：每次获得能量微粒后，图标绿色高亮的倒计时（按席位）。
+  -- 放在每位席位的接管倒计时之前：两者都是"按 seat 走的短计时器"，一起每帧推进。
+  if SKV and SKV.flash then
+    for i = 1, 2 do
+      local f = SKV.flash[i]
+      if f and f > 0 then SKV.flash[i] = math.max(0, f - dt) end
+    end
+  end
   -- v6.38：接管倒计时按席位各走各的。结束时只撤滤镜 + 一声轻响——
   -- 以前这里每 2.4 秒往底栏换一句轮播文案、到点再弹「纳西妲 · 收手 / 接下来的路，你自己走」+ 环波，
   -- 用户反馈「弹出特效难看、文案俗气」。持续期的状态由技能区（圆键倒计时 + 状态行）承担。
@@ -4085,7 +4139,7 @@ end
 --   布局里右下角是拇指簇，技能键热区 [1096..1224]×[46..174] 压住「锁定」「旋转」；
 --   PC 双盘里它落在右栏 = 对手那一侧。② 用例 90 只测了手机单盘，所以全绿。
 -- 现在：每个席位一个实例（独立 render 实例 = 独立 key 表），位置由「设备 × 单盘/双盘 × 席位」给。
-SKV = { M = loadModule('view_skill'), list = {}, logged = 0, audited = false }
+SKV = { M = loadModule('view_skill'), list = {}, logged = 0, audited = false, flash = {} }
 
 -- 该席位的技能区放哪（view_skill.M.layout 的 place 参数）
 FN.skillZonePlace = function(seat)
@@ -4145,10 +4199,22 @@ FN.skillZoneRender = function()
           lvUp = { lv = fb.lvUp or lv, dur = info.dur, cd = info.cd, kind = info.kind or 'lv' }
         end
         local place = FN.skillZonePlace(seat)
+        -- v6.50 充能（反馈⑥）：把能量读数喂给描述层。满格 ⇒ full（键上出动态效果、文案改「可释放」），
+        -- flash>0 ⇒ 刚拿到能量微粒，图标绿色高亮一下。三者都进签名，否则画面卡在旧值上。
+        local en, enCap, isCharge, full, flash = 0, 100, false, false, 0
+        if SKILLS and SKILLS.NUM then
+          isCharge = (SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf('nahida')) and true or false
+          enCap = tonumber(SKILLS.NUM.CHARGE and SKILLS.NUM.CHARGE.MAX) or 100
+          en = tonumber(sk and sk.energy and sk.energy.nahida) or 0
+        end
+        full = isCharge and (en >= enCap - 1e-6)
+        flash = (SKV.flash and SKV.flash[seat]) or 0
+        local pulse = math.sin((TMZ.clock or 0) * 5.2) * 0.5 + 0.5
         local sig = table.concat({ st, tostring(q(cdLeft)), tostring(q(takeLeft)), tostring(q(takeTotal)),
           tostring(lv), tostring(tierName), tostring(z.ui.hover), tostring(z.ui.down),
           tostring(W) .. 'x' .. tostring(H), tostring(mobile), place, tostring(lvUp ~= nil),
-          tostring(lvUp and lvUp.kind) }, '|')
+          tostring(lvUp and lvUp.kind), tostring(math.floor(en + 0.5)), tostring(full),
+          tostring(math.floor(flash * 20 + 0.5)), tostring(math.floor(pulse * 6 + 0.5)) }, '|')
         if sig ~= z.sig then
           z.sig = sig
           local nodes = z.S.zone {
@@ -4157,6 +4223,7 @@ FN.skillZoneRender = function()
             state = st, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft, takeTotal = takeTotal,
             tierName = tierName, lv = lv, ui = z.ui, on = z.on, lvUp = lvUp,
             keyLabel = (seat == 2) and '/' or 'Z',
+            energy = en, energyMax = enCap, charge = isCharge, full = full, flash = flash, pulse = pulse,
           }
           z.R.apply(nodes)
           z.live = true
@@ -6576,6 +6643,25 @@ function OnStart()
       local id = seq[((ACHTDBG - 1) % #seq) + 1]
       if FN.achToastPush then FN.achToastPush(id) end
       print('debug toast id=' .. tostring(id))
+      return true
+    end
+    -- v6.50：F9 = 调试，纳西妲能量直接充满（出图看「满格动态 + 可释放文案」，也方便真机核对
+    -- 「满格才能放」这条闸门——否则要真消 8 行才看得到满格）。
+    if action == 'debugEnergy' then
+      eachSeat(function(i, s)
+        if not (s and s.sk and SKILLS and SKILLS.addEnergy) then return end
+        local got = SKILLS.addEnergy(s.sk, 'nahida', 999)
+        print('debug energy seat=' .. i .. ' -> ' .. string.format('%.0f', got.energy)
+          .. ' full=' .. tostring(got.full))
+        FN.energyGainFx(i, got)
+      end)
+      return true
+    end
+    -- v6.50：F8 = 调试，把当前屏所有活动控件的几何打进日志（`ctl <id> px= py= w= h=`）。
+    -- 用途：真机「回主页胶囊变宽 / 结算键消失但仍可点」这类**只在真机出现**的布局问题，
+    -- 模拟器复现不出来时，让玩家按一次 F8，日志里就有每颗控件的真实尺寸可对账。
+    if action == 'debugDumpUI' then
+      if UI4 and UI4.dump then pcall(UI4.dump, UI4.cur or 'now') end
       return true
     end
     return false

@@ -95,6 +95,22 @@ M.NUM = {
   CD2  = { nahida = 30, keqing = 5,    ganyu = 20, columbina = 15 },  -- 第二技能（v4 遗留：未接线，保留字段）
   COST = { nahida = 0,  keqing = 0,    ganyu = 0,  columbina = 60 },
 
+  -- ---- v6.50 充能型 Q（用户 2026-11-29 试玩反馈⑥「修改为需要充能才能释放的 q」）----
+  -- 纳西妲的 Q 必须**充满**才能放：不放自然回复（regenOf=0），只能靠局内事件攒能量微粒；
+  -- 放完清零 + 起 CD（CD 仍是 18 秒）。其它角色沿用 ENERGY_REGEN/COST，不受影响。
+  -- 数字都可调；判据统一走 NUM.chargeOf / regenOf / costOf / gainOfClear。
+  CHARGE = {
+    MAX   = 100,          -- 满格阈值（也是施放代价：放完清零）
+    FLASH = 0.45,         -- 每次获得能量时图标绿色高亮的时长（秒）
+    GAIN  = {
+      line     = 12,      -- 每消 1 行
+      perExtra = 10,      -- 多消的每多一行再加（2 消 22 / 3 消 32 / 四消 42 + 四消奖励）
+      tetris   = 12,      -- 四消一次性追加
+      lock     = 1,       -- 每落一块（细水长流：长时间不消行也能慢慢攒）
+      takeover = 8,       -- 每次「接手」成功（技能真实收益事件）
+    },
+  },
+
   -- ---- 纳西妲：蕴种印 / 灭净三业 / 慧明缘觉智论 / 摩耶之殿 / 净善摄受明论 ----
   NAHIDA = {
     -- lv → AI 档位。lv1..5 只到 4（初始上限），6 以后逐级解锁 5..8
@@ -264,6 +280,30 @@ do
       if i >= numOr(gates[s], math.huge) then t = s + 1 end
     end
     return t
+  end
+  -- ===== v6.50 充能型 Q（用户 2026-11-29 试玩反馈⑥）=====
+  -- 纳西妲的 Q 改成「必须充满才能放」：不放自然回复，只能靠局内事件攒能量微粒。
+  -- 判据全部走这三个函数（本文件与 core_skills.lua 都只调用它们，公式不会漂移）。
+  M.NUM.chargeOf = function(role) return role == 'nahida' end
+  -- 自然回复：充能型 = 0（只能靠事件），其余沿用 ENERGY_REGEN
+  M.NUM.regenOf = function(role)
+    if M.NUM.chargeOf(role) then return 0 end
+    return numOr(M.NUM.ENERGY_REGEN, 0)
+  end
+  -- 一次施放扣多少：充能型扣满（放完清零），其余沿用 COST
+  M.NUM.costOf = function(role)
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 100) end
+    return numOr(isTable(M.NUM.COST) and M.NUM.COST[role] or nil, 0)
+  end
+  -- 每消 n 行给多少能量（多种获取条件之一：连消比单消划算，四消另给奖励）
+  M.NUM.gainOfClear = function(lines)
+    local G = isTable(M.NUM.CHARGE) and M.NUM.CHARGE.GAIN or {}
+    local n = math.floor(numOr(lines, 0))
+    if n <= 0 then return 0 end
+    local v = numOr(G.line, 0) * n
+    if n > 1 then v = v + numOr(G.perExtra, 0) * (n - 1) end
+    if n >= 4 then v = v + numOr(G.tetris, 0) end
+    return v
   end
 end
 
@@ -520,7 +560,6 @@ M.tick = function(state, dt)
   if dt <= 0 then return nil end
 
   local list = rolesList(state)
-  local regen = M.NUM.ENERGY_REGEN * dt
   for i = 1, #list do
     local r = list[i]
     if type(r) == 'string' then
@@ -529,6 +568,8 @@ M.tick = function(state, dt)
         state.cd[r] = (c > 0) and c or 0
       end
       if isTable(state.energy) then
+        -- v6.50：回复速度按角色取（充能型 = 0，只能靠事件攒）
+        local regen = M.NUM.regenOf(r) * dt
         local e = numOr(state.energy[r], 0) + regen
         if e > M.NUM.ENERGY_MAX then e = M.NUM.ENERGY_MAX end
         state.energy[r] = e
@@ -537,6 +578,29 @@ M.tick = function(state, dt)
     end
   end
   return nil
+end
+
+-- ===========================================================================
+-- M.addEnergy(state, role, amount) -> { added, energy, full }
+--   v6.50 充能型 Q 的进账口：消行 / 落块 / 接手 等事件都走它（夹在 [0, ENERGY_MAX]）。
+--   added=实际进账（已满时是 0）；full=这一笔之后是否满格（满格 ⇒ 键上出「可释放」动效）。
+-- ===========================================================================
+M.addEnergy = function(state, role, amount)
+  local out = { added = 0, energy = 0, full = false }
+  if not isTable(state) or not isTable(state.energy) then return out end
+  local cap = numOr(M.NUM.ENERGY_MAX, 100)
+  local cur = numOr(state.energy[role], 0)
+  local amt = numOr(amount, 0)
+  if amt > 0 then
+    local want = cur + amt
+    if want > cap then want = cap end
+    state.energy[role] = want
+    out.added = want - cur
+    cur = want
+  end
+  out.energy = cur
+  out.full = (cur >= cap - 1e-6)
+  return out
 end
 
 -- ===========================================================================
@@ -690,7 +754,8 @@ M.cast = function(state, role, ctx)
   --   少女的「月之领域」只在有对手时生效；单人/合作降级为「引力值满后清盘底」，
   --   该分支不耗能（只吃 CD），否则没对手时按钮长期不可用。
   local duel = (role == 'columbina') and isDuelMode(mode)
-  local cost = numOr(M.NUM.COST[role], 0)
+  -- v6.50：充能型（纳西妲）的代价 = CHARGE.MAX，满了才能放；其它角色沿用 COST 表
+  local cost = numOr(M.NUM.costOf(role), 0)
   if role == 'columbina' and not duel then
     cost = numOr(M.NUM.COLUMBINA.SOLO_COST, 0)
   end

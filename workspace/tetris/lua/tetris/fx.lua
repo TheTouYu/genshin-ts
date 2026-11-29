@@ -761,8 +761,13 @@ M.new = function(spec)
   end
 
   -- ── fx.edgeGlow / boardOutline：持续型（dur 可续；同角色再次调用=延长）───────
-  local function ensureEdge(col, dur)
+  local function ensureEdge(col, dur, thick)
     local r, g, b = rgbOf(col)
+    -- v6.50：加粗档（反馈⑥ 图⑧「释放过程用特效包裹屏幕边框」）——thick=1 是 4px 细金边（旧观感），
+    -- thick=3 ⇒ 12px、α150 的"结界框"。不新增节点，只复用这 4 条边，池子容量不变。
+    local t = math.max(1, math.floor(tonumber(thick) or 1))
+    local px = 4 * t
+    local aMax = (t > 1) and 150 or 120
     for i = 1, CAP.edge do
       local s = S.slot[(S.lo[M_EDGE] or 1) + i - 1]
       if s then
@@ -773,13 +778,14 @@ M.new = function(spec)
         -- v5.4 重做（美术评审 A12 同族：7px/α150 的硬色带在浅底上像渲染残留）：
         -- 改成 **4px 细描金边**（α 上限 120），四条在四角互相搭接（横条比画布宽 8px），
         -- 读作「结界边线」而不是一条贴边的彩色胶布。
-        s.a0 = 120
+        s.a0 = aMax
         s.r, s.g, s.b = r, g, b
         local W, H = S.W, S.H
-        if i == 1 then pcall(s.wSize, W + 8, 4) pcall(s.wPos, 0, H / 2 - 2)
-        elseif i == 2 then pcall(s.wSize, W + 8, 4) pcall(s.wPos, 0, -(H / 2 - 2))
-        elseif i == 3 then pcall(s.wSize, 4, H + 8) pcall(s.wPos, -(W / 2 - 2), 0)
-        else pcall(s.wSize, 4, H + 8) pcall(s.wPos, W / 2 - 2, 0) end
+        local hw = px / 2
+        if i == 1 then pcall(s.wSize, W + 8, px) pcall(s.wPos, 0, H / 2 - hw)
+        elseif i == 2 then pcall(s.wSize, W + 8, px) pcall(s.wPos, 0, -(H / 2 - hw))
+        elseif i == 3 then pcall(s.wSize, px, H + 8) pcall(s.wPos, -(W / 2 - hw), 0)
+        else pcall(s.wSize, px, H + 8) pcall(s.wPos, W / 2 - hw, 0) end
         pcall(s.wCol, setA(r, g, b, 0))
       end
     end
@@ -808,12 +814,12 @@ M.new = function(spec)
     end
   end
 
-  fx.edgeGlow = function(role, dur)
+  fx.edgeGlow = function(role, dur, thick)
     if not ensure() then return false end
     local d = tonumber(dur) or 1.0
     if d < 0.4 then d = 0.4 end
     local col = tonumber(type(S.colorOf) == 'function' and S.colorOf(role)) or 4286566250
-    ensureEdge(col, d)
+    ensureEdge(col, d, thick)
     S.edgeT, S.edgeDur, S.edgeRole = d, d, role
     return true
   end

@@ -73,8 +73,10 @@ ok(#issues == 0, 'A1 动作表体检 0 issue（A1..A8 全过）',
 
 local st = imap.stats()
 -- v6.38：+1 个动作 skillP2（/ 键 = 工匠槽 35），+3 个键（35 / 40 右Ctrl / 41 右Shift）⇒ 23 动作 / 50 键 / 兜底池 24
-ok(st.actions == 25, 'A2 动作数 = 25（v6.38 起含 skillP2 与 debugTime；v6.49 加 debugToast；' .. st.actions .. '）')
-ok(st.keys == 52, 'A3 动作表认领的键数 = 47 down + 5 up = 52（v6.49 加 debugToast 的 Key29Down；' .. st.keys .. '）')
+ok(st.actions == 27, 'A2 动作数 = 27（v6.38 起含 skillP2 与 debugTime；v6.49 加 debugToast；'
+  .. 'v6.50 加 debugEnergy/debugDumpUI；' .. st.actions .. '）')
+ok(st.keys == 54, 'A3 动作表认领的键数 = 49 down + 5 up = 54（v6.50 加 F9 debugEnergy、F8 debugDumpUI；'
+  .. st.keys .. '）')
 
 -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的键必须全在键盘**右半边**。
 -- 物理键对照（模拟器 studio/play/key-bindings.js 的 craftCodes，与真机同表）：
@@ -241,7 +243,7 @@ else
 end
 
 local pool = imap.fallbackPool()
-ok(#pool == 22, 'B7 兜底池 22 个键（43 - 21 个已被动作认领；v6.38 前 = 27、v6.49 前 = 23）', #pool)
+ok(#pool == 20, 'B7 兜底池 20 个键（43 - 23 个已被动作认领；v6.38 前 = 27、v6.49 前 = 23、v6.50 加 2 调试键）', #pool)
 -- 迁移进度读数：main 的兜底比收表池多注册几个键。6 = 6 个重复注册还在（接线 Step1 前）；
 -- 0 = 已修。别的数字说明又冒出新的交叉，立刻红。
 if hasMapped then
