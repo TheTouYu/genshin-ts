@@ -1,0 +1,33 @@
+{
+  "name": "fb_force",
+  "params": [
+    {
+      "name": "seat",
+      "type": "int"
+    },
+    {
+      "name": "x",
+      "type": "float"
+    },
+    {
+      "name": "y",
+      "type": "float"
+    },
+    {
+      "name": "z",
+      "type": "float"
+    },
+    {
+      "name": "scale",
+      "type": "float"
+    },
+    {
+      "name": "request",
+      "type": "int"
+    }
+  ],
+  "clientScriptId": 1610612740,
+  "sendId": 1610700053,
+  "monitorId": 1610700054,
+  "serverId": 1610700055
+}

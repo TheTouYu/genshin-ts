@@ -1,0 +1,40 @@
+{
+  "status": "PASS",
+  "graphs": {
+    "listen": 414,
+    "force": 461,
+    "panel": 108
+  },
+  "results": [
+    {
+      "stableRoster": true,
+      "noPlayerIdAssumption": true,
+      "runtimeEntities": [
+        11,
+        55
+      ],
+      "lateJoin": true,
+      "rejoin": true,
+      "characterReplacement": true,
+      "pcSecond": true
+    },
+    {
+      "seat": 1,
+      "fullInputSequence": true,
+      "typedTuple": true,
+      "verticalDeltaV": 8.4,
+      "retryDedup": true,
+      "staleRejected": true,
+      "missingCharacterReply": true
+    },
+    {
+      "seat": 2,
+      "fullInputSequence": true,
+      "typedTuple": true,
+      "verticalDeltaV": 8.4,
+      "retryDedup": true,
+      "staleRejected": true,
+      "missingCharacterReply": true
+    }
+  ]
+}

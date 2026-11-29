@@ -1,0 +1,1406 @@
+[
+  {
+    "rec": 0,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] onstart v5.20261128.coop"
+  },
+  {
+    "rec": 1,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_xm px=278 py=317 w=39 h=39"
+  },
+  {
+    "rec": 2,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_xp px=328 py=317 w=39 h=39"
+  },
+  {
+    "rec": 3,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_ym px=278 py=367 w=39 h=39"
+  },
+  {
+    "rec": 4,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_yp px=328 py=367 w=39 h=39"
+  },
+  {
+    "rec": 5,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_zm px=278 py=417 w=39 h=39"
+  },
+  {
+    "rec": 6,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_zp px=328 py=417 w=39 h=39"
+  },
+  {
+    "rec": 7,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_sm px=278 py=467 w=39 h=39"
+  },
+  {
+    "rec": 8,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_sp px=328 py=467 w=39 h=39"
+  },
+  {
+    "rec": 9,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_p1 px=53 py=512 w=61 h=39"
+  },
+  {
+    "rec": 10,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_p2 px=122 py=512 w=61 h=39"
+  },
+  {
+    "rec": 11,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_p3 px=191 py=512 w=61 h=39"
+  },
+  {
+    "rec": 12,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_p4 px=259 py=512 w=61 h=39"
+  },
+  {
+    "rec": 13,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_p5 px=328 py=512 w=61 h=39"
+  },
+  {
+    "rec": 14,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_apply px=86 py=569 w=109 h=47"
+  },
+  {
+    "rec": 15,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_clear px=208 py=569 w=109 h=47"
+  },
+  {
+    "rec": 16,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_reset px=321 py=569 w=89 h=47"
+  },
+  {
+    "rec": 17,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_az_step px=111 py=624 w=157 h=37"
+  },
+  {
+    "rec": 18,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick1 px=1788 py=413 w=137 h=37"
+  },
+  {
+    "rec": 19,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick2 px=1933 py=413 w=137 h=37"
+  },
+  {
+    "rec": 20,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick3 px=1788 py=453 w=137 h=37"
+  },
+  {
+    "rec": 21,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick4 px=1933 py=453 w=137 h=37"
+  },
+  {
+    "rec": 22,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick5 px=1788 py=493 w=137 h=37"
+  },
+  {
+    "rec": 23,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] ctl fk_kick6 px=1933 py=493 w=137 h=37"
+  },
+  {
+    "rec": 24,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] hud layout canvas=2013x899 nodes=98"
+  },
+  {
+    "rec": 25,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey1Down via enum"
+  },
+  {
+    "rec": 26,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey2Down via enum"
+  },
+  {
+    "rec": 27,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey3Down via enum"
+  },
+  {
+    "rec": 28,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey4Down via enum"
+  },
+  {
+    "rec": 29,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey5Down via enum"
+  },
+  {
+    "rec": 30,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey6Down via enum"
+  },
+  {
+    "rec": 31,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey7Down via enum"
+  },
+  {
+    "rec": 32,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey8Down via enum"
+  },
+  {
+    "rec": 33,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey9Down via enum"
+  },
+  {
+    "rec": 34,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey23Down via enum"
+  },
+  {
+    "rec": 35,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey24Down via enum"
+  },
+  {
+    "rec": 36,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey25Down via enum"
+  },
+  {
+    "rec": 37,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey26Down via enum"
+  },
+  {
+    "rec": 38,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey27Down via enum"
+  },
+  {
+    "rec": 39,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey28Down via enum"
+  },
+  {
+    "rec": 40,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen KeyboardCraftspersonKey10Down via enum"
+  },
+  {
+    "rec": 41,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_xm armed"
+  },
+  {
+    "rec": 42,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_xp armed"
+  },
+  {
+    "rec": 43,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_ym armed"
+  },
+  {
+    "rec": 44,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_yp armed"
+  },
+  {
+    "rec": 45,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_zm armed"
+  },
+  {
+    "rec": 46,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_zp armed"
+  },
+  {
+    "rec": 47,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_sm armed"
+  },
+  {
+    "rec": 48,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_sp armed"
+  },
+  {
+    "rec": 49,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_p1 armed"
+  },
+  {
+    "rec": 50,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_p2 armed"
+  },
+  {
+    "rec": 51,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_p3 armed"
+  },
+  {
+    "rec": 52,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_p4 armed"
+  },
+  {
+    "rec": 53,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_p5 armed"
+  },
+  {
+    "rec": 54,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_apply armed"
+  },
+  {
+    "rec": 55,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_clear armed"
+  },
+  {
+    "rec": 56,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_reset armed"
+  },
+  {
+    "rec": 57,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_az_step armed"
+  },
+  {
+    "rec": 58,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick1 armed"
+  },
+  {
+    "rec": 59,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick2 armed"
+  },
+  {
+    "rec": 60,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick3 armed"
+  },
+  {
+    "rec": 61,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick4 armed"
+  },
+  {
+    "rec": 62,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick5 armed"
+  },
+  {
+    "rec": 63,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] zone fk_kick6 armed"
+  },
+  {
+    "rec": 64,
+    "sec": 1,
+    "channel": 23,
+    "text": "[fb-in] listen ok 16/16 zones 23/23"
+  },
+  {
+    "rec": 65,
+    "sec": 1,
+    "channel": 22,
+    "text": "fb-hb-hud11"
+  },
+  {
+    "rec": 66,
+    "sec": 1,
+    "channel": 22,
+    "text": "fb-hb-keys6"
+  },
+  {
+    "rec": 67,
+    "sec": 1,
+    "channel": 22,
+    "text": "fb-hb-hud11"
+  },
+  {
+    "rec": 71,
+    "sec": 1,
+    "channel": 22,
+    "text": "kit-listener-armed"
+  },
+  {
+    "rec": 74,
+    "sec": 2,
+    "channel": 22,
+    "text": "kit-p1"
+  },
+  {
+    "rec": 129,
+    "sec": 6,
+    "channel": 22,
+    "text": "fb-hb-hud11"
+  },
+  {
+    "rec": 130,
+    "sec": 6,
+    "channel": 22,
+    "text": "fb-hb-keys6"
+  },
+  {
+    "rec": 131,
+    "sec": 6,
+    "channel": 22,
+    "text": "fb-hb-hud11"
+  },
+  {
+    "rec": 346,
+    "sec": 20,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 348,
+    "sec": 20,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 419,
+    "sec": 25,
+    "channel": 23,
+    "text": "[fb-in] key 2"
+  },
+  {
+    "rec": 421,
+    "sec": 25,
+    "channel": 22,
+    "text": "fb-k2"
+  },
+  {
+    "rec": 502,
+    "sec": 30,
+    "channel": 23,
+    "text": "[fb-in] key 2"
+  },
+  {
+    "rec": 504,
+    "sec": 30,
+    "channel": 22,
+    "text": "fb-k2"
+  },
+  {
+    "rec": 580,
+    "sec": 35,
+    "channel": 23,
+    "text": "[fb-in] key 2"
+  },
+  {
+    "rec": 582,
+    "sec": 35,
+    "channel": 22,
+    "text": "fb-k2"
+  },
+  {
+    "rec": 1393,
+    "sec": 89,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 1395,
+    "sec": 89,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 1472,
+    "sec": 94,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 1474,
+    "sec": 94,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 1595,
+    "sec": 102,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 1597,
+    "sec": 103,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 1604,
+    "sec": 103,
+    "channel": 22,
+    "text": "fb-goal"
+  },
+  {
+    "rec": 1605,
+    "sec": 103,
+    "channel": 22,
+    "text": "fb-goal"
+  },
+  {
+    "rec": 2038,
+    "sec": 132,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2040,
+    "sec": 132,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2082,
+    "sec": 135,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2084,
+    "sec": 135,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2111,
+    "sec": 136,
+    "channel": 23,
+    "text": "[fb-in] key 2"
+  },
+  {
+    "rec": 2113,
+    "sec": 136,
+    "channel": 22,
+    "text": "fb-k2"
+  },
+  {
+    "rec": 2141,
+    "sec": 138,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2143,
+    "sec": 138,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2230,
+    "sec": 144,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2232,
+    "sec": 144,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2296,
+    "sec": 148,
+    "channel": 23,
+    "text": "[fb-in] key 4"
+  },
+  {
+    "rec": 2298,
+    "sec": 148,
+    "channel": 22,
+    "text": "fb-k4"
+  },
+  {
+    "rec": 2344,
+    "sec": 151,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2346,
+    "sec": 151,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2371,
+    "sec": 153,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2373,
+    "sec": 153,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2385,
+    "sec": 154,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2387,
+    "sec": 154,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2398,
+    "sec": 155,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2400,
+    "sec": 155,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2408,
+    "sec": 155,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2410,
+    "sec": 155,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 2638,
+    "sec": 170,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2639,
+    "sec": 170,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2663,
+    "sec": 172,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2665,
+    "sec": 172,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2692,
+    "sec": 174,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2694,
+    "sec": 174,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2763,
+    "sec": 178,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2765,
+    "sec": 178,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2787,
+    "sec": 180,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2789,
+    "sec": 180,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2795,
+    "sec": 180,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2797,
+    "sec": 180,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2800,
+    "sec": 180,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2802,
+    "sec": 180,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2814,
+    "sec": 181,
+    "channel": 23,
+    "text": "[fb-in] key 1"
+  },
+  {
+    "rec": 2816,
+    "sec": 181,
+    "channel": 22,
+    "text": "fb-k1"
+  },
+  {
+    "rec": 2834,
+    "sec": 182,
+    "channel": 23,
+    "text": "[fb-in] key 2"
+  },
+  {
+    "rec": 2836,
+    "sec": 182,
+    "channel": 22,
+    "text": "fb-k2"
+  },
+  {
+    "rec": 2852,
+    "sec": 183,
+    "channel": 23,
+    "text": "[fb-in] key 3"
+  },
+  {
+    "rec": 2854,
+    "sec": 184,
+    "channel": 22,
+    "text": "fb-k3"
+  },
+  {
+    "rec": 3233,
+    "sec": 209,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 3235,
+    "sec": 209,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 3485,
+    "sec": 225,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 3603,
+    "sec": 233,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 3605,
+    "sec": 233,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 3632,
+    "sec": 235,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 3750,
+    "sec": 243,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 3783,
+    "sec": 245,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 3785,
+    "sec": 245,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 3913,
+    "sec": 254,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 3964,
+    "sec": 257,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 3966,
+    "sec": 257,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 3985,
+    "sec": 258,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4027,
+    "sec": 261,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4030,
+    "sec": 261,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4048,
+    "sec": 262,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4090,
+    "sec": 265,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4092,
+    "sec": 265,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4104,
+    "sec": 266,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4213,
+    "sec": 273,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4320,
+    "sec": 280,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4322,
+    "sec": 280,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4338,
+    "sec": 281,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4389,
+    "sec": 284,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4391,
+    "sec": 285,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4400,
+    "sec": 285,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4458,
+    "sec": 289,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4460,
+    "sec": 289,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4474,
+    "sec": 290,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4520,
+    "sec": 293,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4522,
+    "sec": 293,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4535,
+    "sec": 294,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4574,
+    "sec": 296,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4576,
+    "sec": 296,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4583,
+    "sec": 297,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4601,
+    "sec": 298,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4603,
+    "sec": 298,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4607,
+    "sec": 298,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4643,
+    "sec": 300,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4644,
+    "sec": 300,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 4767,
+    "sec": 309,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 4981,
+    "sec": 323,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 4983,
+    "sec": 323,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5101,
+    "sec": 331,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5252,
+    "sec": 341,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5255,
+    "sec": 341,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5376,
+    "sec": 349,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5541,
+    "sec": 360,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5566,
+    "sec": 361,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5569,
+    "sec": 362,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5579,
+    "sec": 362,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5610,
+    "sec": 364,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5613,
+    "sec": 364,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5621,
+    "sec": 365,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5637,
+    "sec": 366,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5640,
+    "sec": 366,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5650,
+    "sec": 367,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5673,
+    "sec": 368,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5675,
+    "sec": 368,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5682,
+    "sec": 368,
+    "channel": 23,
+    "text": "[fb-in] key 7"
+  },
+  {
+    "rec": 5702,
+    "sec": 370,
+    "channel": 23,
+    "text": "[fb-in] key 6"
+  },
+  {
+    "rec": 5705,
+    "sec": 370,
+    "channel": 22,
+    "text": "fb-k6"
+  },
+  {
+    "rec": 5911,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_score;"
+  },
+  {
+    "rec": 5912,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_force;"
+  },
+  {
+    "rec": 5913,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_force_head;"
+  },
+  {
+    "rec": 5914,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_mid;"
+  },
+  {
+    "rec": 5915,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_left;"
+  },
+  {
+    "rec": 5916,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_right;"
+  },
+  {
+    "rec": 5917,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_help;"
+  },
+  {
+    "rec": 5918,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_x;"
+  },
+  {
+    "rec": 5919,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_x;"
+  },
+  {
+    "rec": 5920,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_xm;"
+  },
+  {
+    "rec": 5921,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_xp;"
+  },
+  {
+    "rec": 5922,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_y;"
+  },
+  {
+    "rec": 5923,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_y;"
+  },
+  {
+    "rec": 5924,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_ym;"
+  },
+  {
+    "rec": 5925,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_yp;"
+  },
+  {
+    "rec": 5926,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_z;"
+  },
+  {
+    "rec": 5927,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_z;"
+  },
+  {
+    "rec": 5928,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_zm;"
+  },
+  {
+    "rec": 5929,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_zp;"
+  },
+  {
+    "rec": 5930,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_s;"
+  },
+  {
+    "rec": 5931,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_s;"
+  },
+  {
+    "rec": 5932,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_sm;"
+  },
+  {
+    "rec": 5933,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_sp;"
+  },
+  {
+    "rec": 5934,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p1;"
+  },
+  {
+    "rec": 5935,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p2;"
+  },
+  {
+    "rec": 5936,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p3;"
+  },
+  {
+    "rec": 5937,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p4;"
+  },
+  {
+    "rec": 5938,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p5;"
+  },
+  {
+    "rec": 5939,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_apply;"
+  },
+  {
+    "rec": 5940,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_clear;"
+  },
+  {
+    "rec": 5941,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_reset;"
+  },
+  {
+    "rec": 5942,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_step;"
+  },
+  {
+    "rec": 5943,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_limit;"
+  },
+  {
+    "rec": 5944,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k1;"
+  },
+  {
+    "rec": 5945,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k2;"
+  },
+  {
+    "rec": 5946,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k3;"
+  },
+  {
+    "rec": 5947,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k4;"
+  },
+  {
+    "rec": 5948,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k5;"
+  },
+  {
+    "rec": 5949,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k6;"
+  },
+  {
+    "rec": 5950,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_fold;"
+  },
+  {
+    "rec": 5951,
+    "sec": 385,
+    "channel": 23,
+    "text": "客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_fold_hit;"
+  }
+]

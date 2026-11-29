@@ -2,8 +2,8 @@
 
 > 状态：当前推荐（**并行线之一**，2026-10-24 用户指定为本会话推进线；线表见 [`../LINES.md`](../LINES.md)）
 > 来源：历史用户消息 + 当前源码提交 `38573c9f`/`24e5aef2`/`2a714ac1` + `examples/football/evidence/repair-20261126/manifest.json`
-> 最近校验：2026-11-28（票29已部署并结构回读，PC＋手机双人游戏验收待进行；详见文末最新节）
-> 读法：先读§一判据、§二环境、文末11-28断点；较早日期节只作历史。
+> 最近校验：2026-11-30（票30候选离线/结构通过，尚未部署；详见文末最新节）
+> 读法：先读§一判据、§二环境、文末11-30断点；较早日期节只作历史。
 
 ---
 
@@ -31,7 +31,6 @@
 | 活文件 | Win11 Save_Level/1073741827/1073741827.gil与Temp同SHA；11-28部署1,073,422B，SHA `5b70580412e3f30c311586b09cfedebf2594954dd85b5fc68099aae951aa26ee`；备份/外置Lua见`examples/football/evidence/retest-20261128/deployment-manifest.json` |
 
 ## 三、历史读数（2026-10-24 复核；**已被后续各节取代，仅作考古**，当前读数看 §二 与文末最新节）
-
 - 场地：草地地基 def/inst `1077936160`/`1077936161`，实体 pos `[2.5,-5.5,2.5]`、scale `[3.3,1,3.3]` ⇒ 165×165、y `-5.5…-4.5`（10-23）。
 - 造物链（水史莱姆 `1082130442` @ `(-78,-4.5,2.5)` → 决策 `1082130435`(20007) / 技能 `1082130434`(20008) / 状态 `1082130433`(20009) → 信号 `zaowu_probe` send `1610612741` / monitor `1610612742` / server `1610612743`）10-23~24 闭环：日志 `2026-10-24_00-18-05_3324_110170759.gia` 成对计行 ≈0.8 次/秒＝**距离节流**，不是配错（用户确认「没有报错，完整闭环」）；**10-27 用户令已清理**（见 10-27 节）。
 - 造物能力层（CLI `assets:creations inspect / skill add·bind / decision bind` + `assets:entities delete`，回归 `npm run test:creations` 6 断言＝与编辑器逐字节相等）已闭环，别再重做；wire 规则见 [`creation-skill-line.md`](creation-skill-line.md)。
@@ -49,7 +48,6 @@
 | 凭记忆推断手感 | 手感只认「足球_2」对照 + 用户试玩 |
 
 ## 七、指针
-
 - 任务书/不变量：`examples/football/AGENTS.md`；重构交接：`examples/football/REBUILD-HANDOFF.md`
 - 看板：`.scratch/football-v2/BOARD.md`（状态表停在 2026-10-17 04:00，刷新前只当历史读）
 - 复盘：`../../game-engine-knowledge/retrospective-2026-10-24-creation-wire-and-cli.md`（10 错谱系 + 3 系统性根因）
@@ -57,7 +55,6 @@
 - 技能：`dsl-nodegraph-development`、`gil-node-graph-reading`、`genshin-ts-asset-operations`、`device-playtest-loop`、`verify-injection`
 
 ### 10-24 三个已闭合结论（双人实测 / 定标 / 调研）
-
 - **D5 结算权威＝单客户端权威**：两人同图 32s 收 508~790 票、`kit-dup=0` ⇒ 只有一个客户端在执行造物图；哪个客户端跑不由主机决定， 掉线接管需分辨来源（低优先级，多人线见 11-17 节）；稳态 ~12.5 票/秒；票 26 §106 V1 问题关闭（日志 `2026-10-24_17-11-36`）。
 - **频率定标**（第二轮双人，CD 0.03）：`1191182338` cd=[0.03,0.03]+ignorePublicCd，复测 68s 稳定 15 票/秒 ⇒ **15Hz 上限＝AI 客户端拍**； 开局 119 票未复现＝启动期一次性刷新。
 - **R3 可行性**（`examples/football/R3-FEASIBILITY.md`）：能承担（判定全是几何）；最大未知＝15Hz 隧穿（25m/s 每拍 1.67m）与单客户端权威健壮性； 硬约束：`creation_skill` 无 `getPlayerMovementInput`（意图只能位置差分）、无 `squareRootFunction`、拍频上限 15Hz＝AI 客户端。
@@ -85,17 +82,14 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 限速 18。现行参数权威=`examples/football/src-fb3/kit-loop.ts` 常量区 + `design/PHYSICS-ENGINE-V3.md`。
 
 ### 已清理（用户令：移除多余造物/技能/节点图）
-
 - 删图：kitProbe 1082130440、kitBall 1082130439、zaowu{Status,Skill,Decision} 1082130433/434/435、 zaowuListen 1073741825、空图 kit_follow 1073741827（共 7 张，均有 delete-graph 备份）。 现役图仅 5 张：kitLoop / kitStatus / kitDecision / kitListen / kitRender。
 - 水史莱姆 1082130442：技能条目已删（skills=0）、实体挪到 (0,−60,0) 当备胎（CLI 无实体删除命令）。
 - 遗留：3 个无人引用的技能配置（1191182338/339/340，**CLI 无删除命令**）；足球上旧 tabBar 组件(type17)仍在。
 
 ### 载体停放纪律（2026-10-27 用户两次纠偏）
-
 - **距离节流是硬事实**（用户多次强调）⇒ 算力载体**必须跟随玩家**（x/z 跟随），这也是当初做「跟随瞬移」的原因； 静止停远处会掉到 1~3/s。
 - **y 用常量，不读玩家位置**（读回异常会浮到草地上）；常量必须落在某个实体的支撑范围内： 草地地基 1077936161 pos y=−5.5 scale y=1 ⇒ 占 y∈[−5.5,−4.5]，取 **−5.1**（有支撑 + 被地形遮住 + 离玩家 ≤1m）。
 - 反例：`(0,−12,0)` 下方无支撑会直接掉下去（用户当场打回）。
-
 - 上述三条「真机确认」（丘丘人施放 / Lua 键链 / 运动器观感）已于 2026-10-29~30 全部拿到读数并闭环，结论见下文 10-30 节。
 
 ---
@@ -106,19 +100,16 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 > `assets:skill-config list` / `sha256sum`（全部只读 CLI，活图 1073741827）。
 
 ### 结构层（已验证）
-
 - **HUD 11 控件**（客户端容器节点 1073741863 下）：`hud_title` / `hud_score` / `hud_timer` / `hud_toast` / `hud_state` + `hud_k1..k6` （ID 1073741866~876；11-25 迁移后仍在位；坐标以 `assets:ui list` 实时回读为准）。
 - **脚本**：registry 2 条（fb-input 1073741825 / fb-input2 1073741826），**mounts=1**（只 fb-input 挂在容器节点； 本轮 unmount 了 fb-input2 —— 两条同源脚本同挂一个节点会让每次按键双发 `fb_input`）。 external Lua 10848B（含 BOM）；Save_Level == Temp sha `7893105f…`。
 - **技能配置链**（复读确认）：打手丘丘人 1082130445 skills=1 → config `1191182341`（instant）→ `graphId=1082130436` = `_GSTS_kitLoop`；decision=1082130438（20007）。真足球 1077936135 挂 kitRender 1073741828。
 - **UI 控件能力边界**：client-textbox 的字号/颜色/对齐/文案 CLI 改不了（Lua 运行时赋值）；加控件只能 `assets:ui clone`（`create --on container:` 不成立）。细节见 `examples/football/design/HUD-v1.md`。
 
 ### 行为层
-
 - 2026-10-29 前：近 32 份日志无 `[fb-in]`（**那是读错字段**：Lua print 落 f23，`text` 子命令只解 f22；详见 `debug-log-investigator`）。2026-10-30 起行为层读数齐备（见下方 10-30 节）。
 
 
 ## 2026-10-30 现状读数（行为层首次成形）
-
 - **玩家角色位置正解**：玩家序号 → `getPlayerGuidByPlayerId` → `queryEntityByGuid` → `getAllCharacterEntitiesOfSpecifiedPlayer` → `[0]` → 位置（抄奇域资产中心复合节点「玩家，角色，关卡」， 反解见 `docs/game-engine-knowledge/entity-acquisition.md`）。
 - **四条死路**：控制器实体坐标恒 `(0,y,0)`；角色列表[0] 常是掉场实体；`int→guid` 不支持；20008 图无 `getCurrentCharacter`。
 - **步长**：现 DT=1/15（15Hz 客户端拍）；`queryGameTimeElapsed` 是游戏时钟不能当墙钟，dt 走球实体变量 `fb_dt`。
@@ -135,7 +126,6 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 **断点**：①等本轮试玩日志（`fbvx/fbvz` 是否随动、`tag=B` 球状态、`tag=Q*` 候选）②4v4 多玩家把玩家序号做成参数。
 
 ## 2026-11-17 现状读数（多人联机 M 线：规划二修 + 网页验证台，commits 9f860125/661d3246）
-
 - **规划二修（661d3246）**：`MULTIPLAYER-PLAN.md` 已对齐 `ARCHITECTURE-ROLES-VS-CREATION.md` （10-31 用户拍板 A/B/C 三层）：①Q1=每人施放的是 20002 角色图、20008 造物全局唯一 ⇒ 「双份物理」担忧不存在，`fb_phys_owner` 降级为载体切换兜底断言；②Q2=A 层天然带身份 （事件包 op,who,dirX,dirZ,power,seq + 事件槽 fb_ev0..3），M0 缩为单人编译探针 （getCurrentCharacter 拿 playerId）；③仲裁维持物理派。
 - **调研补充（出网受限，snippet 钓鱼法）**：传球三档 V0/V1/V2 + 业界对照表（专利 5 项+CMDragons+RL DummyBall 不适用分析）见规划 §六/§七。
 - **网页验证台**：`web/multi-verify.html`（S1-S4 + **V0 传球选人**：±60° 锥内最近队友+ 接球点 `pos+vel·t_lead` 瞄准，S3 加第三球员 NPC 接应）。冒烟 T1/T2/T5/T6 全绿； **真人试玩未做（等用户）**。
@@ -150,7 +140,6 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 4. 旧断点仍在：引擎 v3 四件事试玩（带球跟脚/擦柱弹/节奏/弹跳递减）。
 
 ## 2026-11-25 现状读数（平台迁移：Win11 原生；本会话只做部署，未改玩法）
-
 - **地图已在 Win11 存档就位**：`1073741827`「真实足球v3」自 Linux prefix 整体迁入——3 文件 SHA 相等；`.gil` `4bbdfef4…` 874,585 B， Save_Level==Temp；`.gip` 已注册且字节级对账通过；`gil-guard.py --temp` PASS。全记录：`examples/football/DEPLOY-WIN11-20261125.md`。 **21:26:40 引擎已加载并回写该图**：双址 `06e9e202…`（大小不变，与源仅 42 B / 15 段差异，读数全等）；`.gip` 经引擎重写后条目仍在。
 - **内容版本**＝提交 `3ba2f48b`（力输入套件 `forceKit 1073741835`）及之前全部注入。源侧盘点：脚本 1（`fb-input`）/ 挂载 1（容器节点 `1073741863`）/ UI 81 行（HUD 11＋力输入面板 46）/ 图 12（其中 8 张未被实体挂载：kitLoop·kitStatus·kitDecision 走技能配置引用，另 5 张为实验图）/ 定义 15 / 实体 27。
 - **代码进度高于本档案**（以 `git log -- examples/football` 为准；以下按提交说明整理，未读 diff）：11-17～11-18 票 27 #1 系列—— `4c7275c1` K_TOPSPIN 假重力修复、`87153eb8` K_TOPSPIN 0.01→0.001、`1b6c05c8` 墙反弹位置回撤＋TOI 出射外推、`b1c76d5c` 高速缺帧瞬移改卸力截停、 `31b54ff0` CARRIER_Y −2.21→−3.25（修 3.3s 周期断流）、`78648d18` 载体抬 2m＋跟随瞬移降频、`df20c33b` 轻量渲染球＋渲染目标可切换、`3ba2f48b` 力输入套件。 上文 11-17 节的断点之后又叠了这些修复，**均欠用户在 Win11 的一轮试玩**。
@@ -164,7 +153,6 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 4. 旧断点顺延：引擎 v3 四件事手感 / 票 27 #2（3.3s 周期断流，CARRIER_Y 已调待复测）#3 #4 #6 / 多人 M 线。
 
 ## 2026-11-26 现状读数（修复已部署，游戏行为待核验）
-
 - 用户六项诉求：算力丘丘人保持近距、修施力数值、重构Lua界面、鼠标免Alt常驻、用元件`1077936164`新建运动显示球、持续完善项目。报告入口 `examples/football/REPAIR-20261126.md`；最终包为 `examples/football/evidence/repair-20261126-compact/manifest.json`。
 - 用户重测日志 3516 显示实际仍跑 Lua v3（21,533 B，SHA `1405fb43…c893081`）。用户授权后已把 v4 compact 源与图/资产候选部署到地图；Save/Temp 为 925,829 B、SHA `12d646410a8c189e03478a12261238b9f60b7a557c2df4d2adcab2941c0a5935`。部署前源 root46 的 42B 保存差异已保留；备份在地图 `.gsts/backups/football-repair-20261126-20261126-172353/`。
 - 旧图铁证：3513帧值/读回为`fb_dt=.1333`、`fb_g=4`，面板却硬编码`.04/9.8`；载体297次B处理位置不变且三层无基础运动器。3514只打印，无施力帧；不能声称复现用户截图那次点击。
@@ -180,13 +168,11 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 | 已验证 | 尚未验证 | 用户游戏内确认 |
 |---|---|---|
 | 写回：Save/Temp SHA相同；header 0问题、gil-guard PASS；脚本 32405B、唯一挂载host 1073741863；三图listen/force/loop为81/303/1237节点；球实体6168引用def6164；Lua四画布、23热区及缺模板负例通过 | 原生救援是否移动、影响施放/断流与频率；施力真实帧值；模板/字体/触摸/音效；鼠标转镜头与新球手感 | **重载地图后试玩**并勾kitLoop+kitListen全量日志，跑离载体原位看近距与频率，测试施力/清力/复位、默认HUD与展开态 3D 视野、免Alt鼠标、新球接地滚动；仍需对照「足球_2」 |
-
 - 稳定预览：`examples/football/evidence/repair-20261126-compact/hud-1280x720.png`，1280×720；真实Lua控件树的离线绘制＋示意球场，**不是游戏截图**。新版外置Lua含 UTF-8 BOM。
 - 下一步：用户重载试玩→用新真实日志验收施力/载体频率与位置；视野、鼠标与新球由用户游戏内确认。若游戏仍显示旧版，先看新日志启动标记 `onstart v4.20261126.compact` 与 Save/Temp SHA，再查编辑器旧内存回写。
 - 后续仍在：票27断流/手感、多人M线与同键抢断优先游戏移植。持续开发优化同步在本轮：定义引用共享解析、步长共享合同、真实图检查器、HUD单一布局计划与技能矛盾修正；知识树在Win11不可用，不伪报录入。
 
 ## 2026-11-28：3523反馈修复已部署，待双人验收
-
 - 用户要求下一轮PC＋手机可触碰式带球、键鼠/点击施力，中央3D视野优先。
 - 客户端181完整秒平均14.955801Hz，中位15，启动后14～16无整秒断流；dt=.1333约2倍模拟时间。不能推出render节拍或屏幕FPS。
 - 预置41具名UI子控件修展开入口nil；手机动作72×44px、展开文字≥11px。自由施力入口左侧“施力 ›”，7施力/8清力/9复位。
@@ -196,3 +182,11 @@ Lua fb-input.lua（挂容器节点 1073741846，3 个基础键 + 心跳）
 - 部署SHA `5b705804…aa26ee`，报告`examples/football/REPAIR-20261128.md`，票29；版本日志`onstart v5.20261128.coop`。
 - 完整build因根目录共享锁TS18003失败；18足球源文件类型检查0诊断。git status同样失败，未提交；PKC/cmdmon Win11不可用。
 - **下一步**：重载地图，PC＋手机双人连续带球/急转/抽射/分别调参施力；回收客户端日志验证新版频率/负载、目视确认新球/旋转/流畅度。权威断线切换与服务端真实render节拍仍开放。
+
+## 2026-11-30：3537反馈候选完成，待写回确认（票30）
+- 用户已确认UI、新球、旧足球瞬移修复正常，保留不回退。3537共5716拍，383完整秒14.916449Hz/dt1/15，帧中位1018/最大1533；327拍旧2m救援。
+- 第二席位玩家/角色全0，固定查玩家编号2失效；23次力窗fy全0，但缺当次面板/forceKit详情，不断言丢值层。
+- 枚举实际玩家＋稳定两席位，1s补晚加入/离开/角色替换；定向席位/回执，不依赖PlayerSelf。完整typed施力tuple＋序号去重/有界重发；PC独立目标>8m救援，保留高度。
+- 候选`examples/football/evidence/coop-20261129/roster-force.candidate.gil`，SHA`dcf6c782…5757a57`，1,143,302B；源SHA`46ed0e2a…5ca367`。五图1603/414/103/461/108，37生产物理场景、严格七画布/Lua→生产图、360变量pin/复合/控制流/头部门通过；build成功。
+- 未写真图；球g4/e.65等用户参数不擅调，游戏手感/FPS/远端Lua与新设备选择仍待验。41条销毁错误仅退场，移除重复销毁。
+- **下一步**：用户明确确认后`deploy-coop-candidate.mjs examples/football/evidence/coop-20261129 --write`，备份三处、实际GIL回读/Save-Temp对账，再按`REPAIR-20261130.md`双端合测。PKC/cmdmon未就绪，未假报录入。

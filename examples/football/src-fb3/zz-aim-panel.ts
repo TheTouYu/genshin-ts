@@ -57,6 +57,7 @@ function bumpMul(f: any, name: string, factor: number, lo: number, hi: number): 
 
 g.server({ id: 1073741834, name: '_GSTS_aimPanel', variables: { fb_actor: new entityLiteral(0) } }).onSignal(KitSignal.fb_input, (evt: any, f: any) => {
   f.set('fb_actor', inputPlayer(f, evt.params.state))
+  f.doubleBranch(f.queryIfEntityIsOnTheField(f.get('fb_actor')), () => {
   const k = evt.params.key
   f.multipleBranches(k, {
     23: () => { bumpMul(f, 'fb_t_pow', POW_UP, POW_MIN, POW_MAX) },
@@ -76,4 +77,5 @@ g.server({ id: 1073741834, name: '_GSTS_aimPanel', variables: { fb_actor: new en
     },
     default: () => {}
   })
+  }, () => {})
 })

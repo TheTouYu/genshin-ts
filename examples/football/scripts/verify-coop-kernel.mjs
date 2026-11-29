@@ -11,9 +11,9 @@ function world(){
  const slots=new Map(), vars=new Map(), positions=new Map([[101,[0,0,0]],[102,[20,0,0]],[1082130445,[0,-3.515007,-79.57402]]])
  const defaults={fb_dt:1/15,fb_g:4,fb_maxv:22,fb_kick:.8}
  vars.set(1077936163,{...defaults})
- vars.set(1082130445,{fb_player1_e:1,fb_player2_e:2,fbc_e:101,fb_char2_e:102})
+ vars.set(1082130445,{fb_player1_e:1,fb_player2_e:2,fbc_e:101,fb_char2_e:102,fb_follow_char:101})
  for(const p of [1,2])vars.set(p,{fb_seq:0,fb_key:0,fb_f_seq:0,fb_fx:0,fb_fy:0,fb_fz:0,fb_t_pow:1})
- const w={slots,vars,positions,packets:[],maxExec:0,maxDataReads:0}
+ const w={slots,vars,positions,packets:[],teleports:[],maxExec:0,maxDataReads:0}
  w.step=()=>{
   const locals=new Map();let executed=0,evaluated=0
   const input=(n,i)=>{const p=n.inputs.find(p=>p.index===i);assert(p,`${n.api} ${n.index}: input ${i}`);assert((p.sources?.length??0)<=1);return p.sources?.length?ev(nodes.get(p.sources[0].node),p.sources[0].pin.index):lit(p.value)}
@@ -56,7 +56,7 @@ function world(){
     case '设置局部变量':locals.set(a(0),a(1));break
     case '设置技能变量':{const id=a(0),v=a(1);assert(Number.isFinite(v),`nonfinite slot ${id}`);slots.set(id,v);break}
     case '复合:向服务器节点图发送信号':w.packets.push({tag:a(0),tick:a(1),pos:a(2),vel:a(3),spin:a(4),state:a(5)});break
-    case '复杂造物瞬移':{const p=a(0);assert.equal(p[1],positions.get(1082130445)[1],'preserve user carrier height');positions.set(1082130445,p);break}
+    case '复杂造物瞬移':{const p=a(0);assert.equal(p[1],positions.get(1082130445)[1],'preserve user carrier height');positions.set(1082130445,p);w.teleports.push(p);break}
     default:throw Error(`unsupported exec ${n.api}`)
    }
    for(const c of n.pins.find(p=>p.kind==='OutFlow'&&p.index===port)?.connections??[])exec(nodes.get(c.id))
@@ -145,5 +145,16 @@ for(const sign of [-1,1])for(const z of [-3.6,3.6]){
  }
  both.step();assert.equal(both.slots.get(1207959571),0);assert.equal(both.slots.get(1207959590),0)
  results.push({dualForce:true,pulseTicks:3,sharedGravity:true})
+}
+for(const distance of [7.99,8,8.01]){
+ const w=world();w.positions.set(1082130445,[0,-3.515007,0]);w.positions.set(101,[distance,0,0]);w.step()
+ assert.equal(w.teleports.length,distance>8?1:0,'strict 8m horizontal threshold including warm-up')
+ results.push({rescueDistance:distance,teleports:w.teleports.length})
+}
+{
+ const w=world();w.vars.get(1082130445).fb_follow_char=102;w.positions.set(102,[20,0,4]);w.positions.set(101,[0,0,0]);w.positions.set(1082130445,[0,-3.515007,0]);w.key(1,6);w.step()
+ assert.equal(w.teleports.length,1);assert(w.teleports[0].every((v,i)=>Math.abs(v-[20.8,-3.515007,4][i])<1e-6),'follow P2 independently of P1 action')
+ w.positions.delete(102);const count=w.teleports.length;w.step();assert.equal(w.teleports.length,count,'missing follow character cannot teleport')
+ results.push({followIndependentOfActor:true,missingTarget:true})
 }
 console.log(JSON.stringify({status:'PASS',graph:graph.id,nodes:graph.node_count,cases:results.length,results},null,2))

@@ -44,6 +44,15 @@ HUD.host = { showCursor = false }
 function HUD.host:GetChild(name) return HUD.controls[name] end
 function HUD.host:AddKeyEventListener(ev, fn) HUD.listeners[ev] = fn end
 script = { object = HUD.host }
+HUD.serverHandlers = {}
+HUD.pid = 1
+function script:RegisterServerSignalHandler(name, fn) HUD.serverHandlers[name] = fn end
+function hudPushSeat(seat, wrapped)
+  HUD.pid = seat
+  local value = function(v) return wrapped and {value=v} or v end
+  HUD.serverHandlers.fb_input('fb_input', {value(-100),value(seat)})
+  HUD.serverHandlers.fb_force('fb_force', {value(seat),1,0,0,1,value(0)})
+end
 Enum = { TextHorizontalAlignment = { Left = 'Left', Middle = 'Middle' }, TextVerticalAlignment = { Middle = 'Middle' },
   CustomVariableEntityType = {PlayerSelf='PlayerSelf'}, ImageSource = { StaticReference = 'StaticReference' }, CursorEventType = {}, KeyEventType = {} }
 for _, name in ipairs({ 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }) do Enum.CursorEventType[name] = name end
@@ -51,13 +60,21 @@ for i = 1, 28 do local name = 'KeyboardCraftspersonKey' .. i .. 'Down'; Enum.Key
 game = {}
 function game.GetUICanvasSize() return WIDTH, HEIGHT end
 function game.InstantiateClientUIControl() error('layout instances are not registered templates') end
-function game.GetGlobalCustomVariableValue(kind, name) assert(kind == 'PlayerSelf' and name == 'fb_pid'); return HUD.pid or 1 end
-function game.DestroyClientUIControl(c) move(c, false); c.destroyed = true end
+function game.GetGlobalCustomVariableValue() error('PlayerSelf custom reads unavailable in this real-host scenario') end
+function game.DestroyClientUIControl() error('preplaced child destruction during host teardown is invalid') end
 function game.PlayAudio2D(id) HUD.audio[#HUD.audio + 1] = id end
 function game.ServerSignal(name)
   local signal = { name = name, values = {} }
   function signal:AddInt(v) table.insert(self.values, v) end
-  function signal:SendSignal() table.insert(HUD.sent, self) end
+  function signal:AddFloat(v) table.insert(self.values, v) end
+  function signal:SendSignal()
+    table.insert(HUD.sent, self)
+    if name == 'fb_input' and self.values[1] == 0 and HUD.pid and not HUD.pauseReplies then
+      hudPushSeat(HUD.pid)
+    elseif name == 'fb_force' and not HUD.pauseReplies then
+      HUD.serverHandlers.fb_input('fb_input', {-101, self.values[6]})
+    end
+  end
   return signal
 end
 function print(msg) HUD.logs[#HUD.logs + 1] = tostring(msg) end

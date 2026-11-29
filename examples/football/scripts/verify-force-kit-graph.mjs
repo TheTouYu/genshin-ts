@@ -17,23 +17,26 @@ function literal(v) {
   if (Array.isArray(v)) return v.map(literal)
   if ('value' in v) return literal(v.value)
   if ('id' in v) return v.id
+  if ('enum' in v) return v.enum
   if ('array' in v) return v.array.map(literal)
   throw new Error(`Unsupported literal: ${JSON.stringify(v)}`)
 }
 
 // Numeric simulation alone could pass while every read still targets the retired ball.
 // Follow the actual entity wire for all ball inputs, then optionally lock it to the asset manifest.
-const ballSources = ['fb_rpx', 'fb_rpz', 'fb_dt'].map((name) => {
+const ballSources = ['fb_rpx', 'fb_rpz', 'fb_dt'].flatMap((name) => {
   const reads = [...nodes.values()].filter((n) => n.api === 'Get Custom Variable' &&
     literal(n.inputs.find((p) => p.index === 1)?.value) === name)
-  assert.equal(reads.length, 1, `expected exactly one ball read for ${name}`)
-  const entityPin = reads[0].inputs.find((p) => p.index === 0)
+  assert.ok(reads.length >= 1, `expected ball reads for ${name}`)
+  return reads.map(read => {
+  const entityPin = read.inputs.find((p) => p.index === 0)
   assert.equal(entityPin?.sources?.length, 1, `${name} must have one entity source`)
   const query = nodes.get(entityPin.sources[0].node)
   assert.equal(query?.api, 'Query Entity by GUID', `${name} must read the selected ball`)
   const guidPin = query.inputs.find((p) => p.index === 0)
   assert.equal(guidPin?.sources?.length ?? 0, 0, `${name} ball GUID must be a fixed asset reference`)
   return { name, guid: literal(guidPin.value) }
+  })
 })
 const ballGuid = ballSources[0].guid
 assert.ok(Number.isSafeInteger(ballGuid) && ballGuid > 0, 'ball GUID must be a positive integer')
@@ -71,7 +74,8 @@ function run(key, overrides = {}, state = 1, characterPresent = true) {
       case 'Query Entity by GUID': return a(0)
       case 'Get Player GUID by Player ID': return a(0)
       case 'Get Node Graph Variable': return graphVars.get(a(0)) ?? 0
-      case 'Get Custom Variable': return (a(0) === ballGuid ? vars : players[a(0)] ?? {})[a(1)] ?? 0
+      case 'Get Custom Variable': return (a(0) === ballGuid ? vars : a(0)===1082130445?{fb_player1_e:1,fb_player2_e:2}:players[a(0)] ?? {})[a(1)] ?? 0
+      case 'Query If Entity Is on the Field': return a(0)===1||a(0)===2
       case 'Get All Character Entities of Specified Player': return characterPresent ? [a(0) + 100] : []
       case 'Get List Length': return a(0).length
       case 'Get Corresponding Value From List': { const list=a(0), i=a(1); assert(i < list.length, 'unguarded character lookup'); return list[i] }

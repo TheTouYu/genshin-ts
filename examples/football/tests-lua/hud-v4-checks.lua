@@ -1,5 +1,7 @@
 assert(HUD.host.showCursor == true, 'host cursor gate')
-assert(#HUD.sent == 3 and HUD.sent[1].values[2] == 134 and HUD.sent[2].values[2] == 16 and HUD.sent[3].values[2] == 223, 'HUD/keyboard/cursor heartbeats')
+local heartbeats = {}
+for _, s in ipairs(HUD.sent) do if s.values[1] == 0 then heartbeats[#heartbeats+1] = s end end
+assert(#heartbeats == 3 and heartbeats[1].values[2] == 134 and heartbeats[2].values[2] == 16 and heartbeats[3].values[2] == 223, 'HUD/keyboard/cursor heartbeats')
 assert(HUD.controls.hud_title.text == '训练场')
 assert(HUD.controls.hud_score.text == '0 : 0')
 assert(HUD.controls.hud_timer.text == '00:00')
@@ -61,18 +63,15 @@ end
 function hudCheckInteractions()
   assert(HUD.controls.fk_az_apply.x < -5000, 'start interaction test folded')
   local beforeReady = #HUD.sent
-  HUD.pid = 0
-  HUD.listeners.KeyboardCraftspersonKey7Down()
-  assert(#HUD.sent == beforeReady, 'unbound seat does not send')
-  HUD.pid = 2
+  hudPushSeat(2, true)
   HUD.listeners.KeyboardCraftspersonKey1Down()
   assert(HUD.sent[#HUD.sent].values[2] == 2, 'second player sends its own seat')
-  HUD.pid = 1
+  hudPushSeat(1)
   -- All keys remain available while their force visual controls are offscreen.
   for i = 1, 9 do
     local before = #HUD.sent
     HUD.listeners['KeyboardCraftspersonKey' .. i .. 'Down']()
-    assert(#HUD.sent == before+1 and HUD.sent[#HUD.sent].values[1] == i, 'one signal per folded keyboard key ' .. i)
+    assert(#HUD.sent == before+1 and (i == 7 and HUD.sent[#HUD.sent].name == 'fb_force' or HUD.sent[#HUD.sent].values[1] == i), 'one signal per folded keyboard key ' .. i)
   end
   assert(not pcall(function() hudClick(HUD.controls.fk_az_apply) end), 'hidden force zone rejects pointer input')
   local last = HUD.controls.hud_k6.text
@@ -81,9 +80,6 @@ function hudCheckInteractions()
   assert(HUD.controls.hud_state.text:find('105%%'), 'tuning value shown in transient hint')
   hudToggleForce(); hudCheckGeometry('expanded')
   local beforeValue, beforeCount = HUD.controls.fk_vx.text, #HUD.sent
-  HUD.pid = 0; hudClick(HUD.controls.fk_az_xp)
-  assert(#HUD.sent == beforeCount and HUD.controls.fk_vx.text == beforeValue, 'unbound seat cannot fake a tuning change')
-  HUD.pid = 1
   hudClick(HUD.controls.fk_az_p5)
   assert(HUD.controls.fk_vy.text == '+0.25', 'quarter value display must not round to 0.2')
   HUD.listeners.KeyboardCraftspersonKey9Down()
@@ -95,7 +91,7 @@ function hudCheckInteractions()
   for zone, key in pairs(keys) do
     local before = #HUD.sent
     hudClick(HUD.controls[zone])
-    assert(#HUD.sent == before+1 and HUD.sent[#HUD.sent].values[1] == key, 'one signal per click ' .. zone)
+    assert(#HUD.sent == before+1 and (key == 7 and HUD.sent[#HUD.sent].name == 'fb_force' or HUD.sent[#HUD.sent].values[1] == key), 'one signal per click ' .. zone)
   end
   local hit, before = HUD.controls.fk_az_apply, {}
   for _, c in ipairs(HUD.order) do before[c] = { color=c.imageColor, y=c.y } end

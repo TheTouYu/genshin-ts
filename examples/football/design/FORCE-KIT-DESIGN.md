@@ -1,6 +1,6 @@
 # 力输入套件设计（FORCE-KIT）· 足球 v3 地图 1073741827
 
-> doc-type: D · status: active（2026-11-26 步长/重力契约修正；行为层待复测）· updated: 2026-11-26
+> doc-type: D · status: active（2026-11-30 完整数值快照候选；未部署）· updated: 2026-11-30
 > 作者=力输入套件子代理 · 读者=接手者/用户复测
 > 判据来源：任务书（先设计后实施）+ D818/D820 力通道语义 + D623 Lua 桥 + lintPlan 真跑结果
 > UI 当前权威：[HUD-v4.md](HUD-v4.md)。本文 §3 的旧坐标/配色、§5 的 v2→v3 显示方案及 §7
@@ -9,11 +9,20 @@
 ## 0. 一句话
 
 四个数值组件（x/y/z/s）+ 击球预设 + 全按键按钮化：UI 收 (x,y,z,s) → 服务端新图 `zz-force-kit`
-按「连线单位向量」语义换算世界系力 → 写载体 `fb_fx/fb_fy/fb_fz` + `fb_f_seq` 自增 → 物理内核
+按「连线单位向量」语义换算世界系力 → 写发送玩家 `fb_fx/fb_fy/fb_fz` + `fb_f_seq` 自增 → 物理内核
 kitLoop 既有 3 拍脉冲窗口施力。内核与面板通过 `src-fb3/physics-step.ts` 共用步长有效范围、
 回退值及脉冲拍数；物理算法不因面板改动而改变。
 
 ## 1. 信号流（端到端）
+
+**现行候选协议（2026-11-30，离线/结构通过，跨端游戏未验）**：席位由服务器枚举名册后定向推送，
+Lua使用缓存席位，不依赖`PlayerSelf`读值。7发送单条`fb_force(seat:int,x:float,y:float,z:float,scale:float,request:int)`，
+服务端clamp全量覆盖面板值，再发布三拍净力。每玩家`fb_force_req/fb_force_ok`去重并返回`fb_input(-101,request)`成功接收、
+`(-102,request)`角色无效/水平距离过近。重发沿用原始tuple/序号，最多三次，不重复开窗；回执不证明客户端物理已消费。
+普通调参仍用`fb_input(key,seat)`，但新施力不再依赖所有历史增量到达。净`fy=V*s*y`，统一内核在外力窗内只补偿一次重力。
+来源：`src-fb3/zz-force-kit.ts`、`lua/fb-input.lua`、`scripts/verify-roster-server.mjs`、`scripts/check-hud.mjs`。
+
+下图保留为首次协议历史（固定state=1、载体参数与逐玩家补g已被上述协议取代）：
 
 ```
 [屏幕按钮 cursor-area / 键盘 7·8·9]      [键盘 1-6（既有）]

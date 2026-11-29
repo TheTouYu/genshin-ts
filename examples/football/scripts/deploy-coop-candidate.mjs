@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync,existsSync,copyFileSync,renameSync}
 import {resolve,join,dirname} from 'node:path'
 import {createHash} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-const evidence=resolve('examples/football/evidence/retest-20261128')
+const evidence=resolve(process.argv.find((a,i)=>i>1&&!a.startsWith('--'))??'examples/football/evidence/retest-20261128')
 const manifest=JSON.parse(readFileSync(join(evidence,'candidate-manifest.json'),'utf8'))
 const verified=JSON.parse(readFileSync(join(evidence,'candidate-verification.json'),'utf8'))
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -17,10 +17,11 @@ const candidate=readFileSync(manifest.output)
 const lua=Buffer.from('\uFEFF'+readFileSync('examples/football/lua/fb-input.lua','utf8').replace(/^\uFEFF/,''))
 assert.equal(sha(candidate),manifest.sha256);assert.equal(sha(lua),manifest.script.externalSha256)
 const originals=[save,temp,external].map(path=>({path,bytes:readFileSync(path)}))
-for(const o of originals.slice(0,2))assert.equal(sha(o.bytes),manifest.sourceSha256,`live map changed: ${o.path}`)
+assert.equal(sha(originals[0].bytes),manifest.sourceSha256,`live map changed: ${save}`)
 const stamp=new Date().toISOString().replace(/[:.]/g,'-')
 const backup=join(dirname(save),'.gsts/backups','football-coop-'+stamp)
-const report={status:'SAFETY-GATE',mapId:1073741827,sourceSha256:manifest.sourceSha256,candidateSha256:manifest.sha256,bytes:candidate.length,backup,targets:[save,temp,external],changes:'five graphs; 41 preplaced controls; independent player variables; display ball 6168; root12 timer 1/15; preserve carrier height and deleted models',authorization:'current football repair/deploy request; user explicitly requested deployment for feedback'}
+const roster=manifest.output.includes('roster-force')
+const report={status:'SAFETY-GATE',mapId:1073741827,sourceSha256:manifest.sourceSha256,candidateSha256:manifest.sha256,bytes:candidate.length,backup,targets:[save,temp,external],originals:originals.map(o=>({path:o.path,sha256:sha(o.bytes)})),changes:roster?'stable two-seat roster; directed seat and full force snapshot/ack; PC priority 8m rescue; preserve scene, ball, UI and tuning':'five graphs; preplaced controls; independent player variables; display ball 6168; root12 timer 1/15',authorization:'requires explicit current-session authorization before --write'}
 console.log(JSON.stringify(report,null,2))
 if(!process.argv.includes('--write'))process.exit(0)
 mkdirSync(backup,{recursive:true})

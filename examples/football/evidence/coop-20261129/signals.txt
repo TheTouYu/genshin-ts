@@ -1,0 +1,5 @@
+source=H:\@home\h\genshin-ts\examples\football\evidence\coop-20261129\before.gil
+signals=3
+  fb_input send=1610612747 monitor=1610612748 server=1610612749 clientScript=1610612739 params=[key:int state:int]
+  kit_state send=1610612744 monitor=1610612745 server=1610612746 clientScript=(none) params=[tag:str tick:int pos:vec3 vel:vec3 spin:vec3 state:int]
+  zaowu_probe send=1610612741 monitor=1610612742 server=1610612743 clientScript=(none) params=[tag:str val:str]

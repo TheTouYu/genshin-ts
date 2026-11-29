@@ -16,6 +16,7 @@ fb-input.lua v4 —— 真实足球 v3 · 客户端训练仪表板（HUD + 按�
 ==========================================================================]]
 
 local SIGNAL = 'fb_input'
+local ROUTE = { seat = nil, seeded = false, request = 0, pending = nil, retry = 0 }
 
 -- ARGB 整数色（真机形态：a*16777216 + r*65536 + g*256 + b）
 local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
@@ -90,7 +91,7 @@ local function log(msg) print('[fb-in] ' .. tostring(msg)) end
 local function send(keyId, state)
   local ok, err = pcall(function()
     if keyId > 0 then
-      local pid = game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, 'fb_pid')
+      local pid = ROUTE.seat
       if pid ~= 1 and pid ~= 2 then error('player seat not ready') end
       state = pid
     end
@@ -291,9 +292,64 @@ local function fkStatus(msg)
   setText(FKSTYLE.status.name, msg)
 end
 
+local function signalValue(params, index)
+  local value = params and params[index]
+  if type(value) == 'table' then value = value.value or value.intValue or value.floatValue end
+  return tonumber(value)
+end
+
+local function transmitForce(p)
+  local ok, err = pcall(function()
+    local sig = game.ServerSignal('fb_force')
+    sig:AddInt(p.seat)
+    sig:AddFloat(p.x); sig:AddFloat(p.y); sig:AddFloat(p.z); sig:AddFloat(p.s)
+    sig:AddInt(p.request)
+    sig:SendSignal()
+  end)
+  if not ok then log('force send failed ' .. tostring(err)) end
+  return ok
+end
+
+local function requestForce()
+  if not ROUTE.seat or not ROUTE.seeded then fkStatus('正在分配玩家席位，请稍候'); return false end
+  if ROUTE.pending then fkStatus('上一组施力等待服务器确认'); return false end
+  ROUTE.request = ROUTE.request + 1
+  local p = { seat = ROUTE.seat, request = ROUTE.request, x = FK.x, y = FK.y, z = FK.z, s = FK.s, age = 0, tries = 1 }
+  ROUTE.pending = p
+  if not transmitForce(p) then ROUTE.pending = nil; fkStatus('施力消息发送失败，请重试'); return false end
+  log(string.format('force request=%d seat=%d tuple=(%.3f,%.3f,%.3f,%.3f)', p.request, p.seat, p.x, p.y, p.z, p.s))
+  return true
+end
+
+local function registerReplies()
+  script:RegisterServerSignalHandler(SIGNAL, function(_, params)
+    local key, state = signalValue(params, 1), signalValue(params, 2)
+    if key == -100 and (state == 1 or state == 2) then
+      if ROUTE.seat ~= state then
+        ROUTE.seat = state
+        log('seat assigned ' .. tostring(state))
+        send(-100, state)
+      end
+    elseif (key == -101 or key == -102) and ROUTE.pending and state == ROUTE.pending.request then
+      ROUTE.pending = nil
+      log('force reply=' .. tostring(key) .. ' request=' .. tostring(state))
+      fkStatus(key == -101 and '服务器已接收本组施力' or '施力未执行：角色未就绪或球距过近，请移动后重试')
+    end
+  end)
+  script:RegisterServerSignalHandler('fb_force', function(_, params)
+    local seat, request = signalValue(params, 1), signalValue(params, 6) or 0
+    if seat == 1 or seat == 2 then
+      ROUTE.request = math.max(ROUTE.request, request)
+      ROUTE.seeded = true
+    end
+  end)
+end
+
 -- 按键语义（与 zz-force-kit.ts multipleBranches 同表）：先更新本地镜像再发信号
 local function fkFire(key)
-  if not send(key, 1) then fkStatus('玩家连接中，请稍后重试'); return end
+  if key == 7 then
+    if not requestForce() then return end
+  elseif not send(key, 1) then fkStatus('正在分配玩家席位，请稍候'); return end
   if key >= 31 and key <= 38 then
     local axis = (key <= 32) and 'x' or ((key <= 34) and 'y' or ((key <= 36) and 'z' or 's'))
     local sign = (key % 2 == 0) and 1 or -1  -- 偶数键=+，奇数键=−
@@ -392,7 +448,7 @@ local function fireEntry(entry)
     setState(entry.line)
     return
   end
-  if not send(entry.id, 1) then setState('玩家连接中，请稍后重试'); return end
+  if not send(entry.id, 1) then setState('正在分配玩家席位，请稍候'); return end
   if entry.panel ~= nil then
     panelApply(entry)
   else
@@ -657,7 +713,9 @@ local function uiCanvas()
 end
 
 function OnStart()
-  log('onstart v5.20261128.coop')
+  log('onstart v5.20261129.roster-snapshot')
+  local repliesOk, repliesError = pcall(registerReplies)
+  if not repliesOk then log('reply registration failed ' .. tostring(repliesError)) end
   applyStyles()
   setStatic()
   fkRender()
@@ -677,6 +735,19 @@ end
 function OnUpdate(dt)
   local step = math.max(0, tonumber(dt) or 0)
   G.t = G.t + step
+  if not ROUTE.seat or not ROUTE.seeded then
+    ROUTE.retry = ROUTE.retry + step
+    if ROUTE.retry >= 1 then ROUTE.retry = 0; send(0, 223) end
+  end
+  local p = ROUTE.pending
+  if p then
+    p.age = p.age + step
+    if p.age >= 1 then
+      p.age = 0
+      if p.tries < 3 then p.tries = p.tries + 1; transmitForce(p)
+      else ROUTE.pending = nil; fkStatus('未收到施力回执，请确认球的响应后再试'); log('force reply timeout request=' .. p.request) end
+    end
+  end
   UI.poll = UI.poll + step
   if UI.poll >= 1 then
     UI.poll = 0
@@ -708,5 +779,6 @@ function OnUpdate(dt)
 end
 
 function OnDestroy()
-  for _, part in ipairs(UI.dynamic) do pcall(function() game.DestroyClientUIControl(part.c) end) end
+  -- These controls are preplaced children. The host owns their destruction.
+  ROUTE.pending = nil
 end

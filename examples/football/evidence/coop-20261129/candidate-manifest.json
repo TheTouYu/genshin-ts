@@ -1,0 +1,47 @@
+{
+  "source": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\before.gil",
+  "sourceSha256": "46ed0e2a5397ba0f52b45eff33574550103ca60b0c041b3db76679d4445ca367",
+  "output": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\roster-force.candidate.gil",
+  "sha256": "dcf6c7825899e1a7ef78759c34a1aa6ba3d8446846e497c8b8be47d2b5757a57",
+  "bytes": 1143302,
+  "graphs": [
+    {
+      "id": 1082130436,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-loop.gia",
+      "sha256": "2d371d53725a89ab36fc4a28eb08be6c23b49d78dcb2bf7c1487ebf1d1d3c123"
+    },
+    {
+      "id": 1073741826,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-listen.gia",
+      "sha256": "2e2b40ecc440ee736296b41558013d59836ef3aa4cb2ec34451d3be59cf8e79d"
+    },
+    {
+      "id": 1073741828,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-render.gia",
+      "sha256": "7fd276bfd7d6f294fbf2e35b5f761dbe455a32379042c9fed2af21ce84ab9add"
+    },
+    {
+      "id": 1073741835,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\zz-force-kit.gia",
+      "sha256": "72a0df489091d685274111bd5c4140091332be2a10a25c267baa2399b20f88a4"
+    },
+    {
+      "id": 1073741834,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\zz-aim-panel.gia",
+      "sha256": "f590fc9613992ab5b4955cf6e21639935aa807c0bb979fa2b08d31aaa09b0fc3"
+    }
+  ],
+  "script": {
+    "guid": 1073741825,
+    "filePath": "default_import_file/fb-input.lua",
+    "sha256": "8a8f6f60be31d4fd19b69f9bcca2911013d8180b51f7c8bbaeffd211c90acc3b",
+    "externalSha256": "7d9124a928d6610e6943aa4ec6bb0a92284f0ebac262bbce371a631950b057b3"
+  },
+  "changedRoots": [
+    4,
+    5,
+    10,
+    50
+  ],
+  "structuralOnly": true
+}

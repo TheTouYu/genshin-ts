@@ -233,7 +233,7 @@ const PLAYER_SPEED_CAP = 8.0 // 玩家速度上限（超过视为瞬移，置 0�
 const PLAYER_JUMP = 1.5 // 单拍玩家位移超过此值 = 瞬移（不产生速度）
 const CARRIER_GUID = 1082130445n
 const BALL_GUID = 1077936163n
-const CARRIER_RESCUE_DISTANCE = 2.0 // 平面救援门限，待真机量频调参，非已证实的节流边界
+const CARRIER_RESCUE_DISTANCE = 8.0 // 用户指定水平救援门限；跟随目标独立于控球者
 const CARRIER_PLAYER_OFFSET_X = 0.8 // 放玩家旁边；y/旋转始终保留载体当前实值
 
 // 五种出球：[水平速度, 上挑, 侧旋]
@@ -1476,26 +1476,31 @@ g.creationSkill({ id: 1082130436, name: '_GSTS_kitLoop' }).on('start', (_evt: an
   // 使用已有位置生效实证的造物原生瞬移，不依赖服务端 B 回包；远距低频时仍须等下一次施放。
   // 支撑高度与朝向取载体当前真值，不重放旧场地的固定 CARRIER_Y。历史证据与复测边界见
   // design/CARRIER-FOLLOW-DESIGN.md；瞬移是否影响施放连续性仍待本轮游戏日志，不能先定谳。
+  const followChar = f.localVariable('entity')
+  followChar.set(f.getCustomVariable(carrierE, 'fb_follow_char').asType('entity'))
   f.doubleBranch(
-    f.equal(posSrc.value, 1n),
+    f.queryIfEntityIsOnTheField(followChar.value),
     () => {
+      const followPosition = f.localVariable('vec3')
+      followPosition.set(f.getEntityLocation(followChar.value))
+      const followNow = f.split3dVector(followPosition.value)
       const selfE = f.getSelfEntity()
       const carrierPosition = f.localVariable('vec3')
       carrierPosition.set(f.getEntityLocation(selfE))
       const carrierNow = f.split3dVector(carrierPosition.value)
       const carrierLag = f._3dVectorModuloOperation(f.create3dVector(
-        f.subtraction(pPxV.value, carrierNow.xComponent),
+        f.subtraction(followNow.xComponent, carrierNow.xComponent),
         0.0,
-        f.subtraction(pPzV.value, carrierNow.zComponent)
+        f.subtraction(followNow.zComponent, carrierNow.zComponent)
       ))
       f.doubleBranch(
         f.greaterThan(carrierLag, CARRIER_RESCUE_DISTANCE),
         () => {
           f.complexCreationTeleport(
             f.create3dVector(
-              f.addition(pPxV.value, CARRIER_PLAYER_OFFSET_X),
+              f.addition(followNow.xComponent, CARRIER_PLAYER_OFFSET_X),
               carrierNow.yComponent,
-              pPzV.value
+              followNow.zComponent
             ),
             f.getEntityRotation(selfE)
           )

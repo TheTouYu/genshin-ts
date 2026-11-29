@@ -10,6 +10,10 @@
 import { defineSignal } from 'genshin-ts/runtime/core'
 
 export const KitSignal = {
+  fb_force: defineSignal('fb_force', [
+    ['seat', 'int'], ['x', 'float'], ['y', 'float'], ['z', 'float'],
+    ['scale', 'float'], ['request', 'int']
+  ]),
   kit_state: defineSignal('kit_state', [
     ['tag', 'str'],
     ['tick', 'int'],

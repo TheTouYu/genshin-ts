@@ -101,7 +101,9 @@ function setKit(f: any, x: number, y: number, z: number, s: number): void {
 
 // 键 7：连线单位向量语义施力（设计 §1）
 //   û = normalize(球位−玩家位) 水平；ŝ = (−dz, dx)/len（z>0=连线左侧，设计 §9 复测项）
-function applyForce(f: any): void {
+function applyForce(f: any): any {
+  const applied = f.localVariable('bool')
+  applied.set(false)
   const ball = f.queryEntityByGuid(BALL)
   const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(f.get('fb_actor'))
   f.doubleBranch(f.greaterThan(f.getListLength(chars), 0n), () => {
@@ -143,14 +145,17 @@ function applyForce(f: any): void {
       const fz = f.multiplication(hScale.value, f.multiplication(ks, f.addition(fwdZ, sideZ)))
       const fy = f.multiplication(vScale, f.multiplication(ky, ks))
       pulse(f, fx, fy, fz)
+      applied.set(true)
     }
   )
   }, () => {})
+  return applied.value
 }
 
 g.server({ id: 1073741835, name: '_GSTS_forceKit', variables: { fb_actor: new entityLiteral(0) } })
   .onSignal(KitSignal.fb_input, (evt: any, f: any) => {
     f.set('fb_actor', inputPlayer(f, evt.params.state))
+    f.doubleBranch(f.queryIfEntityIsOnTheField(f.get('fb_actor')), () => {
     const k = evt.params.key
     f.multipleBranches(k, {
       31: () => { bumpStep(f, 'fb_kx', -1.0, -XYZ_LIM, XYZ_LIM) },
@@ -184,4 +189,31 @@ g.server({ id: 1073741835, name: '_GSTS_forceKit', variables: { fb_actor: new en
       },
       default: () => {}
     })
+    }, () => {})
+  })
+  .onSignal(KitSignal.fb_force, (evt: any, f: any) => {
+    f.set('fb_actor', inputPlayer(f, evt.params.seat))
+    const c = f.get('fb_actor')
+    f.doubleBranch(f.queryIfEntityIsOnTheField(c), () => {
+      const last = f.getCustomVariable(c, 'fb_force_req').asType('int')
+      f.doubleBranch(f.greaterThan(evt.params.request, last), () => {
+        // One typed message carries the complete displayed tuple; no dependence
+        // on earlier +/- messages arriving or matching a stale server mirror.
+        clampSet(f, 'fb_kx', evt.params.x, -XYZ_LIM, XYZ_LIM)
+        clampSet(f, 'fb_ky', evt.params.y, -XYZ_LIM, XYZ_LIM)
+        clampSet(f, 'fb_kz', evt.params.z, -XYZ_LIM, XYZ_LIM)
+        clampSet(f, 'fb_ks', evt.params.scale, S_MIN, S_MAX)
+        f.setCustomVariable(c, 'fb_force_ok', 0n, false)
+        const applied = applyForce(f)
+        f.doubleBranch(applied, () => { f.setCustomVariable(c, 'fb_force_ok', 1n, false) }, () => {})
+        f.setCustomVariable(c, 'fb_force_req', evt.params.request, false)
+      }, () => {})
+      f.doubleBranch(f.equal(evt.params.request, f.getCustomVariable(c, 'fb_force_req').asType('int')), () => {
+        f.doubleBranch(f.equal(f.getCustomVariable(c, 'fb_force_ok').asType('int'), 1n), () => {
+          f.sendSignalToClientScript(KitSignal.fb_input, c, -101n, evt.params.request)
+        }, () => {
+          f.sendSignalToClientScript(KitSignal.fb_input, c, -102n, evt.params.request)
+        })
+      }, () => {})
+    }, () => {})
   })

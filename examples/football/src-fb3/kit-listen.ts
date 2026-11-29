@@ -1,5 +1,5 @@
 // @status: active (2026-11-29; ordered mirror relay and independent player mailboxes)
-// Client kernel remains the only physics authority. This graph binds players 1/2,
+// Client kernel remains the only physics authority. This graph binds two stable seats,
 // accepts increasing B tick numbers, mirrors state and wakes a sleeping renderer.
 // Keys 1..6 publish to the sending player; panel keys never enter the kick mailbox.
 import { g } from 'genshin-ts/runtime/core'
@@ -25,13 +25,21 @@ const graph = g
   .on('whenEntityIsCreated', (_evt: any, f: any) => {
     const owner = f.getSelfEntity()
     bindPlayers(f, owner)
+    f.doubleBranch(f.equal(_evt.eventSourceEntity, owner), () => {
+      // One low-frequency timer owned by this carrier; ends with its scene lifetime.
+      f.startTimer(owner, 'fb_roster', true, [1.0])
+    }, () => {})
+  })
+  .on('whenTimerIsTriggered', (evt: any, f: any) => {
+    f.doubleBranch(f.equal(evt.timerName, 'fb_roster'), () => {
+      bindPlayers(f, f.getSelfEntity())
+    }, () => {})
   })
   .onSignal(KitSignal.kit_state, (evt: any, f: any) => {
     f.doubleBranch(
       f.logicalAndOperation(f.equal(evt.params.tag, 'B'), f.greaterThan(evt.params.tick, f.getCustomVariable(f.queryEntityByGuid(BALL_GUID), 'fb_rtick').asType('int'))),
       () => {
         const owner = f.getSelfEntity()
-        bindPlayers(f, owner)
         const activeChar = f.localVariable('entity')
         activeChar.set(f.getCustomVariable(owner, 'fbc_e').asType('entity'))
         f.doubleBranch(f.queryIfEntityIsOnTheField(activeChar.value), () => {
@@ -81,14 +89,20 @@ const graph = g
   // ——— Lua 输入桥（fb-input.lua → fb_input(key, state)）———
   //   key>0：真按键 ⇒ fb_seq 自增 + fb_key 保真（客户端比较序号判新输入，天然去重）
   //   key=0：心跳 ⇒ 只打点（**不得**自增 fb_seq，否则会被当成一次真按键）
-  //   key<0：历史时间同步 ⇒ 已废弃，收到也不做任何事
+  //   key=-100：定向席位推送的客户端回执；-101/-102只用于服务端施力回复
   .onSignal(KitSignal.fb_input, (evt: any, f: any) => {
     const owner = f.getSelfEntity()
     const key = evt.params.key
+    f.doubleBranch(f.equal(key, -100n), () => {
+      f.doubleBranch(f.equal(evt.params.state, 1n), () => { print('fb-seat1-ack') }, () => {
+        f.doubleBranch(f.equal(evt.params.state, 2n), () => { print('fb-seat2-ack') }, () => {})
+      })
+    }, () => {})
     f.doubleBranch(
       f.logicalAndOperation(f.greaterThan(key, 0n), f.lessThanOrEqualTo(key, 6n)),
       () => {
         const player = inputPlayer(f, evt.params.state)
+        f.doubleBranch(f.queryIfEntityIsOnTheField(player), () => {
         const seq = f.addition(f.getCustomVariable(player, 'fb_seq').asType('int'), 1n)
         f.setCustomVariable(player, 'fb_key', key, false)
         // Publish last so the key and sequence form one mailbox transaction.
@@ -104,6 +118,7 @@ const graph = g
           6: () => { print('fb-k6') },
           default: () => {}
         })
+        }, () => {})
       },
       () => {
         f.doubleBranch(

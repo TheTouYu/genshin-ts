@@ -4,7 +4,6 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {resolve,dirname} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import ts from 'typescript'
 import {loadDocument,buildReport} from '../../../dist/tools/parse-gil-node-graph.js'
 import {exportEntities} from '../../../dist/src/cli/gil_entities.js'
 import {parseWireMessage} from '../../../dist/src/cli/static_assembly/wire.js'
@@ -12,9 +11,19 @@ import {readEntityCustomVariables,readPlayerInitialCustomVariables,decodeCustomV
 import {root12Records} from '../../../dist/src/cli/assets_global_timers.js'
 import {listSkillVariables} from '../../../dist/src/cli/assets_skill_variables.js'
 import {parseScriptRegistry,parseScriptMounts} from '../../../dist/src/cli/gil_scripts.js'
+import {readRegisteredSignalsFromGil} from '../../../dist/src/cli/gil_signals.js'
 const path=resolve(process.argv[2]??'examples/football/evidence/retest-20261128/04-coop-final.candidate.gil')
 const out=resolve(process.argv[3]??'examples/football/evidence/retest-20261128')
 const manifest=JSON.parse(readFileSync(resolve(out,'candidate-manifest.json'),'utf8'))
+const roster=manifest.output.includes('roster-force')
+if(roster){
+ const signal=readRegisteredSignalsFromGil(path).find(s=>s.name==='fb_force')
+ assert(signal,'typed force signal registered')
+ const registration=JSON.parse(readFileSync(resolve(out,'signal-registration.json'),'utf8'))
+ for(const key of ['sendId','monitorId','serverId','clientScriptId'])assert.equal(signal[key],registration[key])
+ assert.deepEqual(signal.params.map(({name,type})=>({name,type})),registration.params)
+ for(const pin of ['sendPinIndex','monitorPinIndex','serverPinIndex'])assert.equal(new Set(signal.params.map(p=>p[pin])).size,6,`distinct typed signal ${pin}`)
+}
 const bytes=readFileSync(path),source=readFileSync(manifest.source)
 const hash=b=>createHash('sha256').update(b).digest('hex')
 assert.equal(hash(bytes),manifest.sha256)
@@ -51,8 +60,9 @@ for(const name of ['fb_rball_e','fb_rball_guid'])assert(!ball.some(v=>v.name===n
 for(const name of ['fb_dt','fb_rfreq'])assert(Math.abs(Number(value(ball,name))-1/15)<1e-7)
 assert(Math.abs(Number(value(ball,'fb_rdur'))-.1)<1e-7)
 for(const name of ['fb_reset_tick','fb_render_active'])assert.equal(Number(value(ball,name)),0)
-for(const name of ['fb_player1_e','fb_player2_e','fb_char2_e'])assert.equal(Number(value(variables(carrier.id),name)),0)
+for(const name of ['fb_player1_e','fb_player2_e','fb_char2_e',...(roster?['fb_follow_char']:[])])assert.equal(Number(value(variables(carrier.id),name)),0)
 const playerNames=['fb_pid','fb_seq','fb_key','fb_f_seq','fb_kstep','fb_ky','fb_kz','fb_t_ang','fb_t_up','fb_t_right','fb_fx','fb_fy','fb_fz','fb_kx','fb_ks','fb_t_pow']
+if(roster)playerNames.push('fb_force_req','fb_force_ok')
 for(const vars of [readPlayerInitialCustomVariables({gilPath:path,playerPrefabId:1086324737}).variables,...Array.from({length:9},(_,i)=>variables(1086324737+i))])for(const name of playerNames)value(vars,name)
 const skills=new Set(listSkillVariables(bytes.subarray(20,-4)).map(s=>s.id))
 for(let i=1207959553;i<=1207959591;i++)assert(skills.has(i),`missing skill slot ${i}`)
@@ -93,16 +103,11 @@ for(const report of [...Object.values(reports),drive]){
 }
 run('candidate-kernel-verification',['examples/football/scripts/verify-coop-kernel.mjs',resolve(out,'candidate-loop.json')])
 run('candidate-force-verification',['examples/football/scripts/verify-force-kit-graph.mjs',resolve(out,'candidate-force.json'),'1077936163'])
+if(roster)run('candidate-roster-verification',['examples/football/scripts/verify-roster-server.mjs',out])
 run('candidate-header',['scripts/py.mjs','tools/gil-header-check.py',path])
 run('candidate-guard',['scripts/py.mjs','tools/gil-guard.py',path])
-// Compile just these read-only tool entrypoints against the existing dist
-// libraries. This avoids the WinBtrfs root enumeration lock and tsx/esbuild's
-// temporary-file failure; it is not a replacement claim for npm run build.
-for(const name of ['check-gil-composite-refs','scan-gil-var-pins']){
- const text=readFileSync('tools/'+name+'.ts','utf8')
- writeFileSync('dist/tools/'+name+'.js',ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText)
-}
+// These tools come from the completed repository build.
 for(const item of manifest.graphs)run('candidate-refs-'+item.id,['dist/tools/check-gil-composite-refs.js',path,'--incoming',item.path])
 run('candidate-var-pins',['dist/tools/scan-gil-var-pins.js',path,'--json'])
-const result={status:'PASS',path,sha256:hash(bytes),bytes:bytes.length,graphs:Object.fromEntries(Object.entries(reports).map(([n,r])=>[n,r.graph.node_count])),entities:current.length,display:{id:display.id,definitionId:display.definitionId,aux:display.auxIds.length},carrierPosition:carrier.position,playerInstances:9,playerVariables:16,skillSlots:39,timerDuration:duration,structuralOnly:true}
+const result={status:'PASS',path,sha256:hash(bytes),bytes:bytes.length,graphs:Object.fromEntries(Object.entries(reports).map(([n,r])=>[n,r.graph.node_count])),entities:current.length,display:{id:display.id,definitionId:display.definitionId,aux:display.auxIds.length},carrierPosition:carrier.position,playerInstances:9,playerVariables:playerNames.length,skillSlots:39,timerDuration:duration,structuralOnly:true}
 json('candidate-verification',result);console.log(JSON.stringify(result,null,2))

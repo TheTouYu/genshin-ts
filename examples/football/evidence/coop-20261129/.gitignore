@@ -1,0 +1,9 @@
+# Large immutable inputs and derived readbacks stay local; manifests retain hashes.
+3537.gia
+compile-save/
+before-*.json
+candidate-*.json
+!candidate-manifest.json
+!candidate-verification.json
+analysis/trajectory.json
+hud/

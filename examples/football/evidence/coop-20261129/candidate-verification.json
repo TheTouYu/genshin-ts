@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\roster-force.candidate.gil",
+  "sha256": "dcf6c7825899e1a7ef78759c34a1aa6ba3d8446846e497c8b8be47d2b5757a57",
+  "bytes": 1143302,
+  "graphs": {
+    "loop": 1603,
+    "listen": 414,
+    "render": 103,
+    "force": 461,
+    "panel": 108
+  },
+  "entities": 27,
+  "display": {
+    "id": 1077936168,
+    "definitionId": 1077936164,
+    "aux": 120
+  },
+  "carrierPosition": [
+    0.3000136613845825,
+    -3.5150067806243896,
+    -79.57402038574219
+  ],
+  "playerInstances": 9,
+  "playerVariables": 18,
+  "skillSlots": 39,
+  "timerDuration": 0.06666667014360428,
+  "structuralOnly": true
+}

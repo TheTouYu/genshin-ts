@@ -1,0 +1,176 @@
+rec0: [fb-in] onstart v5.20261128.coop
+rec1: [fb-in] ctl fk_az_xm px=278 py=317 w=39 h=39
+rec2: [fb-in] ctl fk_az_xp px=328 py=317 w=39 h=39
+rec3: [fb-in] ctl fk_az_ym px=278 py=367 w=39 h=39
+rec4: [fb-in] ctl fk_az_yp px=328 py=367 w=39 h=39
+rec5: [fb-in] ctl fk_az_zm px=278 py=417 w=39 h=39
+rec6: [fb-in] ctl fk_az_zp px=328 py=417 w=39 h=39
+rec7: [fb-in] ctl fk_az_sm px=278 py=467 w=39 h=39
+rec8: [fb-in] ctl fk_az_sp px=328 py=467 w=39 h=39
+rec9: [fb-in] ctl fk_az_p1 px=53 py=512 w=61 h=39
+rec10: [fb-in] ctl fk_az_p2 px=122 py=512 w=61 h=39
+rec11: [fb-in] ctl fk_az_p3 px=191 py=512 w=61 h=39
+rec12: [fb-in] ctl fk_az_p4 px=259 py=512 w=61 h=39
+rec13: [fb-in] ctl fk_az_p5 px=328 py=512 w=61 h=39
+rec14: [fb-in] ctl fk_az_apply px=86 py=569 w=109 h=47
+rec15: [fb-in] ctl fk_az_clear px=208 py=569 w=109 h=47
+rec16: [fb-in] ctl fk_az_reset px=321 py=569 w=89 h=47
+rec17: [fb-in] ctl fk_az_step px=111 py=624 w=157 h=37
+rec18: [fb-in] ctl fk_kick1 px=1788 py=413 w=137 h=37
+rec19: [fb-in] ctl fk_kick2 px=1933 py=413 w=137 h=37
+rec20: [fb-in] ctl fk_kick3 px=1788 py=453 w=137 h=37
+rec21: [fb-in] ctl fk_kick4 px=1933 py=453 w=137 h=37
+rec22: [fb-in] ctl fk_kick5 px=1788 py=493 w=137 h=37
+rec23: [fb-in] ctl fk_kick6 px=1933 py=493 w=137 h=37
+rec24: [fb-in] hud layout canvas=2013x899 nodes=98
+rec25: [fb-in] listen KeyboardCraftspersonKey1Down via enum
+rec26: [fb-in] listen KeyboardCraftspersonKey2Down via enum
+rec27: [fb-in] listen KeyboardCraftspersonKey3Down via enum
+rec28: [fb-in] listen KeyboardCraftspersonKey4Down via enum
+rec29: [fb-in] listen KeyboardCraftspersonKey5Down via enum
+rec30: [fb-in] listen KeyboardCraftspersonKey6Down via enum
+rec31: [fb-in] listen KeyboardCraftspersonKey7Down via enum
+rec32: [fb-in] listen KeyboardCraftspersonKey8Down via enum
+rec33: [fb-in] listen KeyboardCraftspersonKey9Down via enum
+rec34: [fb-in] listen KeyboardCraftspersonKey23Down via enum
+rec35: [fb-in] listen KeyboardCraftspersonKey24Down via enum
+rec36: [fb-in] listen KeyboardCraftspersonKey25Down via enum
+rec37: [fb-in] listen KeyboardCraftspersonKey26Down via enum
+rec38: [fb-in] listen KeyboardCraftspersonKey27Down via enum
+rec39: [fb-in] listen KeyboardCraftspersonKey28Down via enum
+rec40: [fb-in] listen KeyboardCraftspersonKey10Down via enum
+rec41: [fb-in] zone fk_az_xm armed
+rec42: [fb-in] zone fk_az_xp armed
+rec43: [fb-in] zone fk_az_ym armed
+rec44: [fb-in] zone fk_az_yp armed
+rec45: [fb-in] zone fk_az_zm armed
+rec46: [fb-in] zone fk_az_zp armed
+rec47: [fb-in] zone fk_az_sm armed
+rec48: [fb-in] zone fk_az_sp armed
+rec49: [fb-in] zone fk_az_p1 armed
+rec50: [fb-in] zone fk_az_p2 armed
+rec51: [fb-in] zone fk_az_p3 armed
+rec52: [fb-in] zone fk_az_p4 armed
+rec53: [fb-in] zone fk_az_p5 armed
+rec54: [fb-in] zone fk_az_apply armed
+rec55: [fb-in] zone fk_az_clear armed
+rec56: [fb-in] zone fk_az_reset armed
+rec57: [fb-in] zone fk_az_step armed
+rec58: [fb-in] zone fk_kick1 armed
+rec59: [fb-in] zone fk_kick2 armed
+rec60: [fb-in] zone fk_kick3 armed
+rec61: [fb-in] zone fk_kick4 armed
+rec62: [fb-in] zone fk_kick5 armed
+rec63: [fb-in] zone fk_kick6 armed
+rec64: [fb-in] listen ok 16/16 zones 23/23
+rec346: [fb-in] key 1
+rec419: [fb-in] key 2
+rec502: [fb-in] key 2
+rec580: [fb-in] key 2
+rec1393: [fb-in] key 1
+rec1472: [fb-in] key 1
+rec1595: [fb-in] key 1
+rec2038: [fb-in] key 1
+rec2082: [fb-in] key 1
+rec2111: [fb-in] key 2
+rec2141: [fb-in] key 3
+rec2230: [fb-in] key 3
+rec2296: [fb-in] key 4
+rec2344: [fb-in] key 3
+rec2371: [fb-in] key 3
+rec2385: [fb-in] key 3
+rec2398: [fb-in] key 3
+rec2408: [fb-in] key 3
+rec2638: [fb-in] key 1
+rec2663: [fb-in] key 1
+rec2692: [fb-in] key 1
+rec2763: [fb-in] key 1
+rec2787: [fb-in] key 1
+rec2795: [fb-in] key 1
+rec2800: [fb-in] key 1
+rec2814: [fb-in] key 1
+rec2834: [fb-in] key 2
+rec2852: [fb-in] key 3
+rec3233: [fb-in] key 6
+rec3485: [fb-in] key 7
+rec3603: [fb-in] key 6
+rec3632: [fb-in] key 7
+rec3750: [fb-in] key 7
+rec3783: [fb-in] key 6
+rec3913: [fb-in] key 7
+rec3964: [fb-in] key 6
+rec3985: [fb-in] key 7
+rec4027: [fb-in] key 6
+rec4048: [fb-in] key 7
+rec4090: [fb-in] key 6
+rec4104: [fb-in] key 7
+rec4213: [fb-in] key 7
+rec4320: [fb-in] key 6
+rec4338: [fb-in] key 7
+rec4389: [fb-in] key 6
+rec4400: [fb-in] key 7
+rec4458: [fb-in] key 6
+rec4474: [fb-in] key 7
+rec4520: [fb-in] key 6
+rec4535: [fb-in] key 7
+rec4574: [fb-in] key 6
+rec4583: [fb-in] key 7
+rec4601: [fb-in] key 6
+rec4607: [fb-in] key 7
+rec4643: [fb-in] key 6
+rec4767: [fb-in] key 7
+rec4981: [fb-in] key 6
+rec5101: [fb-in] key 7
+rec5252: [fb-in] key 6
+rec5376: [fb-in] key 7
+rec5541: [fb-in] key 7
+rec5566: [fb-in] key 6
+rec5579: [fb-in] key 7
+rec5610: [fb-in] key 6
+rec5621: [fb-in] key 7
+rec5637: [fb-in] key 6
+rec5650: [fb-in] key 7
+rec5673: [fb-in] key 6
+rec5682: [fb-in] key 7
+rec5702: [fb-in] key 6
+rec5911: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_score;
+rec5912: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_force;
+rec5913: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_force_head;
+rec5914: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_mid;
+rec5915: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_left;
+rec5916: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_tab_right;
+rec5917: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_help;
+rec5918: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_x;
+rec5919: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_x;
+rec5920: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_xm;
+rec5921: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_xp;
+rec5922: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_y;
+rec5923: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_y;
+rec5924: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_ym;
+rec5925: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_yp;
+rec5926: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_z;
+rec5927: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_z;
+rec5928: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_zm;
+rec5929: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_zp;
+rec5930: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_plate_row_s;
+rec5931: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_axis_s;
+rec5932: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_sm;
+rec5933: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_sp;
+rec5934: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p1;
+rec5935: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p2;
+rec5936: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p3;
+rec5937: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p4;
+rec5938: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_p5;
+rec5939: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_apply;
+rec5940: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_clear;
+rec5941: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_reset;
+rec5942: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_fk_step;
+rec5943: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_force_limit;
+rec5944: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k1;
+rec5945: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k2;
+rec5946: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k3;
+rec5947: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k4;
+rec5948: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k5;
+rec5949: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_bg_hud_k6;
+rec5950: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_fold;
+rec5951: 客户端控件生命周期处于创建或销毁时，无法调用DestroyClientUIControl, ID:_fold_hit;
