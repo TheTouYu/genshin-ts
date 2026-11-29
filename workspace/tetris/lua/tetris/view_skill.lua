@@ -335,7 +335,11 @@ M.new = function(spec)
   --   armed  再按一次 Q 结算胜利               （二段确认，深绿白字；手机「再点一次 · 结算胜利」）
   --   early  还不够 · 再玩 m:ss 可结算         （不满 2 分钟就按了：暖色胶囊，2.2 秒后回 wait）
   -- 放哪由 main 按布局给（anchor = {x,y}，画布坐标）；本模块只管长相与文案。
-  M.TIME = { w = 200, h = 30, font = 14, minT = 120 }
+  -- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」——闸门收到 60 秒，
+  -- 并且**所有文案直接写剩余时间**（剩 m:ss / 还剩 m:ss），玩家不用做减法。
+  M.TIME = { w = 200, h = 30, font = 14, minT = 60 }
+  -- 全局结算键（v6.45）：常驻在右上角导航键下方，任何屏都在、都能点。
+  M.SETTLE_KEY = { w = 170, h = 34, font = 15 }
   M.fmtClock = function(sec)
     sec = math.max(0, math.floor((tonumber(sec) or 0) + 0.5))
     return string.format('%d:%02d', sec // 60, sec % 60)
@@ -359,15 +363,16 @@ M.new = function(spec)
     local mobile = (dev == 'mobile')
     local playT = tonumber(o.playT) or 0
     local minT = tonumber(o.minT) or M.TIME.minT
+    local left = math.max(0, minT - playT)
     local label
     if st == 'armed' then
       label = mobile and '再点一次 · 结算胜利' or '再按一次 Q 结算胜利'
     elseif st == 'early' then
-      label = '还不够 · 再等 ' .. M.fmtClock(math.max(0, minT - playT)) .. ' 可结算'
+      label = '还剩 ' .. M.fmtClock(left) .. ' 可结算'
     elseif st == 'ready' then
-      label = '进关 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算胜利')
+      label = '进关 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算')
     else
-      label = '进关 ' .. M.fmtClock(playT) .. ' · 满 ' .. M.fmtClock(minT) .. ' 可结算'
+      label = '进关 ' .. M.fmtClock(playT) .. ' · 剩 ' .. M.fmtClock(left)
     end
     local pal = {
       wait = { fill = COL.chip, ink = COL.ink },
@@ -392,6 +397,66 @@ M.new = function(spec)
   end
   -- 热区尺寸（给 UI4.regAdd 用）
   S.timeHitSize = function(LY) return LY.w + 10 * LY.k, LY.h + 10 * LY.k end
+
+  -- ===== v6.45 全局结算键 =====
+  -- 用户 2026-11-29：「结算这块逻辑应该全局可点，设计新的位置，文案改成还剩多少秒」。
+  -- 与上面那颗用时胶囊的分工：胶囊 = 对局屏内的对局用时（局内可见、可点）；
+  -- 本键 = **任何屏都在**的结算入口（主菜单/说明页/角色页都能发起），位置挂在右上角导航键下方。
+  -- 层号两道约束（v6.45 实测 lint 抓过一次）：
+  --   · 键体要比面板高：`hud`(40) 会被说明页底板 `panel`(50) 与结算卡 `card`(60) 盖住 ⇒ 用 `touch`(70)；
+  --   · 热区必须**在键体之上**：反过来（体 80 / 热区 70）lint 直接报
+  --     `交互节点被上层 sbBtnB 覆盖 58%` ⇒ 点不到，所以热区提到 `toast`(80)。
+  S.settleBtnLayout = function(device, scale, anchor)
+    local k = (device == 'mobile') and (scale or 1) or 1
+    local a = anchor or { x = 0, y = 0 }
+    local function f(d)
+      local r = math.floor(d * k + 0.5)
+      if r < 12 then r = 12 end
+      return r
+    end
+    return { x = a.x, y = a.y, w = M.SETTLE_KEY.w * k, h = M.SETTLE_KEY.h * k, k = k, f = f }
+  end
+  S.settleBtn = function(o)
+    o = o or {}
+    local dev = (o.device == 'mobile') and 'mobile' or 'pc'
+    local LY = S.settleBtnLayout(dev, o.scale, o.anchor)
+    local st = (o.state == 'ready' or o.state == 'armed' or o.state == 'early') and o.state or 'wait'
+    local playT = tonumber(o.playT) or 0
+    local minT = tonumber(o.minT) or M.TIME.minT
+    local left = math.max(0, minT - playT)
+    local label
+    if st == 'armed' then
+      label = '再点一次 · 结算'
+    elseif st == 'early' then
+      label = '还剩 ' .. M.fmtClock(left)
+    elseif st == 'ready' then
+      label = '结算 · 可结算'
+    else
+      label = '结算 · 剩 ' .. M.fmtClock(left)
+    end
+    local pal = {
+      wait = { fill = COL.chip, ink = COL.ink },
+      ready = { fill = COL.greenL, ink = COL.ink },
+      armed = { fill = COL.green, ink = COL.white },
+      early = { fill = C(255, 250, 214, 176), ink = C(255, 150, 92, 40) },
+    }
+    local c = pal[st]
+    local ui = o.ui or {}
+    local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
+    local fill = c.fill
+    if uist == 'hover' then fill = mix(c.fill, COL.white, 0.25)
+    elseif uist == 'press' then fill = mix(c.fill, COL.ink, 0.12) end
+    local lift = (uist == 'hover') and 2 * LY.k or ((uist == 'press') and (-2 * LY.k) or 0)
+    local out = {}
+    local btn = K.button { key = 'sbBtn', x = LY.x, y = LY.y + lift, w = LY.w, h = LY.h, label = label,
+      font = LY.f(M.SETTLE_KEY.font), fill = fill, ink = c.ink, layer = 'touch', hitLayer = 'toast',
+      pad = 6, hitPadW = 10 * LY.k, hitPadH = 10 * LY.k, on = o.on }
+    for i = 1, #btn do out[#out + 1] = btn[i] end
+    S.lastSettleBtnLayout = LY
+    return out
+  end
+  -- 热区尺寸（给 UI4.regAdd 用）
+  S.settleBtnHitSize = function(LY) return LY.w + 10 * LY.k, LY.h + 10 * LY.k end
 
   return S
 end

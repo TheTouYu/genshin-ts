@@ -209,18 +209,18 @@ do
     (issS[1] or issS2[1]) and ((issS[1] or issS2[1]).key .. ':' .. (issS[1] or issS2[1]).msg))
 end
 
-print('== G. v6.38 用时区（S.time）：一行小胶囊，四态 ==')
+print('== G. v6.38 用时区（S.time）+ v6.45 全局结算键（S.settleBtn）==')
 do
   local function tm(extra)
     local o = { canvas = { 1600, 900 }, device = 'pc', anchor = { x = -570, y = 339 }, state = 'wait',
-      playT = 83, minT = 120, ui = { hover = false, down = false }, on = ON }
+      playT = 20, minT = 60, ui = { hover = false, down = false }, on = ON }
     if extra then for k, v in pairs(extra) do o[k] = v end end
     return S.time(o)
   end
   local w1 = tm()
-  ok(#w1 == 5 and get(w1, 'tmBtnT').text == '进关 1:23 · 满 2:00 可结算'
+  ok(#w1 == 5 and get(w1, 'tmBtnT').text == '进关 0:20 · 剩 0:40'
     and get(w1, 'tmBtnHit') and get(w1, 'tmBtnHit').layer == 'touch' and get(w1, 'tmBtnHit').on == ON,
-    'G1 wait：5 个节点、文案「进关 1:23 · 满 2:00 可结算」、热区在 touch 层且挂了回调')
+    'G1 wait：5 个节点、文案「进关 0:20 · 剩 0:40」（v6.45 直接报剩余，不写死 2 分钟）、热区在 touch 层且挂了回调')
   ok(M.fmtClock(0) == '0:00' and M.fmtClock(119.6) == '2:00' and M.fmtClock(3725) == '62:05',
     'G2 fmtClock 四舍五入到秒')
   local bad = nil
@@ -231,10 +231,10 @@ do
     if #iss > 0 and not bad then bad = st .. ' lint ' .. iss[1].key .. ':' .. iss[1].msg end
   end
   ok(bad == nil, 'G3 四态节点数恒为 5、lint 0 issue（文字都放得下）', bad)
-  ok(get(tm({ state = 'ready' }), 'tmBtnT').text == '进关 1:23 · 可按 Q 结算胜利', 'G4 ready 文案')
+  ok(get(tm({ state = 'ready' }), 'tmBtnT').text == '进关 0:20 · 可按 Q 结算', 'G4 ready 文案')
   ok(get(tm({ state = 'armed' }), 'tmBtnT').text == '再按一次 Q 结算胜利', 'G5 armed 文案（二段确认）')
-  ok(get(tm({ state = 'early', playT = 83 }), 'tmBtnT').text == '还不够 · 再等 0:37 可结算', 'G6 early 文案（还差 37 秒）')
-  ok(get(tm({ state = 'ready', device = 'mobile' }), 'tmBtnT').text == '进关 1:23 · 可点此结算'
+  ok(get(tm({ state = 'early', playT = 23 }), 'tmBtnT').text == '还剩 0:37 可结算', 'G6 early 文案（还差 37 秒，v6.45 口径）')
+  ok(get(tm({ state = 'ready', device = 'mobile' }), 'tmBtnT').text == '进关 0:20 · 可点此结算'
     and get(tm({ state = 'armed', device = 'mobile' }), 'tmBtnT').text == '再点一次 · 结算胜利',
     'G7 手机文案（没有 Q 键）')
   local m2 = tm({ state = 'wait', device = 'mobile', scale = 1.5 })
@@ -242,6 +242,35 @@ do
     and get(m2, 'tmBtnT').font == 21 and get(m2, 'tmBtnT').pos[1] == -570,
     'G8 手机随 S=1.5 放大：热区 315×60、字号 14→21，位置仍由 anchor 给')
   ok(get(w1, 'tmBtnT').pos[1] == -570 and get(w1, 'tmBtnHit').pos[2] == 339, 'G9 位置 = anchor（画布坐标）')
+
+  -- ===== G10+ 全局结算键 =====
+  local function sb(extra)
+    local o = { canvas = { 1600, 900 }, device = 'pc', anchor = { x = 706, y = 300 }, state = 'wait',
+      playT = 20, minT = 60, ui = { hover = false, down = false }, on = ON }
+    if extra then for k, v in pairs(extra) do o[k] = v end end
+    return S.settleBtn(o)
+  end
+  local s1 = sb()
+  ok(get(s1, 'sbBtnT').text == '结算 · 剩 0:40', 'G10 wait 文案直接报剩余秒数')
+  ok(get(s1, 'sbBtnT').layer == 'touch' and get(s1, 'sbBtnHit').layer == 'toast',
+    'G11 键体在 touch(70)（高于 panel/card，说明页与结算卡盖不住）、热区在 toast(80)（压住键体才点得到）')
+  ok(get(sb({ state = 'ready' }), 'sbBtnT').text == '结算 · 可结算'
+    and get(sb({ state = 'armed' }), 'sbBtnT').text == '再点一次 · 结算'
+    and get(sb({ state = 'early', playT = 23 }), 'sbBtnT').text == '还剩 0:37',
+    'G12 ready / armed / early 三态文案')
+  local sbBad = nil
+  for _, st in ipairs({ 'wait', 'ready', 'armed', 'early' }) do
+    local n = sb({ state = st })
+    if #n ~= 5 and not sbBad then sbBad = st .. ' 节点数 ' .. #n end
+    local iss = V.lint(n)
+    if #iss > 0 and not sbBad then sbBad = st .. ' lint ' .. iss[1].key .. ':' .. iss[1].msg end
+  end
+  ok(sbBad == nil, 'G13 结算键四态节点数恒定、lint 0 issue', sbBad)
+  local sm = sb({ device = 'mobile', scale = 1.5 })
+  ok(get(sm, 'sbBtnHit').size[1] == 270 and get(sm, 'sbBtnHit').size[2] == 66
+    and get(sm, 'sbBtnT').font == 23, 'G14 手机 S=1.5：热区 270×66、字号 15→23')
+  ok(math.abs(M.TIME.minT - 60) < 0.001 and math.abs(M.SETTLE_KEY.w - 170) < 0.001,
+    'G15 默认闸门 = 60 秒（v6.45），键宽 170 常量化')
 end
 
 print('')

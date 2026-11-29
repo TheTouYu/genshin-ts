@@ -170,7 +170,16 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --      可直接判定「发送客户端脚本信号」是按玩家派发还是广播；
 --   ② 每次落账后打两条：`ach2`..`ach6`（哪个成就）+ `p5`/`p1`（记到了哪个座位号）。
 -- 判据：手机操作、PC 空转时，日志应全是 `p1`；出现 `p5` = 该事件被记到了 PC 头上。
-BUILD_TAG = 'v6.44'
+-- v6.45（2026-11-29 20:4x，用户两条明确要求）：
+--   ①「结算这块逻辑应该**全局可点**，设计新的位置」——以前只有对局屏那颗用时胶囊能点，
+--      坐在标题菜单/说明页/角色页时按结算都被 `guideStage ~= 1` 挡掉。现在：
+--      · 新增 `SBZ` 全局结算键（右上角导航键「说明/回主页」正下方，任何屏都在，自己的 render 实例）；
+--      · `FN.settleAllowed()` 放开 0/1/2（标题菜单 / 局内 / 浮层暂停），只挡 3（双人开局倒计时）；
+--      · 键体层号 `touch`(70)、热区 `toast`(80)——体在 panel/card 之上才看得见，热区又要在体之上才点得到。
+--   ②「文案改成还剩多少秒可结算，不要固定写 2 分钟让玩家自己计算」——
+--      闸门 `SETTLE_MIN_T` 120 → **60**（`lua/tetris/config.lua`，服务端 `GRACE_SEC` 同步 115 → 55）；
+--      所有文案直接报剩余：`结算 · 剩 0:42` / `还剩 0:42` / `进关 0:18 · 剩 0:42`。
+BUILD_TAG = 'v6.45'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -4125,7 +4134,9 @@ PLAYT = { t = 0, playT = 0 }
 TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, R = nil,
   ui = { hover = false, down = false }, sig = nil, live = false, anchor = nil, on = nil, audited = false }
 
-FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 120 end
+-- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」⇒ 闸门 120 → 60 秒，
+-- 并且所有"能不能结算"的文案都改成**直接报剩余秒数**（剩 m:ss / 还剩 m:ss），玩家不做减法。
+FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 60 end
 
 -- 每帧（任何屏都走）：走时、收「还不够」提示、收回主页的二段确认、累计对局用时
 FN.timeTick = function(d)
@@ -4153,11 +4164,11 @@ FN.timeState = function()
   return 'wait'
 end
 
--- 不满 2 分钟就要求结算：提示「还不够」，不打断游戏（局内写在用时区；结算页写进结算卡的旁白行）
+-- 不满 60 秒就要求结算：提示「还剩 m:ss」，不打断游戏（局内写在用时区与结算键；结算页写进结算卡的旁白行）
 FN.settleEarly = function(via)
   TMZ.earlyT = 2.2
   local left = math.max(0, FN.settleMinT() - PLAYT.t)
-  local msg = '进关时间还不够 · 再等 ' .. SKV.M.fmtClock(left) .. ' 可结算胜利'
+  local msg = '还剩 ' .. SKV.M.fmtClock(left) .. ' 可结算胜利'
   if SETTLEV and SETTLEV.live and SETTLEV.detail then
     pcall(SETTLEV.detail, msg, true)
   end
@@ -4180,8 +4191,15 @@ end
 
 -- 局内按 Q / 点用时区：不满 2 分钟 ⇒ 'early'；满 ⇒ 第一次 'armed'（2.5 秒内再按一次才真结算）。
 -- 结算页上的「结算」胶囊与 Q 是对着按钮按的明确动作，走 trySettle（一步到位，但也受 2 分钟闸）。
+-- v6.45（用户 2026-11-29「结算这块逻辑应该全局可点」）：
+-- 以前这里写死 `guideStage ~= 1 ⇒ return false`，于是**坐在标题菜单（0）、翻说明页/角色页（2）时按结算都没反应**。
+-- 现在放开 0/1/2（标题菜单、局内、浮层暂停都算"在关卡里"），只挡 3（双人开局引导倒计时，
+-- 那时还没真正进局，结算会把引导流程打断）。闸门本身仍然照走 settleMinT（60 秒）。
+FN.settleAllowed = function()
+  return guideStage == 0 or guideStage == 1 or guideStage == 2
+end
 FN.settleRequest = function(via)
-  if guideStage ~= 1 then return false end
+  if not FN.settleAllowed() then return false end
   if PLAYT.t < FN.settleMinT() then
     FN.settleEarly(via)
     return 'early'
@@ -4295,6 +4313,81 @@ FN.timeZoneRender = function()
   end
 end
 -- @region time-settle (writer: lead) END
+
+-- @region settle-entry BEGIN (writer: lead)
+-- ===== v6.45 全局结算键 =====
+-- 用户 2026-11-29 两条反馈：
+--   ①「这个结算这块的逻辑，它应该全局可点，设计新的位置」——以前只有对局屏那颗用时胶囊能点，
+--      坐在主菜单、翻说明页、看角色页时想结算都没有入口；
+--   ②「文案修改成还剩多少秒可以结算，不要固定写 2 分钟，让玩家自己计算了」⇒ 闸门也收到 60 秒。
+-- 实现要点（每条都有理由，别"优化"掉）：
+--   · 自己一个 render 实例（SBZ.R）+ 自己的控件 ⇒ 不随屏切换被销毁，**任何屏都在**；
+--   · 位置挂在右上角导航键（说明 / 回主页）**正下方**，用 plan('game').nav 现算、不写死坐标，
+--     手机端 nav 键更小 ⇒ 偏移按 viewScale 缩放，不会压住键；
+--   · 键体层号在描述层里写 `toast`(80)：说明页底板 panel(50)、结算卡 card(60) 都压不住它
+--     （`hud`(40) 会被盖住 → 点了也看不见，这是这条容易踩的坑）；热区仍是 `touch`(70)；
+--   · 结算页自己有「结算」胶囊 ⇒ `SETTLEV.live` 时本键隐身，避免两处入口打架。
+-- 判据：任何屏右上角都能看到它；<60 秒显示「结算 · 剩 m:ss」，满 60 秒显示「结算 · 可结算」。
+SBZ = { R = nil, ui = { hover = false, down = false }, sig = nil, live = false, on = nil, anchor = nil }
+FN.settleBtnAnchor = function()
+  local okP, p = pcall(function() return FN.U.plan('game') end)
+  if not (okP and p and p.nav) then return nil end
+  local home, help
+  for i = 1, #p.nav do
+    local b = p.nav[i]
+    if b.id == 'home' then home = b elseif b.id == 'help' then help = b end
+  end
+  local ref = home or help
+  if not ref then return nil end
+  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+  local k = (IS_MOBILE and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
+  local hh = ref.h or 56
+  -- ref.y - hh/2 = 导航键下沿；再让 12px 间距 + 半个键高（34*k/2 = 17k）
+  return { x = ref.x, y = ref.y - hh / 2 - 12 - 17 * k }
+end
+FN.settleBtnShouldShow = function()
+  -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
+  if not FN.settleAllowed() then return false end
+  if SETTLEV and SETTLEV.live then return false end
+  return true
+end
+FN.settleBtnRender = function()
+  if not (SBZ.R and SKV and SKV.list[1] and SKV.list[1].S) then return end
+  if not FN.settleBtnShouldShow() then
+    if SBZ.live then
+      SBZ.R.clear()
+      SBZ.live, SBZ.sig = false, nil
+    end
+    return
+  end
+  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+  local mobile = IS_MOBILE and true or false
+  local k = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
+  local st = FN.timeState()
+  local anchor = FN.settleBtnAnchor() or SBZ.anchor
+  if not anchor then return end
+  SBZ.anchor = anchor
+  -- 签名里的 playT 取到半秒：剩下的秒数一变就重画（否则文案会卡在旧值上）
+  local sig = table.concat({ st, tostring(math.floor(PLAYT.t * 2)), tostring(SBZ.ui.hover),
+    tostring(SBZ.ui.down), tostring(W) .. 'x' .. tostring(H), tostring(mobile) }, '|')
+  if sig == SBZ.sig then return end
+  SBZ.sig = sig
+  local S1 = SKV.list[1].S
+  local nodes = S1.settleBtn {
+    canvas = { W, H }, device = mobile and 'mobile' or 'pc', scale = k, anchor = anchor,
+    state = st, playT = PLAYT.t, minT = FN.settleMinT(), ui = SBZ.ui, on = SBZ.on,
+  }
+  SBZ.R.apply(nodes)
+  SBZ.live = true
+  if UI4 and UI4.regAdd then
+    local ctl = SBZ.R.get('sbBtnHit')
+    if ctl then
+      local hw, hh = S1.settleBtnHitSize(S1.lastSettleBtnLayout)
+      pcall(UI4.regAdd, 'settleZone.btnHit', ctl, hw, hh)
+    end
+  end
+end
+-- @region settle-entry (writer: lead) END
 
 -- @region ui-roster BEGIN (writer: ui-mobile)
 -- ===== v4.0 ③ 角色名册（契约与解锁进度）=====
@@ -5622,6 +5715,20 @@ function OnStart()
   else
     print('v6 time zone MISSING（对局屏不出用时区）')
   end
+  -- v6.45 全局结算键：再一个 render 实例（与用时区互不影响；任何屏都在，位置在右上角导航键下方）
+  if SBZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
+    SBZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+    SBZ.on = {
+      CursorEnter = function() SBZ.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
+      CursorExit = function() SBZ.ui.hover = false SBZ.ui.down = false end,
+      CursorDown = function() SBZ.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
+      CursorUp = function() SBZ.ui.down = false end,
+      CursorClick = function() if FN.settleRequest then FN.settleRequest('tap') end end,
+    }
+    print('v6.45 settle entry assembled')
+  else
+    print('v6.45 settle entry MISSING（全局结算键不出）')
+  end
   -- v6.3 说明页装配：自己一份 kit 实例 + 自己一个 render 实例（与结算 SR 互不相干）
   if HLV.M and HLV.KIT_M and PT then
     HLV.KIT = HLV.KIT_M.new({ layers = VIEW_LAYERS_M })
@@ -6466,6 +6573,7 @@ function OnUpdate(dt)
   -- v6.38：用时区（走时 / 收提示 / 收二段确认 + 按状态出描述）
   if FN.timeTick then pcall(FN.timeTick, d) end
   if FN.timeZoneRender then pcall(FN.timeZoneRender) end
+  if FN.settleBtnRender then pcall(FN.settleBtnRender) end
   -- v6.38：技能计时按席位各走各的（冷却 / 能量 / 天赋计时器 / 到期效果）。
   -- 到期效果的落点 = 该席位自己的盘（以前派发给上一帧留下的任意盘 g）。
   if SK and SKILLS and SKILLS.tick then
