@@ -47,11 +47,47 @@ M.COLOR = {
 }
 
 -- 三态键面色：normal / hover（升温）/ press（压深），按技能状态分三套
+
+
+-- v6.50：原版 Q 徽记的**图元拟合数据**（.scratch/tetris/icon5-4x.png 官方图标 4x → 18x15 网格 → 横向合并）
+-- 每行 {x, y, w}：x/y 为徽记框内归一化坐标（-0.5..0.5 / 0.5..-0.5），w 为宽度占比；行高 = 1/15。
+M.EMB = {
+  { 0.0000, 0.4667, 0.1111 },
+  { 0.0000, 0.4000, 0.3333 },
+  { 0.0000, 0.3333, 0.4444 },
+  { 0.0000, 0.2667, 0.5556 },
+  { 0.0000, 0.2000, 0.6667 },
+  { 0.0000, 0.1333, 0.7778 },
+  { -0.2222, 0.0667, 0.3333 },
+  { 0.1944, 0.0667, 0.3889 },
+  { -0.3889, 0.0000, 0.1111 },
+  { -0.2222, 0.0000, 0.1111 },
+  { 0.0000, 0.0000, 0.2222 },
+  { 0.2222, 0.0000, 0.1111 },
+  { 0.3611, 0.0000, 0.0556 },
+  { -0.3889, -0.0667, 0.1111 },
+  { -0.2222, -0.0667, 0.1111 },
+  { -0.0833, -0.0667, 0.0556 },
+  { 0.0833, -0.0667, 0.0556 },
+  { 0.2222, -0.0667, 0.1111 },
+  { 0.3889, -0.0667, 0.1111 },
+  { -0.3333, -0.1333, 0.2222 },
+  { 0.0000, -0.1333, 0.3333 },
+  { 0.3333, -0.1333, 0.2222 },
+  { -0.4167, -0.3333, 0.0556 },
+  { 0.3889, -0.3333, 0.1111 },
+  { -0.4167, -0.4000, 0.1667 },
+  { 0.4167, -0.4000, 0.1667 },
+  { 0.4167, -0.4667, 0.0556 },
+}
+M.EMB_COLS, M.EMB_ROWS = 18, 15
+
 M.BTN = {
   -- v6.50：就绪态底色比原来深一档（原 150,226,104 太嫩，奶油白徽记压不住），徽记用奶油白/纯白提对比
   ready = { normal = C(255, 128, 205, 96), hover = C(255, 150, 222, 112), press = C(255, 100, 176, 76) },
   take = { normal = C(255, 78, 154, 60), hover = C(255, 98, 176, 76), press = C(255, 58, 122, 44) },
-  cd = { normal = C(255, 34, 46, 60), hover = C(255, 78, 98, 120), press = C(255, 44, 56, 72) },
+  -- v6.50：冷却态压暗成「未充电」的深绿（原 34,46,60 太脏，像坏键；图⑥ 是暗绿盘 + 白字）
+  cd = { normal = C(255, 54, 96, 58), hover = C(255, 74, 118, 72), press = C(255, 42, 78, 46) },
 }
 
 -- 几何（设计单位）。PC 用画布坐标（右下角锚定）；手机用 1280×720 设计空间再整体乘缩放 S。
@@ -319,10 +355,20 @@ M.new = function(spec)
       if i == 1 then gd = gd * breathe end
       out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, 0.14 * i), 'circle', not glowOn)
     end
-    -- 「拿到能量微粒」的那一下：再套一圈更亮的绿，flash>0 的 0.45 秒里显示（图④）。
+    -- 「拿到能量微粒」的那一下（图④）：**亮绿环 + 亮绿内盘 + 三颗小四角星**，只在 flash 窗口内出现。
     -- ⚠ 直径必须 < 2×(状态行到键心的距离 64k)，否则亮绿会吃掉上一行的「可释放 · 按 Z」文字（出图实测）。
-    out[#out + 1] = shape('skFlash', bx, by, d + 20 * k, d + 20 * k, mix(COL.greenL, COL.white, 0.35), 'circle',
-      not ((chg and flash > 0) or (chg and full and st == 'ready')))
+    local flashOn = (chg and st == 'ready' and (flash > 0 or (full and enRatio > 0.001)))
+    local flashK = (chg and flash > 0) and math.min(1, flash / 0.45) or 0
+    out[#out + 1] = shape('skFlash', bx, by, d + 20 * k, d + 20 * k,
+      mix(COL.greenL, COL.white, 0.35), 'circle', not flashOn)
+    out[#out + 1] = shape('skFlashRing', bx, by, d + (10 + 6 * flashK) * k, d + (10 + 6 * flashK) * k,
+      (flashK > 0) and COL.white or COL.greenL, 'ring', not flashOn)
+    for i = 1, 3 do
+      local a = (i - 1) * (2 * math.pi / 3) + (flashK > 0 and flashK * 0.6 or 0)
+      local rr = d * 0.56
+      out[#out + 1] = shape('skFlashStar' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
+        d * 0.085, d * 0.085, (flashK > 0) and COL.white or COL.greenL, 'fourstar', not flashOn)
+    end
     -- 外圈：就绪白边 / 代打亮绿 / 冷却浅灰；充能型空能量时外圈也压暗（图③）
     local ringD, ringCol
     if st == 'ready' then
@@ -349,23 +395,30 @@ M.new = function(spec)
     if chg then
       if enRatio <= 0.001 then glyphCol = mix(COL.greenD, COL.cream, 0.42)    -- 图③：未点亮，暗绿剪影
       elseif full then glyphCol = COL.white                                    -- 图⑤：满格纯白
+      elseif flash > 0 then glyphCol = COL.white                               -- 图④：拿到瞬间提亮
       else glyphCol = COL.cream end
     end
     local face = cols[uist]
-    -- 盘内亮环（原版那圈细绿边）：只在满格出现（白），平时不画——和键外两圈光晕叠在一起会显得脏
-    out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94, COL.white, 'ring',
-      hid or not (chg and full))
-    -- v3：**门拱线稿**（原版那颗是「纳西妲的神龛/门」，用填充三角形永远拼成帐篷）。
-    -- 线稿版 = 圆环拱顶 + 两根立柱 + 地枋 + 尖顶饰 + 两端四角花饰；图元够、读得清、不像凑数。
-    out[#out + 1] = shape('skEmbDome', bx, by + 0.06 * d, d * 0.52, d * 0.52, glyphCol, 'circle', hid)
-    out[#out + 1] = shape('skEmbDomeIn', bx, by + 0.06 * d, d * 0.42, d * 0.42, face, 'circle', hid)
-    out[#out + 1] = shape('skEmbPearl', bx, by + 0.06 * d, d * 0.11, d * 0.11, glyphCol, 'circle', hid)
-    out[#out + 1] = shape('skEmbLegL', bx - 0.255 * d, by - 0.215 * d, d * 0.060, d * 0.35, glyphCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbLegR', bx + 0.255 * d, by - 0.215 * d, d * 0.060, d * 0.35, glyphCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbBase', bx, by - 0.400 * d, d * 0.58, d * 0.050, glyphCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbSpire', bx, by + 0.375 * d, d * 0.10, d * 0.17, glyphCol, 'triangle', hid)
-    out[#out + 1] = shape('skEmbRosL', bx - 0.300 * d, by - 0.200 * d, d * 0.11, d * 0.11, glyphCol, 'fourstar', hid)
-    out[#out + 1] = shape('skEmbRosR', bx + 0.300 * d, by - 0.200 * d, d * 0.11, d * 0.11, glyphCol, 'fourstar', hid)
+    -- 盘内亮环（原版那圈细绿边）：满格转白，其余时候跟着能量微微发绿
+    out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94,
+      (chg and full) and COL.white or mix(COL.greenL, COL.white, 0.25 + 0.5 * enRatio), 'ring',
+      hid or not chg)
+    -- ===== 原版徽记（v4：图元拟合）=====
+    -- 数据来自官方图标（.scratch/tetris/icon5-4x.png）：cream 遮罩 → 32×26 网格 → 横向合并成 83 条色块。
+    -- 徽记框 = 键直径的 0.74 × 0.66，整体上移 0.02d；每条色块都用同一个 glyphCol（空态暗绿/常态奶油/满格纯白）。
+    local gw, gh = d * 0.74, d * 0.66
+    local cw = gw / M.EMB_COLS
+    local chh = gh / M.EMB_ROWS
+    local gcy = by + 0.02 * d
+    for i = 1, #M.EMB do
+      local r0 = M.EMB[i]
+      out[#out + 1] = shape('skEmb' .. i, bx + r0[1] * gw, gcy + r0[2] * gh,
+        r0[3] * gw, chh * 1.18, glyphCol, 'rect', hid)
+    end
+    -- 网格拟合抓不到的两件小东西，用图元补（原版左右各一枚四角花饰 + 一道地枋）
+    out[#out + 1] = shape('skEmbBase', bx, by - 0.355 * d, d * 0.52, d * 0.035, glyphCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbRosL', bx - 0.275 * d, by - 0.345 * d, d * 0.095, d * 0.095, glyphCol, 'fourstar', hid)
+    out[#out + 1] = shape('skEmbRosR', bx + 0.275 * d, by - 0.345 * d, d * 0.095, d * 0.095, glyphCol, 'fourstar', hid)
     for i = 1, 3 do
       local sp = (chg and full and st == 'ready')
       local a = pulse * 2 * math.pi + (i - 1) * (2 * math.pi / 3)
