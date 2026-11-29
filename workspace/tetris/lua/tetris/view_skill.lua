@@ -82,6 +82,18 @@ M.EMB = {
 }
 M.EMB_COLS, M.EMB_ROWS = 18, 15
 
+-- 原版拱窗/门洞的取色（比盘面更亮的绿）：同样来自 18x15 网格，只取「夹在奶油之间」的格子
+M.EMB_WIN = {
+  { -0.3056, -0.0667, 0.0556 },
+  { -0.1389, -0.0667, 0.0556 },
+  { 0.0000, -0.0667, 0.1111 },
+  { 0.1389, -0.0667, 0.0556 },
+  { 0.3056, -0.0667, 0.0556 },
+  { 0.0000, -0.2000, 0.3333 },
+  { 0.0000, -0.3333, 0.6667 },
+  { 0.0000, -0.4000, 0.5556 },
+}
+
 M.BTN = {
   -- v6.50：就绪态底色比原来深一档（原 150,226,104 太嫩，奶油白徽记压不住），徽记用奶油白/纯白提对比
   ready = { normal = C(255, 128, 205, 96), hover = C(255, 150, 222, 112), press = C(255, 100, 176, 76) },
@@ -414,6 +426,13 @@ M.new = function(spec)
       local r0 = M.EMB[i]
       out[#out + 1] = shape('skEmb' .. i, bx + r0[1] * gw, gcy + r0[2] * gh,
         r0[3] * gw, chh * 1.18, glyphCol, 'rect', hid)
+    end
+    -- 拱窗/门洞补色（原版是比盘面更亮的绿）
+    local winCol = mix(COL.green, COL.cream, 0.34)
+    for i = 1, #M.EMB_WIN do
+      local r0 = M.EMB_WIN[i]
+      out[#out + 1] = shape('skEmbW' .. i, bx + r0[1] * gw, gcy + r0[2] * gh,
+        r0[3] * gw, chh * 1.18, winCol, 'rect', hid)
     end
     -- 网格拟合抓不到的两件小东西，用图元补（原版左右各一枚四角花饰 + 一道地枋）
     out[#out + 1] = shape('skEmbBase', bx, by - 0.355 * d, d * 0.52, d * 0.035, glyphCol, 'rect', hid)
