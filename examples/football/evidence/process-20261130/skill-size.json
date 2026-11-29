@@ -1,0 +1,67 @@
+[
+  {
+    "name": "task-retrospective",
+    "beforeLines": 290,
+    "beforeBytes": 26279,
+    "afterLines": 52,
+    "afterBytes": 4119,
+    "referenceContentRetained": true,
+    "links": [
+      {
+        "source": ".agents/skills/task-retrospective/SKILL.md",
+        "target": "references/full-workflow.md",
+        "exists": true
+      }
+    ]
+  },
+  {
+    "name": "context-loss-recovery",
+    "beforeLines": 304,
+    "beforeBytes": 20913,
+    "afterLines": 54,
+    "afterBytes": 3353,
+    "referenceContentRetained": true,
+    "links": [
+      {
+        "source": ".agents/skills/context-loss-recovery/SKILL.md",
+        "target": "references/full-workflow.md",
+        "exists": true
+      }
+    ]
+  },
+  {
+    "name": "genshin-ts-asset-operations",
+    "beforeLines": 496,
+    "beforeBytes": 61841,
+    "afterLines": 79,
+    "afterBytes": 6611,
+    "referenceContentRetained": true,
+    "links": [
+      {
+        "source": ".agents/skills/genshin-ts-asset-operations/SKILL.md",
+        "target": "references/full-workflow.md",
+        "exists": true
+      },
+      {
+        "source": ".agents/skills/genshin-ts-asset-operations/SKILL.md",
+        "target": "references/asset-cli-reference.md",
+        "exists": true
+      },
+      {
+        "source": ".agents/skills/genshin-ts-asset-operations/references/full-workflow.md",
+        "target": "../../../../docs/game-engine-knowledge/factions.md",
+        "exists": true
+      },
+      {
+        "source": ".agents/skills/genshin-ts-asset-operations/references/full-workflow.md",
+        "target": "asset-cli-reference.md",
+        "exists": true
+      },
+      {
+        "source": ".agents/skills/genshin-ts-asset-operations/references/full-workflow.md",
+        "target": "asset-cli-reference.md",
+        "exists": true
+      }
+    ]
+  }
+]

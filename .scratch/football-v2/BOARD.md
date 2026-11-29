@@ -7,16 +7,11 @@
 
 ## 当前前沿（2026-11-30，票 30）
 
-> HEAD：`667fef2c`（部署记录提交前仓库基线；足球修复代码为`d610dd95`）
+> HEAD：`70eac8dd`（本轮记录提交前基线）
 
-现役：Win11 原生，地图 **1073741827「真实足球v3」**，源码 `examples/football/src-fb3/`。
-用户已确认UI、新球及旧足球瞬移修复正常；3537实证第二席位全空、23力窗fy全0。
-新候选完成实际玩家枚举/定向席位、完整施力快照与幂等回执、PC优先8m救援及退出销毁修复。
-五图1603/414/103/461/108、37生产物理场景、七画布与Lua→服务端图完整tuple验证通过，build成功。
-用户本轮确认后已三处备份/写回；Save/Temp SHA `dcf6c782…5757a57`（1,143,302B），实际GIL回读与Temp guard通过。
-当前断点：重载地图后PC＋手机合测；备份`football-coop-2026-11-29T16-20-59-125Z`，不得把结构/离线通过称行为验收。
-入口：[票30](issues/30-roster-force-pc-rescue.md) → [交付报告](../../examples/football/REPAIR-20261130.md)；
-长期档案 `docs/longtask/dossiers/football-v3.md` 文末。下方旧基线只作历史。
+票30已部署并实际回读，待重载后PC＋手机合测。写后核验时Save/Temp SHA `dcf6c782…5757a57`（1,143,302B）；五图1603/414/103/461/108，结构通过；游戏行为待验。
+部署状态由`examples/football/evidence/coop-20261129/release-status.md`生成；修复代码`d610dd95`。
+入口：[票30](issues/30-roster-force-pc-rescue.md) → [交付报告](../../examples/football/REPAIR-20261130.md)。
 
 ## 历史基线（2026-09-30 换机交接轮更新）
 

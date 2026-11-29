@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-30",
+  "scope": "repository tools/docs/skills only; no game writes or GUI",
+  "tests": {
+    "command": "node --test scripts/tests/process-assets.test.mjs",
+    "pass": 5,
+    "fail": 0,
+    "durationMs": 8938.4918
+  },
+  "skills": {
+    "referenceTextRetained": true,
+    "relativeLinksChecked": 7,
+    "healthExit": 1,
+    "deadReferences": [
+      "bilibili-learn",
+      "isolated-model-evaluator",
+      "oneshot-prompt-builder",
+      "pkc-project-operator",
+      "qxqy-simulator",
+      "task-command-center"
+    ],
+    "danglingLinks": 0,
+    "unloadableFrontmatter": 0,
+    "duplicateEntities": 0
+  },
+  "statusGeneration": {
+    "initialWriteMs": 109.6878,
+    "noopPreviewMs": 89.2035,
+    "n": 1,
+    "changedOnNoop": 0
+  },
+  "limits": [
+    "Whole-task performance not remeasured",
+    "No independent-model skill A/B test",
+    "Legacy git commit --only anomaly root cause remains open",
+    "PKC and cmdmon unavailable on this Win11 installation"
+  ]
+}
