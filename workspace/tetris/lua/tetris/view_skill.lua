@@ -328,15 +328,12 @@ M.new = function(spec)
   -- 热区尺寸（给 UI4.regAdd 用）：键直径 + 两侧外扩（v6.38：按布局的实际键径算，中缝里是 ⌀88）
   S.hitSize = function(LY) return LY.d + 28 * LY.k, LY.d + 28 * LY.k end
 
-  -- ===== v6.38 用时区（用户 2026-11-28 试玩反馈⑧）：一行小胶囊，记录玩了多久、提示能不能结算 =====
-  -- 四态（节点数恒定 = K.button 的 5 个）：
-  --   wait   用时 m:ss · 满 m:ss 可结算       （浅色胶囊、墨字）
-  --   ready  用时 m:ss · 可按 Q 结算胜利       （草绿胶囊 = 可以点了；手机写「可点此结算」）
-  --   armed  再按一次 Q 结算胜利               （二段确认，深绿白字；手机「再点一次 · 结算胜利」）
-  --   early  还不够 · 再玩 m:ss 可结算         （不满 2 分钟就按了：暖色胶囊，2.2 秒后回 wait）
-  -- 放哪由 main 按布局给（anchor = {x,y}，画布坐标）；本模块只管长相与文案。
-  -- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」——闸门收到 60 秒，
-  -- 并且**所有文案直接写剩余时间**（剩 m:ss / 还剩 m:ss），玩家不用做减法。
+  -- ===== v6.38 用时区 → v6.46 只读用时胶囊 =====
+  -- v6.38 时它是「可点的结算入口」（wait/ready/armed/early 四态、K.button 五个节点）。
+  -- v6.46 起**它不再是入口**：结算统一收到全局结算键 `S.settleBtn`（下一节），
+  -- 这里退回纯读数（K.pill 3 + K.text 1 = 4 个节点，无热区）。
+  -- 用户原话（2026-11-29）：「我要你做一个很小的修改，修改 ui，结果你原来的没有移除，
+  -- 测试直接出现了多个结算」——加新入口而不下架旧入口，等于把一颗按钮变成两颗。
   M.TIME = { w = 200, h = 30, font = 14, minT = 60 }
   -- 全局结算键（v6.45）：常驻在右上角导航键下方，任何屏都在、都能点。
   M.SETTLE_KEY = { w = 170, h = 34, font = 15 }
@@ -359,44 +356,17 @@ M.new = function(spec)
     local W = (o.canvas or { 1600, 900 })[1] or 1600
     local dev = (o.device == 'mobile') and 'mobile' or 'pc'
     local LY = S.timeLayout(dev, o.scale, o.anchor)
-    local st = (o.state == 'ready' or o.state == 'armed' or o.state == 'early') and o.state or 'wait'
-    local mobile = (dev == 'mobile')
     local playT = tonumber(o.playT) or 0
-    local minT = tonumber(o.minT) or M.TIME.minT
-    local left = math.max(0, minT - playT)
-    local label
-    if st == 'armed' then
-      label = mobile and '再点一次 · 结算胜利' or '再按一次 Q 结算胜利'
-    elseif st == 'early' then
-      label = '还剩 ' .. M.fmtClock(left) .. ' 可结算'
-    elseif st == 'ready' then
-      label = '进关 ' .. M.fmtClock(playT) .. (mobile and ' · 可点此结算' or ' · 可按 Q 结算')
-    else
-      label = '进关 ' .. M.fmtClock(playT) .. ' · 剩 ' .. M.fmtClock(left)
-    end
-    local pal = {
-      wait = { fill = COL.chip, ink = COL.ink },
-      ready = { fill = COL.greenL, ink = COL.ink },
-      armed = { fill = COL.green, ink = COL.white },
-      early = { fill = C(255, 250, 214, 176), ink = C(255, 150, 92, 40) },
-    }
-    local c = pal[st]
-    local ui = o.ui or {}
-    local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
-    local fill = c.fill
-    if uist == 'hover' then fill = mix(c.fill, COL.white, 0.25)
-    elseif uist == 'press' then fill = mix(c.fill, COL.ink, 0.12) end
-    local lift = (uist == 'hover') and 3 * LY.k or ((uist == 'press') and (-2 * LY.k) or 0)
     local out = {}
-    local btn = K.button { key = 'tmBtn', x = LY.x, y = LY.y + lift, w = LY.w, h = LY.h, label = label,
-      font = LY.f(M.TIME.font), fill = fill, ink = c.ink, layer = M.LAYER.text, hitLayer = M.LAYER.hit,
-      pad = 6, hitPadW = 10 * LY.k, hitPadH = 10 * LY.k, on = o.on }
-    for i = 1, #btn do out[#out + 1] = btn[i] end
+    local pill = K.pill { key = 'tmPill', x = LY.x, y = LY.y, w = LY.w, h = LY.h,
+      color = COL.chip, layer = M.LAYER.shape }
+    for i = 1, #pill do out[#out + 1] = pill[i] end
+    out[#out + 1] = K.text { key = 'tmTxt', x = LY.x, y = LY.y, w = LY.w, h = LY.h,
+      text = '进关 ' .. M.fmtClock(playT), font = LY.f(M.TIME.font), color = COL.ink,
+      layer = M.LAYER.text }
     S.lastTimeLayout = LY
     return out
   end
-  -- 热区尺寸（给 UI4.regAdd 用）
-  S.timeHitSize = function(LY) return LY.w + 10 * LY.k, LY.h + 10 * LY.k end
 
   -- ===== v6.45 全局结算键 =====
   -- 用户 2026-11-29：「结算这块逻辑应该全局可点，设计新的位置，文案改成还剩多少秒」。

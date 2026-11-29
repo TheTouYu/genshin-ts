@@ -179,7 +179,15 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ②「文案改成还剩多少秒可结算，不要固定写 2 分钟让玩家自己计算」——
 --      闸门 `SETTLE_MIN_T` 120 → **60**（`lua/tetris/config.lua`，服务端 `GRACE_SEC` 同步 115 → 55）；
 --      所有文案直接报剩余：`结算 · 剩 0:42` / `还剩 0:42` / `进关 0:18 · 剩 0:42`。
-BUILD_TAG = 'v6.45'
+-- v6.46（2026-11-29 21:1x，用户批评后返工）：
+--   ①「你原来的没有移除，测试直接出现了多个结算」⇒ **下架局内屏那颗可点的用时胶囊**：
+--      `view_skill` 的 S.time 现在是纯读数（4 节点、无热区、文案只有「进关 m:ss」），
+--      全游戏只剩 SBZ 一个结算入口（结算页自带的 R/V/Q 三胶囊除外，那屏 SBZ 隐身）。
+--   ②「PC 和移动端的几种常见布局样式你是不是没有自己出图检查，重叠了」⇒ 位置不再写死：
+--      `FN.settleBtnAnchor()` 扫描 8 个候选位（四角 / 底顶中央 / 左右中段 / 导航键下方），
+--      取第一个与本屏**已登记可点控件**零相交的位；文字横幅不算占用（框宽但字只在中间）。
+--      出图工具链也在本轮修好（`qxqy/*.mjs` 里是 Linux 路径，靠 hooks 接回 `H:/@home/h`）。
+BUILD_TAG = 'v6.46'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -4275,18 +4283,13 @@ FN.timeZoneRender = function()
     if TMZ.live then
       TMZ.R.clear()
       TMZ.live, TMZ.sig = false, nil
-      if UI4 and UI4.reg then
-        for i = #UI4.reg, 1, -1 do
-          if UI4.reg[i].name == 'time.settleHit' then table.remove(UI4.reg, i) end
-        end
-      end
     end
     return
   end
   local W, H = CANVAS_W or 1600, CANVAS_H or 900
   local mobile = IS_MOBILE and true or false
-  local st = FN.timeState()
-  local sig = table.concat({ st, SKV.M.fmtClock(PLAYT.t), tostring(TMZ.ui.hover), tostring(TMZ.ui.down),
+  -- v6.46：胶囊是纯读数（不再点亮/悬停/二段确认），签名里只留真正会变的东西
+  local sig = table.concat({ SKV.M.fmtClock(PLAYT.t),
     tostring(W) .. 'x' .. tostring(H), tostring(mobile), tostring(G[2] ~= nil) }, '|')
   if sig == TMZ.sig then return end
   TMZ.sig = sig
@@ -4296,54 +4299,105 @@ FN.timeZoneRender = function()
   local nodes = S1.time {
     canvas = { W, H }, device = mobile and 'mobile' or 'pc',
     scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
-    anchor = anchor, state = st, playT = PLAYT.t, minT = FN.settleMinT(), ui = TMZ.ui, on = TMZ.on,
+    anchor = anchor, playT = PLAYT.t,
   }
   TMZ.R.apply(nodes)
   TMZ.live = true
-  if UI4 and UI4.regAdd then
-    local ctl = TMZ.R.get('tmBtnHit')
-    if ctl then
-      local hw, hh = S1.timeHitSize(S1.lastTimeLayout)
-      pcall(UI4.regAdd, 'time.settleHit', ctl, hw, hh)
-      if not TMZ.audited then
-        TMZ.audited = true
-        if UI4.dump and UI4.cur then pcall(UI4.dump, UI4.cur) end
-      end
-    end
-  end
 end
 -- @region time-settle (writer: lead) END
 
 -- @region settle-entry BEGIN (writer: lead)
 -- ===== v6.45 全局结算键 =====
--- 用户 2026-11-29 两条反馈：
+-- 用户 2026-11-29 三条反馈（按时间序，逐条对应下面的实现）：
 --   ①「这个结算这块的逻辑，它应该全局可点，设计新的位置」——以前只有对局屏那颗用时胶囊能点，
 --      坐在主菜单、翻说明页、看角色页时想结算都没有入口；
---   ②「文案修改成还剩多少秒可以结算，不要固定写 2 分钟，让玩家自己计算了」⇒ 闸门也收到 60 秒。
--- 实现要点（每条都有理由，别"优化"掉）：
---   · 自己一个 render 实例（SBZ.R）+ 自己的控件 ⇒ 不随屏切换被销毁，**任何屏都在**；
---   · 位置挂在右上角导航键（说明 / 回主页）**正下方**，用 plan('game').nav 现算、不写死坐标，
---     手机端 nav 键更小 ⇒ 偏移按 viewScale 缩放，不会压住键；
+--   ②「文案修改成还剩多少秒可以结算，不要固定写 2 分钟，让玩家自己计算了」⇒ 闸门也收到 60 秒；
+--   ③「你原来的没有移除，测试直接出现了多个结算，而且PC和移动端的几种常见布局样式你是不是没有
+--      自己出图检查，重叠了！！！」⇒ 旧的「用时胶囊可点」已下架（view_skill 的 S.time 改成纯读数），
+--      全游戏只剩这一个结算入口（结算页自带的 R/V/Q 三胶囊除外，那屏 SETTLEV.live 时本键隐身）。
+-- 位置怎么定（踩过两次，别退回写死坐标）：
+--   第一版挂在右上角导航键下方、用 plan('game').nav 算 ⇒ **标题屏压住「说明」大卡**：
+--   标题屏右上角画的是菜单大卡（高 110），而 plan('game') 给的是小胶囊（高 56），量错了对象，
+--   于是键陷进卡里（出图实测：键 1308,775,180,44 vs 卡 1333,772,110,110）。
+--   现在改成**候选位扫描**：左下/右下/左上/右上/导航键下方各试一次，取第一个与「本屏已登记可点
+--   控件」零相交的位置。登记表 UI4.reg 由各屏自己填（menu.entryHelp / phone.hold / help.close /
+--   settle.replay …），布局一变它就跟着变，不需要我去猜别人的卡有多高。
 --   · 键体层号在描述层里写 `toast`(80)：说明页底板 panel(50)、结算卡 card(60) 都压不住它
---     （`hud`(40) 会被盖住 → 点了也看不见，这是这条容易踩的坑）；热区仍是 `touch`(70)；
+--     （`hud`(40) 会被盖住 → 点了也看不见）；热区是 `touch`(70)，在体之上才点得到；
 --   · 结算页自己有「结算」胶囊 ⇒ `SETTLEV.live` 时本键隐身，避免两处入口打架。
--- 判据：任何屏右上角都能看到它；<60 秒显示「结算 · 剩 m:ss」，满 60 秒显示「结算 · 可结算」。
-SBZ = { R = nil, ui = { hover = false, down = false }, sig = nil, live = false, on = nil, anchor = nil }
+-- 判据：任何屏都能看到它、且与任何可点控件零相交；<60 秒显示「结算 · 剩 m:ss」，满 60 秒「结算 · 可结算」。
+SBZ = { R = nil, ui = { hover = false, down = false }, sig = nil, live = false, on = nil,
+        anchor = nil, slot = nil }
+FN.sbzBoxHit = function(ax, ay, aw, ah, bx, by, bw, bh)
+  local ox = math.min(ax + aw / 2, bx + bw / 2) - math.max(ax - aw / 2, bx - bw / 2)
+  local oy = math.min(ay + ah / 2, by + bh / 2) - math.max(ay - ah / 2, by - bh / 2)
+  return ox > 6 and oy > 6
+end
 FN.settleBtnAnchor = function()
-  local okP, p = pcall(function() return FN.U.plan('game') end)
-  if not (okP and p and p.nav) then return nil end
-  local home, help
-  for i = 1, #p.nav do
-    local b = p.nav[i]
-    if b.id == 'home' then home = b elseif b.id == 'help' then help = b end
-  end
-  local ref = home or help
-  if not ref then return nil end
   local W, H = CANVAS_W or 1600, CANVAS_H or 900
   local k = (IS_MOBILE and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
-  local hh = ref.h or 56
-  -- ref.y - hh/2 = 导航键下沿；再让 12px 间距 + 半个键高（34*k/2 = 17k）
-  return { x = ref.x, y = ref.y - hh / 2 - 12 - 17 * k }
+  local kw, kh = 170 * k, 34 * k
+  local inset = 16 * k
+  local halfW, halfH = W / 2, H / 2
+  -- 候选位（顺序 = 优先级）：四角 → 底/顶中央 → 左右中段 → 导航键下方。
+  -- 为什么要有"底中央"：双盘手机屏的左右下角被两簇拇指键占满（phone.left/right 已登记）⇒
+  -- 四角全灭，只剩两块盘之间的底中央是空的（出图实测：没有这一档时键会落到左右中段的键位说明上）。
+  local cands = {
+    { 'bl', -halfW + inset + kw / 2, -halfH + inset + kh / 2 },
+    { 'br', halfW - inset - kw / 2, -halfH + inset + kh / 2 },
+    { 'tl', -halfW + inset + kw / 2, halfH - inset - kh / 2 },
+    { 'tr', halfW - inset - kw / 2, halfH - inset - kh / 2 },
+    { 'bc', 0, -halfH + inset + kh / 2 },
+    { 'tc', 0, halfH - inset - kh / 2 },
+    { 'ml', -halfW + inset + kw / 2, 0 },
+    { 'mr', halfW - inset - kw / 2, 0 },
+  }
+  local scr = (UI4 and UI4.cur) or 'game'
+  local okP, p = pcall(function() return FN.U.plan(scr) end)
+  if okP and p and p.nav then
+    local ref
+    for i = 1, #p.nav do if p.nav[i].id == 'home' then ref = p.nav[i] end end
+    if not ref then
+      for i = 1, #p.nav do if p.nav[i].id == 'help' then ref = p.nav[i] end end
+    end
+    if ref then
+      cands[#cands + 1] = { 'under-nav', ref.x, ref.y - (ref.h or 56) / 2 - 12 - kh / 2 }
+    end
+  end
+  -- 占用块 = 本屏登记的可点控件（跳过自己）+ 本屏 plan 里的文字框（提示条/HUD 也要让开：
+  -- 键压住提示条文字虽然点得到，但用户看到的就是"重叠"）。
+  local busy = {}
+  if UI4 and UI4.reg and UI4.pos then
+    for i = 1, #UI4.reg do
+      local r = UI4.reg[i]
+      if (not UI4.cur or r.screen == UI4.cur) and (r.w or 0) > 0
+        and not (r.name == 'settleZone.btnHit' or (r.name or ''):sub(1, 5) == 'sbBtn') then
+        local x, y = UI4.pos(r.ctl)
+        if math.abs(y) <= halfH + 1 and math.abs(x) <= halfW + 1 then
+          busy[#busy + 1] = { x, y, r.w, r.h }
+        end
+      end
+    end
+  end
+  if okP and p then
+    for _, r in ipairs(p.nav or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
+    for _, r in ipairs(p.slots or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
+    for _, r in ipairs(p.acts or {}) do busy[#busy + 1] = { r.x, r.y, r.w, r.h } end
+    -- 注意：**文字框（p.text）不算占用**。它们是整条横幅的文字控件，框很宽但字只占中间一小段
+    -- （标题屏底部「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」就是这样），把它们当占用会把四个角
+    -- 全判死、反而逼出更差的位置（出图实测：算上文字框后标题屏只能落在说明大卡上）。
+  end
+  local best, bestHits
+  for _, c in ipairs(cands) do
+    local hits = 0
+    for _, b in ipairs(busy) do
+      if FN.sbzBoxHit(c[2], c[3], kw, kh, b[1], b[2], b[3], b[4]) then hits = hits + 1 end
+    end
+    if hits == 0 then return { x = c[2], y = c[3], slot = c[1], hits = 0 } end
+    if not bestHits or hits < bestHits then best, bestHits = c, hits end
+  end
+  if best then return { x = best[2], y = best[3], slot = best[1], hits = bestHits } end
+  return nil
 end
 FN.settleBtnShouldShow = function()
   -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
@@ -4364,14 +4418,21 @@ FN.settleBtnRender = function()
   local mobile = IS_MOBILE and true or false
   local k = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
   local st = FN.timeState()
+  -- 签名里的 playT 取到半秒：剩下的秒数一变就重画（否则文案会卡在旧值上）；
+  -- 屏名也进签名：换屏后已登记的控件变了 ⇒ 候选位要重算（不然键会留在上一屏的空位上）。
+  local scr = (UI4 and UI4.cur) or '?'
+  local sig = table.concat({ st, tostring(math.floor(PLAYT.t * 2)), tostring(SBZ.ui.hover),
+    tostring(SBZ.ui.down), tostring(W) .. 'x' .. tostring(H), tostring(mobile), tostring(scr) }, '|')
+  if sig == SBZ.sig then return end
   local anchor = FN.settleBtnAnchor() or SBZ.anchor
   if not anchor then return end
   SBZ.anchor = anchor
-  -- 签名里的 playT 取到半秒：剩下的秒数一变就重画（否则文案会卡在旧值上）
-  local sig = table.concat({ st, tostring(math.floor(PLAYT.t * 2)), tostring(SBZ.ui.hover),
-    tostring(SBZ.ui.down), tostring(W) .. 'x' .. tostring(H), tostring(mobile) }, '|')
-  if sig == SBZ.sig then return end
   SBZ.sig = sig
+  if anchor.slot and anchor.slot ~= SBZ.slot then
+    SBZ.slot = anchor.slot
+    print('settleBtn anchor=' .. tostring(anchor.slot) .. ' hits=' .. tostring(anchor.hits)
+      .. ' screen=' .. tostring(scr))
+  end
   local S1 = SKV.list[1].S
   local nodes = S1.settleBtn {
     canvas = { W, H }, device = mobile and 'mobile' or 'pc', scale = k, anchor = anchor,
@@ -5701,21 +5762,16 @@ function OnStart()
   else
     print('v6 skill zone MISSING: view_skill / view_kit（对局屏不出纳西妲技能区）')
   end
-  -- v6.38 用时区：自己一个 render 实例（5 个节点），纯描述是 view_skill.S.time
+  -- v6.38 用时区 → v6.46 纯读数胶囊：自己一个 render 实例（4 个节点，K.pill 3 + K.text 1）
+  -- v6.46 起**没有光标回调、没有热区**：结算入口统一交给下面的 SBZ 全局结算键，
+  -- 否则局内屏会出现两颗都能结算的按钮（用户 2026-11-29 批评「多个结算」）。
   if TMZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
     TMZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
-    TMZ.on = {
-      CursorEnter = function() TMZ.ui.hover = true if SFX and sfx then sfx(SFX.hover, true) end end,
-      CursorExit = function() TMZ.ui.hover = false TMZ.ui.down = false end,
-      CursorDown = function() TMZ.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
-      CursorUp = function() TMZ.ui.down = false end,
-      CursorClick = function() if FN.settleRequest then FN.settleRequest('tap') end end,
-    }
-    print('v6 time zone assembled')
+    print('v6 time readout assembled')
   else
     print('v6 time zone MISSING（对局屏不出用时区）')
   end
-  -- v6.45 全局结算键：再一个 render 实例（与用时区互不影响；任何屏都在，位置在右上角导航键下方）
+  -- v6.45 全局结算键：再一个 render 实例（与用时区互不影响；任何屏都在，位置由候选位扫描决定）
   if SBZ and SKV.list[1] and SKV.list[1].S and RENDER_M then
     SBZ.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
     SBZ.on = {

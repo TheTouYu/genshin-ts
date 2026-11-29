@@ -16,7 +16,9 @@ const require = createRequire('/home/h/miliastra-beyond-simulator/studio/host-pn
 const here = dirname(fileURLToPath(import.meta.url))
 
 export const PROJECT_ROOT = resolve(here, '..')
-export const SAVE_PATH = join(PROJECT_ROOT, 'tetris.save.json')
+// 2026-11-29（Win11）：允许用 env SAVE 指向**同步过的最新存档**（sync-save.mjs 的产物），
+// 这样改完 lua 就能出图核对，而不必把仓库里的 tetris.save.json 一起改脏。
+export const SAVE_PATH = process.env.SAVE || join(PROJECT_ROOT, 'tetris.save.json')
 
 // 画布预设真值 = 模拟器 studio/constants.js 的 CANVAS_PRESETS（**直接引用，不抄一份**）。
 // 为什么改：这里原来手抄 5 张，而模拟器有 7 张——漏掉的恰好是用户真机的两张
