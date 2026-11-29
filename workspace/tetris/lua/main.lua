@@ -4408,6 +4408,9 @@ FN.achToastPush = function(id)
   if ACHT.phase == 'idle' then
     ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = id, 'in', 0, nil
     print('toast show id=' .. tostring(id))
+    -- 关键帧音效（成就卡下滑的同一帧）。`SFX.level` = 40001「战斗_治疗_回复_01」1.653s，
+    -- 是现成 id 里最像「达成」的一条；force=true 让它不被同帧去重吃掉。
+    if sfx then pcall(sfx, SFX.level, true) end
   else
     ACHT.q[#ACHT.q + 1] = id
     print('toast queue id=' .. tostring(id) .. ' n=' .. tostring(#ACHT.q))
