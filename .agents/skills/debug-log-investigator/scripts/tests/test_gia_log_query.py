@@ -47,6 +47,29 @@ def fixture(envelope=0, text=b'hello'):
 
 
 class IndexTests(unittest.TestCase):
+    def test_node_labels_decode_varint_indices_and_nested_composites(self):
+        index = {'graphs': {'99': {'nodes': {'326': 'Query Entity by GUID (75)',
+                   '130': '复合:probe (42 cid=2000)'}},
+                   '100': {'nodes': {'303': 'Set Custom Variable (22)'}}},
+                 'defs': {'42': {'impl': 100}}}
+        self.assertEqual(g.node_label((vi(326)+b'\x03').hex(),99,index),
+                         'Query Entity by GUID (75)')
+        self.assertEqual(g.node_label((vi(130)+vi(303)+b'\x04').hex(),99,index),
+                         '复合:probe (42 cid=2000) > Set Custom Variable (22)')
+
+    def test_frame_diagnostics_are_visible_without_changing_legacy_tuples(self):
+        frame = blob(1, b'\x07') + num(6, 2) + blob(7, vi(2200001))
+        payload = blob(1, frame) + blob(1, blob(1, b'\x08') + num(7, 17))
+        self.assertEqual(g.frame_diagnostics(payload), {0: [2200001], 1: [17]})
+        self.assertTrue(all(len(x) == 4 for x in g.frames_of(payload)))
+        record = blob(7, num(2, 99)) + blob(21, payload)
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            g.cmd_frames([record])
+        self.assertIn('diagnostic_f7=[2200001]', stream.getvalue())
+        self.assertIn('diagnostic_f7=[17]', stream.getvalue())
+        self.assertEqual(g.frame_diagnostics(blob(1, blob(1, b'\x01'))), {})
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

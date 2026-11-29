@@ -278,7 +278,7 @@ def graph_name(graph_id, gil):
 
 
 def node_label(head_hex, graph_id, gil):
-    """帧 head → 完整节点链。head = 调用栈字节序列（每字节一层节点号）：
+    """帧 head → 完整节点链。head = 调用栈varint序列（每个varint一层节点号）：
     主图节点 → 复合 impl 节点 → 嵌套 impl 节点…；普通节点处链结束，
     尾随字节（03 主帧 / 04 子帧记录标记）忽略。2026-08-20 从 2 层升级为递归全链。"""
     if not gil:
@@ -292,14 +292,19 @@ def node_label(head_hex, graph_id, gil):
         return ''
     labels = []
     graph = g
-    for byte in b:
-        node = graph['nodes'].get(str(byte))
+    offset = 0
+    while offset < len(b):
+        try:
+            node_index, offset = read_varint(b, offset)
+        except IndexError:
+            break
+        node = graph['nodes'].get(str(node_index))
         if node is None:
             if labels:
                 break  # 记录标记等尾随字节：链已结束
-            return f'n{byte}?'
+            return f'n{node_index}?'
         labels.append(node)
-        m = re.search(r'\((\d+)\)', node)
+        m = re.search(r'\((\d+)(?:\s|\))', node)
         if not m:
             break  # 普通节点/叶：链结束
         d = gil['defs'].get(m.group(1))
@@ -333,6 +338,35 @@ def frames_of(f21):
                 (ins if f2 == 4 else outs).append(p)
         frames.append((head, ins, outs, load))
     return frames
+
+
+def frame_diagnostics(f21):
+    """Preserve f7 diagnostics alongside the legacy four-item frame tuples.
+
+    Values are raw varints/hex, not a universal error-code translation table.
+    3539 contains wire2 f7=c1a38601 (2200001) on Query Entity by GUID(0).
+    """
+    result = {}
+    for i, (_, wire, frame, _) in enumerate(walk_fields(f21, 0, len(f21))):
+        if wire != 2:
+            continue
+        values = []
+        for field, kind, value, _ in walk_fields(frame, 0, len(frame)):
+            if field != 7:
+                continue
+            if kind == 0:
+                values.append(value)
+            elif kind == 2:
+                try:
+                    number, end = read_varint(value, 0)
+                    values.append(number if end == len(value) else 'hex:' + value.hex())
+                except (IndexError, ValueError):
+                    values.append('hex:' + value.hex())
+            else:
+                values.append('hex:' + value.hex())
+        if values:
+            result[i] = values
+    return result
 
 def dump_show(v, indent=0, maxd=8, out=None):
     if out is None: out = []
@@ -547,10 +581,12 @@ def cmd_frames(recs, gil=None, rec_filter=None, graph_filter=None, contains=None
             if f != 21: continue
             if graph_filter is not None and graph != graph_filter: continue
             frames = frames_of(x)
+            diagnostics = frame_diagnostics(x)
             print(f'=== rec{ri}: graph={graph}{graph_name(graph, gil)} | {len(frames)} 帧 ===')
             for i, (head, ins, outs, load) in enumerate(frames):
                 nl = node_label(head, graph, gil)
                 line = f'[{i}] {nl + " | " if nl else ""}head={head} load={load}'
+                if i in diagnostics: line += f' | diagnostic_f7={diagnostics[i]}'
                 for p in ins: line += f' | IN{p[0] if p[0] is not None else 0}:{VARTYPE.get(p[1], p[1])}={p[2]}'
                 for p in outs: line += f' | OUT{p[0] if p[0] is not None else 0}:{VARTYPE.get(p[1], p[1])}={p[2]}'
                 if contains is None or contains in line: print(line)

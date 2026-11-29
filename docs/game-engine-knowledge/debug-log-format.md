@@ -19,6 +19,15 @@ node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.
 
 f21字节量不代表f6执行负载；f3仍是整秒，缺详情不能证明没执行，f22/f23字符串数不等于事件数，本机Lua不代表远端设备。索引不会代替完整节点分析。工具回归与真实样本对照入口位于技能`scripts/tests/`；[量化审查及证据范围](../maintenance/retrospective-2026-11-30-log-analysis-workflow.md)。
 
+### 帧内诊断字段（3539实证，2026-11-30）
+
+3539全部3569条详情记录中，服务端帧内f7共423次，wire2内容`c1a38601`按varint为2200001；
+这些帧均为`Query Entity by GUID`，真实GIL输入GUID=0，日志输入/输出为空。
+这是该操作的异常证据，不构成2200001对所有节点的通用释义。没有f22/f23报错文字不能证明没有参数异常。
+现`frames`附加`diagnostic_f7`，`frame_diagnostics`保留原码，不改变`frames_of`四元组兼容接口。
+节点head按varint序列读，不能逐字节当节点号；大于127的节点与复合子图按真实索引定位。
+证据：[3539全链路分析](../../examples/football/evidence/session-3539-20261130/REPORT.md)。
+
 ## 文件与落盘时机
 
 - 目录：`<BeyondLocal>/110170759/Beyond_Debug_Log/`

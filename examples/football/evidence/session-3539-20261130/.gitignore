@@ -1,0 +1,6 @@
+*
+!.gitignore
+!REPORT.md
+!findings.json
+!inspect-details.py
+!map-audit.mjs

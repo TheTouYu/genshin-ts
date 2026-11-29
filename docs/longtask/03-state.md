@@ -12,6 +12,7 @@
 | 线 id | 断点与现状读数在哪 | 本文件里属于它的分节 |
 |---|---|---|
 | `football` | [`dossiers/football-v3.md`](dossiers/football-v3.md) 文末2026-11-30节 | §三 标 `[football]` 的行 |
+| `[football]`最新分析 | [3539全链路报告](../../examples/football/evidence/session-3539-20261130/REPORT.md) | 423次空GUID诊断；8组运动包处理空洞；render和同窗发送接收仍缺证据，未新部署 |
 | `sim-2d` | [`dossiers/simulator-2d.md`](dossiers/simulator-2d.md) §三/§五 | §三 标 `[sim-2d]` 的行 |
 | `gui-agi` | **已迁出**（11-26，权威仓 `TheTouYu/gui-agi`）：[`dossiers/gui-agi.md`](dossiers/gui-agi.md) §〇；本仓 `.scratch/gui-stack/STATE.md` 是冻结快照 | §二 全部、§三 标 `[gui-agi]` 的行、§五 |
 

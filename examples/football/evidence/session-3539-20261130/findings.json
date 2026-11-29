@@ -1,0 +1,160 @@
+{
+  "source": {
+    "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\session-3539-20261130\\3539.gia",
+    "bytes": 150058737,
+    "sha256": "d11b20df1a6eef23288ae67cdc8acceb9241fc711cad6b9732192431b7067ac7"
+  },
+  "gil": {
+    "path": "examples/football/evidence/session-3539-20261130/actual.gil",
+    "bytes": 1106095,
+    "sha256": "8a2bc3858d8004a0c87a6f538009ea3dedd466d29d1d3a86b231fea2935d0880"
+  },
+  "records": 3588,
+  "detailRecords": 3569,
+  "diagnosticFrames": 423,
+  "diagnosticCode": 2200001,
+  "diagnosticNodes": {
+    "7": 1,
+    "13": 1,
+    "36": 1,
+    "62": 1,
+    "98": 1,
+    "126": 4,
+    "149": 131,
+    "175": 131,
+    "211": 131,
+    "303": 3,
+    "326": 6,
+    "352": 6,
+    "388": 6
+  },
+  "client": {
+    "records": 2388,
+    "seconds": [
+      143,
+      303
+    ],
+    "completeSeconds": 159,
+    "hz": 14.89937106918239,
+    "histogram": {
+      "14": 20,
+      "15": 135,
+      "16": 4
+    },
+    "frameMedian": 1125,
+    "frameMax": 1959,
+    "teleports": 29
+  },
+  "server": {
+    "receivedB": 1041,
+    "window": [
+      1,
+      138
+    ],
+    "movingGaps": [
+      {
+        "rec": 385,
+        "sec": 26,
+        "tick": 344,
+        "dt": 1.019998550415039,
+        "tickDelta": 1,
+        "vel": [
+          -3.7946,
+          0,
+          4.5558
+        ]
+      },
+      {
+        "rec": 463,
+        "sec": 31,
+        "tick": 417,
+        "dt": 1.1700000762939453,
+        "tickDelta": 1,
+        "vel": [
+          -2.0143,
+          0,
+          -0.3721
+        ]
+      },
+      {
+        "rec": 542,
+        "sec": 36,
+        "tick": 492,
+        "dt": 1.1410026550292969,
+        "tickDelta": 1,
+        "vel": [
+          -0.5225,
+          0,
+          -0.0965
+        ]
+      },
+      {
+        "rec": 621,
+        "sec": 41,
+        "tick": 571,
+        "dt": 0.8390007019042969,
+        "tickDelta": 1,
+        "vel": [
+          5.6015,
+          0,
+          1.0061
+        ]
+      },
+      {
+        "rec": 697,
+        "sec": 46,
+        "tick": 642,
+        "dt": 1.0800018310546875,
+        "tickDelta": 1,
+        "vel": [
+          3.1305,
+          0,
+          -0.0865
+        ]
+      },
+      {
+        "rec": 776,
+        "sec": 51,
+        "tick": 716,
+        "dt": 1.1410026550292969,
+        "tickDelta": 1,
+        "vel": [
+          1.3947,
+          0,
+          -0.0385
+        ]
+      },
+      {
+        "rec": 854,
+        "sec": 56,
+        "tick": 790,
+        "dt": 1.1710014343261719,
+        "tickDelta": 1,
+        "vel": [
+          7.7226,
+          0,
+          -1.7066
+        ]
+      },
+      {
+        "rec": 932,
+        "sec": 61,
+        "tick": 863,
+        "dt": 1.2599983215332031,
+        "tickDelta": 1,
+        "vel": [
+          5.0383,
+          0,
+          -1.1134
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "client/server detail windows do not overlap",
+    "no render or force detail",
+    "no f23 Lua text",
+    "no FPS/CPU/GPU duration measurement",
+    "no game fixes or deployment in this analysis"
+  ]
+}

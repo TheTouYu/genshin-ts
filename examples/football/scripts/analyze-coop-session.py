@@ -72,7 +72,7 @@ summary={'log':str(log.resolve()),'bytes':log.stat().st_size,'sha256':hashlib.sh
     'frames_median':statistics.median(r['frames'] for r in observations),'frames_max':max(r['frames'] for r in observations),
     'teleport_records':sum(bool(r['teleports']) for r in observations),
     'custom_reads':{k:dict(v) for k,v in reads.items()},'api_counts':dict(api_counts),
-    'lua_errors':lua_errors,'limits':['f3 is integer seconds; no subsecond interval or screen FPS claim','local Lua only; remote UI not observed','server detail absent']}
+    'lua_errors':lua_errors,'limits':['f3 is integer seconds; no subsecond interval or screen FPS claim','this extractor reports f23 if present; absence does not prove no Lua errors','kernel-only extractor; use the chain audit for other graphs']}
 for name,value in [('summary',summary),('trajectory',observations),('events',events)]:
     (out/(name+'.json')).write_text(json.dumps(value,ensure_ascii=False,indent=2 if name!='trajectory' else None)+'\n',encoding='utf8')
 print(json.dumps({k:v for k,v in summary.items() if k not in ('custom_reads','api_counts','lua_errors')},ensure_ascii=False,indent=2))
