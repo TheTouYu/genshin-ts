@@ -30,7 +30,7 @@ export const CANVAS_PRESETS = Object.fromEntries(
   Object.entries(STUDIO_CANVAS_PRESETS).map(([id, p]) => [id, { width: p.width, height: p.height, mobile: p.device === 'mobile' }]),
 )
 export const CANVAS_IDS = Object.keys(CANVAS_PRESETS)
-export const SCREENS = ['title', 'game', 'help', 'settle', 'roster', 'dual']
+export const SCREENS = ['title', 'game', 'help', 'settle', 'roster', 'dual', 'toast']
 
 // 出图时置顶的 HUD 控件名（shot-style.mjs 的做法：HUD 是后来建的实例，会压住服务端布局层文字）。
 const HUD_NAMES = new Set(['hud', 'hudNext', 'best', 'hint', 'keyA', 'keyB', 'keyC'])

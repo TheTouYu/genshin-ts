@@ -24,4 +24,12 @@ export const Signal = {
     ['delta', 'int'],
     ['seat', 'int'],
   ]),
+  // 成就通知（v6.49）：**服务端 → 客户端脚本**那条通道（不是上面两条的客户端→服务端）。
+  // 发射节点是 `sendSignalToClientScript(name, targetPlayer, ...params)`（本轮新补的 DSL，
+  // 对应编辑器里信号注册自动写出的第四份内置复合「发送客户端脚本信号」）；
+  // 客户端用 `script:RegisterServerSignalHandler('tetris_ach_toast', cb)` 收。
+  // 只带 id：名称/稀有度/描述是**客户端文案表**（copy.lua M.ACH）的事，不从服务器搬字符串。
+  "tetris_ach_toast": defineSignal("tetris_ach_toast", [
+    ['id', 'int'],
+  ]),
 } as const

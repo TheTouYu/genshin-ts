@@ -205,7 +205,14 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ②「明显重叠，为什么不移动上去，你的审美呢」+「明显改小一点好看」⇒ 标题屏品牌副标题
 --      `TEYVAT SKY · 四元素街机`（`view_title.M.SUB`）从行 69..111 挪到 24..52 并缩小（font 16→13），
 --      与「角色档案」卡（行 93 起）完全脱开。
-BUILD_TAG = 'v6.48'
+-- v6.49（2026-11-29 22:0x，用户：「把通知系统做好。然后做好对应优化。最后接入成就」）：
+--   成就通知卡：服务端记账成功后用 sendSignalToClientScript(tetris_ach_toast, 玩家, id) 定向推送
+--   （**谁能判定达成谁就发**：客户端不知道"是不是第一次"，所以从不自己判定），客户端 view_toast
+--   排队播卡：下滑 0.25s → 停 2.2s → 上滑 0.35s → 间隔 0.3s；稀有度三档色（耀金缺省/星银/辉铜）、
+--   极致成就换大字标题；节点数恒定 7 个（卡面 3 + 左强调条 + 三行字），帧驱动不用 Tween。
+--   文案在 copy.lua 的 M.ACH（信号只带 id，不从服务器搬字符串）。卡顶避让顶栏「结算」键（topClear=60）。
+--   调试：F11（Key29）轮播条目，出图靠 qxqy/shots-v5.mjs --screen toast。
+BUILD_TAG = 'v6.49'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -251,6 +258,9 @@ local SETTLEV = { M = nil, KIT_M = nil, KIT = nil, S = nil, SR = nil, live = fal
 -- 为什么独立：它要整屏压住标题页展台/模式卡（modal 层），与 BR/SR/HLV.R 混用会被
 -- "不在列表里就销毁"的 diff 语义拆掉别的屏；它与 HLV 共用一份 kit 实例（纯函数，无状态）。
 local NOTEV = { M = loadModule('view_note'), KIT = nil, S = nil, R = nil, live = false, which = 1 }
+-- v6.49 成就通知：`view_toast` 纯描述 + 自己的 render 实例（队列/动效状态都在这里）
+local ACHT = { M = loadModule('view_toast'), KIT = nil, S = nil, R = nil,
+  q = {}, cur = nil, phase = 'idle', t = 0, sig = nil, live = false }
 -- v6.4 标题屏：`view_title` 纯描述 + **独立** render 实例 TR（与 SETTLEV/HLV 同一套手法，绝不复用棋盘 BR）。
 -- 为什么独立：BR 每帧只喂棋盘那 200+ 个 key，把展台/卡片喂给它 ⇒ 棋盘会被当场判成"不在列表"销毁。
 -- 为什么挂一张表：main chunk 的 local 贴着 200 上限（D591/D612），整屏的状态都收进字段。
@@ -4378,6 +4388,95 @@ FN.settleBtnRender = function()
 end
 -- @region settle-entry (writer: lead) END
 
+-- @region ach-toast BEGIN (writer: lead)
+-- ===== v6.49 成就通知：顶部居中卡片 + 队列 + 帧驱动动效 =====
+-- 分工（**谁能判定「达成」谁就负责发**）：
+--   服务端记账成功后用「发送客户端脚本信号」定向推 `tetris_ach_toast(id)` 给这个玩家的客户端脚本；
+--   客户端**只排队画卡**，从不自己判定完成——否则失败局、重开、AI 自演都会弹出「成就达成」。
+-- 三条踩过的硬约束：
+--   ① 客户端 print 不进 Beyond_Debug_Log ⇒ 链路是否到达只能靠「服务端打点 + 画面」双证；
+--   ② textbox 高度低于 K.textMinH(font, lines) 会 fits=false **整条不画** ⇒ 卡高/字号在 view_toast 里算；
+--   ③ 层号 toast(80) 压在 touch(70) 之上（结算键也压得住），但在结算遮罩 modal(90) 之下。
+-- 队列语义：同一条成就排队期间只排一次（服务端重发 / 多端同发不刷屏）；一张播完（in→hold→out→gap）
+-- 再播下一张，gap 0.3s 是用户要求的节奏。
+FN.achToastPush = function(id)
+  id = tonumber(id) or 0
+  if id <= 0 then return false end
+  for i = 1, #ACHT.q do
+    if ACHT.q[i] == id then return false end
+  end
+  if ACHT.phase == 'idle' then
+    ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = id, 'in', 0, nil
+    print('toast show id=' .. tostring(id))
+  else
+    ACHT.q[#ACHT.q + 1] = id
+    print('toast queue id=' .. tostring(id) .. ' n=' .. tostring(#ACHT.q))
+  end
+  return true
+end
+
+FN.achToastTick = function(d)
+  if ACHT.phase == 'idle' then return end
+  local st = ACHT.M.advance(ACHT.phase, ACHT.t, d)
+  ACHT.phase, ACHT.t = st.phase, st.t
+  if st.phase == 'next' then
+    local nxt = ACHT.q[1]
+    if nxt then
+      table.remove(ACHT.q, 1)
+      ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = nxt, 'in', 0, nil
+      print('toast show id=' .. tostring(nxt))
+    else
+      ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = nil, 'idle', 0, nil
+      print('toast done')
+    end
+  end
+end
+
+FN.achToastRender = function()
+  if not (ACHT.R and ACHT.S) then return end
+  if ACHT.phase == 'idle' then
+    if ACHT.live then
+      ACHT.R.clear()
+      ACHT.live, ACHT.sig = false, nil
+    end
+    return
+  end
+  local W, H = CANVAS_W or 1600, CANVAS_H or 900
+  local mobile = IS_MOBILE and true or false
+  -- 签名里必须带小数级的 t：动效每帧都在动，只比「阶段名」会卡在第一帧
+  local sig = table.concat({ tostring(W) .. 'x' .. tostring(H), tostring(mobile),
+    tostring(ACHT.cur), tostring(ACHT.phase), string.format('%.3f', ACHT.t),
+    tostring(#ACHT.q) }, '|')
+  if sig == ACHT.sig then return end
+  ACHT.sig = sig
+  local nodes = ACHT.S.toast {
+    canvas = { W, H }, device = mobile and 'mobile' or 'pc',
+    scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
+    id = ACHT.cur, phase = ACHT.phase, t = ACHT.t, queue = #ACHT.q,
+  }
+  ACHT.R.apply(nodes)
+  ACHT.live = true
+end
+
+-- 服务器推送入口。参数形态照 onSeatPushed：真机上是「裸值数组」还是「{type,value} 表数组」都认，
+-- 解析不出就不弹（宁可少弹一次，也不要弹一张「成就达成 · 未知」）。
+FN.onAchToast = function(signalName, params)
+  local id = nil
+  if type(params) == 'table' then
+    for i = 1, #params do
+      local p = params[i]
+      if type(p) == 'number' then id = p break end
+      if type(p) == 'table' then
+        if type(p.value) == 'number' then id = p.value break end
+        if type(p.intValue) == 'number' then id = p.intValue break end
+      end
+    end
+  end
+  print('ach toast recv id=' .. tostring(id) .. ' from=' .. tostring(signalName))
+  if id then FN.achToastPush(id) end
+end
+-- @region ach-toast END
+
 -- @region ui-roster BEGIN (writer: ui-mobile)
 -- ===== v4.0 ③ 角色名册（契约与解锁进度）=====
 -- 用户口径：「四个角色，初始就只解锁小草神的部分机制吧，剩下的设计一定的条件在解锁」
@@ -5612,6 +5711,14 @@ function OnStart()
     print('seat handler=' .. (okReg and 'ok' or ('fail ' .. tostring(errReg))))
   end
 
+  -- v6.49：订阅「成就通知」（服务器用「发送客户端脚本信号」定向推 tetris_ach_toast(id)）
+  do
+    local okReg, errReg = pcall(function()
+      script:RegisterServerSignalHandler('tetris_ach_toast', FN.onAchToast)
+    end)
+    print('ach toast handler=' .. (okReg and 'ok' or ('fail ' .. tostring(errReg))))
+  end
+
   local W, H = game.GetUICanvasSize()
   print('canvas ' .. tostring(W) .. 'x' .. tostring(H))
 
@@ -5703,6 +5810,16 @@ function OnStart()
     print('v6.45 settle entry assembled')
   else
     print('v6.45 settle entry MISSING（全局结算键不出）')
+  end
+  -- v6.49 成就通知：再一个独立 render 实例（三处 UI 各自一份，互不影响）
+  -- kit 复用结算屏那一份（胶囊/文字工厂与层名都来自同一套，别新造第二套）
+  if ACHT.M and SETTLEV.KIT and PT then
+    ACHT.KIT = SETTLEV.KIT
+    ACHT.S = ACHT.M.new({ kit = ACHT.KIT, layers = VIEW_LAYERS_M, copy = FN.COPY })
+    ACHT.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+    print('v6.49 ach toast assembled')
+  else
+    print('v6.49 ach toast MISSING（成就通知不出）')
   end
   -- v6.3 说明页装配：自己一份 kit 实例 + 自己一个 render 实例（与结算 SR 互不相干）
   if HLV.M and HLV.KIT_M and PT then
@@ -6392,6 +6509,16 @@ function OnStart()
       return true
     end
     if action == 'anyKey' then anyKeyStart() return true end
+    -- v6.49：F11 = 调试，弹一张成就通知。每按一次换一个序号（2→3→4→5→6→1），
+    -- 这样出图能一次拍到三档稀有度与「极致成就」大字标题，不必真去消 10 行。
+    if action == 'debugToast' then
+      ACHTDBG = (ACHTDBG or 1) + 1
+      local seq = { 2, 3, 4, 5, 6, 1 }
+      local id = seq[((ACHTDBG - 1) % #seq) + 1]
+      if FN.achToastPush then FN.achToastPush(id) end
+      print('debug toast id=' .. tostring(id))
+      return true
+    end
     return false
   end
 
@@ -6548,6 +6675,9 @@ function OnUpdate(dt)
   -- v6.38：用时区（走时 / 收提示 / 收二段确认 + 按状态出描述）
   if FN.timeTick then pcall(FN.timeTick, d) end
   if FN.settleBtnRender then pcall(FN.settleBtnRender) end
+  -- v6.49：成就通知（队列推进 + 出描述）。放在结算键之后：同一帧里结算键先就位，通知卡再压在它上面。
+  if FN.achToastTick then pcall(FN.achToastTick, d) end
+  if FN.achToastRender then pcall(FN.achToastRender) end
   -- v6.38：技能计时按席位各走各的（冷却 / 能量 / 天赋计时器 / 到期效果）。
   -- 到期效果的落点 = 该席位自己的盘（以前派发给上一帧留下的任意盘 g）。
   if SK and SKILLS and SKILLS.tick then

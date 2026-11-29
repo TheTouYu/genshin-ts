@@ -29,6 +29,7 @@ const KEY = {
   help: 'KeyboardCraftspersonKey15',
   roster: 'KeyboardCraftspersonKey16',
   right: 'KeyboardCraftspersonKey38',
+  toast: 'KeyboardCraftspersonKey29',   // F11 调试键：弹一张成就通知（v6.49）
 }
 
 // ── 帧快照（裁剪字段：只留审计/差分要用的，控制在 ~100KB/屏）───────────────
@@ -196,6 +197,23 @@ function reachScreen(ctx, screen) {
     case 'settle': {
       const over = settlePath(ctx)
       return { reached: over, note: over ? 'game over → 结算层' : '120 次硬降仍未结束' }
+    }
+    // v6.49：成就通知卡。进局后按 F11 弹一张，停在「入场结束/停留中」的那一帧。
+    // 判据用 main.lua 的 `toast show id=` 锚，不看"画面上应该有卡片"。
+    case 'toast': {
+      enterMode(ctx, KEY.casual)
+      // TOAST_PRESS=N：连按 N 次调试键，看第 N 个条目（1=积少成多(辉铜) 2=四行归元(星银)
+      // 3=小草神 4=翻开手册 5=提瓦特之巅(极致/耀金)）。每次间隔 40 帧让上一张走完。
+      const pressN = Math.max(1, Number(process.env.TOAST_PRESS || 1));
+      for (let i = 0; i < pressN; i++) {
+        ctx.press(KEY.toast)
+        // 上一张必须整条播完（in .25 + hold 2.2 + out .35 + gap .3 ≈ 3.1s ≈ 186 帧），
+        // 否则后续按键只会进队列，截图停在队列里的旧条目上（v6.49 出图踩过）。
+        ctx.step(i === pressN - 1 ? 34 : 200)
+      }
+      const logs = ctx.logs()
+      const shown = logs.filter((l) => l.includes('toast show id=')).slice(-1)[0]
+      return { reached: Boolean(shown), note: shown || 'toast 未弹出（无 toast show id= 锚）' }
     }
     case 'dual': {
       ctx.press(KEY.aiBattle)

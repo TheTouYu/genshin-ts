@@ -73,8 +73,8 @@ ok(#issues == 0, 'A1 动作表体检 0 issue（A1..A8 全过）',
 
 local st = imap.stats()
 -- v6.38：+1 个动作 skillP2（/ 键 = 工匠槽 35），+3 个键（35 / 40 右Ctrl / 41 右Shift）⇒ 23 动作 / 50 键 / 兜底池 24
-ok(st.actions == 24, 'A2 动作数 = 24（v6.38 起含 skillP2 与 debugTime；' .. st.actions .. '）')
-ok(st.keys == 51, 'A3 动作表认领的键数 = 46 down + 5 up = 51（' .. st.keys .. '）')
+ok(st.actions == 25, 'A2 动作数 = 25（v6.38 起含 skillP2 与 debugTime；v6.49 加 debugToast；' .. st.actions .. '）')
+ok(st.keys == 52, 'A3 动作表认领的键数 = 47 down + 5 up = 52（v6.49 加 debugToast 的 Key29Down；' .. st.keys .. '）')
 
 -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的键必须全在键盘**右半边**。
 -- 物理键对照（模拟器 studio/play/key-bindings.js 的 craftCodes，与真机同表）：
@@ -241,7 +241,7 @@ else
 end
 
 local pool = imap.fallbackPool()
-ok(#pool == 23, 'B7 兜底池 23 个键（43 - 20 个已被动作认领；v6.38 前 = 27）', #pool)
+ok(#pool == 22, 'B7 兜底池 22 个键（43 - 21 个已被动作认领；v6.38 前 = 27、v6.49 前 = 23）', #pool)
 -- 迁移进度读数：main 的兜底比收表池多注册几个键。6 = 6 个重复注册还在（接线 Step1 前）；
 -- 0 = 已修。别的数字说明又冒出新的交叉，立刻红。
 if hasMapped then
@@ -338,7 +338,7 @@ for _, m in ipairs(cfg.NUM.KEYMAP or {}) do
   keymapDown = keymapDown + 1
   if m.up then keymapUp = keymapUp + 1 end
 end
-ok(newRegs == 84, 'B16 收表后注册 84 次（47 动作键 + 27 兜底 + 10 探针）', newRegs)
+ok(newRegs == 84, 'B16 收表后注册 84 次（48 动作键 + 26 兜底 + 10 探针；v6.49 加 debugToast 后两项互换，总数不变）', newRegs)
 ok(#imap.RETIRED == 6 and (newRegs + 6) == 90,
   'B17 90 - 84 = 6 = RETIRED 条数（重复注册正好被吃掉）', newRegs + #imap.RETIRED)
 if hasMapped and keymapDown == 10 then

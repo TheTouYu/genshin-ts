@@ -208,7 +208,11 @@ const graph = g
           f.queryIfEntityIsOnTheField(who),
           () => {
             f.changeAchievementProgressTally(who, achId, achDelta)
+            // v6.49 成就通知：**记完账才推**（客户端只负责画，不自己判定「我完成了」——
+            // 它不知道自己是不是第一次达成，服务端才是真相）。定向发给这个玩家自己的客户端脚本。
+            f.sendSignalToClientScript('tetris_ach_toast', who, achId)
             f.printString('ach-seat')
+            f.printString('toast-who')
             // v6.44 诊断：把「哪个成就」与「记到了哪个座位」拆成两条独立打点，文本日志就能还原。
             // 先打成就序号（ach2..ach6 = 该篇成就表里的序号；1 是极致成就，不发）；
             // 再打座位（p5 = PC 端玩家序号 5，p1 = 移动端 1；来自 2026-11-29 18:44 日志实测）。
@@ -278,8 +282,10 @@ const graph = g
               () => {
                 f.listIterationLoop(players, (p: any) => {
                   f.changeAchievementProgressTally(p, achId, achDelta)
+                  f.sendSignalToClientScript('tetris_ach_toast', p, achId)
                 })
                 f.printString('ach-single')
+                f.printString('toast-single')
               },
               () => {
                 f.printString('ach-noseat')

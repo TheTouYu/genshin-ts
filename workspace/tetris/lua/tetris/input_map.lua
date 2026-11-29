@@ -76,6 +76,7 @@ M.ACTIONS = {
   skillP2    = { 'KeyboardCraftspersonKey35Down' },    -- /：席位 2（P2）的技能，v6.38
   debugUnlock = { 'KeyboardCraftspersonKey30Down' },   -- 调试：解锁全部角色
   debugTime  = { 'KeyboardCraftspersonKey28Down' },    -- F10：调试，对局用时 +300 秒（用例验「满 2 分钟才能结算」），v6.38
+  debugToast = { 'KeyboardCraftspersonKey29Down' },    -- F11：调试，弹一张成就通知（出图/联调通知链路用），v6.49
 }
 
 -- ===== ①b 这颗键归哪块盘（pvp 双盘路由；coop 分工过滤也读它）=====

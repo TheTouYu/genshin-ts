@@ -375,6 +375,21 @@ M.ROLES = {
 -- 别名：main 传 skills.lua 的键 'columbina'，任务书写的是 'girl' —— 同一张表，不做第二份数据
 M.ROLES.columbina = M.ROLES.girl
 
+-- ===== 成就文案（v6.49 通知系统）==========================================
+-- 这些字符串是**编辑器成就页里那份配置的镜像**：序号/名称/描述/稀有度必须与地图一致
+-- （地图 = 真相，这里只是为了弹通知时不必从服务器搬字符串）。
+-- rarity 用官方码：**缺省 = 耀金**、1 = 星银、2 = 辉铜；extreme = 极致成就（凑满普通成就后自动达成）。
+-- 改这里之前先看地图：`gsts assets:achievements list --map-id 1073741834`。
+M.ACH = {
+  toast = { title = '成就达成', extreme = '极致成就达成', unknown = '成就达成' },
+  [1] = { name = '提瓦特之巅', desc = '完成全部普通成就。', extreme = true },
+  [2] = { name = '初来乍到', desc = '第一次开始一局游戏。', rarity = 2 },
+  [3] = { name = '积少成多', desc = '累计消掉 10 行方块。', rarity = 2 },
+  [4] = { name = '四行归元', desc = '完成一次四消。', rarity = 1 },
+  [5] = { name = '小草神的援手', desc = '让纳西妲接管一次。', rarity = 2 },
+  [6] = { name = '翻开手册', desc = '第一次打开说明页。', rarity = 1 },
+}
+
 -- 归一化：未知角色一律落到纳西妲（降级不崩，日志可判）
 local ALIAS = { girl = 'girl', columbina = 'girl', ['少女'] = 'girl', ['哥伦比娅'] = 'girl' }
 
