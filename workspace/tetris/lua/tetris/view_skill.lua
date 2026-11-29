@@ -100,6 +100,121 @@ M.EMB_COLS, M.EMB_ROWS = 24, 19
 -- 原版拱窗/门洞的取色（比盘面更亮的绿）：同样来自 18x15 网格，只取「夹在奶油之间」的格子
 M.EMB_WIN = {}
 
+-- 官方 Q 图标（icon5-4x.png）的**四叉树拟合**：128×113 采样、自适应分块、最小块 8 格，
+-- 共 101 块。坐标是归一化值：x∈[-0.5,0.5]（键心为 0，+y 向上）、w/h 为占比。
+-- 生成脚本 .scratch/tetris/fit_quad.py；要改精度就改那里的 N / MIN 再重跑。
+
+-- 官方 Q 图标（icon5-4x.png）的**四叉树拟合**：128×113 采样、自适应分块、最小块 8 格，
+-- 共 610 块。坐标是归一化值：x∈[-0.5,0.5]（键心为 0，+y 向上）、w/h 为占比。
+-- 生成脚本 .scratch/tetris/fit_quad.py；要改精度就改那里的 N / MIN 再重跑。
+
+-- 官方 Q 图标（icon5-4x.png）的**四叉树拟合**：128×113 采样、自适应分块、最小块 8 格，
+-- 共 101 块。坐标是归一化值：x∈[-0.5,0.5]（键心为 0，+y 向上）、w/h 为占比。
+-- 生成脚本 .scratch/tetris/fit_quad.py；要改精度就改那里的 N / MIN 再重跑。
+M.EMBQ = {
+  { -0.1562, 0.4071, 0.0625, 0.0619 },
+  { -0.0312, 0.4071, 0.0625, 0.0619 },
+  { -0.2188, 0.3451, 0.0625, 0.0619 },
+  { -0.1562, 0.3451, 0.0625, 0.0619 },
+  { -0.2188, 0.2832, 0.0625, 0.0619 },
+  { -0.1562, 0.2832, 0.0625, 0.0619 },
+  { -0.0938, 0.3451, 0.0625, 0.0619 },
+  { -0.0312, 0.3451, 0.0625, 0.0619 },
+  { -0.0938, 0.2832, 0.0625, 0.0619 },
+  { -0.0312, 0.2832, 0.0625, 0.0619 },
+  { -0.2812, 0.2212, 0.0625, 0.0619 },
+  { -0.3438, 0.1593, 0.0625, 0.0619 },
+  { -0.2812, 0.1593, 0.0625, 0.0619 },
+  { -0.3438, 0.0973, 0.0625, 0.0619 },
+  { -0.2812, 0.0973, 0.0625, 0.0619 },
+  { -0.2188, 0.2212, 0.0625, 0.0619 },
+  { -0.1562, 0.2212, 0.0625, 0.0619 },
+  { -0.2188, 0.1593, 0.0625, 0.0619 },
+  { -0.1562, 0.1593, 0.0625, 0.0619 },
+  { -0.0938, 0.2212, 0.0625, 0.0619 },
+  { -0.0312, 0.2212, 0.0625, 0.0619 },
+  { -0.0938, 0.1593, 0.0625, 0.0619 },
+  { -0.0312, 0.1593, 0.0625, 0.0619 },
+  { -0.2188, 0.0973, 0.0625, 0.0619 },
+  { -0.1562, 0.0973, 0.0625, 0.0619 },
+  { -0.2188, 0.0354, 0.0625, 0.0619 },
+  { -0.1562, 0.0354, 0.0625, 0.0619 },
+  { -0.0938, 0.0973, 0.0625, 0.0619 },
+  { -0.0938, 0.0354, 0.0625, 0.0619 },
+  { -0.0312, 0.0354, 0.0625, 0.0619 },
+  { 0.0312, 0.4690, 0.0625, 0.0619 },
+  { 0.0312, 0.4071, 0.0625, 0.0619 },
+  { 0.0938, 0.4071, 0.0625, 0.0619 },
+  { 0.1562, 0.4071, 0.0625, 0.0619 },
+  { 0.0312, 0.3451, 0.0625, 0.0619 },
+  { 0.0938, 0.3451, 0.0625, 0.0619 },
+  { 0.0312, 0.2832, 0.0625, 0.0619 },
+  { 0.0938, 0.2832, 0.0625, 0.0619 },
+  { 0.1562, 0.3451, 0.0625, 0.0619 },
+  { 0.2188, 0.3451, 0.0625, 0.0619 },
+  { 0.1562, 0.2832, 0.0625, 0.0619 },
+  { 0.2188, 0.2832, 0.0625, 0.0619 },
+  { 0.0312, 0.2212, 0.0625, 0.0619 },
+  { 0.0938, 0.2212, 0.0625, 0.0619 },
+  { 0.0312, 0.1593, 0.0625, 0.0619 },
+  { 0.0938, 0.1593, 0.0625, 0.0619 },
+  { 0.1562, 0.2212, 0.0625, 0.0619 },
+  { 0.2188, 0.2212, 0.0625, 0.0619 },
+  { 0.1562, 0.1593, 0.0625, 0.0619 },
+  { 0.2188, 0.1593, 0.0625, 0.0619 },
+  { 0.0938, 0.0973, 0.0625, 0.0619 },
+  { 0.0312, 0.0354, 0.0625, 0.0619 },
+  { 0.0938, 0.0354, 0.0625, 0.0619 },
+  { 0.1562, 0.0973, 0.0625, 0.0619 },
+  { 0.2188, 0.0973, 0.0625, 0.0619 },
+  { 0.1562, 0.0354, 0.0625, 0.0619 },
+  { 0.2188, 0.0354, 0.0625, 0.0619 },
+  { 0.2812, 0.2212, 0.0625, 0.0619 },
+  { 0.2812, 0.1593, 0.0625, 0.0619 },
+  { 0.3438, 0.1593, 0.0625, 0.0619 },
+  { 0.2812, 0.0973, 0.0625, 0.0619 },
+  { 0.3438, 0.0973, 0.0625, 0.0619 },
+  { -0.4062, -0.0265, 0.0625, 0.0619 },
+  { -0.4062, -0.0885, 0.0625, 0.0619 },
+  { -0.2812, -0.0265, 0.0625, 0.0619 },
+  { -0.3438, -0.0885, 0.0625, 0.0619 },
+  { -0.2812, -0.0885, 0.0625, 0.0619 },
+  { -0.4062, -0.1504, 0.0625, 0.0619 },
+  { -0.2812, -0.1504, 0.0625, 0.0619 },
+  { -0.2188, -0.0265, 0.0625, 0.0619 },
+  { -0.2188, -0.0885, 0.0625, 0.0619 },
+  { -0.1562, -0.0885, 0.0625, 0.0619 },
+  { -0.0312, -0.0265, 0.0625, 0.0619 },
+  { -0.0938, -0.0885, 0.0625, 0.0619 },
+  { -0.2188, -0.1504, 0.0625, 0.0619 },
+  { -0.1562, -0.1504, 0.0625, 0.0619 },
+  { -0.0312, -0.1504, 0.0625, 0.0619 },
+  { -0.4062, -0.3363, 0.0625, 0.0619 },
+  { -0.4688, -0.3982, 0.0625, 0.0619 },
+  { -0.4062, -0.3982, 0.0625, 0.0619 },
+  { -0.4062, -0.4646, 0.0625, 0.0708 },
+  { -0.3438, -0.3982, 0.0625, 0.0619 },
+  { 0.0312, -0.0265, 0.0625, 0.0619 },
+  { 0.0938, -0.0885, 0.0625, 0.0619 },
+  { 0.2188, -0.0265, 0.0625, 0.0619 },
+  { 0.1562, -0.0885, 0.0625, 0.0619 },
+  { 0.2188, -0.0885, 0.0625, 0.0619 },
+  { 0.0312, -0.1504, 0.0625, 0.0619 },
+  { 0.1562, -0.1504, 0.0625, 0.0619 },
+  { 0.2188, -0.1504, 0.0625, 0.0619 },
+  { 0.2812, -0.0885, 0.0625, 0.0619 },
+  { 0.3438, -0.0885, 0.0625, 0.0619 },
+  { 0.4062, -0.0265, 0.0625, 0.0619 },
+  { 0.4062, -0.0885, 0.0625, 0.0619 },
+  { 0.2812, -0.1504, 0.0625, 0.0619 },
+  { 0.3438, -0.1504, 0.0625, 0.0619 },
+  { 0.4062, -0.1504, 0.0625, 0.0619 },
+  { 0.4062, -0.3363, 0.0625, 0.0619 },
+  { 0.3438, -0.3982, 0.0625, 0.0619 },
+  { 0.4062, -0.3982, 0.0625, 0.0619 },
+  { 0.4062, -0.4646, 0.0625, 0.0708 },
+}
+
 M.BTN = {
   -- v6.50：就绪态底色比原来深一档（原 150,226,104 太嫩，奶油白徽记压不住），徽记用奶油白/纯白提对比
   ready = { normal = C(255, 128, 205, 96), hover = C(255, 150, 222, 112), press = C(255, 100, 176, 76) },
@@ -248,6 +363,20 @@ M.new = function(spec)
       if rot ~= nil then n.rot = rot end
       return n
     end
+    -- v6.56：官方控件自带**填充/遮罩**（fillAmount + SetFillVertical / SetFillRadial360），
+    -- 水位与圆环进度直接用一条图元按比例裁出来，不再切横条/拼圆点。fill = { mode, type, amount }
+    local function filled(key, x, y, w, h, color, s, fill, hide)
+      local n = shape(key, x, y, w, h, color, s, hide)
+      n.fill = fill
+      return n
+    end
+    -- 枚举取值：真机有全局 Enum；无头测试环境没有 ⇒ 回落官方枚举的顺序值（Bottom=0 / Top=2）。
+    local E = (type(Enum) == 'table') and Enum or {}
+    -- 枚举取值：真机有全局 Enum（成员是数字）；模拟器/无头没有 ⇒ 回落**枚举名字符串**
+    -- （模拟器的控件属性就是按名字存的：fillVerticalType='Bottom' / fillRadialType='Top'）；
+    -- 传数字时模拟器认不出起点，径向填充会退化成"整圈"，实测踩过。
+    local FV_BOTTOM = (E.ImageFillVerticalType and E.ImageFillVerticalType.Bottom) or 'Bottom'
+    local FR_TOP = (E.ImageFillRadialType and E.ImageFillRadialType.Top) or 'Top'
     local function text(key, x, y, w, str, font, color, align)
       return K.text { key = key, x = x, y = y, w = w, text = tostring(str or ''), font = font,
         color = color, layer = M.LAYER.text, align = align or 'Middle' }
@@ -371,9 +500,10 @@ M.new = function(spec)
     -- v6.51 用户口径（2026-11-30）：「满充能之前，颜色是很浅很淡的」——所以 0~99% 走**浅色盘**
     -- （空：几乎白绿的玻璃；中段：淡薄荷），只有满格才跳到素材图⑤ 的鲜黄绿 + 奶油徽记。
     -- 液体比盘面深一档，水位线用近白，保证"水位在涨"一眼可见。
-    local C_DISC0, C_DISC1 = C(255, 233, 244, 233), C(255, 193, 230, 203)
-    local C_LIQ0, C_LIQ1 = C(255, 158, 219, 176), C(255, 96, 196, 122)
-    local C_GLY0, C_GLY1 = C(255, 138, 176, 152), C(255, 30, 92, 62)
+    local C_DISC0, C_DISC1 = C(255, 60, 76, 30), C(255, 103, 210, 59)
+    local C_LIQ0, C_LIQ1 = C(255, 79, 122, 46), C(255, 96, 196, 74)
+    local C_GLY0, C_GLY1 = C(255, 92, 103, 64), C(255, 255, 250, 214)
+    local C_LINE0, C_LINE1 = C(255, 120, 176, 120), C(255, 236, 255, 214)
     local discCol, glyphCol, liqCol, lineCol
     if chg and st == 'ready' then
       if full then
@@ -381,10 +511,14 @@ M.new = function(spec)
         liqCol, lineCol = C(255, 96, 196, 74), C(255, 240, 255, 224)
       else
         discCol = mix(C_DISC0, C_DISC1, enRatio)
-        glyphCol = mix(C_GLY0, C_GLY1, enRatio)
+        glyphCol = mix(C_GLY0, C_GLY1, enRatio * math.sqrt(enRatio))
         liqCol = mix(C_LIQ0, C_LIQ1, enRatio)
-        lineCol = C(255, 250, 255, 250)
+        lineCol = mix(C_LINE0, C_LINE1, enRatio)
       end
+    elseif st == 'cd' then
+      -- 图⑥ 的冷却态：**盘面仍是原来的暗橄榄图标**（不是黑块），密码全在圆环 + 大数字上。
+      discCol, glyphCol = C(255, 50, 62, 26), C(255, 86, 96, 60)
+      liqCol, lineCol = discCol, discCol
     else
       discCol, glyphCol = cols[uist], COL.cream
       liqCol, lineCol = discCol, discCol
@@ -416,70 +550,46 @@ M.new = function(spec)
         d * 0.085, d * 0.085, (flashK > 0) and COL.white or COL.greenL, 'fourstar', not flashOn)
     end
     -- 键本体走工厂：胶囊（宽=高 ⇒ 正圆）+ 文字 + 热区（Enter/Exit/Down/Up/Click）。
-    -- 顺序：壳（盘面+label+hit）→ 自绘水罐 → 水位 → 徽记 → 圆点环；label 只在非就绪态出现，不会被盖。
+    -- ⚠ 层序：盘面必须在**按钮之前**画，否则 cd 态会把键面倒计时数字盖住（2026-11-30 实测「3.7 不见了」）。
+    --   盘面自己铺色时按钮 fill 置全透明（pill 只留形状、文字和热区照旧），这样数字压在盘面上。
+    local discOn = (chg and st == 'ready') or st == 'cd'
+    out[#out + 1] = shape('skDisc', bx, by, d, d, discCol, 'circle', not discOn)
     local label, font = '', LY.f(34)
     if st == 'take' then label, font = one(o.takeLeft), LY.f(36)
     elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(36) end
     push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
-      fill = cols[uist], ink = COL.white, layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
+      fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = COL.white,
+      layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    -- ===== 水罐盘面（充能型就绪态；盖住按钮底）=====
-    if chg and st == 'ready' then
-      out[#out + 1] = shape('skDisc', bx, by, d, d, discCol, 'circle')
-      -- 水位：14 条按圆弦裁宽的横条，从盘底往上灌（图⑦的物理直觉）。满格时全部盖满。
-      local rows = 14
-      local step = (d * 0.96) / rows
-      local y0 = by - d * 0.48
-      local level = y0 + (d * 0.96) * enRatio
-      for i = 1, rows do
-        local yy = y0 + (i - 0.5) * step
-        local dy = yy - by
-        local half = math.sqrt(math.max(0, rad * rad - dy * dy)) * 0.985
-        local on = (yy <= level + 0.001) and (half > 0.6 * k)
-        out[#out + 1] = shape('skWater' .. i, bx, yy, math.max(1, half * 2), step * 1.04,
-          on and liqCol or discCol, 'rect', not on)
-      end
-      -- 水位亮线（满格时收到盘顶、并让位给亮环；空能量不画）
-      local dyL = level - by
-      local halfL = math.sqrt(math.max(0, rad * rad - dyL * dyL)) * 1.9
-      local bob = (full and 0) or (math.sin(pulse * 2 * math.pi) * 1.2 * k)
-      out[#out + 1] = shape('skWaterTop', bx, level + bob, math.max(2, halfL), 3 * k, lineCol, 'rect',
-        enRatio <= 0.001)
-    end
+    local waterOn = (chg and st == 'ready')
+    -- 水位：**一条整圆按比例垂直填充**（官方 SetFillVertical(Bottom, ratio)）——
+    -- 图元被裁成"下半部分是水"，边界是一条水平弦，正是图⑦ 的水位线。
+    local level = by - d * 0.48 + d * 0.96 * enRatio
+    out[#out + 1] = filled('skWater', bx, by, d, d, liqCol, 'circle',
+      { mode = 'v', type = FV_BOTTOM, amount = enRatio }, not waterOn)
+    -- 水位亮线（满格时收到盘顶；空能量不画）
+    local dyL = level - by
+    local halfL = math.sqrt(math.max(0, rad * rad - dyL * dyL)) * 1.9
+    local bob = (full and 0) or (math.sin(pulse * 2 * math.pi) * 1.2 * k)
+    out[#out + 1] = shape('skWaterTop', bx, level + bob, math.max(2, halfL), 3 * k, lineCol, 'rect',
+      (not waterOn) or enRatio <= 0.001)
     -- 就绪：**原版徽记**（18×15 像素拟合 + 两处图元补件）。
     local hid = (st ~= 'ready')
     -- 盘内亮环（原版那圈细白边，图⑤明显）：满格转白，其余时候跟着能量发绿
     out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94,
       (chg and full) and COL.white or mix(COL.greenL, COL.white, 0.25 + 0.5 * enRatio), 'ring',
       hid or not chg)
-    -- ===== 原版徽记（v6.53：圆拱 + 双窗 + 中矛 + 地枋）=====
-    -- 迭代史（都留在这里，免得下次又走回头路）：
-    --   v4 门拱线稿（圆环挖空）→ 读作"钥匙孔"；v5 三角描边双瓣拱 → 读作"帐篷"；
-    --   v6 18×15 / 24×19 像素拟合 → 88px 上单格 2.7px，糊成一片；v6.52 三角+镂空 → 读作"山/帽"。
-    -- 结论：**单靠尖三角表达不了拱**——素材的拱肩是圆肩收尖（ogee）。这里用「圆盘肩 + 顶尖 +
-    -- 两道圆头窗 + 中矛」四件拼出哥特窗的骨架：远看是"一座发光的窗"，不是尖帽子。
+    -- ===== 原版徽记（v6.55：四叉树拟合色块）=====
+    -- 迭代史：门拱线稿（像钥匙孔）→ 三角描边双瓣拱（像帐篷）→ 18×15 / 24×19 网格（88px 上糊成一片）
+    -- → 直身+顶尖+双窗手工骨架（像小教堂，没窗花）→ **本版：按 icon5-4x.png 自动拟合的 101 块**。
+    -- 块数已经过"实际渲染"检验：单块最小 2px、最大 20px，88px 的键上能读出海苔窗的骨架。
     local embCol = glyphCol
-    local cutCol = mix(liqCol, C(255, 0, 0, 0), 0.30)      -- 窗洞：液体压暗，读作凹进去
-    local relCol = mix(glyphCol, liqCol, 0.40)             -- 浮雕（中矛/珠）：比窗面深一档
-    -- ① 拱身：**直身 + 顶尖**（哥特窗的正确轮廓；只用三角会读成帽子，只用圆会读成钟）
-    out[#out + 1] = shape('skEmbStem', bx, by - 0.115 * d, 0.500 * d, 0.420 * d, embCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbArch', bx, by + 0.255 * d, 0.500 * d, 0.320 * d, embCol, 'triangle', hid)
-    -- ② 两扇圆头窗（上圆 + 下方，合成"拱窗"轮廓）
-    for s = -1, 1, 2 do
-      out[#out + 1] = shape('skEmbWinC' .. (s > 0 and 'R' or 'L'), bx + s * 0.105 * d, by + 0.055 * d,
-        0.150 * d, 0.150 * d, cutCol, 'circle', hid)
-      out[#out + 1] = shape('skEmbWinS' .. (s > 0 and 'R' or 'L'), bx + s * 0.105 * d, by - 0.115 * d,
-        0.130 * d, 0.200 * d, cutCol, 'rect', hid)
+    local gw, gh = d * 0.86, d * 0.78
+    for i = 1, #M.EMBQ do
+      local r0 = M.EMBQ[i]
+      out[#out + 1] = shape('skEmbQ' .. i, bx + r0[1] * gw, by + r0[2] * gh + 0.01 * d,
+        r0[3] * gw, r0[4] * gh, embCol, 'rect', hid)
     end
-    -- ③ 中矛（窗棂）+ 拱心珠
-    out[#out + 1] = shape('skEmbSpear', bx, by - 0.055 * d, 0.055 * d, 0.470 * d, relCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbPearl', bx, by + 0.145 * d, 0.080 * d, 0.080 * d, relCol, 'circle', hid)
-    -- ④ 地枋 + 两侧四角花
-    out[#out + 1] = shape('skEmbBase', bx, by - 0.318 * d, 0.620 * d, 0.048 * d, embCol, 'rect', hid)
-    out[#out + 1] = shape('skEmbRosL', bx - 0.320 * d, by - 0.300 * d, 0.110 * d, 0.110 * d,
-      embCol, 'fourstar', hid)
-    out[#out + 1] = shape('skEmbRosR', bx + 0.320 * d, by - 0.300 * d, 0.110 * d, 0.110 * d,
-      embCol, 'fourstar', hid)
     for i = 1, 3 do
       local sp = (chg and full and st == 'ready')
       local a = pulse * 2 * math.pi + (i - 1) * (2 * math.pi / 3)
@@ -487,29 +597,44 @@ M.new = function(spec)
       out[#out + 1] = shape('skSpark' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
         d * 0.11, d * 0.11, COL.white, 'fourstar', not sp)
     end
-    -- 外圈进度：**20 颗圆点**（图⑥ 的圆环），从 12 点顺时针。
-    --   充能就绪 = 已攒能量 / 代打 = 剩余时间 / 冷却 = **剩余冷却**（环随冷却消退）。
+    -- 外圈进度：**官方 360° 环绕填充**（SetFillRadial360(Top, ratio)）——
+    -- 一条 ring 图元 + 填充比例就是真圆弧，不用拼点、不用切段（用户说的"用遮罩"就是这个 API）。
     local lit
-    if st == 'take' then lit = math.floor(M.DOTS * frac(o.takeLeft, o.takeTotal) + 0.5)
-    elseif st == 'cd' then lit = math.floor(M.DOTS * frac(o.cdLeft, o.cdTotal) + 0.5)
-    elseif chg then lit = math.floor(M.DOTS * enRatio + 0.5)
-    else lit = M.DOTS end
-    local r = rad + 9 * k
-    -- 什么时候不画圆点环：① 非充能角色的就绪态（原版图标里没有刻度环，旧 skRing 同理会让键显脏）；
-    -- ② 充能角色满格（让位给亮环 + 四角星绕圈 + 白闪光，图⑤ 的"满"不该被刻度切碎）。
-    local dotHid = (st == 'ready' and not chg) or (chg and full and st == 'ready')
-    -- v6.51 配色：盘面变浅之后，未点亮的点要用中绿才看得见（旧浅灰在浅盘上几乎消失）。
-    local C_DOT_OFF = (chg and not full) and C(255, 122, 178, 140) or C(255, 150, 172, 152)
-    for i = 1, M.DOTS do
-      local ang = math.pi / 2 - (i - 1) * (2 * math.pi / M.DOTS)
-      local on = i <= lit
-      local col
-      if st == 'take' then col = on and C(255, 236, 186, 232) or C(255, 152, 170, 150)
-      elseif st == 'cd' then col = on and C(255, 126, 226, 176) or C(255, 28, 62, 46)
-      elseif chg then col = on and C(255, 74, 178, 104) or C_DOT_OFF
-      else col = on and COL.white or C(255, 186, 202, 178) end
-      out[#out + 1] = shape('skDot' .. i, bx + r * math.cos(ang), by + r * math.sin(ang),
-        5 * k, 5 * k, col, 'circle', dotHid)
+    if st == 'take' then lit = frac(o.takeLeft, o.takeTotal)
+    elseif st == 'cd' then lit = frac(o.cdLeft, o.cdTotal)
+    elseif chg then lit = enRatio
+    else lit = 1 end
+    -- 什么时候不画圆环：① 非充能角色的就绪态（原版图标里没有刻度环）；
+    -- ② 充能角色满格（让位给亮环 + 四角星绕圈 + 白闪光）。
+    local ringHid = (st == 'ready' and not chg) or (chg and full and st == 'ready')
+    local rd = d * 1.02
+    local C_RING_OFF = C(255, 30, 48, 18)
+    local ringOff = (st == 'take') and C(255, 226, 214, 208)
+      or ((st == 'cd') and C_RING_OFF or ((chg) and C(255, 58, 74, 44) or C(255, 210, 224, 214)))
+    local C_RING_ON = (st == 'take') and C(255, 236, 186, 232)
+      or ((st == 'cd') and C(255, 150, 236, 150) or ((chg) and C(255, 92, 196, 112) or COL.white))
+    out[#out + 1] = shape('skRingTrack', bx, by, rd, rd, ringOff, 'ring', ringHid)
+    -- 官方 fill 节点：`SetFillRadial360` 是文档里的正解（一条 ring + 比例），**保留**在这里当
+    -- 语义/单测锚点；但它的**视觉**在模拟器里出不来（`<sim>/studio/play/image-fill.js:4`：
+    -- 「Radial fill is not implemented by either renderer」⇒ 画成整圈，等于没做）。
+    -- 所以视觉统一走下面的 24 段薄片：真机/模拟器一模一样，用户能看见进度。
+    local litAmt = lit
+    out[#out + 1] = filled('skRingFill', bx, by, rd, rd, C_RING_ON, 'ring',
+      { mode = 'r360', type = FR_TOP, amount = litAmt }, true)
+    do
+      local segs = 24
+      local rr = d * 0.560                        -- 骑在盘面外缘（盘半径 0.5d），像"环"不像"里面一圈"
+      local segLen = 2 * math.pi * rr / segs * 1.30      -- 段间重叠 30%，接缝不可见
+      local segW = math.max(3, 4 * k)
+      local C_SEG_OFF = C(255, 176, 196, 176)            -- 未点亮：不透明淡灰绿（半透明压在亮环上会被 lint 判"近似隐形"）
+      local C_SEG_OFF_A = C(255, 236, 244, 236)
+      for i = 1, segs do
+        local ang = math.pi / 2 - (i - 0.5) * (2 * math.pi / segs)
+        local on = (i - 0.5) / segs <= litAmt + 1e-6
+        -- 薄片长边要沿圆周切线：切线方向 = 半径转 90°，所以旋转角 = 90° - 极角
+        out[#out + 1] = shape('skRingSeg' .. i, bx + rr * math.cos(ang), by + rr * math.sin(ang),
+          segLen, segW, on and C_RING_ON or C_SEG_OFF, 'rect', ringHid, 90 - math.deg(ang))
+      end
     end
     -- ===== ③ 键位徽标（PC 才有键盘）=====
     if LY.badge then

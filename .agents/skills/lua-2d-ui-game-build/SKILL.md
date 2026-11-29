@@ -9,6 +9,20 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 > **每条判据都有代价**：全部可在 `references/18-evidence.md` 找到出处（39 条用户原话 + 代价 + 根因）。没出处的规则不许进本技能。
 > **参考实现**（4959 行 / 45 用例全绿 / 真机跑通）：`workspace/tetris/lua/main.lua` + `lua/tetris/{config,widgets,audio}.lua`；工具：`workspace/tetris/qxqy/*.mjs`。
 
+## 控件填充/遮罩（fill API）——水位/进度环/血条的唯一正解
+
+官方 `ClientUIControl` 自带 `fillType`（Horizontal / Vertical / Radial90 / Radial180 / Radial360）与 `fillAmount`(0..1)，
+方法 `SetFillVertical(t,amt)` / `SetFillHorizontal` / `SetFillRadial90/180/360`。查本地转写本
+`research/千星知识图谱/learn-lua71/官方API文档-客户端控件.md`（来源 act.mihoyo.com 教程页 mhtakr07vej4）。
+渲染支持：任意 `tpl='cell'` 节点加 `n.fill = { mode='v'|'h'|'r360', type=…, amount=… }`（`workspace/tetris/lua/tetris/render.lua`）。
+
+**判据**：水位 = 一条整圆 + Vertical/Bottom；进度环 = 一条 ring + Radial360/Top；
+**禁止**切 14 条横条或拼 20 颗圆点（节点多、边界锯齿，用户会直接判"没做"）。
+
+**模拟器坑（2026-11-30 实测）**：`studio/play/image-fill.js:4` 明写径向填充未实现 ⇒ 模拟器里环会画成整圈。
+要"模拟器与真机观感一致"，进度弧用 **24 段切向薄片**（重叠 30%，旋转角 `90 - deg(ang)`）拼，
+并把官方 fill 节点保留为语义/单测锚点。
+
 ## 0. 三分钟决策树（先定位，再只读那几个模块）
 
 | 你要做的事 | 先读 |

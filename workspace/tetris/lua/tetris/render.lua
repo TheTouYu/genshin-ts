@@ -105,6 +105,22 @@ M.new = function(spec)
       if P.setRotation then P.setRotation(ctl, n.rot) end
       touched = true
     end
+    -- 官方控件的**填充/遮罩**（文档：ClientUIControl.fillAmount + SetFillVertical / SetFillRadial360）：
+    --   n.fill = { mode = 'v' | 'h' | 'r360', type = <Enum.ImageFill*Type 成员>, amount = 0..1 }
+    -- 这是"水位"和"圆环进度"的正解：不用切条/拼点，直接把图元按比例裁出来（实机与模拟器同 API）。
+    if n.fill ~= nil then
+      local mode = n.fill.mode or 'v'
+      local amt = tonumber(n.fill.amount) or 0
+      if amt < 0 then amt = 0 elseif amt > 1 then amt = 1 end
+      local key = mode .. ':' .. tostring(n.fill.type) .. ':' .. string.format('%.3f', amt)
+      if applied.__fill ~= key then
+        applied.__fill = key
+        local m = (mode == 'v') and 'SetFillVertical'
+          or ((mode == 'h') and 'SetFillHorizontal' or 'SetFillRadial360')
+        P.call(ctl, m, n.fill.type, amt)
+        touched = true
+      end
+    end
     if n.text ~= nil and setIfChanged(ctl, applied, 'text', n.text) then touched = true end
     if n.font ~= nil and setIfChanged(ctl, applied, 'fontSize', n.font) then touched = true end
     if n.fcolor ~= nil and setIfChanged(ctl, applied, 'fontColor', n.fcolor) then touched = true end

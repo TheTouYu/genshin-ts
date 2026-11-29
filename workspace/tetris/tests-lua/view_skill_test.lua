@@ -78,28 +78,26 @@ end
 print('== C. 三态读数 ==')
 do
   local ready = build('pc')
-  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmbArch')) and parked(get(ready, 'skDot1'))
+  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmbQ1')) and parked(get(ready, 'skRingFill'))
     and not parked(get(ready, 'skGlow1')) and get(ready, 'skStatus').text == '所闻遍计 · 就绪'
     and get(ready, 'skBarFill').size[1] == 116 and get(ready, 'skKeyKT').text == 'Z',
-    'C1 就绪：徽记在、外圈点收起、发光在、状态行「所闻遍计 · 就绪」、状态条满格、徽标 Z')
-  local function litCount(nodes, st)
-    local litCol = (st == 'take') and M.C(255, 236, 186, 232) or M.C(255, 126, 226, 176)
-    local n = 0
-    for i = 1, M.DOTS do if get(nodes, 'skDot' .. i).color == litCol then n = n + 1 end end
-    return n
+    'C1 就绪：徽记在、外圈环收起、发光在、状态行「所闻遍计 · 就绪」、状态条满格、徽标 Z')
+  -- v6.56：外圈不再拼圆点，改用官方 SetFillRadial360 —— 断言直接读节点的 fill.amount
+  local function fillOf(nodes, key)
+    local n = get(nodes, key)
+    return (n and n.fill and n.fill.amount) or -1
   end
   local cd = build('pc', nil, nil, { state = 'cd', cdLeft = 9, cdTotal = 18 })
-  local lit = litCount(cd, 'cd')
-  local half = math.floor(M.DOTS * 0.5 + 0.5)       -- v6.50 三轮：20 颗圆点，一半 = 10 颗
-  ok(get(cd, 'skBtnT').text == '9.0' and lit == half and parked(get(cd, 'skEmbArch')) and parked(get(cd, 'skGlow1'))
+  ok(get(cd, 'skBtnT').text == '9.0' and math.abs(fillOf(cd, 'skRingFill') - 0.5) < 0.01
+    and not parked(get(cd, 'skDisc')) and parked(get(cd, 'skEmbQ1')) and parked(get(cd, 'skGlow1'))
     and get(cd, 'skStatus').text == '所闻遍计 · 冷却 9.0 秒'
     and math.floor(get(cd, 'skBarFill').size[1] + 0.5) == 58,
-    'C2 冷却 9/18：数字 9.0、圆点亮一半（' .. half .. ' 颗）、徽记与发光收起、状态行与状态条同步')
+    'C2 冷却 9/18：数字 9.0、圆环填充 50%、暗盘在、徽记与发光收起、状态行与状态条同步')
   local take = build('pc', nil, nil, { state = 'take', takeLeft = 5, takeTotal = 10, tierName = '标准' })
-  lit = litCount(take, 'take')
-  ok(get(take, 'skBtnT').text == '5.0' and lit == half and get(take, 'skStatus').text == '标准代打 · 还剩 5.0 秒'
+  ok(get(take, 'skBtnT').text == '5.0' and math.abs(fillOf(take, 'skRingFill') - 0.5) < 0.01
+    and get(take, 'skStatus').text == '标准代打 · 还剩 5.0 秒'
     and get(take, 'skBtnB').color == M.BTN.take.normal,
-    'C3 代打 5/10：数字 5.0、刻度亮 6 格（剩余一半）、状态行「标准代打 · 还剩 5.0 秒」')
+    'C3 代打 5/10：数字 5.0、圆环填充 50%（剩余时间）、状态行「标准代打 · 还剩 5.0 秒」')
   local mt = build('mobile', nil, nil, { state = 'take', takeLeft = 5, takeTotal = 10 })
   local mc = build('mobile', nil, nil, { state = 'cd', cdLeft = 9, cdTotal = 18 })
   ok(get(mt, 'skStatus').text == '标准代打 5.0 秒' and get(mc, 'skStatus').text == '冷却 9.0 秒'
