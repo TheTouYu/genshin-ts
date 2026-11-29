@@ -151,7 +151,18 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 -- 随信号以 int 发回；服务端 `根据玩家序号获取玩家GUID` + `以GUID查询实体` 还原玩家实体，再定向落账
 -- （成就：只有发送者加；结算：仍按各人状态 + 房间结算，因为 `结算关卡` 是房间级动作）。
 -- 判据：服务端 `ach-seat` / `settle-seat`（成立）；`ach-fallback` / `settle-noseat`（座位号没读到）。
-BUILD_TAG = 'v6.42'
+-- v6.43（2026-11-29 18:44 日志后）：v6.42 试玩里 8 次成就全走 `ach-fallback`，帧级证据是
+-- **seat 参数是空值**（`OUT5 Integer=''`，不是 0）⇒ 客户端 `AddInt(seatSelf())` 时读到的是 nil。
+-- 三处修法：
+--   ① 服务端改为**每 10 秒**补盖一次座位号（原来只有进关 3 秒 + 115 秒，移动端加入时还没写过），
+--      并额外用「发送客户端脚本信号」定向推给该玩家的客户端脚本（`tetris_seat` 信号）。
+--   ② 本文件 `seatOrUnknown()`：读不到座位号时发 **-1** 而不是 0——真机上 0 会变成「空参数」，
+--      -1 才能让服务端区分「客户端带了但没拿到」与「信号里本来就没这个参数」。
+--   ③ 收到定向推送第一次拿到座位号时，立刻用 `tetris_ach(id=98)` 回一条 ack（服务端打 `push-ack`）：
+--      客户端 print 不进 Beyond_Debug_Log，这是唯一能证明推送真的到达客户端的取证手段。
+-- 服务端记账口径也改了：座位号缺失时**不再房间共享**，只有场上恰好 1 人才记（`ach-single`），
+-- 多人时只打 `ach-noseat` 不记账（宁可丢一次，不错记给队友）。
+BUILD_TAG = 'v6.43'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -888,17 +899,32 @@ local function onSeatPushed(signalName, params)
     end
   end
   if v and v > 0 then
+    local first = SEAT.value <= 0
     SEAT.value = math.floor(v)
     print('seat pushed=' .. tostring(SEAT.value) .. ' from=' .. tostring(signalName))
+    -- v6.43：收到就给服务端回一条 ack（用成就信号的 id=98 哨兵，不占新信号）。
+    -- 客户端 print 不进 Beyond_Debug_Log，这是唯一能证明「定向推送真的到了客户端」的取证手段。
+    if first and FN.achPost then
+      FN.achPost(98, 1, false)
+    end
   end
 end
+-- v6.43：座位号哨兵。未知时发 -1 而不是 0 —— 2026-11-29 18:44 真机日志里服务端读到的是
+-- **空值**（不是 0），说明 0 在这条链上会被当成「没这个参数」。发 -1 才能让服务端区分
+-- 「客户端带了但没拿到座位号」与「信号定义里就没有这个参数」。
+local function seatOrUnknown()
+  local v = seatSelf()
+  if type(v) == 'number' and v > 0 then return math.floor(v) end
+  return -1
+end
+FN.seatOrUnknown = seatOrUnknown
 FN.onSeatPushed = onSeatPushed
 
 local function sendSettleSignal()
   -- 工厂形态才能带参数；参数 = 座位号（v6.42，见上面 SEAT 说明）。静态形态退为兜底（不带参）。
   local ok2, err2 = pcall(function()
     local sig = game.ServerSignal('tetris_settle')
-    pcall(function() sig:AddInt(seatSelf()) end)
+    pcall(function() sig:AddInt(seatOrUnknown()) end)
     sig:SendSignal()
   end)
   if ok2 then
@@ -957,7 +983,7 @@ local function achPost(id, delta, once)
       sig:AddInt(id)
       sig:AddInt(delta)
       -- v6.42：座位号（服务端用它还原发送者的玩家实体；0 = 没读到，服务端走回落）
-      pcall(function() sig:AddInt(seatSelf()) end)
+      pcall(function() sig:AddInt(seatOrUnknown()) end)
       sig:SendSignal()
     end)
     if ok then
