@@ -6650,7 +6650,8 @@ function OnStart()
     if action == 'debugEnergy' then
       eachSeat(function(i, s)
         if not (s and s.sk and SKILLS and SKILLS.addEnergy) then return end
-        local got = SKILLS.addEnergy(s.sk, 'nahida', 999)
+        -- v6.50：改成 +30（约一次双消的量），连按 4 次刚好充满——用来演示「多次获取 → 充满」的节奏。
+        local got = SKILLS.addEnergy(s.sk, 'nahida', 30)
         print('debug energy seat=' .. i .. ' -> ' .. string.format('%.0f', got.energy)
           .. ' full=' .. tostring(got.full))
         FN.energyGainFx(i, got)

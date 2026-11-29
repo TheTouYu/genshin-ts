@@ -117,3 +117,10 @@
 - **快照/样本类验证（2026-09-03）**：先枚举全量样本清单再断言（不抽查代表样本）；验证走真实命令入口（CLI 端到端）并落盘可复现产物；未闭合语义登记 open-items。
 - 权威文档更新原则：区分当前实现 / 自动回归 / 真实 GIA / 用户游戏验证 / 历史记录；知识落盘与每轮复盘闭环见"自进化与反思"节。
 - **验证分级（2026-10-22 用户令）**：只改登记表/账本/文档 → 静态核对（登记数=引用数、`--audit-inject`），不跑套件；改代码 → 只跑覆盖它的套件；全量只在交付前跑（看 `requires`）。
+
+## 依赖与网络（2026-11-30 用户令：少什么软件就直接装，但先测速）
+
+- **装软件/拉大文件前先测 5 秒速度**：`Invoke-WebRequest` 限时或 Range 取头部，慢就换镜像/代理，别盲等。实证：gyan.dev 的 ffmpeg 包 4 分钟没下完；改用 `pip -i https://pypi.tuna.tsinghua.edu.cn/simple` 装 `imageio-ffmpeg`，6 秒完成并自带静态 ffmpeg。
+- 已知可用源：pip → 清华 `pypi.tuna.tsinghua.edu.cn`；npm → `registry.npmmirror.com`（仓库已配）；GitHub 大文件走 ghproxy 类前缀。
+- 编解码优先用已装件：`<python> -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"` 直接给出 ffmpeg 可执行路径（本机 `...\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe`），不要为单一编码器追安装包。
+- 这类"工具/网络"结论写回本文件，不留在会话里。
