@@ -23,7 +23,7 @@ local M = {}
 M.VERSION = 'v6.37-skill'
 
 M.LAYER = { shape = 'hud', text = 'hud', hit = 'touch' }   -- 语义层号来自 view_layers
-M.TICKS = 12                                                -- 外圈刻度环的格数
+M.TICKS = 16                                                -- 外圈刻度环的格数（v6.50：12→16 段细条）
 
 local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
 M.C = C
@@ -48,7 +48,8 @@ M.COLOR = {
 
 -- 三态键面色：normal / hover（升温）/ press（压深），按技能状态分三套
 M.BTN = {
-  ready = { normal = C(255, 150, 226, 104), hover = C(255, 172, 240, 122), press = C(255, 118, 190, 80) },
+  -- v6.50：就绪态底色比原来深一档（原 150,226,104 太嫩，奶油白徽记压不住），徽记用奶油白/纯白提对比
+  ready = { normal = C(255, 128, 205, 96), hover = C(255, 150, 222, 112), press = C(255, 100, 176, 76) },
   take = { normal = C(255, 78, 154, 60), hover = C(255, 98, 176, 76), press = C(255, 58, 122, 44) },
   cd = { normal = C(255, 34, 46, 60), hover = C(255, 78, 98, 120), press = C(255, 44, 56, 72) },
 }
@@ -186,9 +187,11 @@ M.new = function(spec)
     local k = LY.k
     local out = {}
     local function push(list) for i = 1, #list do out[#out + 1] = list[i] end end
-    local function shape(key, x, y, w, h, color, s, hide)
-      return { key = key, name = key, layer = M.LAYER.shape, tpl = 'cell',
+    local function shape(key, x, y, w, h, color, s, hide, rot)
+      local n = { key = key, name = key, layer = M.LAYER.shape, tpl = 'cell',
         pos = hide and M.PARK or { x, y }, size = { w, h }, color = color, image = { s = s or 'rect' } }
+      if rot ~= nil then n.rot = rot end
+      return n
     end
     local function text(key, x, y, w, str, font, color, align)
       return K.text { key = key, x = x, y = y, w = w, text = tostring(str or ''), font = font,
@@ -336,24 +339,53 @@ M.new = function(spec)
     push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
       fill = cols[uist], ink = COL.white, layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    -- 就绪：四角星图标（充能型：空能量压暗成灰星 = 图③「初始空能量」）
-    local starCol = COL.cream
-    if chg and st == 'ready' then
-      -- 空能量 = 暗绿剪影（图③的「未点亮」观感）；半满 = 奶油白；满格 = 纯白（图⑤）
-      if enRatio <= 0.001 then starCol = COL.greenD
-      elseif full then starCol = COL.white end
+    -- 就绪：**原版徽记复刻**（v6.50 二轮美术——用户口径「给你原版素材就是嫌现在这个丑」）。
+    -- 原版结构（见 .scratch/tetris/icon5-4x.png，纳西妲 Q 图标）：奶油白双瓣尖拱穹顶 + 中央长矛，
+    -- 穹顶下有 4 个小尖拱龛 + 中央大门洞，两端各一枚四角花饰，整体压在中绿圆盘里，盘内还有一圈亮绿细环。
+    -- 图元只有 圆/矩形/三角/四角星/五角星/圆环、没有遮罩 ⇒ 全部用「奶油白打底 + 盘面色盖出洞口」拼。
+    -- 盖色必须 = 键面色（hover/press 会换色），否则洞口会留一块异色。
+    local hid = (st ~= 'ready')
+    local glyphCol = COL.cream
+    if chg then
+      if enRatio <= 0.001 then glyphCol = mix(COL.greenD, COL.cream, 0.42)    -- 图③：未点亮，暗绿剪影
+      elseif full then glyphCol = COL.white                                    -- 图⑤：满格纯白
+      else glyphCol = COL.cream end
     end
-    out[#out + 1] = shape('skStar', bx, by, d * 0.62, d * 0.62, starCol, 'fourstar', st ~= 'ready')
-    -- 外圈 12 格刻度：代打亮「剩余」、冷却亮「已回复」、**充能就绪亮「能量」**（图④/⑤ 的环形进度），从 12 点顺时针
+    local face = cols[uist]
+    -- 盘内亮环（原版那圈细绿边）：只在满格出现（白），平时不画——和键外两圈光晕叠在一起会显得脏
+    out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94, COL.white, 'ring',
+      hid or not (chg and full))
+    -- v3：**门拱线稿**（原版那颗是「纳西妲的神龛/门」，用填充三角形永远拼成帐篷）。
+    -- 线稿版 = 圆环拱顶 + 两根立柱 + 地枋 + 尖顶饰 + 两端四角花饰；图元够、读得清、不像凑数。
+    out[#out + 1] = shape('skEmbDome', bx, by + 0.06 * d, d * 0.52, d * 0.52, glyphCol, 'circle', hid)
+    out[#out + 1] = shape('skEmbDomeIn', bx, by + 0.06 * d, d * 0.42, d * 0.42, face, 'circle', hid)
+    out[#out + 1] = shape('skEmbPearl', bx, by + 0.06 * d, d * 0.11, d * 0.11, glyphCol, 'circle', hid)
+    out[#out + 1] = shape('skEmbLegL', bx - 0.255 * d, by - 0.215 * d, d * 0.060, d * 0.35, glyphCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbLegR', bx + 0.255 * d, by - 0.215 * d, d * 0.060, d * 0.35, glyphCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbBase', bx, by - 0.400 * d, d * 0.58, d * 0.050, glyphCol, 'rect', hid)
+    out[#out + 1] = shape('skEmbSpire', bx, by + 0.375 * d, d * 0.10, d * 0.17, glyphCol, 'triangle', hid)
+    out[#out + 1] = shape('skEmbRosL', bx - 0.300 * d, by - 0.200 * d, d * 0.11, d * 0.11, glyphCol, 'fourstar', hid)
+    out[#out + 1] = shape('skEmbRosR', bx + 0.300 * d, by - 0.200 * d, d * 0.11, d * 0.11, glyphCol, 'fourstar', hid)
+    for i = 1, 3 do
+      local sp = (chg and full and st == 'ready')
+      local a = pulse * 2 * math.pi + (i - 1) * (2 * math.pi / 3)
+      local rr = d * 0.45
+      out[#out + 1] = shape('skSpark' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
+        d * 0.11, d * 0.11, COL.white, 'fourstar', not sp)
+    end
+    -- 外圈刻度环：代打亮「剩余」、冷却亮「已回复」、**充能就绪亮「能量」**（图④/⑤ 的环形进度），
+    -- 从 12 点顺时针。v6.50：12 格方点 → 16 段**径向细条**（旋转对齐半径），读起来像能量环而不是钟面。
     local lit
     if st == 'take' then lit = math.floor(M.TICKS * frac(o.takeLeft, o.takeTotal) + 0.5)
     elseif st == 'cd' then lit = math.floor(M.TICKS * (1 - frac(o.cdLeft, o.cdTotal)) + 0.5)
     elseif chg then lit = math.floor(M.TICKS * enRatio + 0.5)
     else lit = 0 end
     local r = d / 2 + 9 * k
-    -- 满格：一圈亮绿上有一段白点在绕圈（pulse 由 main 按 sin 给，12 格 ⇒ 看得见"在动"，
-    -- 又不靠放大尺寸做动效——放大过（0.16×）实测会把状态行文字吃掉。
+    -- 满格：一圈亮绿上有一段白点在绕圈（pulse 由 main 按 sin 给，看得见"在动"，
+    -- 又不靠放大尺寸做动效——放大过（0.16×）实测会把状态行文字吃掉）。
+    -- v6.50 二轮：满格时环上的点**收起来**，让「亮环 + 四角星绕圈」唱主角（原版图标里没有刻度环）。
     local chase = (chg and full and st == 'ready') and math.floor(pulse * M.TICKS) or -1
+    local tickHid = (chg and full and st == 'ready')
     for i = 1, M.TICKS do
       local ang = math.pi / 2 - (i - 1) * (2 * math.pi / M.TICKS)
       local on = i <= lit
@@ -365,7 +397,7 @@ M.new = function(spec)
         if chase >= 0 and full and ((i - 1 - chase) % M.TICKS) < 4 then col = COL.white end
       else col = on and C(255, 150, 226, 104) or C(255, 205, 214, 208) end
       out[#out + 1] = shape('skTick' .. i, bx + r * math.cos(ang), by + r * math.sin(ang),
-        7 * k, 7 * k, col, nil, st == 'ready' and not chg)
+        4 * k, 10 * k, col, 'rect', tickHid or (st == 'ready' and not chg), math.deg(ang) - 90)
     end
     -- ===== ③ 键位徽标（PC 才有键盘）=====
     if LY.badge then
