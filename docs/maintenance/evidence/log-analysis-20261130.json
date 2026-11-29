@@ -1,0 +1,449 @@
+{
+  "date": "2026-11-30",
+  "skill": {
+    "beforeBytesLF": 65714,
+    "beforeObservedWorkingCopyBytes": 66348,
+    "afterBytes": 7970,
+    "afterLines": 89,
+    "originalBodyRetained": true,
+    "links": 7
+  },
+  "tests": {
+    "command": "node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/tests/test_gia_log_query.py",
+    "passed": 8,
+    "seconds": 1.434
+  },
+  "realSampleParity": {
+    "sampleManifest": [
+      {
+        "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+        "bytes": 317563959,
+        "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+      }
+    ],
+    "recordsCompared": 5952,
+    "stringsCompared": 234,
+    "frameRecordsCompared": [
+      "68",
+      "69",
+      "70",
+      "5910"
+    ],
+    "limits": [
+      "n=1 real sample; warm prepare n=3",
+      "Frame decoding compared for first/last detail record per graph, not every frame in the log",
+      "Overview/text preparation is not full node analysis or the prior 119-second football audit",
+      "Legacy timing loads once then runs records summary/text/lua; excludes later parity proof generation",
+      "New CLI timing includes SHA validation, index/overview/text output; activity metadata is additional"
+    ],
+    "legacyOverviewMs": 1873.1493999948725,
+    "cold": {
+      "source": {
+        "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+        "bytes": 317563959,
+        "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+      },
+      "records": 5952,
+      "strings": {
+        "f22": 58,
+        "f23": 176
+      },
+      "seconds": [
+        1,
+        385
+      ],
+      "graphs": {
+        "1073741826": {
+          "records": 56,
+          "detailRecords": 0,
+          "f21Bytes": 0,
+          "f8Min": 11,
+          "f8Max": 11
+        },
+        "1073741828": {
+          "records": 2,
+          "detailRecords": 0,
+          "f21Bytes": 0,
+          "f8Min": 8,
+          "f8Max": 10
+        },
+        "1082130436": {
+          "records": 5716,
+          "detailRecords": 5716,
+          "f21Bytes": 316867309,
+          "f8Min": 268435469,
+          "f8Max": 268435469
+        },
+        "1082130437": {
+          "records": 1,
+          "detailRecords": 1,
+          "f21Bytes": 42,
+          "f8Min": 268435469,
+          "f8Max": 268435469
+        },
+        "1082130438": {
+          "records": 1,
+          "detailRecords": 1,
+          "f21Bytes": 67,
+          "f8Min": 268435469,
+          "f8Max": 268435469
+        }
+      },
+      "cacheHit": false,
+      "timings": {
+        "sourceHashMs": 992.297,
+        "cacheReadMs": 10.687,
+        "indexBuildMs": 1242.883,
+        "queryAndOutputMs": 22.57
+      },
+      "ms": 2272.672,
+      "processMs": 2401.041500037536
+    },
+    "warm": [
+      {
+        "source": {
+          "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+          "bytes": 317563959,
+          "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+        },
+        "records": 5952,
+        "strings": {
+          "f22": 58,
+          "f23": 176
+        },
+        "seconds": [
+          1,
+          385
+        ],
+        "graphs": {
+          "1073741826": {
+            "records": 56,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 11,
+            "f8Max": 11
+          },
+          "1073741828": {
+            "records": 2,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 8,
+            "f8Max": 10
+          },
+          "1082130436": {
+            "records": 5716,
+            "detailRecords": 5716,
+            "f21Bytes": 316867309,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130437": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 42,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130438": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 67,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          }
+        },
+        "cacheHit": true,
+        "timings": {
+          "sourceHashMs": 961.575,
+          "cacheReadMs": 36.34,
+          "indexBuildMs": 0,
+          "queryAndOutputMs": 14.026
+        },
+        "ms": 1013.762,
+        "processMs": 1144.286299997475
+      },
+      {
+        "source": {
+          "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+          "bytes": 317563959,
+          "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+        },
+        "records": 5952,
+        "strings": {
+          "f22": 58,
+          "f23": 176
+        },
+        "seconds": [
+          1,
+          385
+        ],
+        "graphs": {
+          "1073741826": {
+            "records": 56,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 11,
+            "f8Max": 11
+          },
+          "1073741828": {
+            "records": 2,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 8,
+            "f8Max": 10
+          },
+          "1082130436": {
+            "records": 5716,
+            "detailRecords": 5716,
+            "f21Bytes": 316867309,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130437": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 42,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130438": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 67,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          }
+        },
+        "cacheHit": true,
+        "timings": {
+          "sourceHashMs": 1016.757,
+          "cacheReadMs": 38.116,
+          "indexBuildMs": 0,
+          "queryAndOutputMs": 12.168
+        },
+        "ms": 1069.355,
+        "processMs": 1198.3426000224426
+      },
+      {
+        "source": {
+          "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+          "bytes": 317563959,
+          "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+        },
+        "records": 5952,
+        "strings": {
+          "f22": 58,
+          "f23": 176
+        },
+        "seconds": [
+          1,
+          385
+        ],
+        "graphs": {
+          "1073741826": {
+            "records": 56,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 11,
+            "f8Max": 11
+          },
+          "1073741828": {
+            "records": 2,
+            "detailRecords": 0,
+            "f21Bytes": 0,
+            "f8Min": 8,
+            "f8Max": 10
+          },
+          "1082130436": {
+            "records": 5716,
+            "detailRecords": 5716,
+            "f21Bytes": 316867309,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130437": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 42,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          },
+          "1082130438": {
+            "records": 1,
+            "detailRecords": 1,
+            "f21Bytes": 67,
+            "f8Min": 268435469,
+            "f8Max": 268435469
+          }
+        },
+        "cacheHit": true,
+        "timings": {
+          "sourceHashMs": 980.757,
+          "cacheReadMs": 32.264,
+          "indexBuildMs": 0,
+          "queryAndOutputMs": 15.636
+        },
+        "ms": 1029.708,
+        "processMs": 1134.1949999914505
+      }
+    ],
+    "frameQueries": [
+      {
+        "rec": 68,
+        "ms": 1022.385,
+        "processMs": 1130.1014999626204
+      },
+      {
+        "rec": 69,
+        "ms": 1040.857,
+        "processMs": 1133.3270000177436
+      },
+      {
+        "rec": 70,
+        "ms": 1122.907,
+        "processMs": 1227.4954000022262
+      },
+      {
+        "rec": 5910,
+        "ms": 1070.732,
+        "processMs": 1191.40020001214
+      }
+    ],
+    "batch": {
+      "source": {
+        "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+        "bytes": 317563959,
+        "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+      },
+      "queries": [
+        {
+          "source": {
+            "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+            "bytes": 317563959,
+            "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+          },
+          "records": 5952,
+          "strings": {
+            "f22": 58,
+            "f23": 176
+          },
+          "seconds": [
+            1,
+            385
+          ],
+          "matchedRecords": 1,
+          "decodedRecords": [
+            68
+          ],
+          "truncatedRecords": false,
+          "output": ".gsts\\evidence\\log-index-20261130\\benchmark-final\\query-01\\frames.txt"
+        },
+        {
+          "source": {
+            "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+            "bytes": 317563959,
+            "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+          },
+          "records": 5952,
+          "strings": {
+            "f22": 58,
+            "f23": 176
+          },
+          "seconds": [
+            1,
+            385
+          ],
+          "matchedRecords": 1,
+          "decodedRecords": [
+            69
+          ],
+          "truncatedRecords": false,
+          "output": ".gsts\\evidence\\log-index-20261130\\benchmark-final\\query-02\\frames.txt"
+        },
+        {
+          "source": {
+            "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+            "bytes": 317563959,
+            "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+          },
+          "records": 5952,
+          "strings": {
+            "f22": 58,
+            "f23": 176
+          },
+          "seconds": [
+            1,
+            385
+          ],
+          "matchedRecords": 1,
+          "decodedRecords": [
+            70
+          ],
+          "truncatedRecords": false,
+          "output": ".gsts\\evidence\\log-index-20261130\\benchmark-final\\query-03\\frames.txt"
+        },
+        {
+          "source": {
+            "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\coop-20261129\\3537.gia",
+            "bytes": 317563959,
+            "sha256": "cf2dc43f8e5fa547f66f1b0c71c543413a71db29d948abbe089a7cd99873c7dc"
+          },
+          "records": 5952,
+          "strings": {
+            "f22": 58,
+            "f23": 176
+          },
+          "seconds": [
+            1,
+            385
+          ],
+          "matchedRecords": 1,
+          "decodedRecords": [
+            5910
+          ],
+          "truncatedRecords": false,
+          "output": ".gsts\\evidence\\log-index-20261130\\benchmark-final\\query-04\\frames.txt"
+        }
+      ],
+      "cacheHit": true,
+      "timings": {
+        "sourceHashMs": 1380.199,
+        "cacheReadMs": 108.914,
+        "indexBuildMs": 0,
+        "queryAndOutputMs": 264.123
+      },
+      "ms": 1754.395,
+      "processMs": 1876.9670000183396
+    },
+    "legacyFrameCliProcessMs": [
+      2165.092099981848,
+      1567.3383999965154,
+      1500.3170000272803,
+      1477.8156999964267
+    ],
+    "parity": "PASS"
+  },
+  "earlierComparison": {
+    "batchProcessMs": 1867.3034999519587,
+    "legacyFrameCliTotalProcessMs": 5116.27439991571
+  },
+  "namedFrames": {
+    "record": 5651,
+    "frames": 1166,
+    "indexGraphs": 15,
+    "nativeCompatibilityIndexEqual": true
+  },
+  "globalSkillHealth": {
+    "deadReferences": 7,
+    "unloadableFrontmatter": 0,
+    "danglingLinks": 0,
+    "duplicateEntities": 0,
+    "extraReferenceInUnrelatedWorkingTree": "imageio-ffmpeg in externally modified root AGENTS.md"
+  },
+  "limits": [
+    "One real log sample, explicitly listed in sampleManifest",
+    "Historical 2604..2607 directory unavailable",
+    "No game writes or GUI operations",
+    "Full node analysis timing is not replaced by selected-frame query timing"
+  ]
+}

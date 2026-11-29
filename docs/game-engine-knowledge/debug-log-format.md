@@ -3,7 +3,21 @@
 状态：核心结构已验证，控制流已闭合（2026-08-11 实验 1-4）
 来源：真实游戏日志文件相邻快照 + 受控实验地图（LogFormatLab 1073741881）+ 游戏面板逐节点核对（用户辅助）+ 第三方节点定义对照
 证据快照：`~/genshin-ts-evidence/debug-log/format-investigation/raw/`
-解析器：`/tmp/gia_debug_log_extract.py`（记录/字段遍历）、`/tmp/gia_f21_table.py`（f21 帧表解码，含 VarType 值字段映射）
+最近校验：2026-11-30（工具入口更新；不升级下文历史编码结论的证据等级）
+解析器：`.agents/skills/debug-log-investigator/scripts/gia_log.py`（现行记录/帧/值解码）、同目录`gia_log_query.py`（SHA索引与定点/批量查询）；原`/tmp/gia_debug_log_extract.py`、`/tmp/gia_f21_table.py`为历史原型。
+
+## 当前查询入口（2026-11-30）
+
+一次只查Lua/打印时用原解析器`lua/text`；需要概览和多次定位时先用索引`prepare`，再按rec/graph/sec查询。多个已知条件用`batch --queries plan.json`，共用一次源SHA校验；原始日志仍是证据，缓存只是定位工具。
+
+~~~powershell
+node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.py <日志快照.gia> prepare --out .gsts/evidence/<主题>/log
+node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.py <日志快照.gia> frames --out .gsts/evidence/<主题>/log --rec <记录号>
+~~~
+
+索引保存全部记录的字节偏移、图/秒/f8元数据、f21体积及f22/f23文本，概览不解码f21参数。每次调用以源内容SHA和工具指纹验证缓存；查询前后检查源文件稳定。frames沿用原`frames_of/decode_param`，默认最多解5条并显式报告截断，批量输出各自分目录。完整窗口结论仍须覆盖该窗口全部相关记录。
+
+f21字节量不代表f6执行负载；f3仍是整秒，缺详情不能证明没执行，f22/f23字符串数不等于事件数，本机Lua不代表远端设备。索引不会代替完整节点分析。工具回归与真实样本对照入口位于技能`scripts/tests/`；[量化审查及证据范围](../maintenance/retrospective-2026-11-30-log-analysis-workflow.md)。
 
 ## 文件与落盘时机
 

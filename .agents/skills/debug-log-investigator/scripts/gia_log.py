@@ -77,7 +77,8 @@ def printable(b):
     return None
 
 def load(path):
-    buf = open(path, 'rb').read()
+    with open(path, 'rb') as source:
+        buf = source.read()
     skip = 4
     if len(buf) >= 8 and int.from_bytes(buf[4:8], 'big') == len(buf) - 8:
         skip = 8
@@ -242,22 +243,28 @@ PROJECT = os.path.abspath(os.path.join(SCRIPT_DIR, '../../../../'))
 
 
 def load_gil_index(gil):
-    """调 dump_gil_index.ts 生成 {graphs, defs} 索引，按 gil 路径+mtime 缓存。"""
-    tag = hashlib.md5(os.path.abspath(gil).encode()).hexdigest()[:12]
+    """调原生Node索引工具；按地图和工具内容缓存，不以mtime代替来源。"""
+    script = os.path.join(SCRIPT_DIR, 'dump_gil_index.mjs')
+    identity = hashlib.sha256(os.path.abspath(gil).encode())
+    for source in (gil, script, __file__, os.path.join(PROJECT, 'dist/src/cli/static_assembly/graph_edit.js')):
+        with open(source, 'rb') as f:
+            identity.update(f.read())
+    tag = identity.hexdigest()[:24]
     cache = os.path.join(tempfile.gettempdir(), f'gia-gil-{tag}.json')
-    if os.path.exists(cache) and os.path.exists(gil) and os.path.getmtime(cache) >= os.path.getmtime(gil):
+    if os.path.exists(cache):
         try:
-            return json.load(open(cache))
+            with open(cache, encoding='utf-8') as f:
+                return json.load(f)
         except Exception:
             pass
-    script = os.path.join(SCRIPT_DIR, 'dump_gil_index.ts')
-    tsx = os.path.join(PROJECT, 'node_modules/.bin/tsx')
-    run = subprocess.run(['node', tsx, script, gil], capture_output=True, text=True, timeout=180, cwd=PROJECT)
+    run = subprocess.run(['node', script, gil], capture_output=True, text=True, encoding='utf-8',
+                         timeout=180, cwd=PROJECT)
     if run.returncode != 0:
-        raise RuntimeError(f'dump_gil_index.ts 失败: {run.stderr[-500:]}')
+        raise RuntimeError(f'dump_gil_index.mjs 失败（需当前npm run build产物）: {run.stderr[:1500]}')
     data = json.loads(run.stdout)
     try:
-        json.dump(data, open(cache, 'w'))
+        with open(cache, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
     except Exception:
         pass
     return data
@@ -527,8 +534,8 @@ def cmd_ops(recs, gil=None):
               f'{" | 选中f8=" + str(sel) if sel else ""}{settle}')
 
 
-def cmd_frames(recs, gil=None, rec_filter=None, graph_filter=None, contains=None):
-    for ri, r in enumerate(recs):
+def cmd_frames(recs, gil=None, rec_filter=None, graph_filter=None, contains=None, record_ids=None):
+    for ri, r in (enumerate(recs) if record_ids is None else zip(record_ids, recs)):
         if rec_filter is not None and ri != rec_filter: continue
         graph = None
         for f, w, x, _ in walk_fields(r, 0, len(r)):

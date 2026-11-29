@@ -1,0 +1,4 @@
+[
+  { "command": "text", "channel": "f23", "contains": "onstart" },
+  { "command": "text", "channel": "f23", "contains": "error" }
+]
