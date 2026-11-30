@@ -607,11 +607,15 @@ M.new = function(spec)
       out[#out + 1] = shape('skEmbPost' .. (s > 0 and 'R' or 'L'), bx + s * postX, wy,
         stroke, d * 0.300, embCol, 'rect', hid)
     end
-    -- ② 尖顶：**三角屋脊**（不是圆弧尖拱）。
-    --    试过的三条路都不通：`SetFillRadial*` 的扇区起点只能是 Top/Right/Bottom/Left 且**只顺时针**——
-    --    左肩（从 9 点向上扫）能表达，右肩的镜像（从 3 点向上扫）表达不了；Radial90 在这条渲染链上画成整圈
-    --    （字段对、画面整圈，实测 `.scratch/tetris/probe-arcs.mjs`）。所以保留「三角 + 立柱 + 地枋」的尖窗轮廓。
-    out[#out + 1] = shape('skEmbRoof', bx, by + 0.150 * d, d * 0.460, d * 0.300, embCol, 'triangle', hid)
+    -- ② 拱顶：**半圆拱**（一条 ring + Radial360 从 Left 扫 180° = 上半圆）。
+    --    为什么不是哥特尖拱：扇区起点只能是 Top/Right/Bottom/Left 且**只顺时针**，左肩能表达、右肩的镜像不能；
+    --    Radial90 在这条链上又画成整圈（实测 `.scratch/tetris/probe-arcs.mjs`）。半圆拱能一条节点画完，
+    --    而且比三角屋脊更像"窗"（三角读起来像帐篷/凉亭）。
+    local archR = d * 0.155
+    local springY = by + 0.010 * d                  -- 起拱线（立柱顶）
+    local F_LEFT = (E.ImageFillRadialType and E.ImageFillRadialType.Left) or 'Left'
+    out[#out + 1] = filled('skEmbArch', bx, springY, archR * 2, archR * 2, embCol, 'ring',
+      { mode = 'r360', type = F_LEFT, amount = 0.5 }, hid)
     -- ③ 中央矛（比立柱细，从地枋穿到屋脊尖）
     out[#out + 1] = shape('skEmbSpear', bx, by - 0.020 * d, math.max(1.5, d * 0.022), d * 0.560,
       embCol, 'rect', hid)
