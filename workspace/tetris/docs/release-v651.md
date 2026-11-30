@@ -65,3 +65,28 @@
   说明设备端不支持属性通道，需要改「刻度环」兜底画法（把 360° 弧拆成 12 段可见性开关，主创 v6.37 的老方案）。
 - ② 的真机模板可能对胶囊再做放大（D59 曾量到 276×102），所以清单第 3 条要量宽度而不是只看形状。
 - ③ 若「积少成多」在**同一局**里仍弹多次，说明客户端 `FN.achLinesTake` 的封顶在真机路径上没走到（另查）。
+
+## v6.61 增量（2026-12-01，双人模式说明页）
+
+| # | 反馈 | 改动 | 关键位置 |
+| --- | --- | --- | --- |
+| ① | 双人模式底栏提示没有 P1/P2 的释放技能键 | 常驻提示补 **P1 `Z 技能` / P2 `/ 技能`**（coop 同样补），双人/合作串字号 22→18（最长的两条，降一档给宽度留余量） | `lua/main.lua` `showPersistTip` |
+| ② | P2 的说明文字被棋盘压住（层级不对） | 根因是**窗口 resize 后 `CANVAS_H` 变了，但实例横幅还停在 build/startRun 算的旧 y**上 ⇒ 底栏滑进棋盘区，服务端 textbox 层级更低就被格子吃掉。新增 `FN.repositionBanners()`，`layout()` 每次按新画布重算顶/底横幅的边距锚 | `lua/main.lua` `FN.repositionBanners` + `layout` |
+| ③ | 点「说明」再退出，准备屏文字全部消失且刷新不出来 | 说明页打开时 `syncStage` 每帧清空 HUD 文本，关页后**只有 `renderHud` 每帧重写的那几项能自己回来**；准备态键位卡/中缝提示/底栏是一次性写入 ⇒ 永久空白。修法：写文本时记**影子账本** `TEXT_LAST`，浮层打开前 `capture()`、关页后 `restore()` 按账本写回；值归快照，位置/可见性仍归 `syncStage` | `lua/tetris/platform.lua` `P.textSnapshot`、`lua/main.lua` `TEXT_LAST` / `FN.textSnap` / `FN.syncStage`；用例 `tests-lua/platform_test.lua` P8.1–P8.6 |
+
+**验证到哪一层**
+- 结构层：`platform_test` 21/21（P8.1–P8.6 覆盖「空串也恢复」「账本没记过不编造」「textbox 缺失时写实例份」）；
+  全量无头 `37/38 files green`（唯一红仍是 `tpl_contract` 的 Windows `ls`）。
+- 模拟器层：`sync-v738` + `.scratch/tetris/probe-help-restore.mjs`，双人合作/双人对战各跑一遍
+  「进准备屏 → H 开说明 → H 关说明」：keyA/keyB/hint/botBanner/topBanner **全部恢复**；
+  出图 `docs/shots/probe-help-restore*/`。
+- 行为层（真机）：未验。
+
+**真机核验清单（v6.61）**
+1. 双人对战局内底栏：应出现「P1：… · **Z 技能** ｜ P2：… · **/ 技能**」，且 P2 整段在棋盘下方、不被格子压住。
+2. 准备屏按 H 开「说明」再按 H 关：键位卡、中缝提示、底栏、顶部「双人对战 · 准备开始」都应**原样回来**。
+3. 若仍缺字，按 F8 把 `ctl <id> px= py= w= h=` 发回来——那说明是实例位置/可见性问题，不是文本值。
+
+**已知未闭合（v6.61）**
+- 「P2 被遮挡」只在代码层解释为 resize 后横幅旧坐标；若真机在**未 resize** 的首屏也压，需要再看 F8 几何。
+- 技能列 `sk1name/sk1state` 的值不经过 `setText`（由技能区渲染层直写实例），影子账本恢复的是它们最后一次 `setText` 的值；实际由每帧渲染覆盖，暂无观测问题。

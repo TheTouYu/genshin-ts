@@ -546,6 +546,42 @@ M.new = function(spec)
     return 1280, 720
   end
 
+  -- 文本层快照：浮层打开时 syncStage 会把 HUD 文本逐帧清空，而其中一部分是**一次性写入**
+  -- （准备态键位卡/中缝提示/底栏——没有每帧重写），关页后就永久空白。
+  -- 这里只负责「值」：打开前 capture、关页后 restore；位置/可见性仍归调用方。
+  -- readOf(name) 读的是调用方的**影子账本**（写时记），不读控件——模拟器与真机的
+  -- TextBox 实例 .text 读回都不可靠（实测 nil/空），读回会得到一份"全是空"的快照。
+  function P.textSnapshot(names, boxOf, instOf, setText, readOf)
+    local snap = nil
+    local S = {}
+    function S.capture()
+      snap = {}
+      for i = 1, #names do
+        local n = names[i]
+        local v = readOf and readOf(n)
+        snap[n] = v or ''
+      end
+      return snap
+    end
+    function S.restore()
+      if not snap then return false end
+      for i = 1, #names do
+        local n = names[i]
+        local v = snap[n] or ''
+        local box = boxOf and boxOf(n)
+        if box then setText(box, v) end
+        -- 真机 textbox 份与实例份是两套对象，setText 只在**名字对得上**时才镜像；
+        -- 模拟器里 textbox 根本不在 root 下（boxOf 返回 nil）⇒ 必须直接写实例份兜底。
+        local inst = instOf and instOf(n)
+        if inst then pcall(function() inst.text = v end) end
+      end
+      snap = nil
+      return true
+    end
+    function S.has() return snap ~= nil end
+    return S
+  end
+
   return P
 end
 

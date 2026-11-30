@@ -107,6 +107,77 @@ local realCtl = { fontSize = 18 }                          -- 真机 textbox：t
 local accepted = P7.acceptForTest('stext', realCtl)
 ok(accepted == true, 'P7.1 text 读不到但 fontSize 在 ⇒ 仍认作文字模板', tostring(accepted))
 
+-- ===== P8 文本层快照/恢复 =====
+-- 真机形态（2026-12-01 图三）：说明页打开时 syncStage 每帧清空 HUD 文本，
+-- 关页后只有 renderHud 每帧重写的那几项回来；准备态键位卡/底栏/提示是一次性写入 ⇒ 永久空白。
+-- 判据：浮层打开前抓快照，关页后按快照写回；只还原"值"，位置/可见性归 syncStage。
+-- 读数走**影子账本**（写时记）：控件 .text 在模拟器/真机都读不回来，读控件会得到全空快照。
+local P8boxes, P8insts, P8vals = {}, {}, {}
+local function mkTextCtl(name)
+  local c = { name = name, text = '' }
+  function c:SetText(v) self.text = v end
+  return c
+end
+for _, n in ipairs({ 'hud', 'best', 'keyA', 'keyB', 'botBanner' }) do
+  P8boxes[n] = mkTextCtl(n)
+  P8insts[n] = mkTextCtl('i' .. n)
+end
+local function P8set(box, v)
+  box.text = v
+  P8vals[box.name] = v
+  local inst = P8insts[box.name]
+  if inst then inst.text = v end
+end
+local P8snap = P.textSnapshot({ 'hud', 'best', 'keyA', 'botBanner' },
+  function(n) return P8boxes[n] end,
+  function(n) return P8insts[n] end,
+  P8set,
+  function(n) return P8vals[n] end)
+ok(type(P8snap) == 'table' and type(P8snap.capture) == 'function',
+  'P8.1 textSnapshot 返回 capture/restore 对象')
+P8set(P8boxes.hud, '得分 20')
+P8set(P8boxes.best, '最高 18')
+P8set(P8boxes.keyA, 'P1：A D 移动 · W 旋转')
+P8set(P8boxes.botBanner, 'P1：… ｜ P2：…')
+P8snap.capture()
+for _, n in ipairs({ 'hud', 'best', 'keyA', 'botBanner' }) do P8set(P8boxes[n], '') end
+local restored = P8snap.restore()
+ok(restored == true
+  and P8insts.hud.text == '得分 20'
+  and P8insts.best.text == '最高 18'
+  and P8insts.keyA.text == 'P1：A D 移动 · W 旋转'
+  and P8insts.botBanner.text == 'P1：… ｜ P2：…',
+  'P8.2 关页后四条文本全部按快照写回（实例份可见值）',
+  tostring(P8insts.keyA.text))
+ok(P8snap.restore() == false, 'P8.3 无快照时 restore 返回 false（不误写）')
+-- 空串也属于有效快照：某行本来就是空的，恢复后不能变成残留旧值
+P8set(P8boxes.keyA, '')
+P8snap.capture()
+P8set(P8boxes.keyA, '残留旧值')
+P8snap.restore()
+ok(P8insts.keyA.text == '', 'P8.4 快照为空串时恢复为空串，不是跳过')
+-- 影子账本没有记录（从未写过）⇒ 快照是空串，restore 写空，不能编造旧值
+local noRec = P.textSnapshot({ 'hud' },
+  function() return P8boxes.hud end,
+  function() return P8insts.hud end,
+  P8set,
+  function() return nil end)
+P8boxes.hud.text = '控件上的残留'
+noRec.capture()
+P8set(P8boxes.hud, '现值')
+noRec.restore()
+ok(P8insts.hud.text == '', 'P8.5 账本没记过 ⇒ 快照为空串，restore 不编造旧值')
+-- textbox 不在 root 下（模拟器形态：boxOf 全 nil）时，restore 必须直接写实例份
+local instOnly = P.textSnapshot({ 'keyB' },
+  function() return nil end,
+  function() return P8insts.keyB end,
+  function() error('不该写 textbox') end,
+  function(n) return P8vals[n] end)
+P8vals.keyB = 'P2：… 技能'
+instOnly.capture()
+P8insts.keyB.text = ''
+instOnly.restore()
+ok(P8insts.keyB.text == 'P2：… 技能', 'P8.6 textbox 缺失时 restore 直接写实例份')
 
 print(string.format('\n== platform_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

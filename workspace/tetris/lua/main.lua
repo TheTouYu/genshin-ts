@@ -459,6 +459,10 @@ local WIDGETS = UI.new({
 })
 local noteFail, trySet, tryCall, addCursor = WIDGETS.noteFail, WIDGETS.trySet, WIDGETS.tryCall, WIDGETS.addCursor
 local find, setTextRaw, applyStyle = WIDGETS.find, WIDGETS.setText, WIDGETS.applyStyle
+-- v6.60：HUD 文本的**影子账本**（写时记、浮层关页时按它还原）。
+-- 为什么不用读回：模拟器/真机的 TextBox 实例 `.text` 读回不可靠（实测读到 nil 或空），
+-- 而关页后一次性文本没人重写 ⇒ 只能记住"最后一次写进去的值"。
+local TEXT_LAST = {}
 -- v6.27：全屏铺满（拉伸锚点）与背景外缘判据都走框架层，别在游戏侧再写第二份数学
 local VNODE_M = loadModule('view_node')   -- 只要 M.rectAABB / M.lintCover（纯函数，不建实例）
 -- v3.5 ①：HUD 常量文字的**实例份兜底**（层序铁律：服务端 textbox 永远在运行时实例之下）
@@ -494,6 +498,8 @@ local function setText(ctl, value)
   -- 修法：就地算**当下**的浮层状态（overlayLive，与 syncStage 共用同一份判定，不复制条件）。
   if not FN.textForce and overlayLive() then return end
   setTextRaw(ctl, value)
+  local nm = ctl and ctl.name
+  if nm then TEXT_LAST[nm] = value end
   local inst = ctl and ctl.name and HUD_INST[ctl.name]
   if inst and inst ~= ctl then pcall(function() inst.text = value end) end
 end
@@ -2424,6 +2430,11 @@ FN.syncStage = function()
   if hide ~= FN.textLayerHidden then print('textlayer hidden=' .. tostring(hide) .. ' guide=' .. tostring(guideStage)) end
   FN.textLayerHidden = hide and true or false
   if hide then
+    -- v6.60（用户 2026-12-01 图三）：清屏前先抓一份快照——准备态的键位卡/中缝提示/底栏是
+    -- **一次性写入**，关页后没有每帧重写，只清不补就是永久空白（真机日志 9336→9352 已复现）。
+    if not FN.textLayerWasHidden and FN.textSnap then
+      pcall(FN.textSnap.capture)
+    end
     -- 每轮都清（不是只在翻转时）：标题页常驻提示是**每帧重写**的（showPersistTip/renderHud），
     -- 清一次会被下一帧写回来 —— 这是「清了但还在」的原因。
     -- 每轮都清（不是只在翻转时）：常驻提示是每帧重写的，清一次会被下一帧写回来。
@@ -2440,6 +2451,11 @@ FN.syncStage = function()
     end
     FN.textForce = false
   elseif FN.textLayerWasHidden then
+    -- 先按快照写回（一次性文本），再让每帧写手覆盖成最新值（比分/倒计时）。
+    if FN.textSnap then
+      local _, didR = pcall(FN.textSnap.restore)
+      if didR then print('textsnap restore n=' .. tostring(#HUD_TEXT)) end
+    end
     if guideStage == 0 and buildMenuCards then pcall(buildMenuCards) end
     if renderHud then pcall(renderHud) end
   end
@@ -3111,6 +3127,15 @@ HUD_INST.showStats = function()
   end
 end
 
+-- v6.60（用户 2026-12-01 图二）：顶/底横幅锚的是画布边距，实例份只在 build/startRun 算一次；
+-- 窗口 resize 改 CANVAS_H 后它们还停在旧 y 上，底栏滑进棋盘区，被运行时棋盘格吃掉（textbox 层级更低）。
+-- layout() 每次按新画布重算这两条；其余 HUD（战况/预览/技能区）的位置各有自己的布局源，不在此重复。
+FN.repositionBanners = function()
+  local hh = (CANVAS_H or 720) / 2
+  tryCall(HUD_INST.topBanner, 'SetAnchoredPosition', 0, hh - UX(36))
+  tryCall(HUD_INST.botBanner, 'SetAnchoredPosition', 0, -(hh - UX(28)))
+end
+
 -- v2.6 ①：按模式生成常驻提示并显示（20 号次文字色，单行不动）
 showPersistTip = function()
   -- v3.1 四-2 文字矩阵（模式×文字正确性）：
@@ -3132,11 +3157,13 @@ showPersistTip = function()
     return
   end
   PERSIST_TIP = (MODE == 'pvp')
-    and 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存　｜　P2：方向键 · 右Shift 直落 · 右Ctrl 暂存'
+    and 'P1：AD 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能　｜　P2：←→ 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能'
     or (MODE == 'coop')
-      and 'P1：W 旋转 · G 暂存　｜　P2：← → 移动 · ↓ 软降 · 右Shift 直落　（共盘抗 AI）'
-    or '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · H 说明'
-  trySet(botBanner, 'fontSize', 20)
+      and 'P1：W 旋转 · G 暂存 · Z 技能　｜　P2：←→ 移动 · ↓ 软降 · 右Shift 直落 · / 技能　（共盘抗 AI）'
+    or '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能 · H 说明'
+  -- v6.60（用户 2026-12-01 图一「下方说明缺少 P1/P2 释放技能的按键」）：pvp 的串补上 Z 与 /；
+  -- 同时降一档字号（22→18）：双人串最长，窗口 resize 后底栏会滑到棋盘下方，字越宽越容易被压。
+  trySet(botBanner, 'fontSize', (MODE == 'pvp' or MODE == 'coop') and 18 or 20)
   trySet(botBanner, 'fontColor', THEME.textSub)
   setText(botBanner, PERSIST_TIP)
 end
@@ -5810,6 +5837,10 @@ layout = function(W, H)
     local okU, errU = pcall(FN.U.apply, nil, (G[2] ~= nil), MODE)
     if not okU then print('ui layout error :: ' .. tostring(errU)) end
   end
+  -- v6.60（用户 2026-12-01 图二「P2 说明文字层级不对、被棋盘压住」）：窗口 resize 后
+  -- CANVAS_H 变了，但实例份的顶/底横幅还停在 build/startRun 算出的旧 y 上 ⇒ 底栏滑进棋盘区，
+  -- 服务端 textbox 永远在棋盘格之下 ⇒ 文字被格子吃掉。每次 layout 按新画布重算这两条边距。
+  if FN.repositionBanners then pcall(FN.repositionBanners) end
   -- v4.0 退役：老的 6 个服务端按钮（btnA..btnF）。真机 SetVisible 不可靠 ⇒ 再挪出画布兜底。
   for _, nm in ipairs({ 'btnA', 'btnB', 'btnC', 'btnD', 'btnE', 'btnF' }) do
     local ctl = find(nm)
@@ -5884,6 +5915,15 @@ function OnStart()
   -- v6：装配引擎适配层与渲染协调器（platform 是唯一直接调 game.* 的地方）
   if PLATFORM_M and VIEW_LAYERS_M and RENDER_M and VIEW_BOARD_M then
     PT = PLATFORM_M.new({ game = game, root = root, templates = TPL_GUIDS })
+    -- v6.60（用户 2026-12-01 图三「点说明再退出，准备屏文字全不见」）：
+    -- 说明页打开时 syncStage 每帧清空 HUD 文本，关页后只有 renderHud 每帧重写的项能自己回来；
+    -- 准备态键位卡 / 中缝提示 / 底栏是一次性写入 ⇒ 按打开前的快照写回（值归快照，位/显归 syncStage）。
+    local hudNames = {}
+    for _, t in ipairs(HUD_TEXT) do hudNames[#hudNames + 1] = t[1] end
+    FN.textSnap = PT.textSnapshot(hudNames, HUD_TEXT.boxOf,
+      function(n) return HUD_INST[n] end,
+      function(box, v) setText(box, v) end,
+      function(n) return TEXT_LAST[n] end)   -- 读影子账本（实例 .text 读回不可靠）
     BR = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
     VB = VIEW_BOARD_M.new({ config = VCFG })
     print('build ' .. tostring(BUILD_TAG) .. ' fp=' .. tostring(MODULE_FP) .. ' modules=' .. tostring(MODULE_N))
