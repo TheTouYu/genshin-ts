@@ -91,7 +91,7 @@ M.BANNER = {
   yMid = 0.5, yDy = 2, yTopInset = 48,          -- y = min(winTop+(halfH-winTop)*0.5+2, halfH-48)
   ruleW = 150, ruleH = 3, ruleDy = 6,           -- menuBannerRule
   bigW = 660, bigHPad = 12,                     -- menuBig：框高 = ⌊字号×1.45+12⌋
-  bigDefault = '俄罗斯方块',
+  bigDefault = '方块大战',
   focusW = 720, focusH = 100, focusFs = 26,     -- MS.focusLock：模式名大字（动画窗 0.5s）
 }
 
@@ -236,7 +236,7 @@ M.new = function(spec)
   --   canvas = { w, h }, device = 'pc' | 'mobile',
   --   modes = { { key, name, desc, color, colorDeep }, ... },   -- 覆盖 config.MODE_INFO
   --   active = 1..4|modeId, hover = 1..4|modeId, pressed = 1..4|modeId,
-  --   stage = { on = true, visible = true, title = '俄罗斯方块', mode = 'pvp' },
+  --   stage = { on = true, visible = true, title = '方块大战', mode = 'pvp' },
   --   hints = { '段1', '段2', '段3' }, noteIdx = 1, note = '自定义文案', noteAlpha = 255,
   --   buildTag = 'v6 · tetris',
   --   -- 回调：onPick(i) 接 CursorDown（按下即选，触屏的"选中反馈"通道）；

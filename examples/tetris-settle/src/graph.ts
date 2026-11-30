@@ -176,9 +176,12 @@ const graph = g
   //         （宁可丢一次，也不错记给队友——v6.41 的房间共享被用户复测否掉两次）。
   //    v6.51（用户 2026-11-30「有一个成就反复被触发」）：上面两条记账路径都先查
   //    `queryIfAchievementIsCompleted(who, achId)`——已完成 ⇒ 不累计、不推 `tetris_ach_toast`，
-  //    只打 `ach-done-skip` / `ach-single-done`。累计进度是持久的，而「推卡」必须只发生在
-  //    首次达成的那一次；客户端自己的 10 行封顶只是单次脚本生命内的降噪，不能当判据。
-  //    注意用**先查后写**（tally 之后再查的读值语义无文档、无实测，读到旧值会退化成永不推卡）。
+  //    只打 `ach-done-skip` / `ach-single-done`。
+  //    v6.59（用户复测「积少成多还是反复弹出」）：v6.51 的**先查后写**只挡住了「已经完成之后的增量」，
+  //    完成那一局里 1..9 行的每一笔仍然会推卡（日志实证 `ach-seat` 与 `ach-q` 前查全 false）。
+  //    改成 **先查（跳过已完成）→ 记账 → 再查（是否刚好达成）**：只有第二查为 true 才推卡，
+  //    其余增量只打 `ach-progress-only` / `ach-single-progress`。这一次同时把「记账后同拍能否读到新值」
+  //    变成可观测事实（true ⇒ `ach-done-now`；永远 false ⇒ 日志里只有 progress-only，回退方案另行选）。
   .onSignal(Signal.tetris_ach, (evt: any, f: any) => {
     const achId = evt.params.id
     const achDelta = evt.params.delta
@@ -223,11 +226,20 @@ const graph = g
               },
               () => {
                 f.changeAchievementProgressTally(who, achId, achDelta)
-                // v6.49 成就通知：**记完账才推**（客户端只负责画，不自己判定「我完成了」——
-                // 它不知道自己是不是第一次达成，服务端才是真相）。定向发给这个玩家自己的客户端脚本。
-                f.sendSignalToClientScript('tetris_ach_toast', who, achId)
+                // v6.59：记账后再查一次——只有「这一笔刚好把成就做满」才推卡。
+                // 旧版 v6.49 每笔增量都推一张「达成」卡，用户看到的就是「积少成多反复弹出」。
+                f.doubleBranch(
+                  f.queryIfAchievementIsCompleted(who, achId),
+                  () => {
+                    f.sendSignalToClientScript('tetris_ach_toast', who, achId)
+                    f.printString('ach-done-now')
+                    f.printString('toast-who')
+                  },
+                  () => {
+                    f.printString('ach-progress-only')
+                  }
+                )
                 f.printString('ach-seat')
-                f.printString('toast-who')
               }
             )
             // v6.44 诊断：把「哪个成就」与「记到了哪个座位」拆成两条独立打点，文本日志就能还原。
@@ -306,9 +318,19 @@ const graph = g
                     },
                     () => {
                       f.changeAchievementProgressTally(p, achId, achDelta)
-                      f.sendSignalToClientScript('tetris_ach_toast', p, achId)
+                      // v6.59：同座位分支——记账后复查，只有刚好达成才推卡。
+                      f.doubleBranch(
+                        f.queryIfAchievementIsCompleted(p, achId),
+                        () => {
+                          f.sendSignalToClientScript('tetris_ach_toast', p, achId)
+                          f.printString('ach-single-done-now')
+                          f.printString('toast-single')
+                        },
+                        () => {
+                          f.printString('ach-single-progress')
+                        }
+                      )
                       f.printString('ach-single')
-                      f.printString('toast-single')
                     }
                   )
                 })

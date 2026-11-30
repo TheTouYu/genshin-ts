@@ -1,6 +1,6 @@
 # v6.51 交付说明（2026-11-30 晚 · 试玩反馈 3 条）
 
-> 状态：**已于 2026-11-30 22:19 部署到真实地图 `1073741834`**（部署后 SHA `d10093142eebba05`；22:25 地图被编辑器/游戏回写为 `ff40813b913d4bda`，逐项比对 main/模块内容一致、仅版本戳缺 `日期+sha`；Save 与 Temp 一致，`check-modules` DIFF 0；部署记录见 `docs/retro-v651-20261130.md`）。**真机行为仍未验**。
+> 状态：**已于 2026-11-30 23:43 部署 v6.59**（`47e3a2ec39c54d4f`，Save=Temp，`check-modules` DIFF 0）。此前 22:19 部署 v6.51（`d1009314`）、22:25 地图被编辑器/游戏回写为 `ff40813b`（内容一致、仅版本戳缺 `日期+sha`）。**v6.59 的真机行为仍未验**。
 > 证据层级：无头 `272/272`（`tpl_contract` 仍是 Windows `ls` 环境红）＋ 模拟器 2400×1080 四态出
 > 图 `docs/shots/probe-take-fix7/skill-1x.png`。
 
@@ -16,6 +16,20 @@
 `core_skills_rules_test` 281/281、全量 `37/38 files green`；模拟器 `sync-v730` 读数：施放后环/水位同时
 0→0.0167→0.0333→0.05→0.2667，cd 保持 0.2667，状态「冷却 7 · 蓄能 27%」；F9 两次到 60 打 `full=true`。
 
+## v6.59 增量（同日晚 23:4x，用户试玩反馈 2 条）
+
+| # | 要求 | 改动 |
+| --- | --- | --- |
+| 1 | 「积少成多」仍反复弹出 | 根因：v6.51 的闸门只在**记账前**查一次完成，只挡「已完成之后」的增量；**完成那一局里第 1..9 行每笔仍会推一张卡**。改为「记账后再查一次」：`tally` → `queryIfAchievementIsCompleted` → 刚达成才推卡（`ach-done-now`），未达成只记账（`ach-progress-only`）。日志铁证：23:08 一局 4 次 `ach sent id=3` 全部紧跟 `toast show id=3`、全日志 0 条 `ach-done-skip` |
+| 2 | 主页「俄罗斯方块」改「方块大战」 | `main.lua` 两处 `topBanner`、`view_title.lua` 的 `bigDefault`、`flow_test.lua` 夹具；成就「极致成就」名仍由编辑器成就页配置 |
+
+验证：`graph` 重编 `--noinject` exit 0，IR 断言 `queries=4 branches=4 changes=2 toasts=4 skip=2 doneNow=2 progress=2`、节点 **124**（<2000）；
+无头全量 `37/38 files green`（唯一红仍是 `tpl_contract` 的 Windows `ls`）。
+
+部署：23:43 干跑 `CANDIDATE PASS`（`beforeSha ff40813b913d4bda` → `candidateSha 47e3a2ec39c54d4f`，changed 3：`main_1/main_2/view_title`）→ `--write` READBACK PASS
+（`afterSha 47e3a2ec39c54d4f`，registry 44 / external 44）→ Save=Temp=`47B029D9…`（1,972,404 B）→ `check-modules` **DIFF 0**；
+地图里已能读到 `ach-done-now` / `ach-progress-only` / `ach-single-done-now` 与 6 处「方块大战」。
+
 ## 改了什么
 
 | # | 反馈 | 改动 | 关键位置 |
@@ -24,7 +38,7 @@
 | ① 附 | 外环口径 | **v6.58 起充能角色统一按能量**（就绪/代打/冷却都是 `enRatio`），与满能量同一口径；非充能角色仍「代打环 = 剩余时间、冷却环 = 剩余冷却」。能量比例同时由圆内水位承担。代打态轨道色压暗（`(120,96,140)`），0% 与 100% 一眼可分 | `view_skill.lua` 1187-1209 |
 | ① 附 | 冷却中满能量文案 | 冷却里不能施放，就不说「可释放」：PC「冷却 x 秒 · 能量已满」/ 手机「冷却 x · 蓄能已满」 | `copy.lua`、`view_skill.lua` |
 | ② | 移动端「回主页」点一次变长（PC 正常） | 根因不是按钮变宽，是**移动端遗留结算键 `act.home`（208×64）叠到导航键（116×56）同一位置**：`U.reapply` 只跑 `applyButtons` 不跑 `parkActs`，而首按改键名正好只调 `reapply`。修法：按钮建时记 `group`（p/n/a），`applyButtons` 按组查表不再跨组合并 byId；`reapply` 末尾补 `parkActs` | `ui.lua` `makeBtn`/`applyButtons`/`U.reapply`；回归用例 `tests-lua/home_act_overlay_test.lua` |
-| ③ | 成就反复被触发（积少成多） | 服务端图在 `changeAchievementProgressTally` **之前**先 `queryIfAchievementIsCompleted`：已完成 → 只打 `ach-done-skip`，不记账也不推卡；未完成 → 记账 + 推卡。跨局/换脚本实例都成立（客户端 10 行封顶只保首次那局的降噪） | `examples/tetris-settle/src/graph.ts` 座位分支与单人分支 |
+| ③ | 成就反复被触发（积少成多） | 见「v6.59 增量」：v6.51 的**记账前**闸门不足以挡住完成局里的 1..9 行，v6.59 改成**记账后**再查一次、刚达成才推卡 | `examples/tetris-settle/src/graph.ts` 座位分支与单人分支 |
 
 ## 验证到哪一层
 
@@ -42,8 +56,8 @@
 2.5 **技能阈值**：F9 按两次就应报满（60 点），第三次是空操作；施放后能量清零。
 3. **②** 手机对局屏点一次「回主页」：胶囊宽度必须与「说明」一致（≈116×56），键名变「再按一次」；
    再点一次回标题页。若再变长，按 F8 把 `ctl <id> px= py= w= h=` 发回来。
-4. **③** 已拿过「积少成多」之后再消 10 行：**不应再弹卡**；日志里同一 `ach3` 只应出现一次 `toast-who`，
-   之后每次消行是 `ach-done-skip`。
+4. **③** 已拿过「积少成多」之后再消 10 行：**不应再弹卡**（日志 `ach-done-skip`）；进度未满的局里，卡只在**刚好做满那一行**弹一次
+   （日志 `ach-done-now`），中间每行是 `ach-progress-only`。若仍在同一局里连弹，说明「记账后同拍读值」在引擎里返回旧值，需改级别变量镜像方案。
 
 ## 已知未闭合
 

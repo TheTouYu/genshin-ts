@@ -80,7 +80,7 @@ A.register {
       { key = 'titleCard', layer = 'card', tpl = 'cell', name = 'titleCard',
         pos = { 0, 0 }, size = { 900, 400 }, color = 0xFFF7FAFF },
       { key = 'titleText', layer = 'card', tpl = 'stext', name = 'titleText',
-        pos = { 0, 40 }, size = { 600, 60 }, text = '俄罗斯方块', font = 44 },
+        pos = { 0, 40 }, size = { 600, 60 }, text = '方块大战', font = 44 },
     }
   end,
 }

@@ -2188,7 +2188,7 @@ local function demoLoopReset()
   renderPiece()
   introT, introFont, introPulse = 0, 26, 22
   setText(hint, '键盘操作')
-  setText(topBanner, '俄罗斯方块')
+  setText(topBanner, '方块大战')
   setText(botBanner, CFG.copyOf('title', IS_MOBILE))
   pcall(buildMenuCards)                 -- v2.1 ②：回标题屏重建卡片（exitToMenu 后/演出循环复位）
   -- v3.5 ④：回标题屏同样下架 HUD 实例（含横幅/下一个；标题页只看展台）
@@ -6111,7 +6111,7 @@ function OnStart()
   tryCall(hud, 'SetVisible', true)
   tryCall(title, 'SetVisible', false)
   setText(hint, '键盘操作')
-  setText(topBanner, '俄罗斯方块')
+  setText(topBanner, '方块大战')
   -- v2.1 ②：大视觉卡片承载模式选择；botBanner 呼吸提示改短句+H 说明入口
   setText(botBanner, CFG.copyOf('title', IS_MOBILE))
   local okCards, errCards = pcall(buildMenuCards)
