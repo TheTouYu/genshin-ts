@@ -1134,7 +1134,7 @@ M.new = function(spec)
     -- 素材的暗部本来就是透出盘面的，只画奶油实块，留白自然成窗。
     -- 对比度：徽记始终比盘面亮一档（下限 0.62），否则中低蓄能糊成一片。
     local embCol = mix(glyphCol, COL.white, 0.35 + 0.35 * enRatio)
-    local gw, gh = d * 0.84, d * 0.76
+    local gw, gh = d * 0.66, d * 0.60
     local cellW, cellH = gw / 58, gh / 51
     local gcY = by + 0.005 * d
     for i = 1, #M.EMBR do
