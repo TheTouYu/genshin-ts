@@ -565,18 +565,26 @@ M.new = function(spec)
     end
     function S.restore()
       if not snap then return false end
+      local n = 0
       for i = 1, #names do
-        local n = names[i]
-        local v = snap[n] or ''
-        local box = boxOf and boxOf(n)
-        if box then setText(box, v) end
-        -- 真机 textbox 份与实例份是两套对象，setText 只在**名字对得上**时才镜像；
-        -- 模拟器里 textbox 根本不在 root 下（boxOf 返回 nil）⇒ 必须直接写实例份兜底。
-        local inst = instOf and instOf(n)
-        if inst then pcall(function() inst.text = v end) end
+        local nm = names[i]
+        local v = snap[nm] or ''
+        -- 只写回「快照里有值」的项：账本没记过、或记的就是空串时**不写**。
+        -- 反例（2026-12-01 同族审计抓到）：holdLab 的「暂存」是构建期直写实例
+        -- （main.lua 的 HUD_INST.holdLab.text='暂存'），不走 setText ⇒ 账本无值；
+        -- 若这里写 ''，浮层一开一关就把标签抹掉。空值本来就不用恢复（清屏已经清过）。
+        if v ~= '' then
+          local box = boxOf and boxOf(nm)
+          if box then setText(box, v) end
+          -- 真机 textbox 份与实例份是两套对象，setText 只在**名字对得上**时才镜像；
+          -- 模拟器里 textbox 根本不在 root 下（boxOf 返回 nil）⇒ 必须直接写实例份兜底。
+          local inst = instOf and instOf(nm)
+          if inst then pcall(function() inst.text = v end) end
+          n = n + 1
+        end
       end
       snap = nil
-      return true
+      return n
     end
     function S.has() return snap ~= nil end
     return S

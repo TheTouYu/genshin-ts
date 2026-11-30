@@ -142,7 +142,7 @@ P8set(P8boxes.botBanner, 'P1：… ｜ P2：…')
 P8snap.capture()
 for _, n in ipairs({ 'hud', 'best', 'keyA', 'botBanner' }) do P8set(P8boxes[n], '') end
 local restored = P8snap.restore()
-ok(restored == true
+ok(restored == 4
   and P8insts.hud.text == '得分 20'
   and P8insts.best.text == '最高 18'
   and P8insts.keyA.text == 'P1：A D 移动 · W 旋转'
@@ -150,13 +150,19 @@ ok(restored == true
   'P8.2 关页后四条文本全部按快照写回（实例份可见值）',
   tostring(P8insts.keyA.text))
 ok(P8snap.restore() == false, 'P8.3 无快照时 restore 返回 false（不误写）')
--- 空串也属于有效快照：某行本来就是空的，恢复后不能变成残留旧值
-P8set(P8boxes.keyA, '')
-P8snap.capture()
-P8set(P8boxes.keyA, '残留旧值')
-P8snap.restore()
-ok(P8insts.keyA.text == '', 'P8.4 快照为空串时恢复为空串，不是跳过')
--- 影子账本没有记录（从未写过）⇒ 快照是空串，restore 写空，不能编造旧值
+-- 空串不算「有值」：restore 跳过（避免抹掉非 setText 来源的标签，如同族审计抓到的 holdLab）
+local emptyOnly = P.textSnapshot({ 'keyA' },
+  function() return P8boxes.keyA end,
+  function() return P8insts.keyA end,
+  P8set,
+  function(n) return P8vals[n] end)
+P8vals.keyA = ''
+emptyOnly.capture()
+P8insts.keyA.text = '实例里直写的标签'
+local wroteEmpty = emptyOnly.restore()
+ok(wroteEmpty == 0 and P8insts.keyA.text == '实例里直写的标签',
+  'P8.4 空串快照被跳过：不写 textbox、不抹实例里直写的标签', tostring(wroteEmpty))
+-- 影子账本没有记录（从未写过）⇒ 快照是空串，restore 不写，不能编造、也不能抹掉现值
 local noRec = P.textSnapshot({ 'hud' },
   function() return P8boxes.hud end,
   function() return P8insts.hud end,
@@ -164,9 +170,9 @@ local noRec = P.textSnapshot({ 'hud' },
   function() return nil end)
 P8boxes.hud.text = '控件上的残留'
 noRec.capture()
-P8set(P8boxes.hud, '现值')
-noRec.restore()
-ok(P8insts.hud.text == '', 'P8.5 账本没记过 ⇒ 快照为空串，restore 不编造旧值')
+P8insts.hud.text = '现值'
+local wroteNoRec = noRec.restore()
+ok(wroteNoRec == 0 and P8insts.hud.text == '现值', 'P8.5 账本没记过 ⇒ 不写回，不编造旧值')
 -- textbox 不在 root 下（模拟器形态：boxOf 全 nil）时，restore 必须直接写实例份
 local instOnly = P.textSnapshot({ 'keyB' },
   function() return nil end,
@@ -176,8 +182,8 @@ local instOnly = P.textSnapshot({ 'keyB' },
 P8vals.keyB = 'P2：… 技能'
 instOnly.capture()
 P8insts.keyB.text = ''
-instOnly.restore()
-ok(P8insts.keyB.text == 'P2：… 技能', 'P8.6 textbox 缺失时 restore 直接写实例份')
+local wroteInst = instOnly.restore()
+ok(wroteInst == 1 and P8insts.keyB.text == 'P2：… 技能', 'P8.6 textbox 缺失时 restore 直接写实例份')
 
 print(string.format('\n== platform_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

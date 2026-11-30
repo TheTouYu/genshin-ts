@@ -2454,7 +2454,7 @@ FN.syncStage = function()
     -- 先按快照写回（一次性文本），再让每帧写手覆盖成最新值（比分/倒计时）。
     if FN.textSnap then
       local _, didR = pcall(FN.textSnap.restore)
-      if didR then print('textsnap restore n=' .. tostring(#HUD_TEXT)) end
+      if didR and didR > 0 then print('textsnap restore n=' .. tostring(didR)) end
     end
     if guideStage == 0 and buildMenuCards then pcall(buildMenuCards) end
     if renderHud then pcall(renderHud) end
@@ -2989,7 +2989,7 @@ FN.layoutDual = function()
     -- 真机 SetVisible 对实例不可靠，见 D581）。
     tryCall(HUD_INST.holdLab, 'SetAnchoredPosition', 0, -4000)
     tryCall(HUD_INST.holdLab, 'SetVisible', true)
-    pcall(function() HUD_INST.holdLab.text = '暂存' end)
+    pcall(function() HUD_INST.holdLab.text = '暂存'; TEXT_LAST.holdLab = '暂存' end)
     trySet(HUD_INST.holdLab, 'fontSize', 22)
     trySet(HUD_INST.holdLab, 'horizontalAlignment', 'Middle')
     trySet(HUD_INST.holdLab, 'verticalAlignment', 'Middle')
