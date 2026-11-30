@@ -78,7 +78,7 @@ end
 print('== C. 三态读数 ==')
 do
   local ready = build('pc')
-  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmbPostL')) and parked(get(ready, 'skRingFill'))
+  ok(get(ready, 'skBtnT').text == '' and not parked(get(ready, 'skEmb1')) and parked(get(ready, 'skRingFill'))
     and not parked(get(ready, 'skGlow1')) and get(ready, 'skStatus').text == '所闻遍计 · 就绪'
     and get(ready, 'skBarFill').size[1] == 116 and get(ready, 'skKeyKT').text == 'Z',
     'C1 就绪：徽记在、外圈环收起、发光在、状态行「所闻遍计 · 就绪」、状态条满格、徽标 Z')
@@ -89,7 +89,7 @@ do
   end
   local cd = build('pc', nil, nil, { state = 'cd', cdLeft = 9, cdTotal = 18 })
   ok(get(cd, 'skBtnT').text == '9.0' and math.abs(fillOf(cd, 'skRingFill') - 0.5) < 0.01
-    and not parked(get(cd, 'skDisc')) and parked(get(cd, 'skEmbPostL')) and parked(get(cd, 'skGlow1'))
+    and not parked(get(cd, 'skDisc')) and parked(get(cd, 'skEmb1')) and parked(get(cd, 'skGlow1'))
     and get(cd, 'skStatus').text == '所闻遍计 · 冷却 9.0 秒'
     and math.floor(get(cd, 'skBarFill').size[1] + 0.5) == 58,
     'C2 冷却 9/18：数字 9.0、圆环填充 50%、暗盘在、徽记与发光收起、状态行与状态条同步')
