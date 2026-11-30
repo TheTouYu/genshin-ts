@@ -128,7 +128,11 @@ end
 
 ### 3.1 浮层关闭后「文字全没了」（2026-12-01 真机）
 
-症状：说明页开→关，准备屏键位卡/中缝提示/底栏全空。机制：`hideAll` 每帧清文本，关页后只有每帧重写的项回来，一次性写入的没人重写；实例 `.text` 读不回，不能当快照源。做法：写时记影子账本 `TEXT_LAST[name]`，`platform.textSnapshot` 在 hide 前 `capture`、unhide 后 `restore`（先 textbox 再实例），**只写非空项**（空快照会抹掉构建期直写实例的常量标签，如 `holdLab='暂存'`），值归快照、位置归 stage 机。判据：探针三态读 `keyA`/`topBanner` 非空；日志 `textlayer hidden=true` → `textsnap restore n=…` → `false`。同族：`resize` 后实例横幅 y 仍是旧画布值 → 底栏滑进棋盘，`layout()` 里按新画布重算锚点。
+症状：说明页开→关，准备屏键位卡/中缝提示/底栏全空。机制：`hideAll` 每帧清文本，关页后只有每帧重写的项回来，一次性写入的没人重写。
+**不要用「账本 + 回放」补**：实例 `.text` 读不回，账本必漏构建期直写实例的常量（`holdLab='暂存'`），还会复活过期文案（「四消 +800」）。
+本质做法：**浮层只遮挡**——把 HUD 文字节点整体挪出画布（`platform.P.positionPark(-4000)` 的 `park(items)/restore()/reset()/forget(prefix)`，坐标读写 `anchoredPositionX/Y` 属性），关页按原坐标归位，**文本值一个字节都不改**。归位只在 `guideStage==1` 跑；标题页走 `reset()`，否则对局坐标写回标题页会冒出一排 HUD。
+判据：四组开关探针 `text=none pos=none`、开页期间 `y<=-3000`、日志 `textpark restore n=23`。
+同族：`resize` 后实例横幅 y 仍是旧画布值 → 底栏滑进棋盘，`layout()` 里按新画布重算锚点。
 
 ## 4. 成员表用「固定槽 + 数字 for」
 

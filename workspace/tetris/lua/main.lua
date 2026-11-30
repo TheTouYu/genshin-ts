@@ -459,10 +459,6 @@ local WIDGETS = UI.new({
 })
 local noteFail, trySet, tryCall, addCursor = WIDGETS.noteFail, WIDGETS.trySet, WIDGETS.tryCall, WIDGETS.addCursor
 local find, setTextRaw, applyStyle = WIDGETS.find, WIDGETS.setText, WIDGETS.applyStyle
--- v6.60：HUD 文本的**影子账本**（写时记、浮层关页时按它还原）。
--- 为什么不用读回：模拟器/真机的 TextBox 实例 `.text` 读回不可靠（实测读到 nil 或空），
--- 而关页后一次性文本没人重写 ⇒ 只能记住"最后一次写进去的值"。
-local TEXT_LAST = {}
 -- v6.27：全屏铺满（拉伸锚点）与背景外缘判据都走框架层，别在游戏侧再写第二份数学
 local VNODE_M = loadModule('view_node')   -- 只要 M.rectAABB / M.lintCover（纯函数，不建实例）
 -- v3.5 ①：HUD 常量文字的**实例份兜底**（层序铁律：服务端 textbox 永远在运行时实例之下）
@@ -498,8 +494,6 @@ local function setText(ctl, value)
   -- 修法：就地算**当下**的浮层状态（overlayLive，与 syncStage 共用同一份判定，不复制条件）。
   if not FN.textForce and overlayLive() then return end
   setTextRaw(ctl, value)
-  local nm = ctl and ctl.name
-  if nm then TEXT_LAST[nm] = value end
   local inst = ctl and ctl.name and HUD_INST[ctl.name]
   if inst and inst ~= ctl then pcall(function() inst.text = value end) end
 end
@@ -2430,31 +2424,22 @@ FN.syncStage = function()
   if hide ~= FN.textLayerHidden then print('textlayer hidden=' .. tostring(hide) .. ' guide=' .. tostring(guideStage)) end
   FN.textLayerHidden = hide and true or false
   if hide then
-    -- v6.60（用户 2026-12-01 图三）：清屏前先抓一份快照——准备态的键位卡/中缝提示/底栏是
-    -- **一次性写入**，关页后没有每帧重写，只清不补就是永久空白（真机日志 9336→9352 已复现）。
-    if not FN.textLayerWasHidden and FN.textSnap then
-      pcall(FN.textSnap.capture)
-    end
-    -- 每轮都清（不是只在翻转时）：标题页常驻提示是**每帧重写**的（showPersistTip/renderHud），
-    -- 清一次会被下一帧写回来 —— 这是「清了但还在」的原因。
-    -- 每轮都清（不是只在翻转时）：常驻提示是每帧重写的，清一次会被下一帧写回来。
-    -- 名单只走 HUD_TEXT（单源）：textbox 份 → setText('')；实例份 → 直接写 .text
-    -- （setTextRaw 走 textbox 通道，对实例不生效；实测残留在底部那行就是 ibotBanner）。
-    FN.textForce = true
-    for _, t in ipairs(HUD_TEXT) do
-      if t[3] then
-        local box = HUD_TEXT.boxOf(t[1])
-        if box then setText(box, '') end
-      end
-      local inst = HUD_INST and HUD_INST[t[1]]
-      if inst then pcall(function() inst.text = '' end) end
-    end
-    FN.textForce = false
+    -- v6.62：浮层只遮挡——把文字层挪出画布，**不碰文本值**。
+    -- 旧实现每帧清空再靠账本回放，丢了直写常量、还会复活过期文案（用户 2026-12-01 追问同族问题）。
+    if FN.textPark then pcall(FN.textPark.park, FN.textParkItems()) end
   elseif FN.textLayerWasHidden then
-    -- 先按快照写回（一次性文本），再让每帧写手覆盖成最新值（比分/倒计时）。
-    if FN.textSnap then
-      local _, didR = pcall(FN.textSnap.restore)
-      if didR and didR > 0 then print('textsnap restore n=' .. tostring(didR)) end
+    -- v6.62：只有对局/准备屏（guideStage==1）才把文字层归位。
+    -- 回标题屏时 HUD 本来就该被 demoLoopReset 的 hideAll 收走（y=-4000），
+    -- 若这时把对局期坐标写回去，标题页会重新冒出一排 HUD 文字。
+    if guideStage ~= 1 then
+      if FN.textPark then pcall(FN.textPark.reset) end
+    else
+      local n = 0
+      if FN.textPark then
+        local okR, r = pcall(FN.textPark.restore)
+        if okR and type(r) == 'number' then n = r end
+      end
+      if n > 0 then print('textpark restore n=' .. tostring(n)) end
     end
     if guideStage == 0 and buildMenuCards then pcall(buildMenuCards) end
     if renderHud then pcall(renderHud) end
@@ -2989,7 +2974,7 @@ FN.layoutDual = function()
     -- 真机 SetVisible 对实例不可靠，见 D581）。
     tryCall(HUD_INST.holdLab, 'SetAnchoredPosition', 0, -4000)
     tryCall(HUD_INST.holdLab, 'SetVisible', true)
-    pcall(function() HUD_INST.holdLab.text = '暂存'; TEXT_LAST.holdLab = '暂存' end)
+    pcall(function() HUD_INST.holdLab.text = '暂存' end)
     trySet(HUD_INST.holdLab, 'fontSize', 22)
     trySet(HUD_INST.holdLab, 'horizontalAlignment', 'Middle')
     trySet(HUD_INST.holdLab, 'verticalAlignment', 'Middle')
@@ -3036,6 +3021,36 @@ HUD_TEXT.boxOf = function(name)
   local ok, c = pcall(findIn, root, { name })
   if ok then return c end
   return nil
+end
+-- v6.62：浮层遮挡层 = 把文字**挪走**，不改内容（理由见 platform.P.positionPark 的注释）。
+-- 文本值从头到尾不被改写 ⇒ 一次性写入的准备屏键位卡、构建期直写的常量标签、
+-- 正在播的提示都不会丢，也不会在关页时复活过期文案。
+FN.posOfCtl = function(ctl)
+  if not ctl or not PT then return nil end
+  return PT.get(ctl, 'anchoredPositionX'), PT.get(ctl, 'anchoredPositionY')
+end
+FN.textParkItems = function()
+  local items = {}
+  for _, t in ipairs(HUD_TEXT) do
+    local nm = t[1]
+    local box = HUD_TEXT.boxOf(nm)
+    if box then
+      items[#items + 1] = {
+        key = 'b:' .. nm,
+        get = function() return FN.posOfCtl(box) end,
+        set = function(x, y) tryCall(box, 'SetAnchoredPosition', x, y) end,
+      }
+    end
+    local inst = HUD_INST and HUD_INST[nm]
+    if inst then
+      items[#items + 1] = {
+        key = 'i:' .. nm,
+        get = function() return FN.posOfCtl(inst) end,
+        set = function(x, y) tryCall(inst, 'SetAnchoredPosition', x, y) end,
+      }
+    end
+  end
+  return items
 end
 HUD_INST.build = function()
   if not TEMPLATES.stext then TEMPLATES.stext = probeSettleTextbox() end
@@ -3134,6 +3149,12 @@ FN.repositionBanners = function()
   local hh = (CANVAS_H or 720) / 2
   tryCall(HUD_INST.topBanner, 'SetAnchoredPosition', 0, hh - UX(36))
   tryCall(HUD_INST.botBanner, 'SetAnchoredPosition', 0, -(hh - UX(28)))
+  -- v6.62：浮层开着时 layout 可能重摆横幅——新坐标就是关页后的归位点，先作废旧账再挪走。
+  if FN.textPark and FN.textLayerHidden then
+    pcall(FN.textPark.forget, 'b:topBanner') pcall(FN.textPark.forget, 'i:topBanner')
+    pcall(FN.textPark.forget, 'b:botBanner') pcall(FN.textPark.forget, 'i:botBanner')
+    pcall(FN.textPark.park, FN.textParkItems(), true)
+  end
 end
 
 -- v2.6 ①：按模式生成常驻提示并显示（20 号次文字色，单行不动）
@@ -5915,15 +5936,10 @@ function OnStart()
   -- v6：装配引擎适配层与渲染协调器（platform 是唯一直接调 game.* 的地方）
   if PLATFORM_M and VIEW_LAYERS_M and RENDER_M and VIEW_BOARD_M then
     PT = PLATFORM_M.new({ game = game, root = root, templates = TPL_GUIDS })
-    -- v6.60（用户 2026-12-01 图三「点说明再退出，准备屏文字全不见」）：
-    -- 说明页打开时 syncStage 每帧清空 HUD 文本，关页后只有 renderHud 每帧重写的项能自己回来；
-    -- 准备态键位卡 / 中缝提示 / 底栏是一次性写入 ⇒ 按打开前的快照写回（值归快照，位/显归 syncStage）。
-    local hudNames = {}
-    for _, t in ipairs(HUD_TEXT) do hudNames[#hudNames + 1] = t[1] end
-    FN.textSnap = PT.textSnapshot(hudNames, HUD_TEXT.boxOf,
-      function(n) return HUD_INST[n] end,
-      function(box, v) setText(box, v) end,
-      function(n) return TEXT_LAST[n] end)   -- 读影子账本（实例 .text 读回不可靠）
+    -- v6.62（用户 2026-12-01 图三「点说明再退出，准备屏文字全不见」）：
+    -- 浮层期间把文字层整体挪出画布、关页后挪回（文本值不改）。旧实现清空+账本回放
+    -- 会丢构建期直写常量、并让过期提示复活；位置挪动没有这些副作用。
+    if PT.positionPark then FN.textPark = PT.positionPark(-4000) end
     BR = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
     VB = VIEW_BOARD_M.new({ config = VCFG })
     print('build ' .. tostring(BUILD_TAG) .. ' fp=' .. tostring(MODULE_FP) .. ' modules=' .. tostring(MODULE_N))
@@ -6821,6 +6837,11 @@ FN.pollCanvasSize = function()
   if UI4 and UI4.sync then pcall(UI4.sync, true) end
   if FN.skillHud then pcall(FN.skillHud) end
   if HUD_INST and HUD_INST.build then pcall(HUD_INST.build) end
+  -- v6.62：画布变了 ⇒ 文字层旧坐标失效；按新位置重抓一次再挪走（浮层开着时）。
+  if FN.textPark and FN.textLayerHidden then
+    pcall(FN.textPark.reset)
+    pcall(FN.textPark.park, FN.textParkItems(), true)
+  end
   if ROSTER and ROSTER.on and FN.rosterBuild then pcall(FN.rosterBuild) end
   if helpOpen then pcall(buildHelpLayer) end
 end

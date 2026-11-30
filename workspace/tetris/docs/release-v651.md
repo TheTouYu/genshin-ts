@@ -105,3 +105,18 @@
 
 **结论**：四组全 PASS，日志 `textsnap restore n=10 / 8 / 8`，`holdLab` 保持「暂存」。全量无头 `281/281`（另一套 `272/272`）、`37/38 files green`。
 同族归位：14 项里其余 13 项都经 `setText` 写、天然进账本；`toast`/结算层/标题页不在 `hideAll` 名单内，由各自生命周期管理，不受这条通路影响。
+
+## v6.62 增量（2026-12-01，浮层遮挡改为「挪走文字层」）
+
+**v6.61 第③条的「影子账本 + 快照回放」已整体删除**（`P.textSnapshot`、`TEXT_LAST`、`FN.textSnap` 均不再存在）。理由是它没触及本质：
+- 文字有四种写入者（build 期直写、startRun 一次性写、每帧 renderHud、事件提示），「只在 write 时记账」必漏一类——`holdLab` 就是被审计抓到的漏网，空快照写回反而抹掉它；
+- 回放会复活**过期瞬时文案**：局内关说明后，把「四消 +800」重新贴回底栏，而正确状态应是常驻提示 `PERSIST_TIP`。
+
+**做法**：浮层期间把 14 项 HUD 文字节点整体挪到画布外（`platform.P.positionPark(-4000)`：`park(items, force)/restore()/reset()/forget(prefix)`，坐标读写 `anchoredPositionX/Y` 属性），关页按原坐标归位；**文本值全程不改**。归位只在 `guideStage==1` 跑，标题页走 `reset()`（否则对局坐标写回标题页会冒出一排 HUD）。`resize` 时 `repositionBanners` 先 `forget` 横幅再按新画布重抓。
+
+**验证到哪一层**
+- 结构层：`platform_test` P9.1–P9.8（移出并记坐标 / 不碰文本 / 幂等 / force 重挪仍按最初坐标 / 全归位返回 3 / 未 park 返回 0 / 读不到坐标跳过 / forget 后用新坐标）**23/23**；全量无头 `37/38 files green`、`272/272`。
+- 模拟器层：`probe-overlay-audit.mjs` 五组（标题页说明、准备屏说明、准备屏角色、局内说明、局内角色）在 `pc-16-9` 与 `mobile-2400-1080` 两套画布上均 **PASS**——关页后 `text=none pos=none`，开页期间全部 `y<=-3000`，标题页关页后 `TITLE-HUD still hidden`，日志 `textpark restore n=23`。
+- 行为层（真机）：未验（游戏侧无自动跑图入口；不把核验转交用户，见根 `AGENTS.md` 新条）。
+
+**同族再检查**：14 项文本全部由位置遮蔽覆盖，与写入方式无关；`toast`/结算层/标题页不在 `hideAll` 名单，不受影响。

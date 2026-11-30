@@ -107,83 +107,47 @@ local realCtl = { fontSize = 18 }                          -- 真机 textbox：t
 local accepted = P7.acceptForTest('stext', realCtl)
 ok(accepted == true, 'P7.1 text 读不到但 fontSize 在 ⇒ 仍认作文字模板', tostring(accepted))
 
--- ===== P8 文本层快照/恢复 =====
--- 真机形态（2026-12-01 图三）：说明页打开时 syncStage 每帧清空 HUD 文本，
--- 关页后只有 renderHud 每帧重写的那几项回来；准备态键位卡/底栏/提示是一次性写入 ⇒ 永久空白。
--- 判据：浮层打开前抓快照，关页后按快照写回；只还原"值"，位置/可见性归 syncStage。
--- 读数走**影子账本**（写时记）：控件 .text 在模拟器/真机都读不回来，读控件会得到全空快照。
-local P8boxes, P8insts, P8vals = {}, {}, {}
-local function mkTextCtl(name)
-  local c = { name = name, text = '' }
-  function c:SetText(v) self.text = v end
-  return c
+-- ===== P9 浮层遮挡：把文字层移走（不改文本值）=====
+-- 旧方案「快照文本值再写回」会抹掉构建期直写实例的常量（holdLab），也会复活过期文案。
+-- 新方案只挪位置：park 移出画布、restore 按原坐标挪回，文本值从头到尾不变。
+local P9nodes = {}
+local function mkNode(key, x, y)
+  local n = { key = key, x = x, y = y, text = '原值' }
+  n.item = {
+    key = key,
+    get = function() if n.noPos then return nil end return n.x, n.y end,
+    set = function(nx, ny) n.x, n.y = nx, ny end,
+  }
+  P9nodes[key] = n
+  return n.item
 end
-for _, n in ipairs({ 'hud', 'best', 'keyA', 'keyB', 'botBanner' }) do
-  P8boxes[n] = mkTextCtl(n)
-  P8insts[n] = mkTextCtl('i' .. n)
-end
-local function P8set(box, v)
-  box.text = v
-  P8vals[box.name] = v
-  local inst = P8insts[box.name]
-  if inst then inst.text = v end
-end
-local P8snap = P.textSnapshot({ 'hud', 'best', 'keyA', 'botBanner' },
-  function(n) return P8boxes[n] end,
-  function(n) return P8insts[n] end,
-  P8set,
-  function(n) return P8vals[n] end)
-ok(type(P8snap) == 'table' and type(P8snap.capture) == 'function',
-  'P8.1 textSnapshot 返回 capture/restore 对象')
-P8set(P8boxes.hud, '得分 20')
-P8set(P8boxes.best, '最高 18')
-P8set(P8boxes.keyA, 'P1：A D 移动 · W 旋转')
-P8set(P8boxes.botBanner, 'P1：… ｜ P2：…')
-P8snap.capture()
-for _, n in ipairs({ 'hud', 'best', 'keyA', 'botBanner' }) do P8set(P8boxes[n], '') end
-local restored = P8snap.restore()
-ok(restored == 4
-  and P8insts.hud.text == '得分 20'
-  and P8insts.best.text == '最高 18'
-  and P8insts.keyA.text == 'P1：A D 移动 · W 旋转'
-  and P8insts.botBanner.text == 'P1：… ｜ P2：…',
-  'P8.2 关页后四条文本全部按快照写回（实例份可见值）',
-  tostring(P8insts.keyA.text))
-ok(P8snap.restore() == false, 'P8.3 无快照时 restore 返回 false（不误写）')
--- 空串不算「有值」：restore 跳过（避免抹掉非 setText 来源的标签，如同族审计抓到的 holdLab）
-local emptyOnly = P.textSnapshot({ 'keyA' },
-  function() return P8boxes.keyA end,
-  function() return P8insts.keyA end,
-  P8set,
-  function(n) return P8vals[n] end)
-P8vals.keyA = ''
-emptyOnly.capture()
-P8insts.keyA.text = '实例里直写的标签'
-local wroteEmpty = emptyOnly.restore()
-ok(wroteEmpty == 0 and P8insts.keyA.text == '实例里直写的标签',
-  'P8.4 空串快照被跳过：不写 textbox、不抹实例里直写的标签', tostring(wroteEmpty))
--- 影子账本没有记录（从未写过）⇒ 快照是空串，restore 不写，不能编造、也不能抹掉现值
-local noRec = P.textSnapshot({ 'hud' },
-  function() return P8boxes.hud end,
-  function() return P8insts.hud end,
-  P8set,
-  function() return nil end)
-P8boxes.hud.text = '控件上的残留'
-noRec.capture()
-P8insts.hud.text = '现值'
-local wroteNoRec = noRec.restore()
-ok(wroteNoRec == 0 and P8insts.hud.text == '现值', 'P8.5 账本没记过 ⇒ 不写回，不编造旧值')
--- textbox 不在 root 下（模拟器形态：boxOf 全 nil）时，restore 必须直接写实例份
-local instOnly = P.textSnapshot({ 'keyB' },
-  function() return nil end,
-  function() return P8insts.keyB end,
-  function() error('不该写 textbox') end,
-  function(n) return P8vals[n] end)
-P8vals.keyB = 'P2：… 技能'
-instOnly.capture()
-P8insts.keyB.text = ''
-local wroteInst = instOnly.restore()
-ok(wroteInst == 1 and P8insts.keyB.text == 'P2：… 技能', 'P8.6 textbox 缺失时 restore 直接写实例份')
+local park = P.positionPark(-4000)
+local items = { mkNode('hud', -410, 250), mkNode('holdLab', 0, -4000), mkNode('keyA', -600, -250) }
+ok(park.park(items) == 3 and P9nodes.hud.y == -4000 and P9nodes.holdLab.y == -4000,
+  'P9.1 park 把节点移到画布外，并记住原坐标')
+ok(P9nodes.holdLab.text == '原值', 'P9.2 挪位置不碰文本（构建期直写常量不会丢）')
+ok(park.park(items) == 0 and P9nodes.hud.y == -4000, 'P9.3 重复 park 幂等（未 force 不重抓/重写）')
+P9nodes.hud.x, P9nodes.hud.y = 0, 300
+ok(park.park(items, true) == 3 and P9nodes.hud.y == -4000 and P9nodes.hud.x == -410,
+  'P9.4 force 重挪后仍按最初坐标归位（不被中间移动污染）')
+local r9 = park.restore()
+ok(r9 == 3 and P9nodes.hud.x == -410 and P9nodes.hud.y == 250
+  and P9nodes.keyA.x == -600 and P9nodes.keyA.y == -250,
+  'P9.5 restore 全部归位并返回条数', tostring(r9))
+ok(park.restore() == 0, 'P9.6 未 park 过时 restore 返回 0（不误写）')
+local ghost = mkNode('ghost', 0, 0)
+P9nodes.ghost.noPos = true
+local park2 = P.positionPark(-4000)
+ok(park2.park({ ghost }, false) == 0 and P9nodes.ghost.x == 0,
+  'P9.7 读不到坐标的节点跳过，不拿 0 当坐标硬挪')
+local banner = mkNode('i:topBanner', 0, 300)
+local park3 = P.positionPark(-4000)
+park3.park({ banner })
+P9nodes['i:topBanner'].x, P9nodes['i:topBanner'].y = 0, 400
+park3.forget('i:topBanner')
+park3.park({ banner }, true)
+park3.restore()
+ok(P9nodes['i:topBanner'].y == 400, 'P9.8 forget 后按新坐标归位（resize 场景）')
 
 print(string.format('\n== platform_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

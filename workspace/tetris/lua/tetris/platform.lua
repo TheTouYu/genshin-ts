@@ -546,47 +546,65 @@ M.new = function(spec)
     return 1280, 720
   end
 
-  -- 文本层快照：浮层打开时 syncStage 会把 HUD 文本逐帧清空，而其中一部分是**一次性写入**
-  -- （准备态键位卡/中缝提示/底栏——没有每帧重写），关页后就永久空白。
-  -- 这里只负责「值」：打开前 capture、关页后 restore；位置/可见性仍归调用方。
-  -- readOf(name) 读的是调用方的**影子账本**（写时记），不读控件——模拟器与真机的
-  -- TextBox 实例 .text 读回都不可靠（实测 nil/空），读回会得到一份"全是空"的快照。
-  function P.textSnapshot(names, boxOf, instOf, setText, readOf)
-    local snap = nil
+  -- 浮层遮挡 = **把文字层移走**，不是把文字清空。
+  -- 旧实现（v6.60/v6.61）拿影子账本记住"最后一次写进去的字符串"，关页后回放。那是补丁：
+  --   ①构建期直写实例的常量（holdLab 的「暂存」）不进账本，空账本一回放就被抹掉；
+  --   ②会复活**过期**的瞬时文案（局内关说明后把「四消 +800」重新贴回底栏，而状态早已不是它）；
+  --   ③每个新的直写点都要记得补账本，同类问题必然复发。
+  -- 本质是：浮层只是遮挡，文本值从头到尾不该被改写。所以只挪位置（官方属性可读可写），
+  -- 关页后按原坐标挪回——内容、定时器、直写常量都不受影响，也就不需要账本。
+  -- items[i] = { key=..., get=function()->x,y, set=function(x,y) }（get/set 同一坐标系）。
+  function P.positionPark(parkY)
+    local saved, hidden, lastItems = {}, false, {}
     local S = {}
-    function S.capture()
-      snap = {}
-      for i = 1, #names do
-        local n = names[i]
-        local v = readOf and readOf(n)
-        snap[n] = v or ''
-      end
-      return snap
-    end
-    function S.restore()
-      if not snap then return false end
+    -- 每帧调用：第一次抓到原坐标就记住，之后只挪位（幂等，不覆盖已记的坐标）。
+    -- 传 force=true 用于「画布变了 / HUD 重建了」：节点被重建后必须重新挪一次。
+    function S.park(items, force)
+      if hidden and not force then return 0 end
+      lastItems = items or lastItems
       local n = 0
-      for i = 1, #names do
-        local nm = names[i]
-        local v = snap[nm] or ''
-        -- 只写回「快照里有值」的项：账本没记过、或记的就是空串时**不写**。
-        -- 反例（2026-12-01 同族审计抓到）：holdLab 的「暂存」是构建期直写实例
-        -- （main.lua 的 HUD_INST.holdLab.text='暂存'），不走 setText ⇒ 账本无值；
-        -- 若这里写 ''，浮层一开一关就把标签抹掉。空值本来就不用恢复（清屏已经清过）。
-        if v ~= '' then
-          local box = boxOf and boxOf(nm)
-          if box then setText(box, v) end
-          -- 真机 textbox 份与实例份是两套对象，setText 只在**名字对得上**时才镜像；
-          -- 模拟器里 textbox 根本不在 root 下（boxOf 返回 nil）⇒ 必须直接写实例份兜底。
-          local inst = instOf and instOf(nm)
-          if inst then pcall(function() inst.text = v end) end
-          n = n + 1
+      for i = 1, #lastItems do
+        local it = lastItems[i]
+        local s = saved[it.key]
+        if not s then
+          local x, y = it.get()
+          if type(x) == 'number' and type(y) == 'number' then
+            s = { x, y }
+            saved[it.key] = s
+          end
         end
+        if s then it.set(s[1], parkY) n = n + 1 end
       end
-      snap = nil
+      hidden = true
       return n
     end
-    function S.has() return snap ~= nil end
+    -- 关页后原样挪回；返回真正归位的节点数（0 = 根本没藏过）。
+    function S.restore()
+      if not hidden then return 0 end
+      local n = 0
+      for i = 1, #lastItems do
+        local it = lastItems[i]
+        local s = saved[it.key]
+        if s then it.set(s[1], s[2]) saved[it.key] = nil n = n + 1 end
+      end
+      hidden = false
+      return n
+    end
+    -- 画布变化 / HUD 重建：旧坐标失效，清账重新抓（此时节点已在当前画布的新位置上）。
+    function S.reset()
+      saved, hidden = {}, false
+      return S
+    end
+    -- 只丢指定前缀的账（例如横幅被 layout 重新摆过，要用新坐标作为归位点）。
+    function S.forget(prefix)
+      if not prefix then return S.reset() end
+      for k in pairs(saved) do
+        if tostring(k):sub(1, #prefix) == prefix then saved[k] = nil end
+      end
+      return S
+    end
+    function S.parked() return hidden end
+    function S.count() local n = 0 for _ in pairs(saved) do n = n + 1 end return n end
     return S
   end
 
