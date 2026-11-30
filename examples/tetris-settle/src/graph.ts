@@ -174,6 +174,11 @@ const graph = g
   //      2. 座位号能还原成在场的玩家实体 ⇒ 只记给他（`ach-seat`）；
   //      3. 座位号缺失 ⇒ 场上恰好 1 人才记（`ach-single`），多人时**不记账**只打 `ach-noseat`
   //         （宁可丢一次，也不错记给队友——v6.41 的房间共享被用户复测否掉两次）。
+  //    v6.51（用户 2026-11-30「有一个成就反复被触发」）：上面两条记账路径都先查
+  //    `queryIfAchievementIsCompleted(who, achId)`——已完成 ⇒ 不累计、不推 `tetris_ach_toast`，
+  //    只打 `ach-done-skip` / `ach-single-done`。累计进度是持久的，而「推卡」必须只发生在
+  //    首次达成的那一次；客户端自己的 10 行封顶只是单次脚本生命内的降噪，不能当判据。
+  //    注意用**先查后写**（tally 之后再查的读值语义无文档、无实测，读到旧值会退化成永不推卡）。
   .onSignal(Signal.tetris_ach, (evt: any, f: any) => {
     const achId = evt.params.id
     const achDelta = evt.params.delta
@@ -207,12 +212,24 @@ const graph = g
         f.doubleBranch(
           f.queryIfEntityIsOnTheField(who),
           () => {
-            f.changeAchievementProgressTally(who, achId, achDelta)
-            // v6.49 成就通知：**记完账才推**（客户端只负责画，不自己判定「我完成了」——
-            // 它不知道自己是不是第一次达成，服务端才是真相）。定向发给这个玩家自己的客户端脚本。
-            f.sendSignalToClientScript('tetris_ach_toast', who, achId)
-            f.printString('ach-seat')
-            f.printString('toast-who')
+            // v6.51 去重（用户 2026-11-30 反馈「有一个成就反复被触发」）：
+            // 进度是**累计持久**的，但 v6.49 每次收到增量都会推一张「达成」卡 ⇒ 成就完成之后，
+            // 每局前 10 次消行仍会各弹一次（客户端 10 行封顶只在单次脚本生命内有效）。
+            // 已完成 ⇒ 不累计、不推卡，只打 `ach-done-skip`。**先查后写**，不依赖「写完当拍能否读到」。
+            f.doubleBranch(
+              f.queryIfAchievementIsCompleted(who, achId),
+              () => {
+                f.printString('ach-done-skip')
+              },
+              () => {
+                f.changeAchievementProgressTally(who, achId, achDelta)
+                // v6.49 成就通知：**记完账才推**（客户端只负责画，不自己判定「我完成了」——
+                // 它不知道自己是不是第一次达成，服务端才是真相）。定向发给这个玩家自己的客户端脚本。
+                f.sendSignalToClientScript('tetris_ach_toast', who, achId)
+                f.printString('ach-seat')
+                f.printString('toast-who')
+              }
+            )
             // v6.44 诊断：把「哪个成就」与「记到了哪个座位」拆成两条独立打点，文本日志就能还原。
             // 先打成就序号（ach2..ach6 = 该篇成就表里的序号；1 是极致成就，不发）；
             // 再打座位（p5 = PC 端玩家序号 5，p1 = 移动端 1；来自 2026-11-29 18:44 日志实测）。
@@ -281,11 +298,20 @@ const graph = g
               f.equal(f.getListLength(players), 1n),
               () => {
                 f.listIterationLoop(players, (p: any) => {
-                  f.changeAchievementProgressTally(p, achId, achDelta)
-                  f.sendSignalToClientScript('tetris_ach_toast', p, achId)
+                  // v6.51：同样先查完成，已完成就不再累计/推卡（单人也走这条，避免跨局重弹）。
+                  f.doubleBranch(
+                    f.queryIfAchievementIsCompleted(p, achId),
+                    () => {
+                      f.printString('ach-single-done')
+                    },
+                    () => {
+                      f.changeAchievementProgressTally(p, achId, achDelta)
+                      f.sendSignalToClientScript('tetris_ach_toast', p, achId)
+                      f.printString('ach-single')
+                      f.printString('toast-single')
+                    }
+                  )
                 })
-                f.printString('ach-single')
-                f.printString('toast-single')
               },
               () => {
                 f.printString('ach-noseat')

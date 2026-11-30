@@ -579,6 +579,17 @@ M.COLOR = {
   text = C(255, 46, 78, 99), sub = C(255, 65, 85, 97), dim = C(255, 82, 97, 107),
   track = C(255, 44, 56, 72), chip = C(255, 226, 250, 180), badge = C(255, 40, 50, 66),
 }
+-- v6.57（用户 2026-11-30 反馈①）：外圈颜色提成模块常量，轨道/亮弧成对。
+-- 旧值 take 轨道 (226,214,208) 与亮弧 (236,186,232) 几乎同色 ⇒ 0% 和 100% 看起来一样，
+-- 用户说的"进度条没动"有一半是这个：环只剩一团粉。轨道压暗后，能量涨了才一眼可见。
+M.RING_ON = {
+  take = C(255, 236, 186, 232), cd = C(255, 150, 236, 150),
+  chg = C(255, 92, 196, 112), ready = C(255, 255, 255, 255),
+}
+M.RING_OFF = {
+  take = C(255, 120, 96, 140), cd = C(255, 30, 48, 18),
+  chg = C(255, 58, 74, 44), ready = C(255, 210, 224, 214),
+}
 
 -- 三态键面色：normal / hover（升温）/ press（压深），按技能状态分三套
 
@@ -903,13 +914,18 @@ M.new = function(spec)
       n.fill = fill
       return n
     end
-    -- 枚举取值：真机有全局 Enum；无头测试环境没有 ⇒ 回落官方枚举的顺序值（Bottom=0 / Top=2）。
-    local E = (type(Enum) == 'table') and Enum or {}
     -- 枚举取值：真机有全局 Enum（成员是数字）；模拟器/无头没有 ⇒ 回落**枚举名字符串**
     -- （模拟器的控件属性就是按名字存的：fillVerticalType='Bottom' / fillRadialType='Top'）；
     -- 传数字时模拟器认不出起点，径向填充会退化成"整圈"，实测踩过。
-    local FV_BOTTOM = (E.ImageFillVerticalType and E.ImageFillVerticalType.Bottom) or 'Bottom'
-    local FR_TOP = (E.ImageFillRadialType and E.ImageFillRadialType.Top) or 'Top'
+    -- v6.57：判据从 `type(Enum)=='table'` 改成 pcall 取值 —— 真机若把 Enum 暴露成 userdata，
+    -- 旧判据会**静默退回字符串**，SetFill* 收字符串就失败（图元不裁剪）；pcall 对表/userdata 都成立。
+    local function enumOf(tbl, member)
+      local ok, v = pcall(function() return Enum[tbl][member] end)
+      if ok then return v end
+      return nil
+    end
+    local FV_BOTTOM = enumOf('ImageFillVerticalType', 'Bottom') or 'Bottom'
+    local FR_TOP = enumOf('ImageFillRadialType', 'Top') or 'Top'
     local function text(key, x, y, w, str, font, color, align)
       return K.text { key = key, x = x, y = y, w = w, text = tostring(str or ''), font = font,
         color = color, layer = M.LAYER.text, align = align or 'Middle' }
@@ -986,9 +1002,10 @@ M.new = function(spec)
       status = string.format(short and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
       statusCol = COL.ink
     elseif st == 'cd' then
-      -- 冷却里还在攒能量（用户 2026-11-30）：状态行既报倒计时也报蓄能，**满格直接提示可释放**
+      -- 冷却里还在攒能量（用户 2026-11-30）：状态行既报倒计时也报蓄能。
+      -- v6.57：满格**不能再报「可释放」**——还在冷却就放不出来，那样写等于骗用户去按键（图二"又变回去了"）。
       if chg and full then
-        status = short and '可释放 · 按 Z' or string.format('冷却 %.1f 秒 · 已满可放', o.cdLeft or 0)
+        status = short and '冷却 %.0f · 蓄能已满' or string.format('冷却 %.1f 秒 · 能量已满', o.cdLeft or 0)
         statusCol = COL.ink
       elseif chg then
         status = short
@@ -1065,6 +1082,10 @@ M.new = function(spec)
       -- 2026-11-30 用户补要求：冷却期间**照样能攒能量**，所以要看得见水位在涨 ——
       -- 液体压成暗一档的青绿（在暗盘上仍可辨），水位线用亮青白，不加亮盘面（不然盖住倒计时数字）。
       liqCol, lineCol = C(255, 82, 156, 96), C(255, 196, 255, 226)
+    elseif st == 'take' then
+      -- v6.57：代打期间水位也要可见（AI 正在消行攒能量），所以盘面用按键底色、水用更深一档的绿。
+      discCol, glyphCol = cols[uist], COL.cream
+      liqCol, lineCol = C(255, 44, 132, 66), C(255, 236, 255, 214)
     else
       discCol, glyphCol = cols[uist], COL.cream
       liqCol, lineCol = discCol, discCol
@@ -1084,7 +1105,7 @@ M.new = function(spec)
     -- 「拿到能量微粒」的那一下（图④）：**亮绿环 + 亮绿内盘 + 三颗小四角星**，只在 flash 窗口内出现。
     -- ⚠ 直径必须 < 2×(状态行到键心的距离 64k)，否则亮绿会吃掉上一行的「可释放 · 按 Z」文字（出图实测）。
     -- 冷却里也照样攒能量（用户 2026-11-30 补要求）：水位/闪光/满格提示在 ready 与 cd 两态都生效
-    local chargeShown = chg and (st == 'ready' or st == 'cd')
+    local chargeShown = chg
     local flashOn = (chargeShown and (flash > 0 or (full and enRatio > 0.001)))
     local flashK = (chg and flash > 0) and math.min(1, flash / 0.45) or 0
     out[#out + 1] = shape('skFlash', bx, by, d + 20 * k, d + 20 * k,
@@ -1100,18 +1121,15 @@ M.new = function(spec)
     -- 键本体走工厂：胶囊（宽=高 ⇒ 正圆）+ 文字 + 热区（Enter/Exit/Down/Up/Click）。
     -- ⚠ 层序：盘面必须在**按钮之前**画，否则 cd 态会把键面倒计时数字盖住（2026-11-30 实测「3.7 不见了」）。
     --   盘面自己铺色时按钮 fill 置全透明（pill 只留形状、文字和热区照旧），这样数字压在盘面上。
-    local discOn = (chg and st == 'ready') or st == 'cd'
+    -- v6.57 用户反馈①：**水位必须在按钮文字之下**。旧顺序（按钮 → 水位）在能量满时
+    -- 把倒计时数字整块盖掉 —— 图二「没有数字」就是这么来的（水位 100% 铺满）。
+    local discOn = chg or st == 'cd'
     out[#out + 1] = shape('skDisc', bx, by, d, d, discCol, 'circle', not discOn)
-    local label, font = '', LY.f(34)
-    if st == 'take' then label, font = one(o.takeLeft), LY.f(36)
-    elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(36) end
-    push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
-      fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = COL.white,
-      layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
-      pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    local waterOn = chargeShown
     -- 水位：**一条整圆按比例垂直填充**（官方 SetFillVertical(Bottom, ratio)）——
     -- 图元被裁成"下半部分是水"，边界是一条水平弦，正是图⑦ 的水位线。
+    -- v6.57：代打态也显示（AI 消行会攒能量，这正是用户要看的"按能量比例"）；
+    -- 只有非充能角色才藏起来。
+    local waterOn = chg
     local level = by - d * 0.48 + d * 0.96 * enRatio
     out[#out + 1] = filled('skWater', bx, by, d, d, liqCol, 'circle',
       { mode = 'v', type = FV_BOTTOM, amount = enRatio }, not waterOn)
@@ -1121,6 +1139,13 @@ M.new = function(spec)
     local bob = (full and 0) or (math.sin(pulse * 2 * math.pi) * 1.2 * k)
     out[#out + 1] = shape('skWaterTop', bx, level + bob, math.max(2, halfL), 3 * k, lineCol, 'rect',
       (not waterOn) or enRatio <= 0.001)
+    local label, font = '', LY.f(34)
+    if st == 'take' then label, font = one(o.takeLeft), LY.f(36)
+    elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(36) end
+    push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
+      fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = COL.white,
+      layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
+      pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
     -- 就绪：**原版徽记**（18×15 像素拟合 + 两处图元补件）。
     local hid = (st ~= 'ready')
     -- 盘内亮环（原版那圈细白边，图⑤明显）：满格转白，其余时候跟着能量发绿
@@ -1159,22 +1184,25 @@ M.new = function(spec)
       out[#out + 1] = shape('skSpark' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
         d * 0.11, d * 0.11, COL.white, 'fourstar', not sp)
     end
-    -- 外圈进度：**官方 360° 环绕填充**（SetFillRadial360(Top, ratio)）——
-    -- 一条 ring 图元 + 填充比例就是真圆弧，不用拼点、不用切段（用户说的"用遮罩"就是这个 API）。
+    -- 外圈口径（v6.37 设计 + v6.57 复核）：
+    --   代打 = 剩余时间比例；冷却 = 剩余冷却比例；就绪且充能 = 能量比例；非充能就绪 = 满圈。
+    -- 用户 2026-11-30 反馈① 的"进度条没动"由两件事叠加：
+    --   ① 真机上 `SetFillRadial360` 没有把图元切到填充态（fillType 停在 Unused）⇒ 环恒满圈；
+    --   ② 代打期间能量水位被 `chargeShown` 关掉 ⇒ 充能完全没有可见反馈。
+    -- 所以环继续走倒计时（它本来就是"剩余时间"），能量的比例反馈交给水位（现在三态都显示）。
     local lit
     if st == 'take' then lit = frac(o.takeLeft, o.takeTotal)
     elseif st == 'cd' then lit = frac(o.cdLeft, o.cdTotal)
     elseif chg then lit = enRatio
     else lit = 1 end
     -- 什么时候不画圆环：① 非充能角色的就绪态（原版图标里没有刻度环）；
-    -- ② 充能角色满格（让位给亮环 + 四角星绕圈 + 白闪光）。
+    -- ② 充能角色满格且就绪（让位给亮环 + 四角星绕圈 + 白闪光）。
     local ringHid = (st == 'ready' and not chg) or (chg and full and st == 'ready')
     local rd = d * 1.02
-    local C_RING_OFF = C(255, 30, 48, 18)
-    local ringOff = (st == 'take') and C(255, 226, 214, 208)
-      or ((st == 'cd') and C_RING_OFF or ((chg) and C(255, 58, 74, 44) or C(255, 210, 224, 214)))
-    local C_RING_ON = (st == 'take') and C(255, 236, 186, 232)
-      or ((st == 'cd') and C(255, 150, 236, 150) or ((chg) and C(255, 92, 196, 112) or COL.white))
+    local ringOff = (st == 'take') and M.RING_OFF.take
+      or ((st == 'cd') and M.RING_OFF.cd or ((chg) and M.RING_OFF.chg or M.RING_OFF.ready))
+    local C_RING_ON = (st == 'take') and M.RING_ON.take
+      or ((st == 'cd') and M.RING_ON.cd or ((chg) and M.RING_ON.chg or M.RING_ON.ready))
     out[#out + 1] = shape('skRingTrack', bx, by, rd, rd, ringOff, 'ring', ringHid)
     -- 官方 360° 环绕填充（`SetFillRadial360(Top, ratio)`）：一条 ring + 比例 = 真圆弧。
     -- 2026-11-30 模拟器已支持（`studio/play/image-fill.js` 的 `imageFillClip` 会返回扇形 polygon，

@@ -116,13 +116,10 @@ M.new = function(spec)
       local key = mode .. ':' .. tostring(n.fill.type) .. ':' .. string.format('%.3f', amt)
       if applied.__fill ~= key then
         applied.__fill = key
-        local m
-        if mode == 'v' then m = 'SetFillVertical'
-        elseif mode == 'h' then m = 'SetFillHorizontal'
-        elseif mode == 'r90' then m = 'SetFillRadial90'
-        elseif mode == 'r180' then m = 'SetFillRadial180'
-        else m = 'SetFillRadial360' end
-        P.call(ctl, m, n.fill.type, amt)
+        -- v6.57：走 P.fill 的双通道（fillType 属性 + SetFill* 方法），不再只调方法。
+        -- 真机方法不会顺手写 fillType，只调方法的话图元停在 Unused ⇒ 整图不裁剪
+        -- （用户 2026-11-30 两图：外圈永远满、水位铺满整圆）。
+        P.fill(ctl, mode, n.fill.type, amt)
         touched = true
       end
     end

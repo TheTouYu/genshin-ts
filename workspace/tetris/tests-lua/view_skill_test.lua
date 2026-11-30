@@ -244,6 +244,47 @@ do
     'G15 默认闸门 = 60 秒（v6.45），键宽 170 常量化')
 end
 
+print('== H. v6.57 充能态：能量水位三态可见 + 外环走剩余时间（用户 2026-11-30 反馈①）==')
+do
+  local function fillOf(nodes, key)
+    local n = get(nodes, key)
+    return (n and n.fill and n.fill.amount) or -1
+  end
+  local function indexOf(nodes, key)
+    for i = 1, #nodes do if nodes[i].key == key then return i end end
+    return -1
+  end
+  local function chg(extra)
+    local o = { charge = true, energy = 40, energyMax = 100 }
+    if extra then for k, v in pairs(extra) do o[k] = v end end
+    return build('pc', nil, nil, o)
+  end
+  local r = chg()
+  ok(math.abs(fillOf(r, 'skRingFill') - 0.4) < 0.01 and math.abs(fillOf(r, 'skWater') - 0.4) < 0.01
+    and not parked(get(r, 'skWater')) and get(r, 'skStatus').text:find('蓄能 40%%') ~= nil,
+    'H1 蓄能 40%%：外环与水位同取 0.4、水位可见、状态行报 40%%')
+  -- 代打期间：能量仍在涨（AI 消行）⇒ 水位按能量画；外环保持"剩余时间"口径
+  local t = chg { state = 'take', takeLeft = 5, takeTotal = 10, tierName = '标准' }
+  ok(math.abs(fillOf(t, 'skRingFill') - 0.5) < 0.01 and math.abs(fillOf(t, 'skWater') - 0.4) < 0.01
+    and not parked(get(t, 'skWater')) and not parked(get(t, 'skWaterTop'))
+    and get(t, 'skBtnT').text == '5.0',
+    'H2 代打 5/10 且蓄能 40%%：外环 0.5（剩余时间）、水位 0.4（能量）、数字 5.0')
+  ok(indexOf(t, 'skWater') < indexOf(t, 'skBtnB') and indexOf(t, 'skWaterTop') < indexOf(t, 'skBtnB'),
+    'H3 水位画在按钮之前（按钮文字在水位之上，满能量时不盖倒计时）')
+  ok(get(t, 'skWater').color ~= get(t, 'skDisc').color, 'H4 代打态水位色与按键底色可区分（水涨看得见）')
+  local c = chg { state = 'cd', cdLeft = 9, cdTotal = 18 }
+  ok(math.abs(fillOf(c, 'skRingFill') - 0.5) < 0.01 and math.abs(fillOf(c, 'skWater') - 0.4) < 0.01
+    and get(c, 'skStatus').text:find('蓄能 40%%') ~= nil, 'H5 冷却 9/18：外环 0.5（剩余冷却）、水位按能量 0.4')
+  local cf = chg { state = 'cd', cdLeft = 9, cdTotal = 18, energy = 100 }
+  ok(get(cf, 'skStatus').text:find('可释放') == nil and get(cf, 'skStatus').text:find('已满') ~= nil
+    and math.abs(fillOf(cf, 'skRingFill') - 0.5) < 0.01,
+    'H6 冷却中满能量：环仍按剩余冷却、文案不报「可释放」而是冷却+已满（不能施放就别装成就绪）')
+  local rt = chg { state = 'take', takeLeft = 5, takeTotal = 10 }
+  ok(get(rt, 'skRingTrack').color ~= get(rt, 'skRingFill').color
+    and get(rt, 'skRingFill').color == (M.RING_ON or {}).take,
+    'H7 代打圆环用亮粉 ON 色、轨道色独立（0%% 与 100%% 一眼可分）')
+end
+
 print('')
 print(string.format('== view_skill_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end

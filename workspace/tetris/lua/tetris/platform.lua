@@ -394,6 +394,56 @@ M.new = function(spec)
     return ok
   end
 
+  -- ===== 官方控件填充（fillType + 方向 + 比例）=====
+  -- 2026-11-30 用户两图铁证：真机上外圈永远满圈、水位 16% 却铺满整圆。渲染层只调了
+  -- `SetFillRadial360(Top, amt)` / `SetFillVertical(Bottom, amt)`，而官方文档里
+  -- **`fillType` 是独立的读写字段**（Enum.ImageFillType: Unused/Horizontal/Vertical/Radial90/180/360）。
+  -- 模拟器 `scene.js` 的方法会顺手写 `fillType`，真机若不写就停在 Unused ⇒ 整图不裁。
+  -- 修法：属性通道（fillType + 方向 + fillAmount）+ 方法通道，双保险；并回读一次写日志。
+  local FILL_MODE = {
+    v    = { typeName = 'Vertical',   enumName = 'ImageFillVerticalType',   attr = 'fillVerticalType',   method = 'SetFillVertical' },
+    h    = { typeName = 'Horizontal', enumName = 'ImageFillHorizontalType', attr = 'fillHorizontalType', method = 'SetFillHorizontal' },
+    r90  = { typeName = 'Radial90',   enumName = 'ImageFillRadial90Type',   attr = 'fillRadial90Type',   method = 'SetFillRadial90' },
+    r180 = { typeName = 'Radial180',  enumName = 'ImageFillRadialType',     attr = 'fillRadialType',     method = 'SetFillRadial180' },
+    r360 = { typeName = 'Radial360',  enumName = 'ImageFillRadialType',     attr = 'fillRadialType',     method = 'SetFillRadial360' },
+  }
+  -- 文档里 Enum.ImageFillType 的声明顺序（Unused 起算）——Enum 不存在时按数值兜底
+  local FILL_TYPE_NUM = { Horizontal = 1, Vertical = 2, Radial90 = 3, Radial180 = 4, Radial360 = 5 }
+  local fillSaid = {}
+
+  local function enumTry(tblName, member)
+    local ok, v = pcall(function() return Enum[tblName][member] end)
+    if ok then return v end
+    return nil
+  end
+
+  function P.fill(ctl, mode, fillType, amt)
+    if not ctl then return false end
+    local spec = FILL_MODE[mode] or FILL_MODE.v
+    amt = tonumber(amt) or 0
+    if amt < 0 then amt = 0 elseif amt > 1 then amt = 1 end
+    -- ① 起点：字符串 → 枚举（真机方法严格收枚举；模拟器两种都收）
+    if type(fillType) == 'string' then
+      local ev = enumTry(spec.enumName, fillType)
+      if ev ~= nil then fillType = ev end
+    end
+    -- ② 先切 fillType（关键：真机 SetFill* 只设"起点 + 比例"，不把图元切到 Filled）
+    local ft = enumTry('ImageFillType', spec.typeName)
+    P.set(ctl, 'fillType', (ft ~= nil) and ft or FILL_TYPE_NUM[spec.typeName])
+    -- ③ 起点与比例（属性通道：方法失败也有救）
+    P.set(ctl, spec.attr, fillType)
+    P.set(ctl, 'fillAmount', amt)
+    -- ④ 方法通道（官方文档主用法；模拟器只认这个）
+    P.call(ctl, spec.method, fillType, amt)
+    -- ⑤ 回读自证：每种 mode 只打一次 —— 真机日志里直接看 fill 是否吃进去
+    if not fillSaid[mode] then
+      fillSaid[mode] = true
+      P.log(string.format('fill %s type=%s ft=%s amt=%s', tostring(mode), tostring(fillType),
+        tostring(P.get(ctl, 'fillType')), tostring(P.get(ctl, 'fillAmount'))))
+    end
+    return true
+  end
+
   -- 图元贴图（引擎内置六类）：MS.addShape 走的就是这条路。
   -- 胶囊的左右半圆靠 circle 图元，不做这一步就只能拿到矩形（圆角丢失）。
   local IMAGE_PRIMITIVES = { rect = 100001, circle = 100002, triangle = 100003,

@@ -743,7 +743,7 @@ M.new = function(spec)
   local function makeBtn(def, w, h, fs, group)
     local id = def.id
     local gp = group or ''
-    local b = { id = id, act = def.act, w = w, h = h, rep = def.rep, fs = fs, label = def.label }
+    local b = { id = id, act = def.act, w = w, h = h, rep = def.rep, fs = fs, label = def.label, group = gp }
     -- 名字带分组前缀（pad/nav/act）：`home` 在帮助页与结算页各有一颗，重名会让按名锚定的
     -- 巡检抓到两个不同坐标（qa-shots 报 `phhome×2`）
     b.edge = pill('pe' .. gp .. id, w + (KIT.EDGE or 3) * 2, h + (KIT.EDGE or 3) * 2, COL.btnEdge)
@@ -967,12 +967,21 @@ M.new = function(spec)
     -- v6.14：登记表 = **本次 apply 的快照**。旧实现只在 padBuildNow 里清 ⇒ 同一颗键被登记
     -- 两次，U.dump 打出 `overlap:phone.left∩phone.left`（10 条"自己压自己"的假重叠）。
     U.regScreen(U.screen or 'play')
-    local byId = {}
-    for _, list in ipairs({ p.slots or {}, p.nav or {}, p.acts or {} }) do
-      for _, r in ipairs(list) do byId[r.id] = r end
+    -- 🔴 v6.51（用户 2026-11-30「移动端回主页点一次之后变长，PC 正常」）：
+    -- 旧实现把 slots/nav/acts **三组合并进一张 byId**，同名 id 后写覆盖先写。对局屏 plan.acts 为空，
+    -- 于是 `av.home/act.home`（208×64 的遗留结算键）拿到了 `nav.home`（116×56）的矩形，
+    -- 被 placeBtn 置 onScreen=true 叠在导航键上 —— 看起来就是「按钮变长」。PC 不建 act 键所以正常。
+    -- 规矩：**按分组各查各的**（b.group 在建键时定死），不再跨组按 id 串位。
+    local maps = { p = {}, n = {}, a = {} }
+    local function addGroup(g, list)
+      for _, r in ipairs(list or {}) do maps[g][r.id] = r end
     end
+    addGroup('p', p.slots)
+    addGroup('n', p.nav)
+    addGroup('a', p.acts)
     for _, b in ipairs(U.allBtns or {}) do
-      local r = byId[b.id]
+      local gm = maps[b.group or 'p'] or maps.p
+      local r = gm[b.id]
       if not r and b.id == 'page' then
         -- 翻页键只在帮助页出现
         for _, rr in ipairs(p.nav or {}) do if rr.id == 'page' then r = rr end end
@@ -1124,6 +1133,10 @@ M.new = function(spec)
   -- 在模拟器不分层，唯一可靠做法=**销毁重建**这两颗键，再按最后一次 plan 摆回去。
   U.reapply = function()
     if U.lastPlan then pcall(applyButtons, U.lastPlan) end
+    -- v6.51：reapply 也必须带上「结算键只允许出现在 settle 屏」这条不变量。
+    -- 首按「回主页」只走 reapply（main.homeLabel），漏掉 parkActs 就会把 208×64 的遗留结算键
+    -- 摆回屏幕（分组修好后它也不会再串到导航位，但这条收口仍要保留）。
+    if U.parkActs then pcall(U.parkActs) end
   end
   U.navRecreate = function()
     if not U.mobile then return end
