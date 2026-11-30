@@ -2,7 +2,7 @@
 
 > 状态：当前实现（**读数以本文件为准；改动后立刻更新，过期读数比没有更危险**）
 > 来源：只读实测（进程/窗口/门禁/工具自报），每条注明测量时间
-> 最近校验：2026-11-30（仅更新 `[football]`：票31节拍改造部署并结构回读通过，待用户日志试玩；共享面和别线保留原读数）
+> 最近校验：2026-11-30（仅更新 `[football]`：票32三局分析及优化候选通过、尚未部署；共享面和别线保留原读数）
 > 读法：先看 §一 找"我这条线的读数在哪" → 只读本文件里属于你那条线的分节，别改别线的
 
 ---
@@ -12,7 +12,7 @@
 | 线 id | 断点与现状读数在哪 | 本文件里属于它的分节 |
 |---|---|---|
 | `football` | [`dossiers/football-v3.md`](dossiers/football-v3.md) 文末2026-11-30节 | §三 标 `[football]` 的行 |
-| `[football]`最新状态 | [票31节拍部署](../../examples/football/evidence/cadence-20261130/deployment-manifest.json) | 物理1/15s；状态发送与root12=.18s、段长.22s；Save/Temp SHA `a9e61675…a01d6512b`；待用户开完整服务端日志验证运行时 |
+| `[football]`最新状态 | [票32完整报告](../../examples/football/evidence/session-3543-20261130/REPORT.md) | 三局643拍、238包镜像/173运动复算；实际g4、281诊断、2活动空窗；g9.8候选`0ae99f8e…d13d9ff`结构/离线通过，尚未部署；真实双址`04aa2ac9…aa9b` |
 | `sim-2d` | [`dossiers/simulator-2d.md`](dossiers/simulator-2d.md) §三/§五 | §三 标 `[sim-2d]` 的行 |
 | `gui-agi` | **已迁出**（11-26，权威仓 `TheTouYu/gui-agi`）：[`dossiers/gui-agi.md`](dossiers/gui-agi.md) §〇；本仓 `.scratch/gui-stack/STATE.md` 是冻结快照 | §二 全部、§三 标 `[gui-agi]` 的行、§五 |
 
@@ -55,6 +55,7 @@
 | `[football]` | 3523反馈修复与三处部署 | Save/Temp `5b705804…aa26ee` 1,073,422B；五图1596/240/103/312/102，255变量节点pin完整/复合0悬空/forest通过；33生产图场景＋七画布通过。旧内核14.955801Hz，dt修至1/15。PC＋手机手感/新负载待验；build/git根锁阻断，18源文件类型检查0诊断，未提交 | 2026-11-28 |
 | `[football]` | 票30部署 | 写后核验时Save/Temp SHA `dcf6c782…5757a57`（1,143,302B）；五图1603/414/103/461/108，结构通过；游戏行为待验。 状态来源`examples/football/evidence/coop-20261129/release-status.md` | 2026-11-30 |
 | `[football]` | 票31节拍降载 | build通过；候选/实际读回五图1618/414/103/461/108、40技能变量；270物理拍/100常规包（间隔2/3拍），静止心跳与即时reset/goal通过；Save/Temp SHA `a9e61675…a01d6512b`，备份见`examples/football/evidence/cadence-20261130/deployment-manifest.json`；待真机日志/手感 | 2026-11-30 |
+| `[football]` | 票32完整分析与候选 | 3543全1877记录/1645详情；三局643拍、238镜像/173运动复算通过；实际g4/281空查询。候选五图1618/401/115/459/107、g9.8；build/四图编译/结构回读/38物理场景/双席位/force/176冻结输入render通过。候选未部署、自由施力与新版行为未验，证据见session-3543-20261130/REPORT.md | 2026-11-30 |
 | `[global]` | `npm run build` / `npm run quicktest` | 未在本轮复跑（本轮只改文档） | 2026-10-24 |
 
 ## 四、机器与常驻服务

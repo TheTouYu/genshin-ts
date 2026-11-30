@@ -19,6 +19,7 @@ function literal(v) {
   if ('id' in v) return v.id
   if ('enum' in v) return v.enum
   if ('array' in v) return v.array.map(literal)
+  if (v.empty && v.type === 'Entity') return 0
   throw new Error(`Unsupported literal: ${JSON.stringify(v)}`)
 }
 
@@ -71,7 +72,7 @@ function run(key, overrides = {}, state = 1, characterPresent = true) {
     const a = (i) => input(n, i)
     switch (n.api) {
       case '复合:监听信号': return out === 3 ? key : state
-      case 'Query Entity by GUID': return a(0)
+      case 'Query Entity by GUID': assert(a(0) > 0, 'GUID=0 is not an empty entity'); return a(0)
       case 'Get Player GUID by Player ID': return a(0)
       case 'Get Node Graph Variable': return graphVars.get(a(0)) ?? 0
       case 'Get Custom Variable': return (a(0) === ballGuid ? vars : a(0)===1082130445?{fb_player1_e:1,fb_player2_e:2}:players[a(0)] ?? {})[a(1)] ?? 0

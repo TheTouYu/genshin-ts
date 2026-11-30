@@ -1,0 +1,47 @@
+{
+  "source": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\session-3543-20261130\\Save.gil",
+  "sourceSha256": "04aa2ac93cdc32b4df2f570406f4766889fd4347ac266806110afd8e0db4aa9b",
+  "output": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\session-3543-20261130\\optimized.candidate.gil",
+  "sha256": "0ae99f8e93474872d1d2222dfc67447faae672ac1c6fa681b59d9563dd13d9ff",
+  "bytes": 1145971,
+  "inputs": [
+    {
+      "id": 1073741826,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-listen.gia",
+      "sha256": "9133994ae1651362da9f2addb670672788a26f7cac5163914c083cd39f6b4fbf"
+    },
+    {
+      "id": 1073741828,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-render.gia",
+      "sha256": "ff92a61a5a552e629d5833e4a553786f9c7a21c8c83cb2af04a7e5515bbe6efd"
+    },
+    {
+      "id": 1073741835,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\zz-force-kit.gia",
+      "sha256": "b4d998f2c7ee4a7cd0555af958e855a960c62fe3a70e9829be7c98ddb6643f67"
+    },
+    {
+      "id": 1073741834,
+      "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\zz-aim-panel.gia",
+      "sha256": "8a5910c3d93331d2440ccd287ffbd11a6d266f6def60e80c7aac54b3744d8ba7"
+    }
+  ],
+  "changedRoots": [
+    5,
+    10
+  ],
+  "cadence": {
+    "physics": 0.06666666666666667,
+    "send": 0.18,
+    "render": 0.18,
+    "duration": 0.22,
+    "skillSlots": 40
+  },
+  "gravity": {
+    "observed": 4,
+    "candidate": 9.8,
+    "reason": "user intended 9.8; all three logs cached 4 from the state ball"
+  },
+  "structuralOnly": true,
+  "deployed": false
+}

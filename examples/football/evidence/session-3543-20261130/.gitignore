@@ -1,0 +1,9 @@
+*
+!.gitignore
+!REPORT.md
+!findings.json
+!playtest-summary.json
+!analysis-details.json
+!analysis-provenance.json
+!candidate-manifest.json
+!candidate-verification.json

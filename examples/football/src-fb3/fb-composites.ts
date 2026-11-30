@@ -41,7 +41,10 @@ export const fbDriveBall = g.defineComposite('fb_drive_ball', {
     const spinAbs = f._3dVectorModuloOperation(spin)
     f.doubleBranch(f.greaterThan(spinAbs, spinEps), () => {
       const axis = f._3dVectorNormalization(spin)
-      const r = f.split3dVector(f.getEntityLocationAndRotation(ball).rotate)
+      // Reuse the axis scratch slot for the Euler snapshot, then replace it with
+      // the final axis. All three inverse rotations consume the same snapshot.
+      axisV.set(f.getEntityLocationAndRotation(ball).rotate)
+      const r = f.split3dVector(axisV.value)
       const afterY = f._3dVectorRotation(f.create3dVector(0.0, f.multiplication(r.yComponent, -1.0), 0.0), axis)
       const afterX = f._3dVectorRotation(f.create3dVector(f.multiplication(r.xComponent, -1.0), 0.0, 0.0), afterY)
       axisV.set(f._3dVectorRotation(f.create3dVector(0.0, 0.0, f.multiplication(r.zComponent, -1.0)), afterX))

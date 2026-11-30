@@ -58,6 +58,9 @@ node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.
 - f22=服务端节点打印；f23=客户端Lua。text没命中Lua前缀时先查f23。
 - 参数报错还查帧内f7诊断值（frames显示diagnostic_f7）；无f22/f23错误文字不等于无节点异常。3539的GUID=0查询出现2200001，保留原码并核实实参，不泛化错误码含义。
 - f3是整秒，不是逐帧时间戳；按实际详情开窗的完整秒算频率，不能外推窗口外或声称屏幕FPS。
+- 同文件多次试玩先用onstart/实体创建/tick重置划局，再在各局内部统计；同时保存启动边界与tick连续性证据。
+- f6缺失标“不可用”并保留缺失计数；实际存在的0与未记录字段分别汇总。
+- 同次执行内重复位置/时钟读取也可能变化；复算用各实际读取值，冻结输入回放只证明公式层，不等同真实执行等价。
 - 数事件用记录/帧或成对打印语义；保留重复字符串，原始文件字符串出现次数不等于事件次数。
 - 空、0、None、nan依字段与上下文判断；对照黄金会话和真实输入输出，不能统一当缺值或统一补0。
 - uint64负整数转换用Python精确整数；JSON中的大整数不要交给JS Number/awk做数值推理。
@@ -81,6 +84,7 @@ node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.
 | 缺口 | 参考 |
 |---|---|
 | 多图协作、状态机、踢球链、Lua/多人边界与工具参数 | [workflows.md](references/workflows.md) |
+| 多局全量审计、镜像提交/运动复算、混读与回放边界 | [3543报告与复现入口](../../../examples/football/evidence/session-3543-20261130/REPORT.md) |
 | VarType/ENUM_VALUE、head/复合链、显示假象、空/0与负整数 | [encoding.md](references/encoding.md) |
 | 玩法调试0.4/0.5、死链、负载、受控实验、根因双验证 | [diagnosis.md](references/diagnosis.md) |
 

@@ -13,7 +13,7 @@ export function executeGraph(graph, world, event){
   case 'When Entity Is Created':return event.entity??world.self
   case 'When Timer Is Triggered':return out===2?event.timer:world.self
   case 'Get Self Entity':return world.self
-  case 'Query Entity by GUID':return a(0)
+  case 'Query Entity by GUID':assert(a(0)>0,'GUID=0 is not an empty entity constructor');return a(0)
   case 'Get Custom Variable':return world.vars.get(a(0))?.[a(1)]??0
   case 'Get Node Graph Variable':return graphVars.get(a(0))??0
   case 'Get Local Variable':return out===0?n.index:(locals.get(n.index)??a(0))

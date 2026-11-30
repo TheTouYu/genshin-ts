@@ -1,0 +1,33 @@
+{
+  "status": "PASS",
+  "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\session-3543-20261130\\optimized.candidate.gil",
+  "sha256": "0ae99f8e93474872d1d2222dfc67447faae672ac1c6fa681b59d9563dd13d9ff",
+  "bytes": 1145971,
+  "graphs": {
+    "loop": 1618,
+    "listen": 401,
+    "render": 115,
+    "force": 459,
+    "panel": 107
+  },
+  "executionEdges": 1233,
+  "checks": [
+    "header",
+    "guard",
+    "var-pins",
+    "refs-1073741826",
+    "refs-1073741828",
+    "refs-1073741835",
+    "refs-1073741834",
+    "kernel",
+    "roster",
+    "force",
+    "render"
+  ],
+  "physicsUnchanged": true,
+  "gravity": 9.8,
+  "preserved": "all models/transforms/mounts/other entity variables; roots outside 5/10 byte-identical",
+  "evidence": "candidate structure and offline replay only",
+  "deployed": false,
+  "gameVerified": false
+}

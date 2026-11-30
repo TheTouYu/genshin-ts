@@ -1,0 +1,42 @@
+{
+  "source": {
+    "path": "H:\\@home\\h\\genshin-ts\\examples\\football\\evidence\\session-3543-20261130\\session.gia",
+    "bytes": 31181181,
+    "sha256": "33acc575fd9ea0e357c9262c5792326b5e0e69eb8c528b10e926ed9e6ae71415"
+  },
+  "map": {
+    "path": "examples/football/evidence/session-3543-20261130/Save.gil",
+    "bytes": 1110928,
+    "sha256": "04aa2ac93cdc32b4df2f570406f4766889fd4347ac266806110afd8e0db4aa9b"
+  },
+  "records": 1877,
+  "details": 1645,
+  "boundaries": [
+    [
+      0,
+      530
+    ],
+    [
+      531,
+      1091
+    ],
+    [
+      1092,
+      1876
+    ]
+  ],
+  "scripts": {
+    "examples/football/scripts/analyze-three-playtests.py": "feedf0592348c0b831d63d641e006ee2a19449e1edc4af60de73a7ad829a7409",
+    "examples/football/scripts/summarize-three-playtests.py": "a18fb86845be1bf6eab0798cdb8194e9f87afa7b3a0d063d2ee29ce0f168cf5b",
+    "examples/football/scripts/complete-playtest-audit.py": "99e3ee980dc66c30f3bdee2477feed56eb53f577dca1210f59506dc5ddc7e2c0",
+    ".agents/skills/debug-log-investigator/scripts/gia_log.py": "940d43df1aba67916ffbcdf1265b262e3bcb5a82dfd5c65ca649486d839d3866",
+    ".agents/skills/debug-log-investigator/scripts/gia_log_query.py": "632f0ff23d314fc45a8b666e0fc0cb656db90634df11dee17f546d2b66a3f2c7"
+  },
+  "scope": "all detail frames, diagnostic f7, f6 if present; vec3 rounded by existing decoder",
+  "limits": [
+    "client f6 absent, not zero load",
+    "no free-force submission in these runs",
+    "integer f3 does not measure network latency or display FPS",
+    "frozen-input replay establishes formulas, not identical live engine execution"
+  ]
+}

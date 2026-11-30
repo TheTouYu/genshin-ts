@@ -3,7 +3,7 @@
 状态：核心结构已验证，控制流已闭合（2026-08-11 实验 1-4）
 来源：真实游戏日志文件相邻快照 + 受控实验地图（LogFormatLab 1073741881）+ 游戏面板逐节点核对（用户辅助）+ 第三方节点定义对照
 证据快照：`~/genshin-ts-evidence/debug-log/format-investigation/raw/`
-最近校验：2026-11-30（工具入口更新；不升级下文历史编码结论的证据等级）
+最近校验：2026-11-30（补3543多局划分、缺失负载与同次执行混读判据；不升级下文历史编码结论的证据等级）
 解析器：`.agents/skills/debug-log-investigator/scripts/gia_log.py`（现行记录/帧/值解码）、同目录`gia_log_query.py`（SHA索引与定点/批量查询）；原`/tmp/gia_debug_log_extract.py`、`/tmp/gia_f21_table.py`为历史原型。
 
 ## 当前查询入口（2026-11-30）
@@ -18,6 +18,15 @@ node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.
 索引保存全部记录的字节偏移、图/秒/f8元数据、f21体积及f22/f23文本，概览不解码f21参数。每次调用以源内容SHA和工具指纹验证缓存；查询前后检查源文件稳定。frames沿用原`frames_of/decode_param`，默认最多解5条并显式报告截断，批量输出各自分目录。完整窗口结论仍须覆盖该窗口全部相关记录。
 
 f21字节量不代表f6执行负载；f3仍是整秒，缺详情不能证明没执行，f22/f23字符串数不等于事件数，本机Lua不代表远端设备。索引不会代替完整节点分析。工具回归与真实样本对照入口位于技能`scripts/tests/`；[量化审查及证据范围](../maintenance/retrospective-2026-11-30-log-analysis-workflow.md)。
+
+### 多次试玩、缺失负载与读数快照（3543实证，2026-11-30）
+
+- 一个文件可含多次试玩；先交叉核对Lua onstart、监听器创建、tick/参数初始化重置，再按原rec划局。每局内部独立统计完整秒与连续tick，保留首尾未闭合事件，避免秒数重复造成假倒序或假丢包。
+- 帧内f6缺失与显式0分别记录；缺失用`available=false`/`null`表达，并报告覆盖范围。3543全部客户端详情没有f6，不能据此声称客户端零负载；这不是所有客户端日志的格式定律。
+- 同一次render的多次位置/时钟读取可能得到不同值。需要复算真实指令时，逐个匹配参与计算的实际读取；需要稳定一次决策时，先物化局部快照。冻结位置/时钟的离线回放只验证公式和该输入下的动作，不能证明与真实旧图逐指令等价，也不能将解释器访问计数换算成引擎f6/FPS。
+- 定时器长间隔先核前记录是否明确续拍，再与运动段长、期间接收包对齐，区分活动空窗与休眠后唤醒；未做关闭日志的对照时，日志扰动与引擎调度影响仍分开列待验证。
+
+证据与全量复现入口：[3543三局报告](../../examples/football/evidence/session-3543-20261130/REPORT.md)；脚本`examples/football/scripts/{analyze-three-playtests,summarize-three-playtests,complete-playtest-audit}.py`。局部节拍和次数只保留在报告，不推广为通用引擎常量。
 
 ### 帧内诊断字段（3539实证，2026-11-30）
 

@@ -1,5 +1,6 @@
 // @status: active (2026-11-29; stable session seats, independent PC follow target)
 import { InputDeviceType } from 'genshin-ts/definitions/enum'
+import { entity } from 'genshin-ts/runtime/value'
 import { KitSignal } from './signals.js'
 
 const CARRIER = 1082130445n
@@ -8,7 +9,7 @@ const CARRIER = 1082130445n
 // All three server hosts resolve the same carrier roster. Invalid seats fail closed.
 export function inputPlayer(f: any, state: any): any {
   const player = f.localVariable('entity')
-  player.set(f.queryEntityByGuid(0n))
+  player.set(new entity())
   const carrier = f.queryEntityByGuid(CARRIER)
   f.doubleBranch(f.equal(state, 1n), () => {
     player.set(f.getCustomVariable(carrier, 'fb_player1_e').asType('entity'))
@@ -48,7 +49,7 @@ export function bindPlayers(f: any, carrier: any): void {
       follow.set(second)
     }, () => {})
   }, () => {})
-  f.setCustomVariable(carrier, 'fb_follow_char', f.queryEntityByGuid(0n), false)
+  f.setCustomVariable(carrier, 'fb_follow_char', new entity(), false)
   f.doubleBranch(f.queryIfEntityIsOnTheField(follow.value), () => {
     const chars = f.getAllCharacterEntitiesOfSpecifiedPlayer(follow.value)
     f.doubleBranch(f.greaterThan(f.getListLength(chars), 0n), () => {
@@ -60,14 +61,14 @@ export function bindPlayers(f: any, carrier: any): void {
 function clearDeparted(f: any, carrier: any, name: string): void {
   f.doubleBranch(f.logicalNotOperation(f.queryIfEntityIsOnTheField(
     f.getCustomVariable(carrier, name).asType('entity'))), () => {
-    f.setCustomVariable(carrier, name, f.queryEntityByGuid(0n), false)
+    f.setCustomVariable(carrier, name, new entity(), false)
   }, () => {})
 }
 
 function bindPlayer(f: any, carrier: any, pid: bigint, playerVar: string, charVar: string): void {
   const player = f.localVariable('entity')
   player.set(f.getCustomVariable(carrier, playerVar).asType('entity'))
-  f.setCustomVariable(carrier, charVar, f.queryEntityByGuid(0n), false)
+  f.setCustomVariable(carrier, charVar, new entity(), false)
   f.doubleBranch(f.queryIfEntityIsOnTheField(player.value), () => {
     f.doubleBranch(f.logicalNotOperation(f.equal(f.getCustomVariable(player.value, 'fb_pid').asType('int'), pid)), () => {
       f.setCustomVariable(player.value, 'fb_pid', pid, false)

@@ -1,0 +1,1403 @@
+[
+  {
+    "session": 1,
+    "recRange": [
+      0,
+      530
+    ],
+    "seconds": [
+      1,
+      13
+    ],
+    "records": 459,
+    "diagnostics": 73,
+    "graphs": {
+      "1073741826": {
+        "records": 84,
+        "seconds": {
+          "1": 3,
+          "2": 6,
+          "3": 7,
+          "4": 7,
+          "5": 6,
+          "6": 7,
+          "7": 6,
+          "8": 7,
+          "9": 6,
+          "10": 7,
+          "11": 6,
+          "12": 7,
+          "13": 5
+        },
+        "interiorHz": 6.545454545454546,
+        "frameMax": 149,
+        "frameMedian": 78.0,
+        "load": 17231,
+        "loadFrames": 6305,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741828": {
+        "records": 182,
+        "seconds": {
+          "1": 3,
+          "2": 15,
+          "3": 13,
+          "4": 14,
+          "5": 13,
+          "6": 15,
+          "7": 14,
+          "8": 17,
+          "9": 15,
+          "10": 17,
+          "11": 14,
+          "12": 17,
+          "13": 15
+        },
+        "interiorHz": 14.909090909090908,
+        "frameMax": 221,
+        "frameMedian": 3.0,
+        "load": 19367,
+        "loadFrames": 9288,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741834": {
+        "records": 4,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 18,
+        "frameMedian": 15.0,
+        "load": 107,
+        "loadFrames": 49,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741835": {
+        "records": 4,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 18,
+        "frameMedian": 15.0,
+        "load": 85,
+        "loadFrames": 48,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130436": {
+        "records": 183,
+        "seconds": {
+          "1": 3,
+          "2": 15,
+          "3": 15,
+          "4": 15,
+          "5": 15,
+          "6": 15,
+          "7": 15,
+          "8": 15,
+          "9": 15,
+          "10": 15,
+          "11": 15,
+          "12": 15,
+          "13": 15
+        },
+        "interiorHz": 15,
+        "frameMax": 1192,
+        "frameMedian": 1003,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {
+          "0.06666667014360428": 183
+        },
+        "gravityReads": {
+          "4.0": 1
+        },
+        "gravityCache": {
+          "4.0": 108
+        },
+        "gravityWrites": [
+          4.0
+        ],
+        "packets": 68
+      },
+      "1082130437": {
+        "records": 1,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130438": {
+        "records": 1,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      }
+    },
+    "loadWindows": {
+      "client": {
+        "seconds": {
+          "1": [
+            0,
+            1475
+          ],
+          "2": [
+            0,
+            6835
+          ],
+          "3": [
+            0,
+            6900
+          ],
+          "4": [
+            0,
+            6835
+          ],
+          "5": [
+            0,
+            6900
+          ],
+          "6": [
+            0,
+            8857
+          ],
+          "7": [
+            0,
+            15471
+          ],
+          "8": [
+            0,
+            15243
+          ],
+          "9": [
+            0,
+            15210
+          ],
+          "10": [
+            0,
+            15468
+          ],
+          "11": [
+            0,
+            15594
+          ],
+          "12": [
+            0,
+            15618
+          ],
+          "13": [
+            0,
+            15594
+          ]
+        },
+        "measuredFrames": 0,
+        "available": false,
+        "1": null,
+        "3": null,
+        "5": null,
+        "10": null
+      },
+      "server": {
+        "seconds": {
+          "1": [
+            950,
+            406
+          ],
+          "2": [
+            2297,
+            1142
+          ],
+          "3": [
+            2544,
+            1213
+          ],
+          "4": [
+            2283,
+            1027
+          ],
+          "5": [
+            2253,
+            1135
+          ],
+          "6": [
+            2780,
+            1219
+          ],
+          "7": [
+            2895,
+            1431
+          ],
+          "8": [
+            3478,
+            1736
+          ],
+          "9": [
+            3243,
+            1652
+          ],
+          "10": [
+            3528,
+            1736
+          ],
+          "11": [
+            2905,
+            1431
+          ],
+          "12": [
+            3524,
+            1736
+          ],
+          "13": [
+            3035,
+            1525
+          ]
+        },
+        "measuredFrames": 15690,
+        "available": true,
+        "1": [
+          3528,
+          10,
+          1736
+        ],
+        "3": [
+          10249,
+          8,
+          5124
+        ],
+        "5": [
+          16678,
+          8,
+          8291
+        ],
+        "10": [
+          29433,
+          3,
+          14316
+        ]
+      }
+    },
+    "hotspots": [
+      {
+        "graph": 1073741828,
+        "head": "5002",
+        "api": "Add Uniform Basic Linear Motion Device",
+        "load": 2526
+      },
+      {
+        "graph": 1073741828,
+        "head": "5008",
+        "api": "Add Uniform Basic Rotation-Based Motion Device",
+        "load": 1264
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0102",
+        "api": "Set Custom Variable",
+        "load": 1235
+      },
+      {
+        "graph": 1073741828,
+        "head": "01",
+        "api": "复合:监听信号",
+        "load": 972
+      },
+      {
+        "graph": 1073741826,
+        "head": "e501",
+        "api": "Get Local Variable",
+        "load": 865
+      },
+      {
+        "graph": 1073741826,
+        "head": "eb01",
+        "api": "Query Entity by GUID",
+        "load": 655
+      },
+      {
+        "graph": 1073741828,
+        "head": "08",
+        "api": "Get Local Variable",
+        "load": 604
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0107",
+        "api": "Get Entity Location and Rotation",
+        "load": 568
+      },
+      {
+        "graph": 1073741828,
+        "head": "3f",
+        "api": "Get Entity Location and Rotation",
+        "load": 554
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0103",
+        "api": "Set Custom Variable",
+        "load": 516
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0106",
+        "api": "Set Custom Variable",
+        "load": 505
+      },
+      {
+        "graph": 1073741828,
+        "head": "0e",
+        "api": "Get Local Variable",
+        "load": 470
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0102",
+        "api": "Set Custom Variable",
+        "load": 469
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0103",
+        "api": "Set Custom Variable",
+        "load": 422
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0104",
+        "api": "Set Custom Variable",
+        "load": 417
+      },
+      {
+        "graph": 1073741828,
+        "head": "58",
+        "api": "Start Global Timer",
+        "load": 413
+      },
+      {
+        "graph": 1073741828,
+        "head": "19",
+        "api": "Get Custom Variable",
+        "load": 408
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0105",
+        "api": "Set Custom Variable",
+        "load": 407
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed010c",
+        "api": "Set Custom Variable",
+        "load": 403
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0105",
+        "api": "Set Custom Variable",
+        "load": 400
+      }
+    ]
+  },
+  {
+    "session": 2,
+    "recRange": [
+      531,
+      1091
+    ],
+    "seconds": [
+      1,
+      14
+    ],
+    "records": 483,
+    "diagnostics": 86,
+    "graphs": {
+      "1073741826": {
+        "records": 90,
+        "seconds": {
+          "1": 5,
+          "2": 4,
+          "3": 6,
+          "4": 7,
+          "5": 6,
+          "6": 8,
+          "7": 7,
+          "8": 6,
+          "9": 7,
+          "10": 6,
+          "11": 7,
+          "12": 7,
+          "13": 7,
+          "14": 7
+        },
+        "interiorHz": 6.5,
+        "frameMax": 149,
+        "frameMedian": 78.0,
+        "load": 17437,
+        "loadFrames": 6675,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741828": {
+        "records": 191,
+        "seconds": {
+          "2": 8,
+          "3": 14,
+          "4": 16,
+          "5": 15,
+          "6": 14,
+          "7": 15,
+          "8": 15,
+          "9": 17,
+          "10": 15,
+          "11": 16,
+          "12": 15,
+          "13": 17,
+          "14": 14
+        },
+        "interiorHz": 15.363636363636363,
+        "frameMax": 221,
+        "frameMedian": 3,
+        "load": 21778,
+        "loadFrames": 10165,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741834": {
+        "records": 7,
+        "seconds": {
+          "1": 4,
+          "6": 1,
+          "12": 1,
+          "14": 1
+        },
+        "interiorHz": 0.16666666666666666,
+        "frameMax": 18,
+        "frameMedian": 18,
+        "load": 240,
+        "loadFrames": 99,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741835": {
+        "records": 7,
+        "seconds": {
+          "1": 4,
+          "6": 1,
+          "12": 1,
+          "14": 1
+        },
+        "interiorHz": 0.16666666666666666,
+        "frameMax": 18,
+        "frameMedian": 18,
+        "load": 158,
+        "loadFrames": 97,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130436": {
+        "records": 186,
+        "seconds": {
+          "2": 8,
+          "3": 15,
+          "4": 15,
+          "5": 15,
+          "6": 15,
+          "7": 15,
+          "8": 15,
+          "9": 15,
+          "10": 15,
+          "11": 15,
+          "12": 15,
+          "13": 15,
+          "14": 13
+        },
+        "interiorHz": 15,
+        "frameMax": 1095,
+        "frameMedian": 860.0,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {
+          "0.06666667014360428": 186
+        },
+        "gravityReads": {
+          "4.0": 1
+        },
+        "gravityCache": {
+          "4.0": 111
+        },
+        "gravityWrites": [
+          4.0
+        ],
+        "packets": 69
+      },
+      "1082130437": {
+        "records": 1,
+        "seconds": {
+          "2": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130438": {
+        "records": 1,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      }
+    },
+    "loadWindows": {
+      "client": {
+        "seconds": {
+          "1": [
+            0,
+            2
+          ],
+          "2": [
+            0,
+            3708
+          ],
+          "3": [
+            0,
+            6900
+          ],
+          "4": [
+            0,
+            6900
+          ],
+          "5": [
+            0,
+            6835
+          ],
+          "6": [
+            0,
+            6626
+          ],
+          "7": [
+            0,
+            10190
+          ],
+          "8": [
+            0,
+            13098
+          ],
+          "9": [
+            0,
+            13265
+          ],
+          "10": [
+            0,
+            13268
+          ],
+          "11": [
+            0,
+            13235
+          ],
+          "12": [
+            0,
+            13371
+          ],
+          "13": [
+            0,
+            13309
+          ],
+          "14": [
+            0,
+            11657
+          ]
+        },
+        "measuredFrames": 0,
+        "available": false,
+        "1": null,
+        "3": null,
+        "5": null,
+        "10": null
+      },
+      "server": {
+        "seconds": {
+          "1": [
+            1158,
+            703
+          ],
+          "2": [
+            1629,
+            727
+          ],
+          "3": [
+            2744,
+            1327
+          ],
+          "4": [
+            2834,
+            1415
+          ],
+          "5": [
+            2287,
+            1145
+          ],
+          "6": [
+            3140,
+            1468
+          ],
+          "7": [
+            2524,
+            1248
+          ],
+          "8": [
+            3335,
+            1652
+          ],
+          "9": [
+            3500,
+            1723
+          ],
+          "10": [
+            3360,
+            1652
+          ],
+          "11": [
+            3028,
+            1502
+          ],
+          "12": [
+            3452,
+            1715
+          ],
+          "13": [
+            3514,
+            1736
+          ],
+          "14": [
+            3108,
+            1494
+          ]
+        },
+        "measuredFrames": 17036,
+        "available": true,
+        "1": [
+          3514,
+          13,
+          1736
+        ],
+        "3": [
+          10195,
+          8,
+          5027
+        ],
+        "5": [
+          16854,
+          9,
+          8328
+        ],
+        "10": [
+          30974,
+          4,
+          15256
+        ]
+      }
+    },
+    "hotspots": [
+      {
+        "graph": 1073741828,
+        "head": "5002",
+        "api": "Add Uniform Basic Linear Motion Device",
+        "load": 3173
+      },
+      {
+        "graph": 1073741828,
+        "head": "5008",
+        "api": "Add Uniform Basic Rotation-Based Motion Device",
+        "load": 1522
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0102",
+        "api": "Set Custom Variable",
+        "load": 1176
+      },
+      {
+        "graph": 1073741828,
+        "head": "01",
+        "api": "复合:监听信号",
+        "load": 966
+      },
+      {
+        "graph": 1073741826,
+        "head": "e501",
+        "api": "Get Local Variable",
+        "load": 803
+      },
+      {
+        "graph": 1073741828,
+        "head": "08",
+        "api": "Get Local Variable",
+        "load": 697
+      },
+      {
+        "graph": 1073741826,
+        "head": "eb01",
+        "api": "Query Entity by GUID",
+        "load": 686
+      },
+      {
+        "graph": 1073741828,
+        "head": "3f",
+        "api": "Get Entity Location and Rotation",
+        "load": 623
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0107",
+        "api": "Get Entity Location and Rotation",
+        "load": 595
+      },
+      {
+        "graph": 1073741828,
+        "head": "0e",
+        "api": "Get Local Variable",
+        "load": 516
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0106",
+        "api": "Set Custom Variable",
+        "load": 498
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0103",
+        "api": "Set Custom Variable",
+        "load": 488
+      },
+      {
+        "graph": 1073741828,
+        "head": "58",
+        "api": "Start Global Timer",
+        "load": 449
+      },
+      {
+        "graph": 1073741828,
+        "head": "06",
+        "api": "Get Self Entity",
+        "load": 439
+      },
+      {
+        "graph": 1073741828,
+        "head": "19",
+        "api": "Get Custom Variable",
+        "load": 430
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0102",
+        "api": "Set Custom Variable",
+        "load": 426
+      },
+      {
+        "graph": 1073741828,
+        "head": "14",
+        "api": "Get Local Variable",
+        "load": 422
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0103",
+        "api": "Set Custom Variable",
+        "load": 420
+      },
+      {
+        "graph": 1073741828,
+        "head": "11",
+        "api": "Get Local Variable",
+        "load": 417
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0105",
+        "api": "Set Custom Variable",
+        "load": 414
+      }
+    ]
+  },
+  {
+    "session": 3,
+    "recRange": [
+      1092,
+      1876
+    ],
+    "seconds": [
+      1,
+      20
+    ],
+    "records": 703,
+    "diagnostics": 112,
+    "graphs": {
+      "1073741826": {
+        "records": 130,
+        "seconds": {
+          "1": 6,
+          "2": 5,
+          "3": 7,
+          "4": 6,
+          "5": 7,
+          "6": 7,
+          "7": 6,
+          "8": 9,
+          "9": 8,
+          "10": 7,
+          "11": 7,
+          "12": 6,
+          "13": 6,
+          "14": 7,
+          "15": 7,
+          "16": 6,
+          "17": 7,
+          "18": 6,
+          "19": 7,
+          "20": 2
+        },
+        "interiorHz": 6.722222222222222,
+        "frameMax": 149,
+        "frameMedian": 78.0,
+        "load": 24779,
+        "loadFrames": 9396,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741828": {
+        "records": 279,
+        "seconds": {
+          "1": 3,
+          "2": 10,
+          "3": 15,
+          "4": 14,
+          "5": 13,
+          "6": 15,
+          "7": 14,
+          "8": 16,
+          "9": 17,
+          "10": 15,
+          "11": 16,
+          "12": 15,
+          "13": 14,
+          "14": 17,
+          "15": 17,
+          "16": 14,
+          "17": 17,
+          "18": 14,
+          "19": 17,
+          "20": 6
+        },
+        "interiorHz": 15,
+        "frameMax": 221,
+        "frameMedian": 3,
+        "load": 30295,
+        "loadFrames": 14658,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741834": {
+        "records": 9,
+        "seconds": {
+          "1": 4,
+          "8": 2,
+          "9": 3
+        },
+        "interiorHz": 0.2857142857142857,
+        "frameMax": 18,
+        "frameMedian": 18,
+        "load": 315,
+        "loadFrames": 129,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1073741835": {
+        "records": 9,
+        "seconds": {
+          "1": 4,
+          "8": 2,
+          "9": 3
+        },
+        "interiorHz": 0.2857142857142857,
+        "frameMax": 18,
+        "frameMedian": 18,
+        "load": 222,
+        "loadFrames": 135,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130436": {
+        "records": 274,
+        "seconds": {
+          "1": 2,
+          "2": 13,
+          "3": 15,
+          "4": 15,
+          "5": 15,
+          "6": 15,
+          "7": 15,
+          "8": 15,
+          "9": 15,
+          "10": 15,
+          "11": 15,
+          "12": 15,
+          "13": 15,
+          "14": 15,
+          "15": 15,
+          "16": 15,
+          "17": 15,
+          "18": 15,
+          "19": 15,
+          "20": 4
+        },
+        "interiorHz": 14.88888888888889,
+        "frameMax": 1175,
+        "frameMedian": 870.0,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {
+          "0.06666667014360428": 274
+        },
+        "gravityReads": {
+          "4.0": 1
+        },
+        "gravityCache": {
+          "4.0": 199
+        },
+        "gravityWrites": [
+          4.0
+        ],
+        "packets": 102
+      },
+      "1082130437": {
+        "records": 1,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      },
+      "1082130438": {
+        "records": 1,
+        "seconds": {
+          "1": 1
+        },
+        "interiorHz": null,
+        "frameMax": 2,
+        "frameMedian": 2,
+        "load": 0,
+        "loadFrames": 0,
+        "dt": {},
+        "gravityReads": {},
+        "gravityCache": {},
+        "gravityWrites": [],
+        "packets": 0
+      }
+    },
+    "loadWindows": {
+      "client": {
+        "seconds": {
+          "1": [
+            0,
+            976
+          ],
+          "2": [
+            0,
+            5967
+          ],
+          "3": [
+            0,
+            6900
+          ],
+          "4": [
+            0,
+            6745
+          ],
+          "5": [
+            0,
+            6730
+          ],
+          "6": [
+            0,
+            6651
+          ],
+          "7": [
+            0,
+            16108
+          ],
+          "8": [
+            0,
+            13905
+          ],
+          "9": [
+            0,
+            13587
+          ],
+          "10": [
+            0,
+            13341
+          ],
+          "11": [
+            0,
+            13215
+          ],
+          "12": [
+            0,
+            13420
+          ],
+          "13": [
+            0,
+            13215
+          ],
+          "14": [
+            0,
+            13368
+          ],
+          "15": [
+            0,
+            13255
+          ],
+          "16": [
+            0,
+            14399
+          ],
+          "17": [
+            0,
+            15210
+          ],
+          "18": [
+            0,
+            15243
+          ],
+          "19": [
+            0,
+            15243
+          ],
+          "20": [
+            0,
+            4045
+          ]
+        },
+        "measuredFrames": 0,
+        "available": false,
+        "1": null,
+        "3": null,
+        "5": null,
+        "10": null
+      },
+      "server": {
+        "seconds": {
+          "1": [
+            1622,
+            912
+          ],
+          "2": [
+            1705,
+            856
+          ],
+          "3": [
+            2411,
+            1219
+          ],
+          "4": [
+            1999,
+            949
+          ],
+          "5": [
+            2332,
+            1213
+          ],
+          "6": [
+            2474,
+            1219
+          ],
+          "7": [
+            2728,
+            1406
+          ],
+          "8": [
+            3397,
+            1641
+          ],
+          "9": [
+            3391,
+            1720
+          ],
+          "10": [
+            3462,
+            1730
+          ],
+          "11": [
+            3217,
+            1515
+          ],
+          "12": [
+            3214,
+            1652
+          ],
+          "13": [
+            2753,
+            1431
+          ],
+          "14": [
+            3488,
+            1736
+          ],
+          "15": [
+            3412,
+            1723
+          ],
+          "16": [
+            2723,
+            1431
+          ],
+          "17": [
+            3307,
+            1736
+          ],
+          "18": [
+            2875,
+            1431
+          ],
+          "19": [
+            3371,
+            1736
+          ],
+          "20": [
+            1188,
+            610
+          ]
+        },
+        "measuredFrames": 24318,
+        "available": true,
+        "1": [
+          3488,
+          14,
+          1736
+        ],
+        "3": [
+          10250,
+          8,
+          5091
+        ],
+        "5": [
+          16681,
+          8,
+          8258
+        ],
+        "10": [
+          32364,
+          8,
+          16315
+        ]
+      }
+    },
+    "hotspots": [
+      {
+        "graph": 1073741828,
+        "head": "5002",
+        "api": "Add Uniform Basic Linear Motion Device",
+        "load": 4136
+      },
+      {
+        "graph": 1073741828,
+        "head": "5008",
+        "api": "Add Uniform Basic Rotation-Based Motion Device",
+        "load": 2025
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0102",
+        "api": "Set Custom Variable",
+        "load": 1777
+      },
+      {
+        "graph": 1073741828,
+        "head": "01",
+        "api": "复合:监听信号",
+        "load": 1458
+      },
+      {
+        "graph": 1073741826,
+        "head": "e501",
+        "api": "Get Local Variable",
+        "load": 1257
+      },
+      {
+        "graph": 1073741826,
+        "head": "eb01",
+        "api": "Query Entity by GUID",
+        "load": 948
+      },
+      {
+        "graph": 1073741828,
+        "head": "08",
+        "api": "Get Local Variable",
+        "load": 947
+      },
+      {
+        "graph": 1073741828,
+        "head": "3f",
+        "api": "Get Entity Location and Rotation",
+        "load": 840
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0107",
+        "api": "Get Entity Location and Rotation",
+        "load": 837
+      },
+      {
+        "graph": 1073741828,
+        "head": "58",
+        "api": "Start Global Timer",
+        "load": 733
+      },
+      {
+        "graph": 1073741828,
+        "head": "0e",
+        "api": "Get Local Variable",
+        "load": 716
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0106",
+        "api": "Set Custom Variable",
+        "load": 715
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0103",
+        "api": "Set Custom Variable",
+        "load": 706
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0102",
+        "api": "Set Custom Variable",
+        "load": 652
+      },
+      {
+        "graph": 1073741828,
+        "head": "19",
+        "api": "Get Custom Variable",
+        "load": 620
+      },
+      {
+        "graph": 1073741828,
+        "head": "14",
+        "api": "Get Local Variable",
+        "load": 602
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0103",
+        "api": "Set Custom Variable",
+        "load": 596
+      },
+      {
+        "graph": 1073741828,
+        "head": "11",
+        "api": "Get Local Variable",
+        "load": 589
+      },
+      {
+        "graph": 1073741826,
+        "head": "ea0104",
+        "api": "Set Custom Variable",
+        "load": 585
+      },
+      {
+        "graph": 1073741826,
+        "head": "ed0104",
+        "api": "Set Custom Variable",
+        "load": 581
+      }
+    ]
+  }
+]

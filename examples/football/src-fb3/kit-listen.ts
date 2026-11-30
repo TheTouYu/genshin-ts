@@ -83,7 +83,9 @@ const graph = g
           }
         )
       },
-      () => {}
+      () => {
+        f.doubleBranch(f.equal(evt.params.tag, 'G'), () => { print('fb-goal') }, () => {})
+      }
     )
   })
   // ——— Lua 输入桥（fb-input.lua → fb_input(key, state)）———
