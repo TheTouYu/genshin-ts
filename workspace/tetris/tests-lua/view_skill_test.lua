@@ -263,26 +263,40 @@ do
   ok(math.abs(fillOf(r, 'skRingFill') - 0.4) < 0.01 and math.abs(fillOf(r, 'skWater') - 0.4) < 0.01
     and not parked(get(r, 'skWater')) and get(r, 'skStatus').text:find('蓄能 40%%') ~= nil,
     'H1 蓄能 40%%：外环与水位同取 0.4、水位可见、状态行报 40%%')
-  -- 代打期间：能量仍在涨（AI 消行）⇒ 水位按能量画；外环保持"剩余时间"口径
+  -- v6.58（用户 2026-11-30 夜间）：倒计时态 = 满能量外观 + 透明度调低 + 额外倒计时；
+  -- 能量水位/闪光/外环仍按能量比例，和就绪态同一套。外环不再走剩余时间。
   local t = chg { state = 'take', takeLeft = 5, takeTotal = 10, tierName = '标准' }
-  ok(math.abs(fillOf(t, 'skRingFill') - 0.5) < 0.01 and math.abs(fillOf(t, 'skWater') - 0.4) < 0.01
+  ok(math.abs(fillOf(t, 'skRingFill') - 0.4) < 0.01 and math.abs(fillOf(t, 'skWater') - 0.4) < 0.01
     and not parked(get(t, 'skWater')) and not parked(get(t, 'skWaterTop'))
     and get(t, 'skBtnT').text == '5.0',
-    'H2 代打 5/10 且蓄能 40%%：外环 0.5（剩余时间）、水位 0.4（能量）、数字 5.0')
+    'H2 代打 5/10 且蓄能 40%%：外环与水位都按能量 0.4、数字 5.0')
   ok(indexOf(t, 'skWater') < indexOf(t, 'skBtnB') and indexOf(t, 'skWaterTop') < indexOf(t, 'skBtnB'),
     'H3 水位画在按钮之前（按钮文字在水位之上，满能量时不盖倒计时）')
-  ok(get(t, 'skWater').color ~= get(t, 'skDisc').color, 'H4 代打态水位色与按键底色可区分（水涨看得见）')
+  ok(get(t, 'skWater').color ~= get(t, 'skDisc').color, 'H4 代打态水位色与盘面色可区分（水涨看得见）')
   local c = chg { state = 'cd', cdLeft = 9, cdTotal = 18 }
-  ok(math.abs(fillOf(c, 'skRingFill') - 0.5) < 0.01 and math.abs(fillOf(c, 'skWater') - 0.4) < 0.01
-    and get(c, 'skStatus').text:find('蓄能 40%%') ~= nil, 'H5 冷却 9/18：外环 0.5（剩余冷却）、水位按能量 0.4')
+  ok(math.abs(fillOf(c, 'skRingFill') - 0.4) < 0.01 and math.abs(fillOf(c, 'skWater') - 0.4) < 0.01
+    and get(c, 'skStatus').text:find('蓄能 40%%') ~= nil, 'H5 冷却 9/18：外环与水位都按能量 0.4')
   local cf = chg { state = 'cd', cdLeft = 9, cdTotal = 18, energy = 100 }
   ok(get(cf, 'skStatus').text:find('可释放') == nil and get(cf, 'skStatus').text:find('已满') ~= nil
-    and math.abs(fillOf(cf, 'skRingFill') - 0.5) < 0.01,
-    'H6 冷却中满能量：环仍按剩余冷却、文案不报「可释放」而是冷却+已满（不能施放就别装成就绪）')
+    and math.abs(fillOf(cf, 'skRingFill') - 1) < 0.01,
+    'H6 冷却中满能量：环按能量满圈、文案不报「可释放」而是冷却+已满（不能施放就别装成就绪）')
   local rt = chg { state = 'take', takeLeft = 5, takeTotal = 10 }
-  ok(get(rt, 'skRingTrack').color ~= get(rt, 'skRingFill').color
-    and get(rt, 'skRingFill').color == (M.RING_ON or {}).take,
-    'H7 代打圆环用亮粉 ON 色、轨道色独立（0%% 与 100%% 一眼可分）')
+  local rf = get(rt, 'skRingFill')
+  ok(get(rt, 'skRingTrack').color ~= rf.color
+    and math.floor(rf.color / 65536) % 256 == 92 and math.floor(rf.color / 256) % 256 == 196
+    and math.floor(rf.color) % 256 == 112 and math.floor(rf.color / 16777216) % 256 < 255,
+    'H7 充能态圆环用能量色（RGB 与就绪同一套）、透明度调低、轨道色独立', tostring(rf.color))
+  -- 倒计时外观：满能量盘面色 + 低透明度；数字比就绪徽记小
+  local alpha = function(col) return math.floor(col / 16777216) % 256 end
+  local red = function(col) return math.floor(col / 65536) % 256 end
+  local grn = function(col) return math.floor(col / 256) % 256 end
+  local blu = function(col) return math.floor(col) % 256 end
+  local d = get(t, 'skDisc')
+  ok(alpha(d.color) < 255 and red(d.color) == 103 and grn(d.color) == 210 and blu(d.color) == 59,
+    'H8 代打盘面 = 满能量色 (103,210,59) 但透明度调低', tostring(d.color))
+  ok(alpha(get(t, 'skWater').color) < 255, 'H9 代打水位同样半透明（跟盘面同一层调暗）')
+  ok(get(t, 'skBtnT').font >= 22 and get(t, 'skBtnT').font <= 32,
+    'H10 中间倒计时数字变小（22~32，不再 36）', tostring(get(t, 'skBtnT').font))
 end
 
 print('')

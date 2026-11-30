@@ -6649,11 +6649,11 @@ function OnStart()
       return true
     end
     -- v6.50：F9 = 调试，纳西妲能量直接充满（出图看「满格动态 + 可释放文案」，也方便真机核对
-    -- 「满格才能放」这条闸门——否则要真消 8 行才看得到满格）。
+    -- 「满格才能放」这条闸门——否则要真消 5 行才看得到满格；v6.58 满格阈值 60）。
     if action == 'debugEnergy' then
       eachSeat(function(i, s)
         if not (s and s.sk and SKILLS and SKILLS.addEnergy) then return end
-        -- v6.50：改成 +30（约一次双消的量），连按 4 次刚好充满——用来演示「多次获取 → 充满」的节奏。
+        -- v6.58：F9 仍 +30（约一次双消的量），连按 2 次刚好充满 60——用来演示「多次获取 → 充满」的节奏。
         local got = SKILLS.addEnergy(s.sk, 'nahida', 30)
         print('debug energy seat=' .. i .. ' -> ' .. string.format('%.0f', got.energy)
           .. ' full=' .. tostring(got.full))

@@ -116,15 +116,17 @@ M.tick(S2, 10)
 near(S2.energy.nahida, 0, '2.01 充能型不自然回复（10s 后仍是 0）')
 near(S2.energy.columbina, 60, '2.01b 非充能型仍按 ENERGY_REGEN 回复（少女 10s = 60）')
 
-local g1 = M.addEnergy(S2, 'nahida', 60)
-near(S2.energy.nahida, 60, '2.02a addEnergy 进账 60')
-eq(g1.added, 60, '2.02b 实际进账 60')
-eq(g1.full, false, '2.02c 60/100 未满')
+-- v6.57（用户 2026-11-30）：充能型满格阈值下调到 60（CHARGE.MAX），
+-- addEnergy 的封顶必须跟着角色走，否则会出现「UI 说满了、addEnergy.full 还是 false」。
+local g1 = M.addEnergy(S2, 'nahida', 30)
+near(S2.energy.nahida, 30, '2.02a addEnergy 进账 30')
+eq(g1.added, 30, '2.02b 实际进账 30')
+eq(g1.full, false, '2.02c 30/60 未满')
 
 local g2 = M.addEnergy(S2, 'nahida', 1000)
-near(S2.energy.nahida, M.NUM.ENERGY_MAX, '2.02d 封顶 ENERGY_MAX=100')
+near(S2.energy.nahida, M.NUM.CHARGE.MAX, '2.02d 封顶 CHARGE.MAX=60')
 eq(g2.full, true, '2.02e 满格标记 full=true')
-eq(g2.added, M.NUM.ENERGY_MAX - 60, '2.02f 只补到上限，多余丢掉')
+eq(g2.added, M.NUM.CHARGE.MAX - 30, '2.02f 只补到上限，多余丢掉')
 
 local g3 = M.addEnergy(S2, 'nahida', 100)
 eq(g3.added, 0, '2.02g 满了再进账 added=0')
@@ -198,24 +200,24 @@ eq(M.durTierOf(999), 3, '3.09c durTierOf 上界收敛到 3')
 eq(M.cdOf('ganyu', 9), M.NUM.CD.ganyu, '3.09d 其它角色冷却不随级变（回落 CD 表）')
 SDur.lv.nahida = 5
 -- v6.50（反馈⑥）：纳西妲改成「充能才能放」⇒ 施放前必须先把能量充满，否则 cast 会以 why='energy' 失败
-SDur.energy.nahida = M.NUM.ENERGY_MAX
+SDur.energy.nahida = M.NUM.CHARGE.MAX
 local c5 = M.cast(SDur, 'nahida', { mode = 'casual' })
 eq(c5.durTier, 3, '3.09e cast 结果带 durTier=3')
 eq(c5.cdUse, 18, '3.09f cast 结果带 cdUse=18（不随级变）')
 near(SDur.cd.nahida, 18, '3.09g Lv5 施放后冷却仍是 18 秒')
 -- v6.50 新增三条：施放必须吃满能量、放完清零（图⑥「cd 冷却并清空能量」）
-near(SDur.energy.nahida, 0, '3.09h 施放清空能量（100→0）')
+near(SDur.energy.nahida, 0, '3.09h 施放清空能量（60→0）')
 SDur.cd.nahida = 0
 local c5b = M.cast(SDur, 'nahida', { mode = 'casual' })
 eq(c5b.ok, false, '3.09i 能量空 ⇒ 放不出来')
 eq(c5b.why, 'energy', '3.09j 拦截原因 why=energy')
-near(c5b.n, M.NUM.ENERGY_MAX, '3.09k 报缺多少点（100）')
-SDur.energy.nahida = M.NUM.ENERGY_MAX
+near(c5b.n, M.NUM.CHARGE.MAX, '3.09k 报缺多少点（60）')
+SDur.energy.nahida = M.NUM.CHARGE.MAX
 
 -- v6.38（用户 2026-11-28 试玩：「按 Z 之后随便消一行都给对手塞垃圾」）：
 --   对战里蕴种印只给多消追加，单消不送垃圾；单人模式照旧每次消行清盘底
 local SDuel = M.newState({ startRoles = { 'nahida' } })
-SDuel.energy.nahida = M.NUM.ENERGY_MAX   -- v6.50：充能型，先充满才能触发下面的施放
+SDuel.energy.nahida = M.NUM.CHARGE.MAX   -- v6.50：充能型，先充满才能触发下面的施放
 M.cast(SDuel, 'nahida', { mode = 'pvp' })
 local rSingle = M.onClear(SDuel, 'nahida', 1, { mode = 'pvp' })
 eq(#rSingle.effects, 0, '3.10a 对战单消 ⇒ 不触发灭净三业')
@@ -226,7 +228,7 @@ eq(rDouble.effects[1].kind, 'garbage-push', '3.10d 对战 ⇒ garbage-push')
 local rAi = M.onClear(SDuel, 'nahida', 1, { mode = 'ai-battle' })
 eq(#rAi.effects, 0, '3.10e AI 对抗同样单消不触发')
 local SSolo = M.newState({ startRoles = { 'nahida' } })
-SSolo.energy.nahida = M.NUM.ENERGY_MAX   -- v6.50：先充满，cast 才会真的落下「灭净三业」的状态
+SSolo.energy.nahida = M.NUM.CHARGE.MAX   -- v6.50：先充满，cast 才会真的落下「灭净三业」的状态
 M.cast(SSolo, 'nahida', { mode = 'casual' })
 local rSolo = M.onClear(SSolo, 'nahida', 1, { mode = 'casual' })
 eq(#rSolo.effects, 1, '3.10f 单人模式单消照旧清盘底（收益不削）')

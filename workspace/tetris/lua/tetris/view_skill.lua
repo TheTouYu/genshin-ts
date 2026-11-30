@@ -1066,6 +1066,8 @@ M.new = function(spec)
     local C_GLY0, C_GLY1 = C(255, 92, 103, 64), C(255, 255, 250, 214)
     local C_LINE0, C_LINE1 = C(255, 120, 176, 120), C(255, 236, 255, 214)
     local discCol, glyphCol, liqCol, lineCol
+    -- 倒计时 = 代打/冷却两态（用户 2026-11-30 夜间口径：和满能量外观只差两件事——透明度调低 + 额外倒计时数字）
+    local countdown = chg and (st == 'take' or st == 'cd')
     if chg and st == 'ready' then
       if full then
         discCol, glyphCol = C(255, 103, 210, 59), C(255, 255, 250, 214)
@@ -1076,6 +1078,11 @@ M.new = function(spec)
         liqCol = mix(C_LIQ0, C_LIQ1, enRatio)
         lineCol = mix(C_LINE0, C_LINE1, enRatio)
       end
+    elseif countdown then
+      -- 满能量配色 + alpha 调低：盘面/水位/水位线同一档半透明，透出背景；
+      -- 能量仍按比例灌水位（enRatio），获得能量的闪光/外环效果与就绪态完全一致。
+      discCol, glyphCol = C(160, 103, 210, 59), C(215, 255, 250, 214)
+      liqCol, lineCol = C(205, 96, 196, 74), C(225, 240, 255, 224)
     elseif st == 'cd' then
       -- 图⑥ 的冷却态：**盘面仍是原来的暗橄榄图标**（不是黑块），密码全在圆环 + 大数字上。
       discCol, glyphCol = C(255, 50, 62, 26), C(255, 86, 96, 60)
@@ -1096,11 +1103,12 @@ M.new = function(spec)
     if chg and st == 'ready' and type(o.lvUp) ~= 'table' then
       glowOn = (enRatio > 0.001) or (flash > 0)
     end
+    local glowK = 0.14
     local breathe = (chg and full and st == 'ready') and (1 + 0.10 * pulse) or 1
     for i = 1, 3 do
       local gd = d + (44 - 14 * (i - 1)) * k
       if i == 1 then gd = gd * breathe end
-      out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, 0.14 * i), 'circle', not glowOn)
+      out[#out + 1] = shape('skGlow' .. i, bx, by, gd, gd, mix(COL.greenL, COL.bg, glowK * i), 'circle', not glowOn)
     end
     -- 「拿到能量微粒」的那一下（图④）：**亮绿环 + 亮绿内盘 + 三颗小四角星**，只在 flash 窗口内出现。
     -- ⚠ 直径必须 < 2×(状态行到键心的距离 64k)，否则亮绿会吃掉上一行的「可释放 · 按 Z」文字（出图实测）。
@@ -1140,18 +1148,19 @@ M.new = function(spec)
     out[#out + 1] = shape('skWaterTop', bx, level + bob, math.max(2, halfL), 3 * k, lineCol, 'rect',
       (not waterOn) or enRatio <= 0.001)
     local label, font = '', LY.f(34)
-    if st == 'take' then label, font = one(o.takeLeft), LY.f(36)
-    elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(36) end
+    if st == 'take' then label, font = one(o.takeLeft), LY.f(28)
+    elseif st == 'cd' then label, font = one(o.cdLeft), LY.f(28) end
     push(K.button { key = 'skBtn', x = bx, y = by, w = d, h = d, label = label, font = font,
-      fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = COL.white,
+      fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = countdown and C(215, 255, 255, 255) or COL.white,
       layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
     -- 就绪：**原版徽记**（18×15 像素拟合 + 两处图元补件）。
     local hid = (st ~= 'ready')
-    -- 盘内亮环（原版那圈细白边，图⑤明显）：满格转白，其余时候跟着能量发绿
+    -- 盘内亮环（原版那圈细白边，图⑤明显）：满格转白，其余时候跟着能量发绿。
+    -- v6.58：倒计时态也保留（它属于"满能量外观"的一部分，只随盘面一起变淡）。
     out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94,
       (chg and full) and COL.white or mix(COL.greenL, COL.white, 0.25 + 0.5 * enRatio), 'ring',
-      hid or not chg)
+      not chg)
     -- ===== 原版徽记（v6.59：行游程拟合，等宽格 + 纵向合并，只画奶油实块）=====
     -- 为什么不是手摆线稿：88px 的键上，"门框 + 竖杠"读不出纳西妲的窗花；
     -- 为什么不是四叉树：块大小不一会成"斑点"。等宽格 + 每行连续格合并 ⇒ 边缘是整齐阶梯（像素画观感）。
@@ -1184,25 +1193,34 @@ M.new = function(spec)
       out[#out + 1] = shape('skSpark' .. i, bx + rr * math.cos(a), by + rr * math.sin(a),
         d * 0.11, d * 0.11, COL.white, 'fourstar', not sp)
     end
-    -- 外圈口径（v6.37 设计 + v6.57 复核）：
-    --   代打 = 剩余时间比例；冷却 = 剩余冷却比例；就绪且充能 = 能量比例；非充能就绪 = 满圈。
-    -- 用户 2026-11-30 反馈① 的"进度条没动"由两件事叠加：
-    --   ① 真机上 `SetFillRadial360` 没有把图元切到填充态（fillType 停在 Unused）⇒ 环恒满圈；
-    --   ② 代打期间能量水位被 `chargeShown` 关掉 ⇒ 充能完全没有可见反馈。
-    -- 所以环继续走倒计时（它本来就是"剩余时间"），能量的比例反馈交给水位（现在三态都显示）。
+    -- 外圈口径（v6.58，用户 2026-11-30 夜间）：
+    --   充能角色**任何状态**都按能量比例（倒计时/冷却里也照常涨），和满能量态同一套；
+    --   非充能角色沿用旧口径（代打 = 剩余时间、冷却 = 剩余冷却、就绪 = 满圈）。
+    -- 用户上一轮反馈①的"进度条没动"由两件事叠加：① 真机 fillType 停在 Unused ⇒ 环恒满圈
+    -- （v6.57 由 platform.P.fill 补 fillType 属性解决）；② 代打期间能量水位被关掉。
     local lit
-    if st == 'take' then lit = frac(o.takeLeft, o.takeTotal)
+    if chg then lit = enRatio
+    elseif st == 'take' then lit = frac(o.takeLeft, o.takeTotal)
     elseif st == 'cd' then lit = frac(o.cdLeft, o.cdTotal)
-    elseif chg then lit = enRatio
     else lit = 1 end
     -- 什么时候不画圆环：① 非充能角色的就绪态（原版图标里没有刻度环）；
     -- ② 充能角色满格且就绪（让位给亮环 + 四角星绕圈 + 白闪光）。
     local ringHid = (st == 'ready' and not chg) or (chg and full and st == 'ready')
     local rd = d * 1.02
-    local ringOff = (st == 'take') and M.RING_OFF.take
-      or ((st == 'cd') and M.RING_OFF.cd or ((chg) and M.RING_OFF.chg or M.RING_OFF.ready))
-    local C_RING_ON = (st == 'take') and M.RING_ON.take
-      or ((st == 'cd') and M.RING_ON.cd or ((chg) and M.RING_ON.chg or M.RING_ON.ready))
+    local ringOff, C_RING_ON
+    if chg then
+      ringOff, C_RING_ON = M.RING_OFF.chg, M.RING_ON.chg
+      if countdown then
+        -- 和盘面一起降透明度
+        ringOff, C_RING_ON = C(150, 58, 74, 44), C(190, 92, 196, 112)
+      end
+    elseif st == 'take' then
+      ringOff, C_RING_ON = M.RING_OFF.take, M.RING_ON.take
+    elseif st == 'cd' then
+      ringOff, C_RING_ON = M.RING_OFF.cd, M.RING_ON.cd
+    else
+      ringOff, C_RING_ON = M.RING_OFF.ready, M.RING_ON.ready
+    end
     out[#out + 1] = shape('skRingTrack', bx, by, rd, rd, ringOff, 'ring', ringHid)
     -- 官方 360° 环绕填充（`SetFillRadial360(Top, ratio)`）：一条 ring + 比例 = 真圆弧。
     -- 2026-11-30 模拟器已支持（`studio/play/image-fill.js` 的 `imageFillClip` 会返回扇形 polygon，

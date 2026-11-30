@@ -364,9 +364,9 @@ do
   S4.energy.nahida = 40
   C.tick(S4, 10)
   near(S4.energy.nahida, 40, '4.01 充能型 tick 10s 不自然回复（仍是 40）')
-  S4.energy.nahida = NUM.ENERGY_MAX
+  S4.energy.nahida = NUM.CHARGE.MAX
   C.tick(S4, 1000)
-  near(S4.energy.nahida, NUM.ENERGY_MAX, '4.02 能量封顶 ENERGY_MAX（不溢出）')
+  near(S4.energy.nahida, NUM.CHARGE.MAX, '4.02 能量封顶 CHARGE.MAX（不溢出）')
   S4.cd.nahida = 5
   C.tick(S4, 2)
   near(S4.cd.nahida, 3, '4.03 冷却递减 5-2=3')

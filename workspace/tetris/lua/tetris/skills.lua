@@ -80,8 +80,8 @@ M.NUM = {
   EXP_BACK_PER10  = 5,            -- 后台每 10 块
   NODE_GATE = { 3, 6, 9, 12 },    -- N2..N5 的解锁等级
 
-  -- ---- 能量（少女的月之领域靠它,其余角色仅作展示）----
-  ENERGY_MAX   = 100,
+  -- ---- 能量（纳西妲 Q 的充能槽）----
+  ENERGY_MAX   = 100,             -- 非充能角色的能量上限
   ENERGY_REGEN = 6,               -- 点/秒
 
   -- ---- 切换 ----
@@ -100,7 +100,7 @@ M.NUM = {
   -- 放完清零 + 起 CD（CD 仍是 18 秒）。其它角色沿用 ENERGY_REGEN/COST，不受影响。
   -- 数字都可调；判据统一走 NUM.chargeOf / regenOf / costOf / gainOfClear。
   CHARGE = {
-    MAX   = 100,          -- 满格阈值（也是施放代价：放完清零）
+    MAX   = 60,           -- v6.58：满格阈值下调到 60（也是施放代价：放完清零）
     FLASH = 0.45,         -- 每次获得能量时图标绿色高亮的时长（秒）
     GAIN  = {
       line     = 12,      -- 每消 1 行
@@ -292,8 +292,15 @@ do
   end
   -- 一次施放扣多少：充能型扣满（放完清零），其余沿用 COST
   M.NUM.costOf = function(role)
-    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 100) end
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 60) end
     return numOr(isTable(M.NUM.COST) and M.NUM.COST[role] or nil, 0)
+  end
+  -- v6.58（用户 2026-11-30）：能量上限按角色取——充能型封顶 CHARGE.MAX（60 就满），
+  -- 其它角色仍是 ENERGY_MAX。addEnergy/tick 都必须走这一条，否则会出现
+  -- 「UI 说满了、addEnergy.full 还是 false」或「放完还剩 40」这类双口径 bug。
+  M.NUM.energyCapOf = function(role)
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 60) end
+    return numOr(M.NUM.ENERGY_MAX, 100)
   end
   -- 每消 n 行给多少能量（多种获取条件之一：连消比单消划算，四消另给奖励）
   M.NUM.gainOfClear = function(lines)
@@ -571,7 +578,8 @@ M.tick = function(state, dt)
         -- v6.50：回复速度按角色取（充能型 = 0，只能靠事件攒）
         local regen = M.NUM.regenOf(r) * dt
         local e = numOr(state.energy[r], 0) + regen
-        if e > M.NUM.ENERGY_MAX then e = M.NUM.ENERGY_MAX end
+        local cap = numOr(M.NUM.energyCapOf and M.NUM.energyCapOf(r), M.NUM.ENERGY_MAX)
+        if e > cap then e = cap end
         state.energy[r] = e
       end
       tickTal(state, r, dt)          -- v6：四条天赋的计时器
@@ -582,13 +590,13 @@ end
 
 -- ===========================================================================
 -- M.addEnergy(state, role, amount) -> { added, energy, full }
---   v6.50 充能型 Q 的进账口：消行 / 落块 / 接手 等事件都走它（夹在 [0, ENERGY_MAX]）。
+--   v6.50 充能型 Q 的进账口：消行 / 落块 / 接手 等事件都走它（夹在 [0, 角色能量上限]）。
 --   added=实际进账（已满时是 0）；full=这一笔之后是否满格（满格 ⇒ 键上出「可释放」动效）。
 -- ===========================================================================
 M.addEnergy = function(state, role, amount)
   local out = { added = 0, energy = 0, full = false }
   if not isTable(state) or not isTable(state.energy) then return out end
-  local cap = numOr(M.NUM.ENERGY_MAX, 100)
+  local cap = numOr(M.NUM.energyCapOf and M.NUM.energyCapOf(role), M.NUM.ENERGY_MAX)
   local cur = numOr(state.energy[role], 0)
   local amt = numOr(amount, 0)
   if amt > 0 then

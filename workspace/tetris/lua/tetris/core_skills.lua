@@ -937,7 +937,7 @@ M.new = function(spec)
     if dt <= 0 then return out end
 
     local list = rolesList(state)
-    local eCap = numOr(NUM.ENERGY_MAX, math.huge)
+    -- v6.58：上限按角色取（充能型 = CHARGE.MAX 60，其它 = ENERGY_MAX 100），与 skills.addEnergy 同一口径。
 
     for i = 1, #list do
       local r = list[i]
@@ -951,6 +951,8 @@ M.new = function(spec)
           local regen = (type(NUM.regenOf) == 'function' and numOr(NUM.regenOf(r), 0)
             or numOr(NUM.ENERGY_REGEN, 0)) * dt
           local e = numOr(state.energy[r], 0) + regen
+          local eCap = numOr(type(NUM.energyCapOf) == 'function' and NUM.energyCapOf(r) or nil,
+            numOr(NUM.ENERGY_MAX, math.huge))
           if e > eCap then e = eCap end
           state.energy[r] = e
         end
