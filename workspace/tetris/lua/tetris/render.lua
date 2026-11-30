@@ -106,8 +106,9 @@ M.new = function(spec)
       touched = true
     end
     -- 官方控件的**填充/遮罩**（文档：ClientUIControl.fillAmount + SetFillVertical / SetFillRadial360）：
-    --   n.fill = { mode = 'v' | 'h' | 'r360', type = <Enum.ImageFill*Type 成员>, amount = 0..1 }
+    --   n.fill = { mode = 'v' | 'h' | 'r90' | 'r180' | 'r360', type = <Enum.ImageFill*Type 成员>, amount = 0..1 }
     -- 这是"水位"和"圆环进度"的正解：不用切条/拼点，直接把图元按比例裁出来（实机与模拟器同 API）。
+    -- `r90`/`r180` 是**画弧线段**的手段：一条 ring + 四分之一扇形 = 一段圆弧描边（拱券就用它拼）。
     if n.fill ~= nil then
       local mode = n.fill.mode or 'v'
       local amt = tonumber(n.fill.amount) or 0
@@ -115,8 +116,12 @@ M.new = function(spec)
       local key = mode .. ':' .. tostring(n.fill.type) .. ':' .. string.format('%.3f', amt)
       if applied.__fill ~= key then
         applied.__fill = key
-        local m = (mode == 'v') and 'SetFillVertical'
-          or ((mode == 'h') and 'SetFillHorizontal' or 'SetFillRadial360')
+        local m
+        if mode == 'v' then m = 'SetFillVertical'
+        elseif mode == 'h' then m = 'SetFillHorizontal'
+        elseif mode == 'r90' then m = 'SetFillRadial90'
+        elseif mode == 'r180' then m = 'SetFillRadial180'
+        else m = 'SetFillRadial360' end
         P.call(ctl, m, n.fill.type, amt)
         touched = true
       end

@@ -453,8 +453,19 @@ M.new = function(spec)
       status = string.format(short and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
       statusCol = COL.ink
     elseif st == 'cd' then
-      status = string.format(short and T.cdFmtMobile or T.cdFmtPC, o.cdLeft or 0)
-      statusCol = COL.dim
+      -- 冷却里还在攒能量（用户 2026-11-30）：状态行既报倒计时也报蓄能，**满格直接提示可释放**
+      if chg and full then
+        status = short and '可释放 · 按 Z' or string.format('冷却 %.1f 秒 · 已满可放', o.cdLeft or 0)
+        statusCol = COL.ink
+      elseif chg then
+        status = short
+          and string.format('冷却 %.0f · 蓄能 %d%%', o.cdLeft or 0, math.floor(enRatio * 100 + 0.5))
+          or string.format(T.cdFmtPC .. ' · 蓄能 %d%%', o.cdLeft or 0, math.floor(enRatio * 100 + 0.5))
+        statusCol = COL.dim
+      else
+        status = string.format(short and T.cdFmtMobile or T.cdFmtPC, o.cdLeft or 0)
+        statusCol = COL.dim
+      end
     else
       -- v6.50 反馈⑥：充能型就绪态改报能量——空/半满报百分比，满格改「可释放」，暗示按 Q/Z。
       if chg then
@@ -518,7 +529,9 @@ M.new = function(spec)
     elseif st == 'cd' then
       -- 图⑥ 的冷却态：**盘面仍是原来的暗橄榄图标**（不是黑块），密码全在圆环 + 大数字上。
       discCol, glyphCol = C(255, 50, 62, 26), C(255, 86, 96, 60)
-      liqCol, lineCol = discCol, discCol
+      -- 2026-11-30 用户补要求：冷却期间**照样能攒能量**，所以要看得见水位在涨 ——
+      -- 液体压成暗一档的青绿（在暗盘上仍可辨），水位线用亮青白，不加亮盘面（不然盖住倒计时数字）。
+      liqCol, lineCol = C(255, 82, 156, 96), C(255, 196, 255, 226)
     else
       discCol, glyphCol = cols[uist], COL.cream
       liqCol, lineCol = discCol, discCol
@@ -537,7 +550,9 @@ M.new = function(spec)
     end
     -- 「拿到能量微粒」的那一下（图④）：**亮绿环 + 亮绿内盘 + 三颗小四角星**，只在 flash 窗口内出现。
     -- ⚠ 直径必须 < 2×(状态行到键心的距离 64k)，否则亮绿会吃掉上一行的「可释放 · 按 Z」文字（出图实测）。
-    local flashOn = (chg and st == 'ready' and (flash > 0 or (full and enRatio > 0.001)))
+    -- 冷却里也照样攒能量（用户 2026-11-30 补要求）：水位/闪光/满格提示在 ready 与 cd 两态都生效
+    local chargeShown = chg and (st == 'ready' or st == 'cd')
+    local flashOn = (chargeShown and (flash > 0 or (full and enRatio > 0.001)))
     local flashK = (chg and flash > 0) and math.min(1, flash / 0.45) or 0
     out[#out + 1] = shape('skFlash', bx, by, d + 20 * k, d + 20 * k,
       mix(COL.greenL, COL.white, 0.35), 'circle', not flashOn)
@@ -561,7 +576,7 @@ M.new = function(spec)
       fill = discOn and C(0, 0, 0, 0) or cols[uist], ink = COL.white,
       layer = M.LAYER.shape, hitLayer = M.LAYER.hit,
       pad = 4, hitPadW = 28 * k, hitPadH = 28 * k, on = o.on })
-    local waterOn = (chg and st == 'ready')
+    local waterOn = chargeShown
     -- 水位：**一条整圆按比例垂直填充**（官方 SetFillVertical(Bottom, ratio)）——
     -- 图元被裁成"下半部分是水"，边界是一条水平弦，正是图⑦ 的水位线。
     local level = by - d * 0.48 + d * 0.96 * enRatio
@@ -579,16 +594,35 @@ M.new = function(spec)
     out[#out + 1] = shape('skEmbRing', bx, by, d * 0.94, d * 0.94,
       (chg and full) and COL.white or mix(COL.greenL, COL.white, 0.25 + 0.5 * enRatio), 'ring',
       hid or not chg)
-    -- ===== 原版徽记（v6.55：四叉树拟合色块）=====
-    -- 迭代史：门拱线稿（像钥匙孔）→ 三角描边双瓣拱（像帐篷）→ 18×15 / 24×19 网格（88px 上糊成一片）
-    -- → 直身+顶尖+双窗手工骨架（像小教堂，没窗花）→ **本版：按 icon5-4x.png 自动拟合的 101 块**。
-    -- 块数已经过"实际渲染"检验：单块最小 2px、最大 20px，88px 的键上能读出海苔窗的骨架。
+    -- ===== 原版徽记（v6.57：细线稿，不再用像素色块）=====
+    -- 用户 2026-11-30：「把之前丑丑的点彻底修改」——101 块四叉树拟合在 88px 的键上就是一坨方块，
+    -- 越描越糊。改回**线稿**：所有笔画都是"细长条 / 细圆环"，边缘干净，缩到 60px 也不糊。
+    -- 结构照 icon5-4x.png：两根立柱 + 两道拱肩（细圆环相切收尖）+ 中央矛 + 顶部玫瑰窗 + 地枋 + 两侧四角花。
     local embCol = glyphCol
-    local gw, gh = d * 0.86, d * 0.78
-    for i = 1, #M.EMBQ do
-      local r0 = M.EMBQ[i]
-      out[#out + 1] = shape('skEmbQ' .. i, bx + r0[1] * gw, by + r0[2] * gh + 0.01 * d,
-        r0[3] * gw, r0[4] * gh, embCol, 'rect', hid)
+    local stroke = math.max(2, d * 0.042)          -- 笔画粗细（约 1/24 键径）
+    local postX = d * 0.135                        -- 两根立柱的半间距
+    local wy = by - 0.115 * d                      -- 立柱底（地枋上沿附近）
+    -- ① 两根立柱（从地枋到拱肩根部）
+    for s = -1, 1, 2 do
+      out[#out + 1] = shape('skEmbPost' .. (s > 0 and 'R' or 'L'), bx + s * postX, wy,
+        stroke, d * 0.300, embCol, 'rect', hid)
+    end
+    -- ② 尖顶：**三角屋脊**（不是圆弧尖拱）。
+    --    试过的三条路都不通：`SetFillRadial*` 的扇区起点只能是 Top/Right/Bottom/Left 且**只顺时针**——
+    --    左肩（从 9 点向上扫）能表达，右肩的镜像（从 3 点向上扫）表达不了；Radial90 在这条渲染链上画成整圈
+    --    （字段对、画面整圈，实测 `.scratch/tetris/probe-arcs.mjs`）。所以保留「三角 + 立柱 + 地枋」的尖窗轮廓。
+    out[#out + 1] = shape('skEmbRoof', bx, by + 0.150 * d, d * 0.460, d * 0.300, embCol, 'triangle', hid)
+    -- ③ 中央矛（比立柱细，从地枋穿到屋脊尖）
+    out[#out + 1] = shape('skEmbSpear', bx, by - 0.020 * d, math.max(1.5, d * 0.022), d * 0.560,
+      embCol, 'rect', hid)
+    -- ④ 玫瑰窗（小圆环，压在屋脊下沿）+ 尖顶四角星
+    out[#out + 1] = shape('skEmbRose', bx, by + 0.060 * d, d * 0.150, d * 0.150, embCol, 'ring', hid)
+    out[#out + 1] = shape('skEmbFinial', bx, by + 0.362 * d, d * 0.090, d * 0.090, embCol, 'fourstar', hid)
+    -- ⑤ 地枋 + 两侧四角花
+    out[#out + 1] = shape('skEmbBase', bx, by - 0.310 * d, d * 0.560, d * 0.045, embCol, 'rect', hid)
+    for s = -1, 1, 2 do
+      out[#out + 1] = shape('skEmbRos' .. (s > 0 and 'R' or 'L'), bx + s * d * 0.300, by - 0.292 * d,
+        d * 0.105, d * 0.105, embCol, 'fourstar', hid)
     end
     for i = 1, 3 do
       local sp = (chg and full and st == 'ready')
@@ -614,28 +648,12 @@ M.new = function(spec)
     local C_RING_ON = (st == 'take') and C(255, 236, 186, 232)
       or ((st == 'cd') and C(255, 150, 236, 150) or ((chg) and C(255, 92, 196, 112) or COL.white))
     out[#out + 1] = shape('skRingTrack', bx, by, rd, rd, ringOff, 'ring', ringHid)
-    -- 官方 fill 节点：`SetFillRadial360` 是文档里的正解（一条 ring + 比例），**保留**在这里当
-    -- 语义/单测锚点；但它的**视觉**在模拟器里出不来（`<sim>/studio/play/image-fill.js:4`：
-    -- 「Radial fill is not implemented by either renderer」⇒ 画成整圈，等于没做）。
-    -- 所以视觉统一走下面的 24 段薄片：真机/模拟器一模一样，用户能看见进度。
+    -- 官方 360° 环绕填充（`SetFillRadial360(Top, ratio)`）：一条 ring + 比例 = 真圆弧。
+    -- 2026-11-30 模拟器已支持（`studio/play/image-fill.js` 的 `imageFillClip` 会返回扇形 polygon，
+    -- 提交 `3ef51f3`）⇒ 分段薄片（`skRingSeg1..24`）全部删除，不再"用图元模拟遮罩"。
     local litAmt = lit
     out[#out + 1] = filled('skRingFill', bx, by, rd, rd, C_RING_ON, 'ring',
-      { mode = 'r360', type = FR_TOP, amount = litAmt }, true)
-    do
-      local segs = 24
-      local rr = d * 0.560                        -- 骑在盘面外缘（盘半径 0.5d），像"环"不像"里面一圈"
-      local segLen = 2 * math.pi * rr / segs * 1.30      -- 段间重叠 30%，接缝不可见
-      local segW = math.max(3, 4 * k)
-      local C_SEG_OFF = C(255, 176, 196, 176)            -- 未点亮：不透明淡灰绿（半透明压在亮环上会被 lint 判"近似隐形"）
-      local C_SEG_OFF_A = C(255, 236, 244, 236)
-      for i = 1, segs do
-        local ang = math.pi / 2 - (i - 0.5) * (2 * math.pi / segs)
-        local on = (i - 0.5) / segs <= litAmt + 1e-6
-        -- 薄片长边要沿圆周切线：切线方向 = 半径转 90°，所以旋转角 = 90° - 极角
-        out[#out + 1] = shape('skRingSeg' .. i, bx + rr * math.cos(ang), by + rr * math.sin(ang),
-          segLen, segW, on and C_RING_ON or C_SEG_OFF, 'rect', ringHid, 90 - math.deg(ang))
-      end
-    end
+      { mode = 'r360', type = FR_TOP, amount = litAmt }, ringHid)
     -- ===== ③ 键位徽标（PC 才有键盘）=====
     if LY.badge then
       push(K.keycap { key = 'skKey', x = bx, y = LY.btnY - LY.badgeDy, w = 30 * k, h = 28 * k,
