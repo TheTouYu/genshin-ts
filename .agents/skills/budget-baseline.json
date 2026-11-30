@@ -1,0 +1,402 @@
+{
+  "generatedAt": "2026-11-30T15:21:14",
+  "limits": {
+    "entryBytes": 10240,
+    "entryLines": 150,
+    "refBytes": 24576,
+    "growthBytes": 1024
+  },
+  "skills": {
+    "dsl-nodegraph-development": {
+      "entryBytes": 99062,
+      "entryLines": 857,
+      "mdBytes": 117697,
+      "files": {
+        "references/node-lookup-capability-matrix.md": 5271,
+        "references/dsl-pitfalls.md": 13364,
+        "SKILL.md": 99062
+      }
+    },
+    "document-governance": {
+      "entryBytes": 2946,
+      "entryLines": 81,
+      "mdBytes": 2946,
+      "files": {
+        "SKILL.md": 2946
+      }
+    },
+    "verify-injection": {
+      "entryBytes": 23144,
+      "entryLines": 283,
+      "mdBytes": 47302,
+      "files": {
+        "SKILL.md": 23144,
+        "references/verified-cases.md": 16337,
+        "references/client-server-comm-matrix.md": 7821
+      }
+    },
+    "composite-docs-maintainer": {
+      "entryBytes": 10668,
+      "entryLines": 207,
+      "mdBytes": 15593,
+      "files": {
+        "references/coverage-audit.md": 1343,
+        "references/domain-maintenance.md": 1328,
+        "references/evidence-and-status.md": 1266,
+        "references/historical-docs.md": 988,
+        "SKILL.md": 10668
+      }
+    },
+    "composite-docs-navigator": {
+      "entryBytes": 8606,
+      "entryLines": 143,
+      "mdBytes": 46309,
+      "files": {
+        "SKILL.md": 8606,
+        "references/cli-config.md": 1579,
+        "references/compiler-pipeline.md": 1281,
+        "references/composite-api.md": 1911,
+        "references/definitions-vendor.md": 1322,
+        "references/eslint-constraints.md": 1339,
+        "references/evidence-levels.md": 1764,
+        "references/game-map-injection.md": 3939,
+        "references/gia-protobuf.md": 1357,
+        "references/knowledge-domain-map.md": 10479,
+        "references/knowledge-loading-checklist.md": 2784,
+        "references/physical-motion-recreation.md": 1627,
+        "references/project-overview.md": 1393,
+        "references/real-gia-analysis.md": 1931,
+        "references/runtime-ir.md": 1370,
+        "references/template-package.md": 1060,
+        "references/testing-validation.md": 1506,
+        "references/maintenance-release.md": 1061
+      }
+    },
+    "miliastra-knowledge": {
+      "entryBytes": 8366,
+      "entryLines": 113,
+      "mdBytes": 21857,
+      "files": {
+        "SKILL.md": 8366,
+        "references/tools.md": 13491
+      }
+    },
+    "skill-creator": {
+      "entryBytes": 35655,
+      "entryLines": 508,
+      "mdBytes": 74428,
+      "files": {
+        "agents/analyzer.md": 10376,
+        "agents/comparator.md": 7287,
+        "agents/grader.md": 9049,
+        "references/schemas.md": 12061,
+        "SKILL.md": 35655
+      }
+    },
+    "genshin-ts-project-adapter": {
+      "entryBytes": 7247,
+      "entryLines": 33,
+      "mdBytes": 7247,
+      "files": {
+        "SKILL.md": 7247
+      }
+    },
+    "editor-incremental-gia-investigator": {
+      "entryBytes": 56932,
+      "entryLines": 714,
+      "mdBytes": 264858,
+      "files": {
+        "references/node-graph-logic/signals.md": 12220,
+        "references/node-graph-logic/node-graph-creation.md": 8552,
+        "references/node-graph-logic/node-pin-validation.md": 3661,
+        "references/node-graph-logic/connections.md": 15328,
+        "references/node-graph-logic/composite-nodes.md": 8697,
+        "references/parallel-investigation-prompts.md": 6025,
+        "references/gil-whole-structure.md": 10972,
+        "references/third-party-cross-check.md": 5323,
+        "references/history-evidence-reuse.md": 4158,
+        "references/library-injection-rules.md": 3575,
+        "references/ui-controls.md": 124725,
+        "references/component-diff.md": 4690,
+        "SKILL.md": 56932
+      }
+    },
+    "gil-node-graph-reading": {
+      "entryBytes": 43682,
+      "entryLines": 457,
+      "mdBytes": 50855,
+      "files": {
+        "references/patterns.md": 7173,
+        "SKILL.md": 43682
+      }
+    },
+    "static-gil-model-builder": {
+      "entryBytes": 44536,
+      "entryLines": 388,
+      "mdBytes": 135260,
+      "files": {
+        "references/production-workflow.md": 30757,
+        "references/football-success-path.md": 12511,
+        "references/eval-task-template.md": 7488,
+        "references/letter-font-guide.md": 10362,
+        "references/curve-path-decoration.md": 10470,
+        "references/calibration-and-geometry.md": 19136,
+        "SKILL.md": 44536
+      }
+    },
+    "gil-node-graph-editing": {
+      "entryBytes": 29141,
+      "entryLines": 296,
+      "mdBytes": 46939,
+      "files": {
+        "SKILL.md": 29141,
+        "references/wire-rules.md": 13288,
+        "references/main-round-playbook.md": 4510
+      }
+    },
+    "debug-log-investigator": {
+      "entryBytes": 11632,
+      "entryLines": 109,
+      "mdBytes": 76840,
+      "files": {
+        "SKILL.md": 11632,
+        "references/workflows.md": 16007,
+        "references/encoding.md": 22119,
+        "references/diagnosis.md": 27082
+      }
+    },
+    "game-from-scratch": {
+      "entryBytes": 39704,
+      "entryLines": 387,
+      "mdBytes": 67146,
+      "files": {
+        "references/rubik-2x2-case.md": 11713,
+        "references/engine-rules.md": 8632,
+        "references/composite-authoring.md": 7097,
+        "SKILL.md": 39704
+      }
+    },
+    "dsh-session-history": {
+      "entryBytes": 28330,
+      "entryLines": 318,
+      "mdBytes": 28330,
+      "files": {
+        "SKILL.md": 28330
+      }
+    },
+    "task-retrospective": {
+      "entryBytes": 4329,
+      "entryLines": 54,
+      "mdBytes": 30103,
+      "files": {
+        "references/full-workflow.md": 25774,
+        "SKILL.md": 4329
+      }
+    },
+    "genshin-ts-asset-operations": {
+      "entryBytes": 6611,
+      "entryLines": 80,
+      "mdBytes": 86767,
+      "files": {
+        "references/asset-cli-reference.md": 20174,
+        "references/full-workflow.md": 59982,
+        "SKILL.md": 6611
+      }
+    },
+    "task-prompt-builder": {
+      "entryBytes": 7137,
+      "entryLines": 104,
+      "mdBytes": 7137,
+      "files": {
+        "SKILL.md": 7137
+      }
+    },
+    "image-css-builder": {
+      "entryBytes": 18173,
+      "entryLines": 391,
+      "mdBytes": 18173,
+      "files": {
+        "SKILL.md": 18173
+      }
+    },
+    "image-svg-builder": {
+      "entryBytes": 13700,
+      "entryLines": 213,
+      "mdBytes": 13700,
+      "files": {
+        "SKILL.md": 13700
+      }
+    },
+    "client-nodegraph-development": {
+      "entryBytes": 46396,
+      "entryLines": 492,
+      "mdBytes": 68567,
+      "files": {
+        "references/creation-path/README.md": 10423,
+        "references/native-write-channel/README.md": 4577,
+        "references/cast-chain-template.md": 7171,
+        "SKILL.md": 46396
+      }
+    },
+    "dsh-plugin-search": {
+      "entryBytes": 4533,
+      "entryLines": 68,
+      "mdBytes": 7899,
+      "files": {
+        "SKILL.md": 4533,
+        "references.md": 3366
+      }
+    },
+    "agents-md-auditor": {
+      "entryBytes": 5869,
+      "entryLines": 87,
+      "mdBytes": 9024,
+      "files": {
+        "references/audit-log.md": 3155,
+        "SKILL.md": 5869
+      }
+    },
+    "context-loss-recovery": {
+      "entryBytes": 3353,
+      "entryLines": 55,
+      "mdBytes": 23707,
+      "files": {
+        "SKILL.md": 3353,
+        "references/full-workflow.md": 20354
+      }
+    },
+    "beyond-semantic-resource-reverse": {
+      "entryBytes": 11396,
+      "entryLines": 166,
+      "mdBytes": 28670,
+      "files": {
+        "runbooks/capture-official-statuses.md": 3464,
+        "runbooks/capture-official-assets.md": 8342,
+        "references/ui-ipc-diff-rules.md": 5468,
+        "SKILL.md": 11396
+      }
+    },
+    "diff-capture-cli-builder": {
+      "entryBytes": 8215,
+      "entryLines": 160,
+      "mdBytes": 12049,
+      "files": {
+        "references/unit-status-cli-example.md": 3834,
+        "SKILL.md": 8215
+      }
+    },
+    "reverse-skill-router": {
+      "entryBytes": 0,
+      "entryLines": 191,
+      "mdBytes": 0,
+      "files": {}
+    },
+    "device-playtest-loop": {
+      "entryBytes": 100105,
+      "entryLines": 1125,
+      "mdBytes": 100105,
+      "files": {
+        "SKILL.md": 100105
+      }
+    },
+    "simulator-2d-route": {
+      "entryBytes": 10581,
+      "entryLines": 111,
+      "mdBytes": 10581,
+      "files": {
+        "SKILL.md": 10581
+      }
+    },
+    "gui-annotation": {
+      "entryBytes": 12028,
+      "entryLines": 148,
+      "mdBytes": 12028,
+      "files": {
+        "SKILL.md": 12028
+      }
+    },
+    "gui-world-state": {
+      "entryBytes": 55835,
+      "entryLines": 684,
+      "mdBytes": 55835,
+      "files": {
+        "SKILL.md": 55835
+      }
+    },
+    "longtask-dossier": {
+      "entryBytes": 15574,
+      "entryLines": 204,
+      "mdBytes": 23311,
+      "files": {
+        "references/recovery-flow.md": 3308,
+        "references/templates.md": 4429,
+        "SKILL.md": 15574
+      }
+    },
+    "gui-state-machine": {
+      "entryBytes": 9426,
+      "entryLines": 160,
+      "mdBytes": 9426,
+      "files": {
+        "SKILL.md": 9426
+      }
+    },
+    "gui-text-collect": {
+      "entryBytes": 14908,
+      "entryLines": 205,
+      "mdBytes": 14908,
+      "files": {
+        "SKILL.md": 14908
+      }
+    },
+    "game-sfx-kit": {
+      "entryBytes": 16182,
+      "entryLines": 303,
+      "mdBytes": 74242,
+      "files": {
+        "assets/sfx-library-full-20261027.md": 51643,
+        "references/sfx-web.md": 6417,
+        "SKILL.md": 16182
+      }
+    },
+    "lua-2d-ui-game-build": {
+      "entryBytes": 17174,
+      "entryLines": 166,
+      "mdBytes": 316830,
+      "files": {
+        "references/00-gates.md": 12527,
+        "references/01-verification.md": 10267,
+        "references/14-diagnosis.md": 11494,
+        "references/15-collaboration.md": 6549,
+        "references/05-layer.md": 10927,
+        "references/13-device.md": 10003,
+        "references/04-text.md": 6740,
+        "references/10-ai.md": 8373,
+        "references/07-overlays.md": 9464,
+        "references/08-art.md": 10025,
+        "references/09-copy.md": 6106,
+        "references/11-performance.md": 6408,
+        "references/16-efficiency.md": 5345,
+        "references/19-starter.md": 8085,
+        "references/21-controls-factory.md": 8830,
+        "references/22-design-system-and-page-recipe.md": 6344,
+        "references/02-gameplay.md": 11934,
+        "references/03-input.md": 14057,
+        "references/06-layout.md": 10649,
+        "references/17-symptoms.md": 20054,
+        "references/18-evidence.md": 52280,
+        "references/23-client-server-bridge.md": 15687,
+        "references/12-deploy.md": 37508,
+        "SKILL.md": 17174
+      }
+    },
+    "qxqy-ui-framework": {
+      "entryBytes": 29659,
+      "entryLines": 400,
+      "mdBytes": 29659,
+      "files": {
+        "SKILL.md": 29659
+      }
+    }
+  }
+}

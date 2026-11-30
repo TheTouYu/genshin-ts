@@ -208,10 +208,18 @@ tools/failure-ledger check         # 真跑每条账目引用的门禁，任何 
 > **前置**：先跑 `tools/failure-ledger dashboard` 看"未建防线"清单——**每一条 open 都必须在本轮变成工具/探针/门禁，或明确写明"接受靠纪律"的理由**；改完再跑 `tools/failure-ledger check` 确认防线真的跑得起来（不是写在文档里）。
 
 
-**落盘优先级铁律（2026-08-29 用户明确，元复盘实证）**：可行动经验的第一落点是**技能**——
-下次同类任务只会自动加载技能，不会自动翻文档。复盘结束必须逐条问：
-"这条经验下次会通过哪条路径生效？" 答案是"去翻复盘文档/open-items/common-errors"的，
-说明还没落到位。文档/PKC/账本是索引与长期记忆，**不是生效载体**。
+**落盘优先级铁律（2026-08-29 用户明确；2026-11-30 补「落盘不是只加」）**：可行动经验的第一落点是**技能**——
+下次同类任务只会自动加载技能，不会自动翻文档。复盘结束逐条问"这条经验下次会通过哪条路径生效？"，
+答"去翻复盘文档"= 没落到位。但**落盘默认是编辑，不是追加**：
+
+- **先合并再写**：先 grep 目标技能里是否已有同义判据（有就改那句，不写第二遍）；打开目标小节 → 改写现有段落 > 并入相邻条目 > 新增小节（最不优先）。
+  与旧结论冲突时直接改旧句（git 留历史），不做「§N.1 补丁」式堆叠。
+- **预算**：`node scripts/skills-budget.mjs` 是唯一口径——SKILL.md 目标 ≤10KB/150 行；单个
+  `references/*.md` ≤24KB；技能内 .md 总量相对基线只减不增（允许 +1KB 纠错）。超了先删/合并再写，
+  基线只能用**净减**后的 `--update` 重校准。
+- **references 是查阅表不是散文**：命令块、判据表、反模式清单优先；一屏读不完就按主题拆文件。
+- **一次任务只落一条**：没有可复用判据时只写复盘文档，不往技能里塞"经过"。
+- 写后在复盘产出清单记「技能：+X 行 / −Y 行」，并跑一次预算体检留读数。
 
 按"适用范围最小"原则逐层落盘，**每层都要真的改**。
 
@@ -221,13 +229,12 @@ tools/failure-ledger check         # 真跑每条账目引用的门禁，任何 
 2. **open-items.md**：登记"已修复待知识库录入"（O-YYYY-MM-DD-NN 格式）+ 未闭合风险项。
 3. **技能（按"本轮实际加载的技能清单"逐个检查，2026-08-21 补充机制）**：
    不是只更新"印象中涉及的技能"，而是先列出**本轮实际用过的技能**（本会话的 skill 调用记录；跨会话用
-   `dsh-session-history` 检索 `skill_content` 事件），逐个过一遍可迭代点，**每个技能要么改、要么显式说明"已检查无需迭代"**：
+   `dsh-session-history` 检索 `skill_content` 事件），逐个过一遍可迭代点，**每个技能要么改、要么显式说明"已检查无需迭代"**；
+   改前先跑 `node scripts/skills-budget.mjs --skill <名>` 看余量：
    - 工具/脚本行为变化（新 CLI 选项、误报、缺参数）→ 更新该技能的工具速查与判读说明；
    - 本轮新规则/新纪律 → 落到对应领域技能（如 exec 链铁律进 dsl-nodegraph-development）；
    - 流程缺口（某步跳过导致返工）→ 在技能流程里补强制步骤；
-   - 写回前先 read 该技能文件；改动注明证据（日期+实证场景）。
-   典型高频技能池：`gil-node-graph-reading` / `dsl-nodegraph-development` / `debug-log-investigator` /
-   `verify-injection` / `genshin-ts-asset-operations` / `gil-node-graph-editing` / `task-retrospective` 自身。
+   - 写回前先 read 该技能文件；改动注明证据（日期+实证场景）与净增减行数。
 4. **AGENTS.md**：只有高频、可复用、可行动且已证实的经验才进；局部案例不推广。
 
 ### 6. 验证与提交
@@ -266,19 +273,10 @@ R3 验证提交：矩阵复核 + 断言脚本 + delta/finalize + diff --check + 
 
 ## 参考案例
 
-- `docs/game-engine-knowledge/retrospective-weekly-v2-2026-08-14-29.md` + 同目录三附件
-  （root-cause-family-cards-v2 / map-graph-type-matrix / coverage-matrix-v2）：二轮复盘四件套实例。
-- `docs/game-engine-knowledge/retrospective-2026-08-29-meta-retro-round2.md`：
-  元复盘实例——执行过程 8 条错误谱系（PKC 多计划生命周期/矩阵断言未查证/入口未同步等），
-  证明"经验只落文档不落技能 = 下次不生效"。
-- `docs/game-engine-knowledge/retrospective-2026-08-16-signal-registration-series.md`：
-  信号五连错谱系（版本一致性→版本下限→版本阈值→参数默认值→参数布局），
-  展示"同一症状多个根因"的完整复盘结构。
-- `docs/game-engine-knowledge/retrospective-2026-08-16-signal-param-default.md`：
-  单次根因的详细调查链（三版本差分方法论）。
-- `docs/game-engine-knowledge/retrospective-2026-08-21-dangling-exec-fix.md`：
-  DSL 层悬空 exec 谱系（`f.node()` detached 同源复现 ×4）+ 检测器边界（抓不到重复入边）+
-  「验证链分层证据」方法论 + 初始文件同步与技能迭代机制首用案例。
+- 元复盘实例：`docs/game-engine-knowledge/retrospective-2026-08-29-meta-retro-round2.md`（8 条错误谱系，
+  证明"经验只落文档不落技能 = 下次不生效"）；四件套实例见同目录 `retrospective-weekly-v2-2026-08-14-29.md`。
+- 单次根因的完整调查链/谱系模板：`docs/game-engine-knowledge/retrospective-2026-08-16-signal-param-default.md`、
+  `retrospective-2026-08-16-signal-registration-series.md`、`retrospective-2026-08-21-dangling-exec-fix.md`。
 
 ## 关联技能
 

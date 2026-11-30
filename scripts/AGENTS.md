@@ -10,6 +10,7 @@
 - 测试生成/清理：`testgen/`、`clean-tests.mjs`（`pretest` 清理，保留文件列表必须同步维护）。
 - 文档检索/索引：`docs-search.ts`、`docs-index.ts`（对应 `npm run docs:search`、`npm run docs:index`）。
 - 交付效率复盘：`session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边界.json]`，区间并集计时，输出聚合账本；原始会话留本机。
+- 技能体积预算：`skills-budget.mjs`（复盘往技能落盘前跑；`--skill <名>` 看单技能，`--update` 只在净减后重校准，`--strict` 供 CI）。基线 `.agents/skills/budget-baseline.json` 随仓库提交。
 - 共享工作树提交：`commit-scoped.mjs --check -- <精确路径...>` 预览，`--message "范围" -- <同一清单>` 提交；私有暂存区运行现有钩子，保留其他任务暂存内容。工具回归：`node --test scripts/tests/process-assets.test.mjs`。
 - 发布：`release.mjs`、`postbuild.mjs`；高影响，未经确认不得发布或改版本。
 
