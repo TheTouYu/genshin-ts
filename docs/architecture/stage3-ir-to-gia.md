@@ -1,6 +1,12 @@
 # 阶段三：IR JSON → .gia — 中间表示到二进制 GIA
 
 > 本文档描述编译管线第三阶段：如何将 IR JSON 转换为游戏可识别的二进制 `.gia` 文件，包括节点映射、引脚设置、布局、复合节点编码和 timer 优化。
+> doc-type: A · status: active · updated: 2026-11-30
+
+局部变量类型校验按每张图独立建立节点ID索引：根图与各Composite impl可以复用相同节点ID，
+`set_local_variable`的句柄只在所在图内追到`get_local_variable`。跨图查根图索引会误拒绝合法赋值，
+也会漏掉复合内部类型错配。入口`validateLocalVariableTypeConsistency`；针对性回归：
+`node tests/composite/test-local-variable-scope-validation.mjs`（构建后，6个正反例）。
 
 ---
 

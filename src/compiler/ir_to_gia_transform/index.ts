@@ -592,15 +592,17 @@ function validateSetNodeGraphVariableTypes(ir: IRDocument): void {
  * 错位且无任何报错（静默丢值/错值）——这里编译期硬拦截。
  * client 的 Set 以名字识别（args[0] 为 str 非 conn），自动跳过；类型由 Stage 1 检查保证。
  */
-function validateLocalVariableTypeConsistency(ir: IRDocument): void {
+export function validateLocalVariableTypeConsistency(ir: IRDocument): void {
   const nodes = ir.nodes ?? []
-  const byId = new Map(nodes.map((n) => [n.id, n]))
   const argTypeOf = (arg: Argument | undefined): string | undefined => {
     if (!arg) return undefined
     if (arg.type === 'conn') return arg.value.type
     return arg.type
   }
   const scan = (list: readonly IRNode[] | undefined, scope: string): void => {
+    // Node IDs are local to each root/impl graph. A Composite get id can coincide
+    // with an unrelated root get of another type; resolve only within this scope.
+    const byId = new Map((list ?? []).map((n) => [n.id, n]))
     for (const n of list ?? []) {
       if (n.type !== 'set_local_variable') continue
       const args = n.args ?? []
