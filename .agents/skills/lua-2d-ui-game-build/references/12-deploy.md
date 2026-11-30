@@ -107,12 +107,32 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
 
 > 本次：`menu stage n=22` 证明 v2.7 生效；`hud inst n=9 (textbox hidden)` 证明双写生效。这两行曾各救过一次误判。
 
+**版本戳依赖 git**：`buildTag()` 会 `git log -1` 取 `日期|短 sha` 拼进 `main.lua` 的 `BUILD_TAG`；仓库根目录被锁（WinBtrfs/进程占用）或非 git 环境时它会**静默退化成只有人手版本**（如 `v6.49`），部署后 `build` 行就少了日期和 sha。部署后核对一次 `build v… · MM-DD HH:MM <sha> fp=<8位> modules=<n>`；只有人手版本 = 戳没注入（`check-modules` 只对模块，不查 main）。
+
 ## 5. 写盘纪律（别把编辑器/队友的东西抹掉）
 
 - **编辑器/游戏开着该图时先让用户切出**——编辑器把地图常驻内存，离开时会把**内存版写回磁盘**，可能覆盖你刚写的。
 - **Temp 必须同步**（`--map-id` 必带）。
 - **写前留备份**（`update` 自带备份；手工路径要自己留）。
 - **guard 报的悬空要和写前备份对比**：备份也有 = 历史存量（编辑器一直接受），不是本次引入。
+
+### 5.1 三道跨进程闸门（2026-11-30 两次部署事故换来，tetris v6.58 实测）
+
+「改源码 → 生成候选 → 写真实存档」跨两个进程，任何一段没锁都会半写或写旧版：
+
+1. **源指纹**：干跑把 `sourcesSha = sha(files.map(f => name + ':' + sha(src)).join('\n'))` 写进 manifest；`--write` 在写任何字节前比对，不一致直接拒绝。
+   事故原型：干跑在 v6.51、`--write` 在 v6.58 之后，旧 manifest 把 6 个模块写成半新半旧，最后才在校验处失败（改写前先查 manifest 里有没有 sourcesSha）。
+2. **BOM 预检**：PowerShell `Get-Content | Set-Content` 会写 UTF-8 BOM + CRLF，CLI 回读剥 BOM → 「源码与预期不符」。干跑前扫 `sources`：BOM **硬错**、CRLF 只告警（地图里历史模块可能就是 CRLF）。改 `.lua` 一律用编辑工具或 Node `fs.writeFileSync(p, s, 'utf8')`。
+3. **探针存档新鲜度**：模拟器探针启动时断言 `SAVE` 的 mtime 晚于 `lua/` 最新 `.lua`，否则打 `STALE SAVE … 先跑 sync-save` 退出。
+   事故原型：改完 view_skill 直接跑探针，读的是旧存档里的旧源码，误判「改动没生效」，白跑一轮。
+
+```js
+// ① 源指纹（部署脚本）
+const sourcesSha = sha(srcs.map(([n, s]) => n + ':' + sha(s)).join('\n'))
+if (write && manifest.sourcesSha !== sourcesSha) throw new Error('源码在干跑之后变过：请重新干跑')
+// ③ 存档新鲜度（探针）
+if (fs.statSync(SAVE).mtimeMs < newestLuaMtime) { console.error('STALE SAVE … 先跑 sync-save'); process.exit(1) }
+```
 
 ## 6. 环境变量（两个口径，会连着踩两次）
 
