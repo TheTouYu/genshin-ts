@@ -9,7 +9,7 @@
 - 定义生成：`generate-definitions.ts`（入口 `npm run gen`，来源 `resources/node_definitions.json`）。
 - 测试生成/清理：`testgen/`、`clean-tests.mjs`（`pretest` 清理，保留文件列表必须同步维护）。
 - 文档检索/索引：`docs-search.ts`、`docs-index.ts`（对应 `npm run docs:search`、`npm run docs:index`）。
-- 交付效率复盘：`session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边界.json]`，区间并集计时，输出聚合账本；原始会话留本机。
+- 交付效率复盘：完整团队用`collect-task-data.mjs <会话日期目录> <主会话ID> <证据目录>`；单会话用`session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边界.json]`。排除继承历史后区间并集计时，原始会话留本机。
 - 技能体积预算：`skills-budget.mjs`（复盘往技能落盘前跑；`--skill <名>` 看单技能，`--update` 只在净减后重校准，`--strict` 供 CI）。基线 `.agents/skills/budget-baseline.json` 随仓库提交。
 - 新工程引导：`bootstrap-game.mjs --name <名> [--profile 2d|min] [--with-tools]`（技能用目录链接挂到新工程，不复制；`--check` / `--relink` 自检修复；`--set-map <id>` 把本工程地图登记进 `.agents/project.json`；技能 `game-workspace-bootstrap`）。
 - 云端同步：`cloud-sync.mjs`（计划任务 `GenshinTS-CloudSync` 每 3 小时调用；只推 master、只 fast-forward、绝不 force；日志 `~/.dsh/logs/cloud-sync.log`）。

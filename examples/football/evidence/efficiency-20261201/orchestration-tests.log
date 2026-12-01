@@ -1,0 +1,17 @@
+✔ unchanged inputs reuse; recursive alias/export dependency only rebuilds consumers (120.5082ms)
+✔ runtime/signal versions invalidate all entries; corrupt GIA rebuilds only its owner (146.9356ms)
+✔ entry failure preserves earlier success; unchanged stale output is never promoted (50.6802ms)
+✔ input mutation during compilation rejects the proof (30.8572ms)
+✔ actual esbuild selection and inherited TSX content invalidate compile proofs (154.0299ms)
+✔ source composite ID colliding with an existing signal fails before compilation (28.4159ms)
+✔ real stage logs are complete, failure is recorded, and soft timeout only flags (247.2865ms)
+✔ one-command order starts build before preparation; stage failure blocks all later work (22.3191ms)
+✔ deployment rejects missing or malformed release context before any stages (23.2431ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1328.419

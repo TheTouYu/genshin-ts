@@ -1,0 +1,5 @@
+# Full compiler products, temporary fixtures and process logs remain local.
+pipeline-benchmark*/
+pipeline-runtime/
+verification-tests/
+*.local.json

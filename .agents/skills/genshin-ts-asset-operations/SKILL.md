@@ -65,7 +65,7 @@ node scripts/py.mjs tools/gil-guard.py <Save.gil> --temp <Temp.gil>
 ~~~powershell
 # 已准备并验证的候选，获得本轮确认后写回（仅在授权部署任务执行）
 node examples/football/scripts/deploy-coop-candidate.mjs <证据目录> --write
-# 依据部署manifest与实际回读证明，一次生成八处入口和状态单；只改仓库文档
+# release-context.json定票/报告；核实际回读；仅旧票30免context
 node examples/football/scripts/sync-release-status.mjs <证据目录> --write-docs
 node scripts/commit-scoped.mjs --check -- <本轮精确文件清单>
 node scripts/commit-scoped.mjs --message "范围与结果" -- <同一清单>

@@ -19,6 +19,7 @@
   存档在用户 LocalLow，两者分开定位**；现役仓库为 `E:\h\genshin-ts`，旧 `H:\@home\h\genshin-ts` 只读。
 - **CLI 走包装**：`node examples/football/gsts-win.mjs <子命令…>`（自动补 `GSTS_LOCALLOW_DIR` 与
   `ESBUILD_BINARY_PATH`——`node_modules` 是 Linux 装的，只有 linux-x64 esbuild；首次先 `node scripts/setup-win-esbuild.mjs`）。裸跑 `bin/gsts.mjs` 须先自己设这两个变量。
+- **票33低延迟候选（固定3560基线）**：`node examples/football/scripts/run-latency-candidate.mjs <证据目录>`，默认不写游戏；按依赖增量编译/验证，完整日志落文件。编译器改动才加`--build`且等构建结束；源码、信号源地图或工件SHA变化自动失效。真实写回仍须本轮授权与实际回读。
 - **Python 件一律** `node scripts/py.mjs <脚本.py> [参数]`（自动找 python3 / python / py / DSH 运行时，可用 `GSTS_PYTHON` 指定；子进程固定 UTF-8）——
   `gil-guard.py` / `gil-header-check.py` / `doc_health.py` / `failure-ledger` 都这样跑，别再去找 `python3`。
 - **提交**：钩子经 `scripts/py.mjs` 找 Python，提交时**无需任何设置**；新机器 / 新克隆先 `bash scripts/install-git-hooks.sh`（Win11 用 PortableGit 的 bash）。

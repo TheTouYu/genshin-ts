@@ -1,0 +1,8 @@
+{
+  "ticket": 33,
+  "ticketPath": ".scratch/football-v2/issues/33-low-latency.md",
+  "report": "examples/football/evidence/latency-20261201/REPORT.md",
+  "summary": "关键动作当拍发包、有效包接收后即驱动、速度前馈加位置校正",
+  "next": "重载后PC＋手机踢球、带球和争抢，开短窗listen/render详情核对输入到运动链。",
+  "openIds": ["O-2026-12-01-1"]
+}

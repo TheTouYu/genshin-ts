@@ -1,0 +1,115 @@
+{
+  "status": "PASS",
+  "generatedAt": "2026-12-01T16:03:08.478Z",
+  "root": "E:\\h\\genshin-ts",
+  "sampleCountPerCase": 1,
+  "command": "node examples/football/scripts/sync-release-status.mjs <evidence-dir> [--write-docs]",
+  "sourceSha256": "e659455459895b5baf1de836e363ebae344cf1718c96d69933d499fb8e048f82",
+  "fixtures": [
+    {
+      "ticket": 30,
+      "gitRequired": false,
+      "first": {
+        "mode": "wrote-repository-docs",
+        "state": "deployed",
+        "contextMode": "explicit",
+        "changed": [
+          "evidence/ticket30/release-status.md",
+          ".scratch/football-v2/BOARD.md",
+          "examples/football/PROGRESS.md",
+          "docs/longtask/dossiers/football-v3.md",
+          "docs/longtask/LINES.md",
+          "docs/longtask/03-state.md",
+          "docs/longtask/05-open.md",
+          "docs/longtask/INDEX.md",
+          "reports/ticket30.md",
+          "issues/ticket30.md"
+        ],
+        "ms": 61.826800000000006,
+        "wallMs": 181.9196
+      },
+      "second": {
+        "mode": "wrote-repository-docs",
+        "state": "deployed",
+        "contextMode": "explicit",
+        "changed": [],
+        "ms": 22.778700000000008,
+        "wallMs": 135.87490000000003
+      }
+    },
+    {
+      "ticket": 33,
+      "gitRequired": false,
+      "first": {
+        "mode": "wrote-repository-docs",
+        "state": "deployed",
+        "contextMode": "explicit",
+        "changed": [
+          "evidence/ticket33/release-status.md",
+          ".scratch/football-v2/BOARD.md",
+          "examples/football/PROGRESS.md",
+          "docs/longtask/dossiers/football-v3.md",
+          "docs/longtask/LINES.md",
+          "docs/longtask/03-state.md",
+          "docs/longtask/05-open.md",
+          "docs/longtask/INDEX.md",
+          "reports/ticket33.md",
+          "issues/ticket33.md"
+        ],
+        "ms": 37.20099999999999,
+        "wallMs": 146.8374
+      },
+      "second": {
+        "mode": "wrote-repository-docs",
+        "state": "deployed",
+        "contextMode": "explicit",
+        "changed": [],
+        "ms": 19.415300000000002,
+        "wallMs": 125.94849999999997
+      }
+    }
+  ],
+  "realPreview": {
+    "mode": "preview",
+    "state": "deployed",
+    "contextMode": "explicit",
+    "changed": [
+      "examples/football/evidence/latency-20261201/release-status.md",
+      ".scratch/football-v2/BOARD.md",
+      "examples/football/PROGRESS.md",
+      "docs/longtask/dossiers/football-v3.md",
+      "docs/longtask/LINES.md",
+      "docs/longtask/03-state.md",
+      "docs/longtask/05-open.md",
+      "docs/longtask/INDEX.md",
+      "examples/football/evidence/latency-20261201/REPORT.md",
+      ".scratch/football-v2/issues/33-low-latency.md"
+    ],
+    "ms": 14.541899999999998,
+    "wallMs": 123.80690000000004
+  },
+  "realDocumentsUnchanged": true,
+  "documentSha256BeforeAndAfter": {
+    ".scratch/football-v2/BOARD.md": "fdd4b4bfbaeba87880dc5e8ea20c9c48a575dd07fe3dad914297b240ec6d28f5",
+    "examples/football/PROGRESS.md": "b9532199068ee8089266e5783fdf4399a023eaff78edaa7a78491083916ca967",
+    "docs/longtask/dossiers/football-v3.md": "e482d92da7a40ec8b3d14968ed33c9f10e93cddd4ac2859826c62d12688dfbe0",
+    "docs/longtask/LINES.md": "a0875b7f79633e16436d668cc5fcc916a8c4c5ce097f13c95edd978e5ad4b703",
+    "docs/longtask/03-state.md": "b45020182a59b1b0eda902f44794e9bd27e193bcd2d0aca4eee60b2a2db4b889",
+    "docs/longtask/05-open.md": "8c47b73b1dccd2d9497b1750117af33cb6e0975827e139f4004af0e7f6f012ac",
+    "docs/longtask/INDEX.md": "afe6701d9fbcb835d534138c5989fc85dcf8d210e55b7cda51eb920f9c18d664",
+    "examples/football/evidence/latency-20261201/REPORT.md": "656f9d890ee0ef1b328e9cdc86d3a1a4b80d7a8a875b84da12afdf058a1bc28b",
+    ".scratch/football-v2/issues/33-low-latency.md": "b04107bc59c20927c5d211a56335753bd65ec2286b91aa28961f42b29d4a5d0d"
+  },
+  "gameFilesWritten": false,
+  "interpretation": "Local n=1 timings only; no claim about whole-session speed or game latency.",
+  "implementation": {
+    "contextualTicketReport": true,
+    "actualProofGate": true,
+    "indexCovered": true,
+    "noBuildContextPreflight": true,
+    "boundedLegacy": "examples/football/evidence/coop-20261129",
+    "detailedEvidence": "report only",
+    "skillEntryBytesDelta": -26,
+    "tests": "node --test scripts/tests/release-status.test.mjs scripts/tests/process-assets.test.mjs"
+  }
+}

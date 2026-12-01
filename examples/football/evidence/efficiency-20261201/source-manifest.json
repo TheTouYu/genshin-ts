@@ -1,0 +1,348 @@
+{
+  "schema": 1,
+  "taskId": "01a231d2-c662-7d30-a7fe-664d4b4b7b9d",
+  "rootId": "01a231d2-c26a-7071-9ef3-44651fea6caf",
+  "start": "2026-12-01T13:37:06.678Z",
+  "end": "2026-12-01T15:20:11.151Z",
+  "sources": [
+    {
+      "source": "C:\\Users\\Administrator\\.codex\\sessions\\2026\\12\\01\\rollout-2026-12-01T21-37-05-01a231d2-c26a-7071-9ef3-44651fea6caf.jsonl",
+      "snapshot": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\genshin-ts-task-audit\\01a231d2-c26a-7071-9ef3-44651fea6caf\\1796138411151\\rollout-2026-12-01T21-37-05-01a231d2-c26a-7071-9ef3-44651fea6caf.jsonl",
+      "id": "01a231d2-c26a-7071-9ef3-44651fea6caf",
+      "agent": "/root",
+      "bytes": 5858068,
+      "sha256": "f3fcaf4c22293bfd885b7fec012bc60874d18c51b78111e7dd7814310a4b1d0f",
+      "records": 1377,
+      "inheritedBeforeOrdinal": null
+    },
+    {
+      "source": "C:\\Users\\Administrator\\.codex\\sessions\\2026\\12\\01\\rollout-2026-12-01T21-37-32-01a231d3-28a9-7f43-be6c-a00a8935b3d4.jsonl",
+      "snapshot": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\genshin-ts-task-audit\\01a231d2-c26a-7071-9ef3-44651fea6caf\\1796138411151\\rollout-2026-12-01T21-37-32-01a231d3-28a9-7f43-be6c-a00a8935b3d4.jsonl",
+      "id": "01a231d3-28a9-7f43-be6c-a00a8935b3d4",
+      "agent": "/root/handoff_review",
+      "bytes": 338951,
+      "sha256": "3ffd5bdfd59cf2d775e5df30190d1aa92f25c93c1ec9b42bd71c4e304ff5b5f0",
+      "records": 48,
+      "inheritedBeforeOrdinal": 21
+    },
+    {
+      "source": "C:\\Users\\Administrator\\.codex\\sessions\\2026\\12\\01\\rollout-2026-12-01T21-38-15-01a231d3-d41e-7391-a48c-1173cab9f0a7.jsonl",
+      "snapshot": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\genshin-ts-task-audit\\01a231d2-c26a-7071-9ef3-44651fea6caf\\1796138411151\\rollout-2026-12-01T21-38-15-01a231d3-d41e-7391-a48c-1173cab9f0a7.jsonl",
+      "id": "01a231d3-d41e-7391-a48c-1173cab9f0a7",
+      "agent": "/root/logs_inventory",
+      "bytes": 3138376,
+      "sha256": "4334172551c2a97578bcc4fe3b99335994b66af45f86b36008949057523afa35",
+      "records": 547,
+      "inheritedBeforeOrdinal": 27
+    },
+    {
+      "source": "C:\\Users\\Administrator\\.codex\\sessions\\2026\\12\\01\\rollout-2026-12-01T21-38-33-01a231d4-16ac-7cc3-b6a2-1103a15f9212.jsonl",
+      "snapshot": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\genshin-ts-task-audit\\01a231d2-c26a-7071-9ef3-44651fea6caf\\1796138411151\\rollout-2026-12-01T21-38-33-01a231d4-16ac-7cc3-b6a2-1103a15f9212.jsonl",
+      "id": "01a231d4-16ac-7cc3-b6a2-1103a15f9212",
+      "agent": "/root/latency_review",
+      "bytes": 2691270,
+      "sha256": "c9f60a215fce527818907e2314c997a66502d18c40cb079917b8bd8e5051cc14",
+      "records": 643,
+      "inheritedBeforeOrdinal": 30
+    },
+    {
+      "source": "C:\\Users\\Administrator\\.codex\\sessions\\2026\\12\\01\\rollout-2026-12-01T21-53-35-01a231e1-dd62-78b1-a02d-f1f8435a8f2c.jsonl",
+      "snapshot": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\genshin-ts-task-audit\\01a231d2-c26a-7071-9ef3-44651fea6caf\\1796138411151\\rollout-2026-12-01T21-53-35-01a231e1-dd62-78b1-a02d-f1f8435a8f2c.jsonl",
+      "id": "01a231e1-dd62-78b1-a02d-f1f8435a8f2c",
+      "agent": "/root/latency_design",
+      "bytes": 3671023,
+      "sha256": "d65d0ac656b8ad0d701ab04a446fca52997f54214d85112451a455a8db446b34",
+      "records": 766,
+      "inheritedBeforeOrdinal": 119
+    }
+  ],
+  "privacy": "Full immutable JSONL snapshots remain outside repository; report contains actions and aggregate timing, no reasoning text.",
+  "completeness": {
+    "sessions": 5,
+    "rawRecords": 3381,
+    "humanMessages": 2,
+    "rootMessages": 20
+  },
+  "artifacts": [
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\.gitignore",
+      "bytes": 99,
+      "sha256": "63405fd1fa8362593f364eb44e3bd432a84000e296ff8139312bc0fa04ebb0ef"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\REPORT.md",
+      "bytes": 6824,
+      "sha256": "4772e0d9aba91dadd61756cc96bc7c0422f1ecf9928ba38b41c01f6050ecc938"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\Save.gil",
+      "bytes": 1111635,
+      "sha256": "d15672e6748b0d57edc334db5ed60808c7f15db5784cd3aaf760224fa35ab218"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\session.gia",
+      "bytes": 40739539,
+      "sha256": "89d82b04de8d23ae40b2392aed6b657b7ccc7abc3f4dded2bf262314d0547069"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\source-manifest.json",
+      "bytes": 996,
+      "sha256": "cae8c15d8a577948bb006a127e4db9f030587584bb55dd68087b6c99fa907a69"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\session-3560-20261201\\Temp.gil",
+      "bytes": 1111635,
+      "sha256": "d15672e6748b0d57edc334db5ed60808c7f15db5784cd3aaf760224fa35ab218"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-drive.json",
+      "bytes": 97027,
+      "sha256": "441d7f180ce6b44f81c88cf61ff9bfad0d9ea071e7927bd9bcf2d002f2f74954"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-force.json",
+      "bytes": 1751898,
+      "sha256": "8c4bcf228fc68203a0b8b78ceb94e3df1d91523216f1f1acf79419123b04156d"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-latency-render.json",
+      "bytes": 706256,
+      "sha256": "8414cce776488251c0fe072672572af50c11a4ddf55af3a1e6e262bb2638b7aa"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-listen.json",
+      "bytes": 1682566,
+      "sha256": "f617152d9099cf25aa5c23f7c9d7f837be0e7c43b104afb56bdf32de87df402a"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-loop.json",
+      "bytes": 6460828,
+      "sha256": "e6d4fe70094289365f68af127fe6da58d78b4a4121f26a70fcd3e605588a529b"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-panel.json",
+      "bytes": 380471,
+      "sha256": "ebe095f4a568e1e8bc01d6ef3d29adc7859348fe1327191e03a07db44afb1c23"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-preservation-differences.json",
+      "bytes": 199,
+      "sha256": "92f5c8804dc56200972432e6a73ea60208ba3c57f3e958294f9aa172b23c5337"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-render.json",
+      "bytes": 57006,
+      "sha256": "e80fedab464829cabeb0a2c8d9f0621ec9d8c215f050944708d013c007e8eb7c"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\actual-verification.json",
+      "bytes": 2846,
+      "sha256": "0a8b5542d70cd04cc2c0ef6244ff981b8037fefbb1ba77d935f5297870622f95"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\before-kit-listen.ts",
+      "bytes": 7598,
+      "sha256": "ec333a65fe7aff7c88a833c62787509568815ea5725abee1618b11e59547bd39"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\before-kit-loop.ts",
+      "bytes": 82300,
+      "sha256": "a48b0e50b2d8ec085c0cafb710c3f75a14da9921b4d7ef7630b6e99789dd1906"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\before-kit-render.ts",
+      "bytes": 9415,
+      "sha256": "b7ea514f92174e0ab422700a4e7d942562e1d96b1e8bd50dca4c0658996bd060"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-drive.json",
+      "bytes": 96986,
+      "sha256": "3b3b7397d4fb92e9b2fb7fe182a4f47505c6334c1239690fa5b2198c22352713"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-force.json",
+      "bytes": 1751857,
+      "sha256": "1522b249f5d3f436d63b3a19143e67e4ee4d86934e5d1cea7ac1a25a4e49d6c3"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-latency-render.json",
+      "bytes": 706215,
+      "sha256": "46de8eca128859cbd4e4f51716d47817e8c639e9b93e9426a20a7558ddd199d6"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-listen.json",
+      "bytes": 1682525,
+      "sha256": "f492d0e57787550bd583e1157677412bce5caaa7fbf500da321cfd19460eae9b"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-loop.json",
+      "bytes": 6460787,
+      "sha256": "be21eea33456da1ec2ac6c221af0bd49f789c1b815247a3aa0eab205e64d9b7b"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-manifest.json",
+      "bytes": 2823,
+      "sha256": "524b7e825c17c14d3fc7a628da6343d3c7728b3ffd760d894277d3f01d2a8753"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-panel.json",
+      "bytes": 380430,
+      "sha256": "1f840f981e7fd6d4a9f0f08ae61e73158dae222e58f28ae26c22cd272cbcabf3"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-render.json",
+      "bytes": 56965,
+      "sha256": "4011e996e61b6b51c45a1641970e860520da86fd0a72fcd18e843f471cae206f"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\candidate-verification.json",
+      "bytes": 2789,
+      "sha256": "e7c5a2b7f289f47bbd199a722dda1aa210426d875f802a8547f8ce022255ec48"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\compile-kit-listen.log",
+      "bytes": 2233,
+      "sha256": "176750a782aae8540d001f914d3c1b002d0119f22ad277fa80aa5396cf8fd3cd"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\compile-kit-loop.log",
+      "bytes": 1727,
+      "sha256": "ac979536ca84299428fd498e4cd669969c17290b470cfcd3eac6320c3bbf39bb"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\compile-kit-render.log",
+      "bytes": 1735,
+      "sha256": "d67096a7a73ac106ac2d267809136dae001376c772f36bf4eed398b1e8480fa4"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\complete-candidate-verification.log",
+      "bytes": 2917,
+      "sha256": "32a5c78fbcecd1688313fc7a652c8875ab57a60f302fb93e1e2d4057f774cac3"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\deployment-dual-guard.log",
+      "bytes": 195,
+      "sha256": "6b0f2f6701b30a395c91aa0cf60035696b0cc403ba5bba6bff6ef5b1ea665b04"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\deployment-manifest.json",
+      "bytes": 1865,
+      "sha256": "a21e45b2c9f2600e344d3365b91c2f91ae7524ba95dbef3d4477f4c308fb07da"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\deployment-readback.log",
+      "bytes": 2846,
+      "sha256": "0a8b5542d70cd04cc2c0ef6244ff981b8037fefbb1ba77d935f5297870622f95"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\kernel-verification-error.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\kernel-verification.json",
+      "bytes": 6521,
+      "sha256": "d29dbb6719a7bf6b06af8d9b5fe2d01e39b01a33437a4061e0936d8106892642"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency-render-verification.json",
+      "bytes": 5824,
+      "sha256": "f222892518ccfcc67d516e2e137199a973799fa69dc8156d1ae5b388ded70cc0"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+      "bytes": 1150069,
+      "sha256": "69c87c86c543c98cbdeff25ff1a7545165a111a60dc3750d413c55a0bbe6eba3"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\preservation-differences.json",
+      "bytes": 199,
+      "sha256": "92f5c8804dc56200972432e6a73ea60208ba3c57f3e958294f9aa172b23c5337"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\render-verification.json",
+      "bytes": 3654,
+      "sha256": "b556e42867a5848dbf75c5f9599844f5385ee13d67cb75eaf44217e59785a80d"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\REPORT.md",
+      "bytes": 8657,
+      "sha256": "656f9d890ee0ef1b328e9cdc86d3a1a4b80d7a8a875b84da12afdf058a1bc28b"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-guard.log",
+      "bytes": 181,
+      "sha256": "537adc2cb2a432e4c852b99a8b1414fdd1818375953a9d7963c012f7e66bb945"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-header.log",
+      "bytes": 183,
+      "sha256": "1c338fc0d80851360a05df56ea46555af21d0195bd969d853fa114b139cdab30"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-refs-1073741826.log",
+      "bytes": 54,
+      "sha256": "6973c67aea728794900d14199b4a273c36c14a07b02ce452051f0d3065408388"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-refs-1073741828.log",
+      "bytes": 519,
+      "sha256": "3f233dcf4b6dbd941568049d608fd42cee163faf33ad52bfa99c856fd7ae04a1"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-refs-1082130436.log",
+      "bytes": 699,
+      "sha256": "9a7f74dcb361e88b3edc9a4a9e40237f2ae367cca31ada42d246379991e72aba"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-actual-var-pins.log",
+      "bytes": 1333,
+      "sha256": "c2c7787b9b90e5a04554863b182755c6acbaf8a4611f3debec90bbcad2c9e757"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-guard.log",
+      "bytes": 143,
+      "sha256": "793af9b8dc6bdd16761fd6fc913a71fb0036f9a371cf82acbde581e988a65689"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-header.log",
+      "bytes": 145,
+      "sha256": "cf4088b7cf6d557af0499577427674011a6da197ae201cad5ab39b3c5392fa14"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-kernel.log",
+      "bytes": 6521,
+      "sha256": "d29dbb6719a7bf6b06af8d9b5fe2d01e39b01a33437a4061e0936d8106892642"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-latency-render.log",
+      "bytes": 5824,
+      "sha256": "f222892518ccfcc67d516e2e137199a973799fa69dc8156d1ae5b388ded70cc0"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-refs-1073741826.log",
+      "bytes": 54,
+      "sha256": "6973c67aea728794900d14199b4a273c36c14a07b02ce452051f0d3065408388"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-refs-1073741828.log",
+      "bytes": 519,
+      "sha256": "3f233dcf4b6dbd941568049d608fd42cee163faf33ad52bfa99c856fd7ae04a1"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-refs-1082130436.log",
+      "bytes": 699,
+      "sha256": "9a7f74dcb361e88b3edc9a4a9e40237f2ae367cca31ada42d246379991e72aba"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verified-var-pins.log",
+      "bytes": 1292,
+      "sha256": "19233ce7fc30c10bd404ebcec66683f7e14c8703fcbe1f7e3382182f590c6586"
+    },
+    {
+      "path": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\verify-candidate-full.log",
+      "bytes": 1520,
+      "sha256": "a2b35eb2ab472f91d88803dd338a4fc82fa9c4ed047941712a360e728ff6e778"
+    }
+  ]
+}

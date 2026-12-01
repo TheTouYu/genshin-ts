@@ -1,0 +1,262 @@
+{
+  "status": "PASS",
+  "sampleCount": 1,
+  "candidateSha256": "69c87c86c543c98cbdeff25ff1a7545165a111a60dc3750d413c55a0bbe6eba3",
+  "candidateBytes": 1150069,
+  "baseline": {
+    "processMs": 6677.3638,
+    "subprocesses": 8,
+    "prechecksAndStructureMs": 763.8267,
+    "commands": [
+      {
+        "args": [
+          "scripts/py.mjs",
+          "tools/gil-header-check.py",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil"
+        ],
+        "startMs": 763.8267,
+        "durationMs": 220.0901
+      },
+      {
+        "args": [
+          "scripts/py.mjs",
+          "tools/gil-guard.py",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil"
+        ],
+        "startMs": 984.7183,
+        "durationMs": 212.68960000000004
+      },
+      {
+        "args": [
+          "--import",
+          "tsx",
+          "tools/scan-gil-var-pins.ts",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+          "--json"
+        ],
+        "startMs": 1198.1437999999998,
+        "durationMs": 841.6763000000001
+      },
+      {
+        "args": [
+          "--import",
+          "tsx",
+          "tools/check-gil-composite-refs.ts",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+          "--incoming",
+          "E:\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-loop.gia"
+        ],
+        "startMs": 2040.7525999999998,
+        "durationMs": 789.9229
+      },
+      {
+        "args": [
+          "--import",
+          "tsx",
+          "tools/check-gil-composite-refs.ts",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+          "--incoming",
+          "E:\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-listen.gia"
+        ],
+        "startMs": 2831.6751999999997,
+        "durationMs": 610.5600000000004
+      },
+      {
+        "args": [
+          "--import",
+          "tsx",
+          "tools/check-gil-composite-refs.ts",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+          "--incoming",
+          "E:\\h\\genshin-ts\\examples\\football\\dist-fb3\\src-fb3\\kit-render.gia"
+        ],
+        "startMs": 3443.2841,
+        "durationMs": 698.2666000000004
+      },
+      {
+        "args": [
+          "examples/football/scripts/verify-coop-kernel.mjs",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\baseline\\candidate-loop.json",
+          "--cadence",
+          "--latency"
+        ],
+        "startMs": 4142.619900000001,
+        "durationMs": 2180.7019999999993
+      },
+      {
+        "args": [
+          "examples/football/scripts/verify-latency-render.mjs",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+          "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\baseline\\latency-render-verification.json"
+        ],
+        "startMs": 6324.5041,
+        "durationMs": 333.1875
+      }
+    ]
+  },
+  "cold": {
+    "processMs": 7578.3408,
+    "wallMs": 7712.3598999999995,
+    "subprocesses": 8,
+    "stages": [
+      {
+        "name": "inputs-and-dependencies",
+        "durationMs": 544.4205,
+        "dependencyScanMs": 534.5676000000001,
+        "dependencyFiles": {
+          "structure": 113,
+          "kernel": 76,
+          "render": 76
+        }
+      },
+      {
+        "name": "structure",
+        "durationMs": 3781.223,
+        "cacheHit": false
+      },
+      {
+        "name": "kernel",
+        "durationMs": 2308.4264999999996,
+        "cacheHit": false
+      },
+      {
+        "name": "render",
+        "durationMs": 395.3856999999998,
+        "cacheHit": false
+      },
+      {
+        "name": "final-fingerprints",
+        "durationMs": 85.19350000000031
+      }
+    ],
+    "commands": [
+      {
+        "name": "header",
+        "durationMs": 246.16599999999994,
+        "exitCode": 0
+      },
+      {
+        "name": "guard",
+        "durationMs": 235.6018999999999,
+        "exitCode": 0
+      },
+      {
+        "name": "var-pins",
+        "durationMs": 667.3532,
+        "exitCode": 0
+      },
+      {
+        "name": "refs-1082130436",
+        "durationMs": 818.6082999999999,
+        "exitCode": 0
+      },
+      {
+        "name": "refs-1073741826",
+        "durationMs": 676.6974,
+        "exitCode": 0
+      },
+      {
+        "name": "refs-1073741828",
+        "durationMs": 742.0460000000003,
+        "exitCode": 0
+      },
+      {
+        "name": "kernel",
+        "durationMs": 2307.4279000000006,
+        "exitCode": 0
+      },
+      {
+        "name": "latency-render",
+        "durationMs": 393.95130000000063,
+        "exitCode": 0
+      }
+    ]
+  },
+  "hot": {
+    "processMs": 1074.6814,
+    "wallMs": 1203.8492999999999,
+    "subprocesses": 0,
+    "stages": [
+      {
+        "name": "inputs-and-dependencies",
+        "durationMs": 539.1285,
+        "dependencyScanMs": 528.4418000000001,
+        "dependencyFiles": {
+          "structure": 113,
+          "kernel": 76,
+          "render": 76
+        }
+      },
+      {
+        "name": "structure",
+        "durationMs": 6.237600000000157,
+        "cacheHit": true
+      },
+      {
+        "name": "kernel",
+        "durationMs": 0.0726999999999407,
+        "cacheHit": true
+      },
+      {
+        "name": "render",
+        "durationMs": 0.30169999999998254,
+        "cacheHit": true
+      },
+      {
+        "name": "final-fingerprints",
+        "durationMs": 67.42219999999998
+      }
+    ]
+  },
+  "actualIsolated": {
+    "status": "PASS",
+    "processMs": 3888.0842999999995,
+    "subprocesses": 6,
+    "stages": [
+      {
+        "name": "inputs-and-dependencies",
+        "durationMs": 490.9624,
+        "dependencyScanMs": 479.1972,
+        "dependencyFiles": {
+          "structure": 113,
+          "kernel": 76,
+          "render": 76
+        }
+      },
+      {
+        "name": "structure",
+        "durationMs": 3318.1895000000004,
+        "cacheHit": false
+      },
+      {
+        "name": "final-fingerprints",
+        "durationMs": 75.79860000000008
+      }
+    ],
+    "actualPath": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-20261201\\latency.candidate.gil",
+    "temp": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\optimized\\Temp.gil",
+    "defaultLargeReports": 0,
+    "gameFilesWritten": false,
+    "deployed": false
+  },
+  "tests": {
+    "command": "node --test examples/football/scripts/tests/latency-verification.test.mjs",
+    "passed": 8,
+    "total": 8,
+    "log": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\verification-tests.log"
+  },
+  "environment": {
+    "node": "v24.9.0",
+    "ESBUILD_BINARY_PATH": "E:\\h\\genshin-ts\\node_modules\\.cache\\gsts\\esbuild-win32-x64-0.25.12\\esbuild.exe",
+    "TEMP": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\runtime-temp",
+    "TMP": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201\\runtime-temp"
+  },
+  "observations": [
+    "Cold run is slower than baseline because dependency-closure verification adds work; no claim of cold-run speedup.",
+    "Hot run reuses all three PASS stages and starts zero checking subprocesses.",
+    "Actual mode uses six structural commands and never reuses structure; only isolated candidate and copied Temp were read.",
+    "One successful baseline/cold/hot sample each; excludes model and orchestration time."
+  ],
+  "rawEvidence": "E:\\h\\genshin-ts\\examples\\football\\evidence\\latency-efficiency-20261201",
+  "gameVerified": false
+}

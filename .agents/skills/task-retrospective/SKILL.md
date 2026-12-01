@@ -36,7 +36,8 @@ node scripts/session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边�
 |---|---|---|
 | 共享工作树精确提交 | node scripts/commit-scoped.mjs --message "范围与结果" -- 文件1 文件2 | 私有暂存区，树差异限于显式路径，正常运行钩子；其他暂存内容保留 |
 | 提交前预览 | 同一命令加 --check | 不改HEAD/真实暂存区；看实际差异清单 |
-| 足球部署后状态同步 | node examples/football/scripts/sync-release-status.mjs <证据目录> --write-docs | 清单校验后一次生成8处入口＋状态单；重复执行零变更 |
+| 足球低延迟候选 | node examples/football/scripts/run-latency-candidate.mjs <证据目录> | 固定3560基线，依赖指纹编译/检查复用；编译器有改动才加--build；完整日志落文件 |
+| 足球部署后状态同步 | node examples/football/scripts/sync-release-status.mjs <证据目录> --write-docs | release-context＋候选/部署/实际回读证明驱动10处；旧票30兼容9处；重复零变更 |
 | 工具回归 | node --test scripts/tests/process-assets.test.mjs | 计时重叠、精确提交、失败钩子、状态生成与过期证据拒绝 |
 
 ## 按需加载的详细规程

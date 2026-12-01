@@ -1,0 +1,171 @@
+{
+  "status": "SUPERSEDED",
+  "samplesPerMode": 1,
+  "environment": {
+    "repo": "E:/h/genshin-ts",
+    "node": "v24.9.0",
+    "platform": "win32",
+    "esbuild": "E:/h/genshin-ts/node_modules/.cache/gsts/esbuild-win32-x64-0.25.12/esbuild.exe",
+    "temp": "E:/h/genshin-ts/examples/football/evidence/efficiency-20261201/pipeline-runtime"
+  },
+  "commands": {
+    "cold": "node examples/football/scripts/run-latency-candidate.mjs examples/football/evidence/efficiency-20261201/pipeline-benchmark --force",
+    "hot": "node examples/football/scripts/run-latency-candidate.mjs examples/football/evidence/efficiency-20261201/pipeline-benchmark"
+  },
+  "cold": {
+    "kind": "cold",
+    "status": "CANDIDATE-VERIFIED",
+    "durationMs": 40304,
+    "targetMs": 600000,
+    "overTarget": false,
+    "sha256": "3281a4e663513f29512c1361d0af6c94ed3bf641c6d775924e9094ca0f3773fd",
+    "bytes": 1150069,
+    "stages": [
+      {
+        "name": "prepare",
+        "durationMs": 32940,
+        "status": "PASS"
+      },
+      {
+        "name": "verify",
+        "durationMs": 7360,
+        "status": "PASS"
+      }
+    ],
+    "prepareStages": [
+      {
+        "name": "precompile-inventory",
+        "durationMs": 525,
+        "status": "PASS"
+      },
+      {
+        "name": "compile-kit-loop",
+        "durationMs": 18989,
+        "status": "PASS"
+      },
+      {
+        "name": "compile-kit-listen",
+        "durationMs": 5247,
+        "status": "PASS"
+      },
+      {
+        "name": "compile-kit-render",
+        "durationMs": 5823,
+        "status": "PASS"
+      },
+      {
+        "name": "assemble-candidate",
+        "durationMs": 560,
+        "status": "PASS"
+      }
+    ],
+    "compilation": [
+      {
+        "name": "kit-loop",
+        "status": "COMPILED",
+        "giaSha256": "75cd628ca2e62219bee43d7bd876bd8119950b135e9fe9fa7cad33a93be33571"
+      },
+      {
+        "name": "kit-listen",
+        "status": "COMPILED",
+        "giaSha256": "8bac4d143a0e53f62ab472486eddf07a864b3aea13ac963eef1540e5d9321b66"
+      },
+      {
+        "name": "kit-render",
+        "status": "COMPILED",
+        "giaSha256": "cc00e6879982c770407e9e6bd95c9b730922b7a95cd516ebc167f038dae92c60"
+      }
+    ],
+    "verification": {
+      "checks": [
+        "header",
+        "guard",
+        "var-pins",
+        "refs-1082130436",
+        "refs-1073741826",
+        "refs-1073741828",
+        "kernel",
+        "latency-render"
+      ],
+      "reusedChecks": [],
+      "totalMs": 6825.058599999999,
+      "commandCount": 8
+    },
+    "recordedChildCommands": 13,
+    "recordedChildCommandScope": "runner stages + prepare compiler calls + verifier check commands; compiler-internal descendant processes are not separately counted"
+  },
+  "hot": {
+    "kind": "hot",
+    "status": "CANDIDATE-VERIFIED",
+    "durationMs": 3231,
+    "targetMs": 600000,
+    "overTarget": false,
+    "sha256": "3281a4e663513f29512c1361d0af6c94ed3bf641c6d775924e9094ca0f3773fd",
+    "bytes": 1150069,
+    "stages": [
+      {
+        "name": "prepare",
+        "durationMs": 2230,
+        "status": "PASS"
+      },
+      {
+        "name": "verify",
+        "durationMs": 999,
+        "status": "PASS"
+      }
+    ],
+    "prepareStages": [
+      {
+        "name": "precompile-inventory",
+        "durationMs": 463,
+        "status": "PASS"
+      },
+      {
+        "name": "assemble-candidate",
+        "durationMs": 541,
+        "status": "PASS"
+      }
+    ],
+    "compilation": [
+      {
+        "name": "kit-loop",
+        "status": "REUSED",
+        "giaSha256": "75cd628ca2e62219bee43d7bd876bd8119950b135e9fe9fa7cad33a93be33571"
+      },
+      {
+        "name": "kit-listen",
+        "status": "REUSED",
+        "giaSha256": "8bac4d143a0e53f62ab472486eddf07a864b3aea13ac963eef1540e5d9321b66"
+      },
+      {
+        "name": "kit-render",
+        "status": "REUSED",
+        "giaSha256": "cc00e6879982c770407e9e6bd95c9b730922b7a95cd516ebc167f038dae92c60"
+      }
+    ],
+    "verification": {
+      "checks": [],
+      "reusedChecks": [
+        "structure",
+        "kernel",
+        "render"
+      ],
+      "totalMs": 496.70120000000003,
+      "commandCount": 0
+    },
+    "recordedChildCommands": 2,
+    "recordedChildCommandScope": "runner stages + prepare compiler calls + verifier check commands; compiler-internal descendant processes are not separately counted"
+  },
+  "observedSavingsMs": 37073,
+  "limits": [
+    "n=1 per mode; no end-to-end project speedup percentage claimed",
+    "E disk run cannot attribute differences from earlier H disk runs solely to these scripts",
+    "Both runs are isolated candidates; no map deployment or gameplay verification was performed"
+  ],
+  "tests": {
+    "command": "node --test scripts/tests/latency-pipeline.test.mjs",
+    "passed": 8,
+    "log": "examples\\football\\evidence\\efficiency-20261201\\orchestration-tests.log"
+  },
+  "reason": "Superseded by final environment-bound cache (actual esbuild binary SHA and inherited TSX config content)"
+}

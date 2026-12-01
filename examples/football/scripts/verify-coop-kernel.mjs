@@ -176,4 +176,33 @@ if(process.argv.includes('--cadence')){
  assert(goal.packets.some(p=>p.tag==='B'&&p.tick===goal.slots.get(1207959557)&&p.state>=16),'goal reset marker is immediate')
  results.push({cadence:true,physicalTicks:270,regularPackets:packets.length,gaps:[...new Set(gaps)],heartbeatPackets:heartbeats.length,resetImmediate:true,goalImmediate:true,maxExec:w.maxExec})
 }
+if(process.argv.includes('--latency')){
+ // Enumerate all 27 phase values for both seats. An action applied between two
+ // regular publish steps must appear in that same decoded-graph execution.
+ let actions=0
+ for(const player of [1,2])for(let phase=0;phase<27;phase++){
+  const w=isolated([0,3,0],[0,0,0]);w.slots.set(1207959592,phase)
+  w.packets.length=0;w.key(player,1);w.step()
+  const tick=w.slots.get(1207959557),packets=w.packets.filter(p=>p.tag==='B')
+  assert.equal(packets.length,1,`one same-step action packet: seat${player} phase${phase}`)
+  assert.equal(packets[0].tick,tick,'action cannot wait for the next regular phase')
+  assert(Math.hypot(...packets[0].vel)>1,'packet contains the applied impulse')
+  actions++
+ }
+ for(const player of [1,2])for(const key of [2,3,4,5]){
+  const w=isolated([0,3,0],[0,0,0]);w.slots.set(1207959592,0)
+  w.packets.length=0;w.key(player,key);w.step()
+  assert.equal(w.packets.filter(p=>p.tag==='B').length,1)
+  assert.equal(w.packets.at(-1).tick,w.slots.get(1207959557))
+  actions++
+ }
+ const force=isolated([0,3,0],[0,0,0]);force.slots.set(1207959592,0);force.packets.length=0
+ Object.assign(force.vars.get(2),{fb_f_seq:1,fb_fx:12,fb_fy:18,fb_fz:-6})
+ for(let i=0;i<3;i++){
+  force.step()
+  assert.equal(force.packets.at(-1)?.tick,force.slots.get(1207959557),'each force pulse step publishes')
+ }
+ assert.equal(force.packets.filter(p=>p.tag==='B').length,3)
+ results.push({latency:true,actions,phaseValues:27,seats:2,forcePulseSteps:3,atMostOneBPerStep:true})
+}
 console.log(JSON.stringify({status:'PASS',graph:graph.id,nodes:graph.node_count,cases:results.length,results},null,2))
