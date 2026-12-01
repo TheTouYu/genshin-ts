@@ -280,45 +280,43 @@ M.new = function(spec)
       -- 收窄到与同栏 best/hint 一致的 330 即落在画布内，且保持与那一列对齐。
       title = T('title', gutterX, 130, 330, 100),
     }
-    if spec.mode and spec.mode() ~= 'coop' then
-      if guide then
-        -- v5.4 修 A5（5 份评审 2/5：「双盘准备屏右侧键位说明被右缘裁字/折出孤字」）：
-        -- 准备期 keyA/B 装的是**长键位串**（P1 一行 24~30 全角），塞进右栏 360 宽 ⇒ 折行孤字。
-        -- 席位的语义位置就在**各自棋盘正下方**（P1 左 / AI·P2 右），与 main 准备态写位同一份数值；
-        -- 540×44 + 18 号实测单行可容纳，中缝留 320 给「按任意键开始」。
-        -- v5.4（用户 2026-10-30 二-1「两盘往中间靠一点」）：盘心 ±280 → ±236，
-        -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
-        -- 🔴 v6.64（用户 2026-12-01 图一/图二「P1/P2 键位行还是被挡住、缺技能键」）：
-        -- 上面那两行数字只在 1280×720（S=1、板高 600、板底 -300）成立。真机 canvas=2013×899
-        -- ⇒ viewScale=1.2486 ⇒ CELL=35/GAP=2 ⇒ 板高 740、板底 -370，而 rowY 仍按旧式 -(H/2-110)=-339.5
-        -- ⇒ **整行落在棋盘内部**；棋盘格 z(445+) 高于 HUD 实例(262) ⇒ 被格子整片盖掉。
-        -- 现在行位由**板底**反解（板底 - 10px 间隙），并保证底边不出画布；卡宽按 760 给足
-        -- （460 装不下「… · Z 技能」这类补全串，ui_plan_test S5 守宽度）。
-        local s = (type(cfg.viewScale) == 'function') and cfg.viewScale(W, H, false) or 1
-        -- 与 main.lua 的缩放同一取整顺序（CELL 与 GAP 各自 round 后再相加）——
-        -- 不这么写会差 9px（2013×899 实测：PITCH 37 vs 37.5），而行位正是靠板底反解的。
-        local cell = math.floor(cfg.CELL * s + 0.5)
-        local gap = math.floor(cfg.GAP * s + 0.5)
-        local boardH = cfg.ROWS * (cell + gap)
-        local rowH = 44
-        local rowY = -(boardH / 2 + 10 + rowH / 2)
-        local minY = -(H / 2 - rowH / 2)          -- 底边贴画布底，不再压进棋盘
-        if rowY < minY then rowY = minY end
-        -- 两张卡必须同时放进画布：每张最多半个画布减 40（左右各 20 边距 + 中缝 40）
-        local seatW = math.min(760, W / 2 - 40)
-        local seatX = seatW / 2 + 20
-        -- 窄画布（1280×720 这类设计基准）两张卡只有 600 宽，16 号估宽会顶格 ⇒ 降 14 号
-        local seatFs = (seatW >= 700) and 16 or 14
-        t.keyA = T('keyA', -seatX, rowY, seatW, rowH, seatFs)
-        t.keyB = T('keyB', seatX, rowY, seatW, rowH, seatFs)
-        t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
-        -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
-        t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)
-      else
-        t.keyA = T('keyA', 600, -40, 360, 76, 18)   -- 3 行折行需 73.3
-        t.keyB = T('keyB', 600, -104, 360, 56, 16)  -- 2 行需 51.7
-        t.keyC = T('keyC', 600, -162, 360, 56, 16)
-      end
+    -- v6.64b：**两种模式共用同一条键位行**（原先 coop 走右侧竖列 x=600/360 宽，与 main 写的
+    -- ∓400/760 不一致——一旦 layout 触发 applyText，coop 的两行会被挪进右侧棋盘区被格子压住，
+    -- 正是用户图二「P2 被挡住」的合作模式形态）。几何统一在这里算一次。
+    if guide then
+      -- v5.4 修 A5（5 份评审 2/5：「双盘准备屏右侧键位说明被右缘裁字/折出孤字」）：
+      -- 准备期 keyA/B 装的是**长键位串**（P1 一行 24~30 全角），塞进右栏 360 宽 ⇒ 折行孤字。
+      -- 席位的语义位置就在**各自棋盘正下方**（P1 左 / AI·P2 右），与 main 准备态写位同一份数值；
+      -- 540×44 + 18 号实测单行可容纳，中缝留 320 给「按任意键开始」。
+      -- v5.4（用户 2026-10-30 二-1「两盘往中间靠一点」）：盘心 ±280 → ±236，
+      -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
+      -- 🔴 v6.64（用户 2026-12-01 图一/图二「P1/P2 键位行还是被挡住、缺技能键」）：
+      -- 上面那两行数字只在 1280×720（S=1、板高 600、板底 -300）成立。真机 canvas=2013×899
+      -- ⇒ viewScale=1.2486 ⇒ CELL=35/GAP=2 ⇒ 板高 740、板底 -370，而 rowY 仍按旧式 -(H/2-110)=-339.5
+      -- ⇒ **整行落在棋盘内部**；棋盘格 z(445+) 高于 HUD 实例(262) ⇒ 被格子整片盖掉。
+      -- 现在行位由**板底**反解（板底 - 10px 间隙），并保证底边不出画布；卡宽按 760 给足
+      -- （460 装不下「… · Z 技能」这类补全串，ui_plan_test S5 守宽度）。
+
+      local s = (type(cfg.viewScale) == 'function') and cfg.viewScale(W, H, false) or 1
+      -- 与 main.lua 的缩放同一取整顺序（CELL 与 GAP 各自 round 后再相加）——
+      -- 不这么写会差 9px（2013×899 实测：PITCH 37 vs 37.5），而行位正是靠板底反解的。
+      local cell = math.floor(cfg.CELL * s + 0.5)
+      local gap = math.floor(cfg.GAP * s + 0.5)
+      local boardH = cfg.ROWS * (cell + gap)
+      local rowH = 44
+      local rowY = -(boardH / 2 + 10 + rowH / 2)
+      local minY = -(H / 2 - rowH / 2)          -- 底边贴画布底，不再压进棋盘
+      if rowY < minY then rowY = minY end
+      -- 两张卡必须同时放进画布：每张最多半个画布减 40（左右各 20 边距 + 中缝 40）
+      local seatW = math.min(760, W / 2 - 40)
+      local seatX = seatW / 2 + 20
+      -- 窄画布（1280×720 这类设计基准）两张卡只有 600 宽，16 号估宽会顶格 ⇒ 降 14 号
+      local seatFs = (seatW >= 700) and 16 or 14
+      t.keyA = T('keyA', -seatX, rowY, seatW, rowH, seatFs)
+      t.keyB = T('keyB', seatX, rowY, seatW, rowH, seatFs)
+      t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
+      -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
+      t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)
     end
     local ti = {}
     for k, v in pairs(t) do ti[k] = v end

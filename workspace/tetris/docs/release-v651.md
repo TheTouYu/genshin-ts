@@ -123,9 +123,11 @@
 
 ## v6.64 增量（2026-12-01，双盘准备屏键位行）
 
-**状态（v6.64）**：已注入地图 `1073741834`，`afterSha 99a3a006634f432e`（1,988,479 B，Save=Temp），`check-modules DIFF 0`；地图字节断言 `READY_KEYS=7 / adaptiveFontSize=10 / seatFs=15 / boardH=21 / Z 技能=14 / / 技能=16`。真机画面像素级未验（编辑器当时停在足球关卡，未切换会话）。
+**状态（v6.64）**：已注入地图 `1073741834`，`afterSha 00ed3a579cc037c8`（Save=Temp），`check-modules DIFF 0`；地图字节断言 `READY_KEYS=7 / adaptiveFontSize=10 / seatFs=15 / boardH=21 / Z 技能=14 / / 技能=16`。真机画面像素级未验（编辑器当时停在足球关卡，未切换会话）。
 
 **逐模式出图（自查）**：`docs/shots/dual-audit/contact-bottom2.png` 收 7 条：PvP 2100/1600/1280、Coop 2100/1280、AI 2100/1280 —— 三条模式、三种画布下 P1/P2 两行都在板底之下、左右不越界、技能键齐全。
+
+**合作模式补修（用户指出图二来自 coop）**：`ui.lua planPCDual` 原有一条独立的 coop 分支（`keyA` 在 x=600、360 宽、y=-40/-104），与 main 写的 `∓400 / 760 / 板底行` 不一致——一旦 layout 触发 `applyText`，coop 的两行会被挪进右侧棋盘区被格子压住。已把两种模式统一成同一段几何，S5 断言扩到 `pvp/coop/ai-battle` × 5 档画布 = 30 项。1:1 对照图 `docs/shots/dual-audit/coop-p2-1x.png`。
 
 **同类补修（自查时抓到）**：760 宽两张卡在 1280×720 会左右越界（760×2+40=1560 > 1280）；改为 `seatW = min(760, W/2-40)`，窄屏字号降 14，S5 增「左右不越界 / 两卡不重叠 / 按字号估宽装得下」三项断言（1280×720 先红后绿）。
 

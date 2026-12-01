@@ -159,13 +159,13 @@ local function estTextWidth(txt, fs)
   end
   return n
 end
-local function checkReady(W, H)
+local function checkReady(W, H, modeName)
   local U = UIM.new {
     game = {}, cfg = CFG, widgets = {}, layers = {},
     canvas = function() return W, H end,
     mobile = function() return false end,
     device = function() return 'pc' end,
-    mode = function() return 'pvp' end,
+    mode = function() return modeName or 'pvp' end,
     log = function() end,
   }
   local p = U.plan('game', true, true)
@@ -185,7 +185,8 @@ local function checkReady(W, H)
       local bottom = r.y - r.h / 2
       local left = r.x - r.w / 2
       local right = r.x + r.w / 2
-      local msg = CFG.READY_KEYS and CFG.READY_KEYS.pvp and CFG.READY_KEYS.pvp[key == 'keyA' and 'p1' or 'p2'] or ''
+      local tbl = CFG.READY_KEYS and (CFG.READY_KEYS[modeName or 'pvp'] or CFG.READY_KEYS.pvp) or {}
+      local msg = tbl[key == 'keyA' and 'p1' or 'p2'] or ''
       local need = estTextWidth(msg, r.fs or 16) + 8
       if top > boardBottom + 0.5 then
         readyWorst = readyWorst or string.format('%dx%d %s 顶边 %.1f 压进棋盘（板底 %.1f）', W, H, key, top, boardBottom)
@@ -205,11 +206,13 @@ local function checkReady(W, H)
     end
   end
 end
-for _, cv in ipairs({ { 2013, 899 }, { 1600, 900 }, { 1280, 720 }, { 2560, 1080 }, { 1920, 1080 } }) do
-  checkReady(cv[1], cv[2])
+for _, modeName in ipairs({ 'pvp', 'coop', 'ai-battle' }) do
+  for _, cv in ipairs({ { 2013, 899 }, { 1600, 900 }, { 1280, 720 }, { 2560, 1080 }, { 1920, 1080 } }) do
+    checkReady(cv[1], cv[2], modeName)
+  end
 end
 ok(readyChecked > 0 and readyWorst == nil,
-  string.format('S5 准备屏键位行不压棋盘/不出画布/不重叠/装得下（%d 项检查）', readyChecked), readyWorst)
+  string.format('S5 准备屏键位行不压棋盘/不出画布/不重叠/装得下（%d 项检查，pvp/coop/ai 三模式）', readyChecked), readyWorst)
 
 -- T1（v6.64）：准备期键位文案必须带技能键（用户原话「缺少 p1，p2 释放技能的按键」）。
 local K = CFG.READY_KEYS or {}
