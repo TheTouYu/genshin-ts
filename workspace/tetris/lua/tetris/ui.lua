@@ -288,11 +288,26 @@ M.new = function(spec)
         -- 540×44 + 18 号实测单行可容纳，中缝留 320 给「按任意键开始」。
         -- v5.4（用户 2026-10-30 二-1「两盘往中间靠一点」）：盘心 ±280 → ±236，
         -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
-        local seatW = 460
-        local rowY = -(H / 2 - 110)
-        local seatX = 236
-        t.keyA = T('keyA', -seatX, rowY, seatW, 44, 17)
-        t.keyB = T('keyB', seatX, rowY, seatW, 44, 17)
+        -- 🔴 v6.64（用户 2026-12-01 图一/图二「P1/P2 键位行还是被挡住、缺技能键」）：
+        -- 上面那两行数字只在 1280×720（S=1、板高 600、板底 -300）成立。真机 canvas=2013×899
+        -- ⇒ viewScale=1.2486 ⇒ 板高 749、板底 -374.6，而 rowY 仍按旧式 -(H/2-110)=-339.5
+        -- ⇒ **整行落在棋盘内部**；棋盘格 z(445+) 高于 HUD 实例(262) ⇒ 被格子整片盖掉。
+        -- 现在行位由**板底**反解（板底 - 10px 间隙），并保证底边不出画布；卡宽按 760 给足
+        -- （460 装不下「… · Z 技能」这类补全串，ui_plan_test S5 守宽度）。
+        local s = (type(cfg.viewScale) == 'function') and cfg.viewScale(W, H, false) or 1
+        -- 与 main.lua 的缩放同一取整顺序（CELL 与 GAP 各自 round 后再相加）——
+        -- 不这么写会差 9px（2013×899 实测：PITCH 37 vs 37.5），而行位正是靠板底反解的。
+        local cell = math.floor(cfg.CELL * s + 0.5)
+        local gap = math.floor(cfg.GAP * s + 0.5)
+        local boardH = cfg.ROWS * (cell + gap)
+        local rowH = 44
+        local rowY = -(boardH / 2 + 10 + rowH / 2)
+        local minY = -(H / 2 - rowH / 2)          -- 底边贴画布底，不再压进棋盘
+        if rowY < minY then rowY = minY end
+        local seatW = math.min(760, W - 200)
+        local seatX = seatW / 2 + 20
+        t.keyA = T('keyA', -seatX, rowY, seatW, rowH, 16)
+        t.keyB = T('keyB', seatX, rowY, seatW, rowH, 16)
         t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
         -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
         t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)

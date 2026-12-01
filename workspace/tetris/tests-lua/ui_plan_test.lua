@@ -140,5 +140,55 @@ ok(colBad == 0 and colChecked > 0,
 ok(arrowBad == 0 and arrowChecked > 0,
   string.format('S3 ◀ 必须在 ▶ 左边（%d 组检查，0 违规）', arrowChecked), arrowWorst)
 
+-- S5（v6.64，用户 2026-12-01 图一/图二「P1/P2 键位行被挡住、缺技能键」）：
+-- 真机 canvas=2013×899 ⇒ viewScale=1.2486 ⇒ 棋盘高 20×30×1.2486=749、板底 -374.5。
+-- 旧写法 rowY=-(H/2-110)=-339.5 落在棋盘**内部**（棋盘格 z 高于 HUD 实例）⇒ 整行被格子吃掉。
+-- 判据：准备屏键位行必须 (a) 顶边在板底之下 (b) 底边在画布内 (c) 宽度够装完整文案。
+local readyChecked = 0
+local readyWorst = nil
+local function checkReady(W, H)
+  local U = UIM.new {
+    game = {}, cfg = CFG, widgets = {}, layers = {},
+    canvas = function() return W, H end,
+    mobile = function() return false end,
+    device = function() return 'pc' end,
+    mode = function() return 'pvp' end,
+    log = function() end,
+  }
+  local p = U.plan('game', true, true)
+  local s = CFG.viewScale(W, H, false)
+  local boardBottom = -(CFG.ROWS * CFG.PITCH * s) / 2
+  for _, key in ipairs({ 'keyA', 'keyB' }) do
+    local r = p.text and p.text[key]
+    readyChecked = readyChecked + 1
+    if not r then
+      readyWorst = readyWorst or string.format('%dx%d %s 缺失', W, H, key)
+    else
+      local top = r.y + r.h / 2
+      local bottom = r.y - r.h / 2
+      if top > boardBottom + 0.5 then
+        readyWorst = readyWorst or string.format('%dx%d %s 顶边 %.1f 压进棋盘（板底 %.1f）', W, H, key, top, boardBottom)
+      elseif bottom < -H / 2 then
+        readyWorst = readyWorst or string.format('%dx%d %s 底边 %.1f 出画布', W, H, key, bottom)
+      elseif r.w < 700 then
+        readyWorst = readyWorst or string.format('%dx%d %s 宽 %.0f 装不下完整键位串', W, H, key, r.w)
+      end
+    end
+  end
+end
+for _, cv in ipairs({ { 2013, 899 }, { 1600, 900 }, { 1280, 720 }, { 2560, 1080 } }) do
+  checkReady(cv[1], cv[2])
+end
+ok(readyChecked > 0 and readyWorst == nil,
+  string.format('S5 准备屏键位行不压棋盘/不出画布/宽度够（%d 项检查）', readyChecked), readyWorst)
+
+-- T1（v6.64）：准备期键位文案必须带技能键（用户原话「缺少 p1，p2 释放技能的按键」）。
+local K = CFG.READY_KEYS or {}
+local pvp = K.pvp or {}
+ok(type(pvp.p1) == 'string' and pvp.p1:find('Z 技能', 1, true) ~= nil,
+  'T1 P1 键位串包含「Z 技能」', pvp.p1)
+ok(type(pvp.p2) == 'string' and pvp.p2:find('/ 技能', 1, true) ~= nil,
+  'T2 P2 键位串包含「/ 技能」', pvp.p2)
+
 print(string.format('\n== ui_plan_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

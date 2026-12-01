@@ -1744,18 +1744,17 @@ local function startIfWaiting()
     -- v3.1 四-2：ai-battle=单人页——keyA 显示玩家键组（方向键系，非 WASD），keyB 只显示 AI 就绪
     -- 手机不用键盘：准备期只给触屏话术（键盘图例在手机上是 3 行字，塞不进 200×32 ⇒ 整条不画）
     -- v6.16：手机的两句从 config.COPY_DEV 取（单源）；PC 侧仍按模式分支（那是玩法差异，不是设备差异）。
-    local keys2 = IS_MOBILE and CFG.copyOf('readyKeys', true) or (MODE == 'coop')
-      and 'P1：W 旋转 · G 暂存'
-      or (MODE == 'ai-battle')
-        and '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存'
-        or 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存'
+    -- 🔴 v6.64（用户 2026-12-01 图一/二「缺 P1/P2 技能键」）：PC 文案改由 config.READY_KEYS 单一真源，
+    -- 与 ui_plan_test S5 的宽度判据同批修改——文案一旦变长，行宽/行位必须同时被测试守住。
+    local rk = (not IS_MOBILE) and CFG.READY_KEYS and CFG.READY_KEYS[MODE] or nil
+    local keys2 = (IS_MOBILE and CFG.copyOf('readyKeys', true))
+      or (rk and rk.p1)
+      or 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能'
     -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的附加键换到方向键旁边（右Shift 直落 / 右Ctrl 暂存），
     -- 不再用左半边的 X / F（那是 P1 的手所在的位置）。
-    local keys2b = IS_MOBILE and CFG.copyOf('readyPeer', true) or (MODE == 'ai-battle')
-      and 'AI 已就绪 · 与你同规则对战'
-      or (MODE ~= 'coop')
-        and 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存'
-        or 'P2：← → 移动 · ↓ 软降 · 右Shift 直落'
+    local keys2b = (IS_MOBILE and CFG.copyOf('readyPeer', true))
+      or (rk and rk.p2)
+      or 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能'
     -- v6.15（用户 2026-11-02 图一：横幅被两块棋盘压掉右半截）：服务端 textbox 永远在
     -- 运行时实例**之下**（D646），而手机双盘两块棋盘之间的净空只有 170px ⇒ 任何宽于 170 的
     -- 居中文字都会被棋盘盖住。手机上只放模式名（4 字≈96px，落在净空内），「准备开始」交给底部横幅。
@@ -1783,35 +1782,52 @@ local function startIfWaiting()
     --   左：P1 键位卡（x≈-440，宽 540 → -710..-170）
     --   中：准备提示（x=0，宽 260 → -130..130）
     --   右：AI/P2 就绪（x≈+440 → 170..710）
+    -- v6.64：行位由**板底**反解（板高随 VIEW_S 变，旧式 -(H/2-110) 在 1600×900/2013×899 上
+    -- 会把整行压进棋盘内部；棋盘格 z 高于 HUD ⇒ 被格子整片盖掉）。与 ui.lua planPCDual 同一公式。
     local halfW = (CANVAS_W or 1280) / 2
-    local rowY = -((CANVAS_H or 720) / 2 - 110)
-    local seatW = 540
-    local seatX = halfW - seatW / 2 - 90
+    local boardH = ROWS * PITCH
+    local rowH = 44
+    local rowY = -(boardH / 2 + 10 + rowH / 2)
+    local minY = -((CANVAS_H or 720) / 2 - rowH / 2)
+    if rowY < minY then rowY = minY end
+    local seatW = math.min(760, (CANVAS_W or 1280) - 200)
+    local seatX = seatW / 2 + 20
     -- textbox 份：位置/文字保持用例 33 的口径（断言读 text/anchoredPositionX）——但**不显示**
     -- （textbox 在实例层下，显示=双份叠字或直接被 wash/格子吃掉，两个坑都踩过）
-    trySet(keyA, 'fontSize', 20)
+    trySet(keyA, 'fontSize', 16)
+    -- v6.64：真机字号/字宽与模拟器不同（模拟器 textWidth 偏保守 756/760）。开启引擎自带
+    -- 字号自适应（官方文档：adaptiveFontSize 读写 bool / minimumFontSize 读写 int）——
+    -- 装不下时由引擎缩字，而不是把尾巴裁掉或整条不画。
+    trySet(keyA, 'adaptiveFontSize', true)
+    trySet(keyA, 'minimumFontSize', 12)
     trySet(keyA, 'fontColor', seat1)
-    tryCall(keyA, 'SetSizeDelta', 520, 76)
-    tryCall(keyA, 'SetAnchoredPosition', -280, rowY)
+    tryCall(keyA, 'SetSizeDelta', seatW, rowH)
+    tryCall(keyA, 'SetAnchoredPosition', -seatX, rowY)
     HUD_INST.txt(keyA, keys2)
-    trySet(keyB, 'fontSize', 20)
+    trySet(keyB, 'fontSize', 16)
+    trySet(keyB, 'adaptiveFontSize', true)
+    trySet(keyB, 'minimumFontSize', 12)
     trySet(keyB, 'fontColor', seat2)
-    tryCall(keyB, 'SetSizeDelta', 520, 40)
-    tryCall(keyB, 'SetAnchoredPosition', 280, rowY)
+    tryCall(keyB, 'SetSizeDelta', seatW, rowH)
+    tryCall(keyB, 'SetAnchoredPosition', seatX, rowY)
     HUD_INST.txt(keyB, keys2b)
     -- 实例份：左右两张席位卡按盘下摆位（座位色同步，P1/P2 一眼可分）
     if HUD_INST.keyA then
-      trySet(HUD_INST.keyA, 'fontSize', 20)
+      trySet(HUD_INST.keyA, 'fontSize', 16)
+      trySet(HUD_INST.keyA, 'adaptiveFontSize', true)
+      trySet(HUD_INST.keyA, 'minimumFontSize', 12)
       trySet(HUD_INST.keyA, 'fontColor', seat1)
       -- ⚠ 高度 40 装 3 行 17 号字 ⇒ requiredHeight 73.3 > 40 ⇒ 引擎**整条不画**（手机准备期键位消失）
-      tryCall(HUD_INST.keyA, 'SetSizeDelta', seatW, 76)
+      tryCall(HUD_INST.keyA, 'SetSizeDelta', seatW, rowH)
       tryCall(HUD_INST.keyA, 'SetAnchoredPosition', -seatX, rowY)
       tryCall(HUD_INST.keyA, 'SetVisible', true)
     end
     if HUD_INST.keyB then
-      trySet(HUD_INST.keyB, 'fontSize', 20)
+      trySet(HUD_INST.keyB, 'fontSize', 16)
+      trySet(HUD_INST.keyB, 'adaptiveFontSize', true)
+      trySet(HUD_INST.keyB, 'minimumFontSize', 12)
       trySet(HUD_INST.keyB, 'fontColor', seat2)
-      tryCall(HUD_INST.keyB, 'SetSizeDelta', seatW, 56)
+      tryCall(HUD_INST.keyB, 'SetSizeDelta', seatW, rowH)
       tryCall(HUD_INST.keyB, 'SetAnchoredPosition', seatX, rowY)
       tryCall(HUD_INST.keyB, 'SetVisible', true)
     end
@@ -1827,7 +1843,8 @@ local function startIfWaiting()
     if skillBar ~= '' then setText(botBanner, skillBar) end
     if HUD_INST.botBanner then
       trySet(HUD_INST.botBanner, 'fontColor', THEME.textSub)
-      tryCall(HUD_INST.botBanner, 'SetVisible', true)
+      -- v6.64：PC 双盘准备期把底栏让给键位行（行位就在这条带上）；手机仍用底栏说「准备开始」。
+      tryCall(HUD_INST.botBanner, 'SetVisible', IS_MOBILE)
     end
     -- v6.16：设备差异收进 COPY_DEV（手机上「H 帮助」是指不到的键）
     setText(hint, (MODE == 'ai-battle') and CFG.copyOf('readyHintAI', IS_MOBILE)
@@ -7016,6 +7033,8 @@ function OnUpdate(dt)
             g = saveG
           end
           showPersistTip()             -- v2.6 ① 双屏常驻提示
+          -- v6.64：准备期 PC 底栏被键位行借走（隐藏），进局必须把它收回来——否则整局没有常驻键位提示。
+          if HUD_INST.botBanner then tryCall(HUD_INST.botBanner, 'SetVisible', true) end
           print('guide start')
           print('guide stage=1')
           return
