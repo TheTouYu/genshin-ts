@@ -111,13 +111,13 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
 
 ## 5. 写盘纪律（别把编辑器/队友的东西抹掉）
 
-- **编辑器/游戏开着该图时先让用户切出**——编辑器把地图常驻内存，离开时会把**内存版写回磁盘**，可能覆盖你刚写的。
+- **回滚/恢复要恢复全部工件，且先停写者**（2026-12-01 事故）：脚本是 `external_lua_file/.../lua/` 外链，只恢复 `.gil` 会加载**别人的** main（日志首行 `tetris-boot` 而非 `build v<tag> fp=…`）。顺序=停编辑器/游戏（它们内存里是旧图，点试玩就写回）→ `.gil` 写 Save+Temp → 从仓库重写 external 树（含 GUID 占位符）→ `assets:scripts list` 核对每条 `external=` 字节。现成工具 `workspace/tetris/tools/restore-device.mjs`（进程在跑就拒写）。
 - **Temp 必须同步**（`--map-id` 必带）；**写前留备份**（`update` 自带备份；手工路径要自己留）。
 - **guard 报的悬空要和写前备份对比**：备份也有 = 历史存量（编辑器一直接受），不是本次引入。
-- **跨进程三闸门**（2026-11-30 两次部署事故，tetris v6.58 实测）：「改源码 → 干跑 → 写存档」跨两个进程，任何一段没锁都会半写或写旧版：
-  1. **源指纹**：干跑把 `sourcesSha = sha(files.map(f => name + ':' + sha(src)).join('\n'))` 写进 manifest；`--write` 写任何字节前比对（事故：v6.51 的 manifest 拿去写 v6.58，6 个模块半新半旧）。
-  2. **BOM 预检**：PowerShell `Get-Content | Set-Content` 会写 UTF-8 BOM + CRLF，CLI 回读剥 BOM ⇒「源码与预期不符」。干跑前扫 `sources`：BOM **硬错**、CRLF 只告警（地图里历史模块可能就是 CRLF）；改 `.lua` 一律用编辑工具或 Node `fs.writeFileSync(p, s, 'utf8')`。
-  3. **探针存档新鲜度**：`SAVE` 的 mtime 必须晚于 `lua/` 最新 `.lua`，否则打 `STALE SAVE … 先跑 sync-save` 退出（事故：改完 view_skill 直接跑旧存档探针，误判「改动没生效」）。
+- **跨进程三闸门**（2026-11-30 两次部署事故）：「改源码 → 干跑 → 写存档」跨进程，任一段没锁都会半写/写旧版：
+  1. **源指纹**：干跑把 `sourcesSha` 写进 manifest，`--write` 写前比对（事故：拿 v6.51 的 manifest 写 v6.58）。
+  2. **BOM 预检**：`Get-Content | Set-Content` 写 BOM+CRLF ⇒「源码与预期不符」；BOM 硬错、CRLF 告警，改 `.lua` 一律用编辑工具/Node。
+  3. **探针存档新鲜度**：`SAVE` mtime 必须晚于 `lua/` 最新改动，否则 `STALE SAVE` 退出（事故：跑旧存档误判没生效）。
 
 ## 6. 环境变量（两个口径，会连着踩两次）
 
