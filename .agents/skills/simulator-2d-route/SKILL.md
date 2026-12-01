@@ -19,17 +19,16 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 **UI 与 Lua 的差异**：模拟器预览只给图元 `100001–100006`，其余 imageId 显示缺失框（这是预览限制，**不是 Lua 错误**）。
 
 
-## 本机路径与环境（2026-10-28 用户纠正：Arch，不是 Win11）
+## 本机路径与环境（Win11，2026-12-01 校正；旧 Wine 路径已废弃）
 
-- **真实游戏存档在 Wine prefix**（不是 `/mnt/c`，更不是 `/mnt/wingames`）：
-  `/home/h/.local/share/anime-game-launcher/prefix/drive_c/users/h/AppData/LocalLow/miHoYo/原神/BeyondLocal/`
-  - 地图：`<uid>/Beyond_Local_Save_Level/<mapId>.gil`（或 `<mapId>/<mapId>.gil`），Temp 同级；
-  - 日志：`<uid>/Beyond_Debug_Log/`；本机 uid=`110170759`。
-- `/mnt/wingames` 是**只读的旧 Windows 镜像**，只能读，禁止当写回目标。
-- CLI 口径：`export GSTS_LOCALLOW_DIR=/home/h/.local/share/anime-game-launcher/prefix/drive_c/users/h/AppData/LocalLow`，并 `unset LOCALAPPDATA`（CLI 自己拼 `miHoYo/原神/BeyondLocal`）。
-- **模拟器 Web**：当前由 `node web/server.js --workspace /home/h/qxqy-workspace` 启动，端口 `4173`；存档列表 = 扫描该 workspace 下所有含 `qxqy-simulator-save` 标记的 `.json`，显示 JSON 内 `meta.name`。
-  - **把工程追加到模拟器存档列表**：把工程的 `.save.json` 复制到 `/home/h/qxqy-workspace/<名字>.save.json`，刷新 4173 页面的存档选择器即可；无需重启服务器。
-  - 列表按 mtime 取最新 50 个；隐藏目录/`node_modules`/`dist` 不扫。
+- 游戏存档：`%LOCALAPPDATA%Low\miHoYo\原神\BeyondLocal\<uid>\`——地图 `<uid>\Beyond_Local_Save_Level\<mapId>\<mapId>.gil`，
+  Temp `<uid>\Temp\<mapId>.gil`（写完必须手动 Copy，两份要同 SHA）；日志 `<uid>\Beyond_Debug_Log\`。本机 uid=`110170759`。
+- 模拟器根：`H:\@home\h\miliastra-beyond-simulator`；Web 端口 4173，存档列表扫 workspace 下带 `qxqy-simulator-save` 的 `.json`（按 mtime 最新 50）。
+- 探针范式（`node --import "file:///…/hooks.mjs" probe.mjs`，`openPlay(canvas)` + `p.get({view:true,inspect:true})`）：
+  - **SAVE 新鲜度断言**：`SAVE` 的 mtime 必须晚于 `lua/` 最新改动，否则先跑 `sync-save.mjs`；改完 Lua 不重跑 = 测的是旧代码（v6.64 踩过）。
+  - 画布预设：`pc-16-9 1600×900` / `pc-21-9 2100×900` / `pc-3440-1440` / `mobile-16-9 1280×720` / `mobile-19.5-9 1560×720` / `mobile-4-3 1280×960` / `mobile-2400-1080`；
+    **没有 2013×899**（真机常见尺寸），该档位用无头单测覆盖布局，探针用同 S 的 pc-16-9 代偿。
+  - `textWidth/fits` 是模拟器自算，**真机度量不同**（同一串模拟器 756、真机更窄）；判「装不装得下」用保守估宽 + 引擎 `adaptiveFontSize`，别只信 fits。
 
 ## 入口
 

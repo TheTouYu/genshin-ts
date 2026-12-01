@@ -7,7 +7,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 
 > **已模块化**：本文件只做索引与决策；细节在 `references/`（20 个模块），**按需 read**，不要整目录读。
 > **每条判据都有代价**：全部可在 `references/18-evidence.md` 找到出处（39 条用户原话 + 代价 + 根因）。没出处的规则不许进本技能。
-> **参考实现**（4959 行 / 45 用例全绿 / 真机跑通）：`workspace/tetris/lua/main.lua` + `lua/tetris/{config,widgets,audio}.lua`；工具：`workspace/tetris/qxqy/*.mjs`。
+> **参考实现**（7000 行 / 48 用例 / 真机跑通）：`workspace/tetris`；工具：`workspace/tetris/qxqy/*.mjs`。
 
 ## 控件填充/遮罩（fill API）——水位/进度环/血条的唯一正解
 
@@ -19,12 +19,11 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 **判据**：水位 = 一条整圆 + Vertical/Bottom；进度环 = 一条 ring + Radial360/Top；
 **禁止**切 14 条横条或拼 20 颗圆点（节点多、边界锯齿，用户会直接判"没做"）。
 
-**模拟器坑（2026-11-30 已修 + 仍存在的两个限制）**：模拟器曾不实现径向填充（`studio/play/image-fill.js:4` 的原注释），
-用户侧已补齐（提交 `3ef51f3`，`imageFillClip()` 返回扇形 polygon）⇒ **进度弧直接用 `Radial360`，不要再拼 24 段薄片**。
-仍要记住两条：
-- `amount === 1` 时 `imageFillClip` 直接 `return null`（= 不裁剪、整圈照画）⇒ 想要"正好 90°"必须传 **0.999**；
-- `Radial360` 的起点只有 Top/Right/Bottom/Left 且**只顺时针**；`Radial90/180` 虽然 API 有，但在这条渲染链上实测画不出扇形（字段对、画面不裁）。
-  ⇒ 想画"镜像的右半弧"（如哥特尖拱右肩）这条路走不通，改用半圆或几何件合成。
+**真机坑（2026-11-30 实证，模拟器发现不了）**：只调 `SetFillRadial360/SetFillVertical` 时，真机可能整图照画（`fillType` 仍 Unused）；
+必须**先写属性** `fillType`（+`fillRadialType/fillVerticalType`）再写 `fillAmount`，并回读打点。
+模拟器 `scene.js` 的 `SetFill*` 会自动补 `fillType` ⇒「模拟器弧会动」不能证明真机会裁剪；验收要真机截图剩轨道色的面积。
+
+**模拟器限制**：`amount===1` 直接整圈照画 ⇒ 要「正好 90°」传 **0.999**；`Radial360` 起点只有 Top/Right/Bottom/Left 且只顺时针；`Radial90/180` 实测画不出扇形 ⇒ 镜像弧改用半圆或几何件合成。
 
 **判观感必须看真实尺寸**：出完图先做 `[素材 | 实现]` 的 **1× 并排图**（把素材缩到键的实际像素、把实现从截图裁同尺寸），
 4× 放大图会掩盖糊/细的问题——本项目因只看放大图，返工了三轮徽记（用户判"像素糊块/门扇/演员"）。脚本范式见 `workspace/tetris/.scratch/tetris/size_compare.py`。

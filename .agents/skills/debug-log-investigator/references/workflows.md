@@ -126,10 +126,10 @@
 | 服务端节点图 `print` | **f22** | `gia_log.py <log> text` |
 | **客户端脚本 Lua `print` / `printerr`** | **f23**（`{f2: 文本}`） | `gia_log.py <log> lua` |
 
-⇒ **`text` 里没看到 `[你的前缀]` 行，不能证明 Lua 没跑**——先跑 `lua` 子命令。
-2026-10-29 实证：`text` 只有 1 行服务端 `fb-heartbeat`，而 `lua` 子命令取出 **31 行**，
-其中 `[fb-in] onstart v2` 说明脚本正常启动、`listen ok 6/6` 说明六键注册成功；
-D627 那句「`[fb-in]` 打印 0 条 ⇒ 脚本从未执行」是**这条通道没解**导致的误判。
+⇒ **`text` 里没看到前缀行不能证明 Lua 没跑**——先跑 `lua` 子命令（曾出现 text 1 行、lua 31 行，误判「脚本从未执行」）。
+**f23 也取不到时（v6.5x 实测）**：客户端 print 会以普通 UTF-8 串散落在 `.gia` 里；用 Python 提取连续可打印串
+（含 `guide`/`skill`/`textlayer`/`screen=` 前缀）即可还原执行序列与状态机。
+画布与布局真值也在里面：`screen=game ui layout w=2013 h=899 mobile=false dual=true`——排布局 bug 先拿这一行，别拿模拟器尺寸推。
 
 **官方口径（`research/千星知识图谱/learn-lua71/` 两篇）**：
 
