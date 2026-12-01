@@ -253,6 +253,7 @@ tests/  无头用例
 `
 
 const GITIGNORE = `.agents/skills/
+tools/
 .scratch/
 node_modules/
 dist/
