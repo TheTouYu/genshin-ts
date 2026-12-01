@@ -14,7 +14,6 @@ compatibility: Genshin-TS repository with node, tsx, `gsts assets:*` CLI (assets
 - 写回流程：锁源SHA→隔离候选→独立回读→展示具体范围→取得确认→备份写回→实际读回＋Temp同步。
 - 编译/写回/结构回读/游戏行为分别报告；用户已确认的布局、模型、参数作为保留不变量。
 - 改整文件用 src/injector/binary.ts 的 buildFile；header长度与payload一致，gil-header-check应0问题。
-- 同类资产先盘点再要求用户新建；新元件/实体ID≥1077936129，实体GUID从真实地图读取。
 
 ## 资源与命令分流
 
@@ -47,6 +46,7 @@ compatibility: Genshin-TS repository with node, tsx, `gsts assets:*` CLI (assets
 3. 展示目标/源SHA/候选SHA与大小/影响/备份/回滚，用户本轮明确写回指令即为确认；确认后沿用，不再重复问。
 4. 备份真实Save/Temp/外置文件各自原件，复查所有原件未变再写；结构已验证候选直接复用，不重新生成同内容。
 5. 实际GIL独立回读；检查 header/guard/变量pin/复合引用/执行流，Save与Temp同SHA。重复离线数学验证按输入/源码指纹复用，真实读回保留。
+5.5 **保存存活门**（目标图从未被编辑器保存过时必做）：让编辑器打开目标图保存一次，再回读 root 数/registryEntries/external/mounts host=活跃实例节点/模板 id/图挂载/Save=Temp sha；1838 先例三存后 9/12、mounts=0。
 6. 第一时间告诉用户“已写入并结构回读通过，请重载后试玩”，让试玩与文档收口并行；旧内存重载后再保存。
 7. 从部署清单生成状态并精确提交；分已验证/尚未验证/用户游戏确认三栏报告。
 
@@ -58,7 +58,6 @@ node scripts/py.mjs tools/gil-header-check.py <map.gil>
 node scripts/py.mjs tools/gil-guard.py <Save.gil> --temp <Temp.gil>
 ~~~
 
-游戏安装盘与存档盘分开定位。Python统一经 scripts/py.mjs；Linux/wine旧路径只在历史引用时看完整流程。
 
 ### 足球重复交付已资产化
 

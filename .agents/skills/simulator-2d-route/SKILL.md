@@ -99,6 +99,9 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 | 异常 | 宿主报错可见 | **Lua 无护栏：一句抛错整段 OnStart 中断**，无报错浮层 | 生命周期内每段 pcall + 关键阶段 `print`（print 会落 Debug_Log 的 `'lua'` 字段） |
 | 布局 | 固定画布 | 分辨率/比例不同，硬编码坐标会半出屏 | 一律按 `game.GetUICanvasSize()` 算，别写死 |
 | 断言 | playRun 可断言控件字段（含 `imageColor`，有符号 int32） | 无该通道 | 真机只能靠 `print` + 试玩截图 |
+| 字号 | 不执行字号上下限；`textWidth/fits` 偏保守 | `fontSize` 越界抛「字号超出限制」（platform:375），文字整条不画；v6.64 用 `adaptiveFontSize+minimumFontSize=12` | 真机日志 `字号超出限制`=0；不要用模拟器 fits 判真机 |
+| 参照帧 | — | 参照图/帧可能是旧版本（v6.47 vs v6.64 差 225 控件/18 用时控件/toast 整屏） | 参照件必须带 build tag+`MODULE_FP`，与 oracle 同构建 |
+| Windows CLI | — | `if (import.meta.url === "file://"+argv[1])` 在 Win 恒假 ⇒ 脚本 0.6s 空转 exit 0 | 成功=exit 0 ∧ 关键 stdout 行 ∧ 产物 mtime/sha |
 
 **排查第一步**（真机"有画面但不动"）：`python3 .agents/skills/debug-log-investigator/scripts/gia_log.py <最新.gia> records | grep "'lua'"` —— 先确认 OnStart 走没走完（最后那句 print 在不在），再看具体报错。
 
