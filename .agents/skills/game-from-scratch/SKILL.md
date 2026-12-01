@@ -5,7 +5,7 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 
 # 从零开始做一个完整游戏（端到端管线）
 
-> 最近校验：2026-10-17（技能族刷新 T01–T05：口径/命令面/权威指针/正向表述）
+> 最近校验：2026-12-01（新增「能力面 × 技能加载表」：每阶段该加载谁、能创建什么、怎么自证；2026-10-17 技能族刷新 T01–T05）
 
 把"一个玩法想法"变成"游戏内可玩、可验证、有文档"的完整 demo。以 `examples/rubik-2x2/`（2×2 魔方）为已走通的参考案例。
 
@@ -26,6 +26,32 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 
 阶段 2/3 会循环多次（用户视觉反馈），每轮独立证据目录。阶段 4-7 相互依赖（输入事件→节点图→注入→日志），常需一起迭代。阶段 3 的变量、节点图挂载、屏幕 UI、信号等资源操作统一走 `genshin-ts-asset-operations`；静态视觉模型仍走 `static-gil-model-builder`。
 
+## 能力面 × 技能加载表（开工前先看；漏一行 = 白做一天）
+
+**本技能是入口路由**：每阶段开工前按表加载技能，不要凭记忆猜命令。表里每一行都是 `gsts` 已实现的命令族——
+**不知道这些命令的存在，就等于这些能力不存在**（2026-12-01 实证：独立模型重建同款游戏时，只做到模拟器出图，
+不知道能建地图/信号/变量/成就/挂载/脚本，更没上真机）。
+
+| 你要做的事 | 命令族 `node ./bin/gsts.mjs …` | 先加载技能 | 验收断言（可自跑） |
+|---|---|---|---|
+| 建地图 / 地形 | `maps:create` `maps:init` `maps:resync` `assets:terrain` | `genshin-ts-asset-operations` | `maps` 可见 + Temp 双写 + root7 存在 |
+| 元件 / 实体 / 装饰物 | `assets:prefabs` `assets:aux` `assets:static-assemblies` `assets:entities import` | `static-gil-model-builder` + 资产技能 | `inspect`/`export` 回读两层 Transform |
+| 变量 | `assets:level-variables`（关卡）/ `assets:custom-variables`（实体） | 资产技能 | `list` 回读名字/类型/默认值 |
+| 信号 | `assets:signals register/inspect/repair` | 资产技能 | 每条四 id 齐全 + params 一致 |
+| 成就 | `assets:achievements --spec <json>` | 资产技能 | `list` 条数/计数/稀有度/隐藏 |
+| 节点图 | `assets:node-graphs create/nodes` + DSL 编译 | `dsl-nodegraph-development` `gil-node-graph-reading` | `gameNodeCount ≤ 2000` + 读图核验 |
+| 挂载 | `assets:mounts attach/list --entity/--def` | `gil-node-graph-reading` | `list` 出现 entity/def 行 |
+| 屏幕 UI | `assets:ui list/clone/create/update/template` | `ui/AGENTS.md` + 资产技能 | 控件树回读（root 9） |
+| Lua 脚本 | `assets:scripts list/register/update` | `lua-2d-ui-game-build` | registry 条目 + external 字节数 |
+| 编译注入 | `gsts --config`（去掉 `--noinject`）/ `injectGilFile` | `verify-injection` | 注入后回读 + Temp 同步 |
+| 真机 | `tools/ys-editor/*` + `tools/device-shot.ps1` | `device-playtest-loop` | 日志 `boot`/`module ok` + 截图 |
+| 2D UI / 模拟器 | `qxqy/build.mjs` `test-play.mjs` `shots.mjs` `openPlay` | `simulator-2d-route` `qxqy-ui-framework` | play tests + 六屏出图 |
+| 音效 | `PlayAudio2D` + 音效 id 表 | `game-sfx-kit` | `audio.recent` 或真机听感 |
+
+**硬纪律**：①每个阶段开头显式 `skill` 加载对应技能，不靠"我记得"；②每条写回命令后面必须跟一条 `list/inspect`
+回读断言，没有回读的"成功"不算成功；③**只做到模拟器 = 没做完**——真机链路（注入→日志→截图）必须走通，
+否则交付物只是演示。
+
 ## 0. 规划与域建模
 
 - 先回答三个问题：玩法是什么 / 输入用什么机制（选项卡、按钮、碰撞…）/ 节点图有哪些现成能力（查 miliastra-knowledge + docs-search，官方无"设置 Transform"节点、有"恒定旋转运动器"等，直接改运行时 Transform 不被官方支持）。
@@ -36,7 +62,7 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 ## 1. 地图骨架
 
 ```bash
-node ./bin/gsts.mjs maps:create --name "<游戏名>" --player 110170759 --region china
+node ./bin/gsts.mjs maps:create --name "<游戏名>"
 ```
 
 - 记录新地图 ID、初始 SHA-256、名称；**必须确认 `temp=` 输出（Temp 双写 + gip 注册，编辑器可见）**。
@@ -68,16 +94,12 @@ root 1/2/4/5/6/8/10/22/27/34/39/40/41 等基础段，**没有 root 7（地形）
 - 判定方法：`maps:create` 后检查 GIL root 集合是否含 7（python `walk` payload 收集 field number），
   或直接跑 `assets:terrain list` 看是否报错。
 
-### 地形/草地 API（2026-08-21 用户教学闭合，可复刻）
+### 地形/草地（一行速查，细节见权威文档）
 
-游戏默认地形：**20×20 格 = 100×100m**（中心原点，格坐标 row/col 100..119），一格 **5×2.61×5 米**
-（x/z 5m，草皮厚 2.61m：上层草 + 下层石头，顶面 y=0，石头向下不可见）。
+默认地形 20×20 格（100×100m，格 5×2.61×5m，顶面 y=0）；CLI 只有 `assets:terrain list` 与
+`set-range --col-min.. --row-max.. --write`；编码（root7→f1→f4 每格 7B、column-major）与坐标换算见
+`docs/game-engine-knowledge/terrain-grass.md`。
 
-- 编码：root 7 → f1 → **f4 地块网格**，每条 7B `08 <(row<<16)|col varint> 10 01`（f2=1 存在标记），
-  column-major 顺序，新增追加末尾、删除移除记录。
-- 换算：世界 x = (col−100)×5 − 47.5，世界 z = (row−100)×5 − 47.5，y = −1.305（顶面贴 y=0）。
-- CLI：`gsts assets:terrain list --map-id <id>` / `set-range --col-min <c> --col-max <c> --row-min <r> --row-max <r> --map-id <id> --write`（hash-gated + 自动备份）。
-- 详细规则与验证样本：`docs/game-engine-knowledge/terrain-grass.md`。
 
 ## 2. 元件建模
 
@@ -94,26 +116,16 @@ root 1/2/4/5/6/8/10/22/27/34/39/40/41 等基础段，**没有 root 7（地形）
 | 10009004/5 棱柱 | 高度轴 Y、底面外接圆直径 1、顶点朝 -Z |
 | 10009008 圆柱 | 零旋转轴向 Y |
 
-**建模要点**（rubik-2x2 实战结论）：
-- 元件模板**直接用基础元件当可见主体**（如长方体设灰黑颜色），避免"空模型 + 同尺寸装饰物"（隐藏 1×1×1 体积与装饰物重叠会闪烁）。**空模型不是禁用**：按场景选——若需要"点"（如旋转中心/挂载点），把空模型缩成 0.01 极小点（2026-08-20 用户经验：越小越精确，坐标 ≈ 偏移值本身；0.1 仍偏大），挂载的装饰物缩放需额外 ×100（宿主缩放会连带装饰物）；同尺寸重叠才闪烁，错开尺寸即可。
-- 薄片/贴片**用长方体**（scale=[边长, 厚度, 边长]）才有真厚度；平面缩放厚度不生效。
-- 薄片外贴 = 表面(±0.5×scale) + 半厚 + 间隙 0.005~0.01，旋转按法线推导（平面法线 +Y → 目标方向，YXZ 内旋）。
-- 元件 def/inst/entity ID ≥ 1077936129（0x40400000 区间，否则游戏加载时整体丢弃）；aux ID 可用 0x4000xxxx。
-- **命名规范**：节点图要引用元件名，必须一眼可识别。魔方块用 WCA 角块名（角块_UBL/UBR/UFL/UFR/DBL/DBR/DFL/DFR）；未来 3×3 延续 WCA。
-- 块间留缝：元件 scale 0.965（缝 0.035）等，薄片随比例自动保持贴面。
-- 白色贴片用明显更暗的浅灰白（0xD0D0D0；纯白/近白 0xE8E8E8 均刺眼，透明度方案效果弱）；
-  **通用配色通则（2026-10-12 足球白模再证，三次同类纠偏）**：大面积图元禁 ≥0xE0 亮度/纯
-  饱和色——用带色偏中灰（0xb8c0c8/0xa8beb4 系）+ 降饱和点缀 + 多级逐级压暗，详见
-  `static-gil-model-builder`「生产级质量标准·配色通则」；
-- 场景实体**不预置**：游戏开始时由节点图动态创建（方便整体移位，改一个基准位置即可）。
+**建模要点（速查，完整规则与配色通则见 `static-gil-model-builder`）**：
+- 基础元件直接当可见主体；空模型只用于"点"（缩到 0.01 当旋转中心/挂载点，装饰物缩放 ×100 补偿宿主缩放）。
+- 薄片用长方体（平面缩厚度不生效）；外贴 = 表面 + 半厚 + 间隙 0.005~0.01，旋转按法线推导。
+- ID ≥ 1077936129（aux 可 0x4000xxxx）；命名一眼可识别（WCA 角块名）；块间留缝 scale 0.965。
+- 大面积图元禁 ≥0xE0 亮度/纯饱和色，用带色偏中灰 + 降饱和点缀；场景实体不预置，开局由节点图创建。
+- **验证只认 CLI 回读**（`inspect` + `export` 两层 Transform/颜色），禁止手工解 wire 字节；`transform: None` 不是错误。
+- **多元件必须按成品布局摆在元件页**（不是全堆原点）——页面布局是用户核验第一对象、也是逻辑坐标来源。
+- **donor 尺寸必须 `assets:static-assemblies export` 回读**，不要从 spawn 参数目测（曾把节距 1 读成 2，整轮返工）。
+- 地面从 y=0 起：模型中心 y ≥ 半高 + 裕量，禁止陷入地面。
 
-**验证铁律（2026-08-20 复刻实验实证）**：建模/写回结果的验证**只认 CLI 回读**（`inspect` 身份/闭包 + `export` 两层 Transform/颜色/顺序）。**禁止手工解 wire 字节**（`gil_wire_lib.walk` 槽探针）来验证生产路径输出——那是"未知编码规则"增量调查工具（需用户编辑器样本），不是日常验证手段。export 字段困惑先查 `static-gil-model-builder` 的「export 回读字段语义」（`transform: None` 不是错误），不要读 `src/cli/*.ts` 源码推断 CLI 行为；跑 `bin/gsts.mjs` 前确认 `dist/src/cli/gsts.js` 存在（缺失 = `npm run build`）。
-
-**多件套成品布局（2026-08-20 用户核验不通过后强制）**：建模默认假定质量不高、要交给用户核验。多元件模型（如魔方 8 角块）**必须在元件页面按成品布局摆放**（assembly 级 position = 中心 ± 半块宽三向偏移，摆成真正的立方体），**禁止全部堆在原点**。页面布局是用户核验的第一对象，也是节点图动态创建实体的坐标来源——页面摆错，玩法逻辑坐标必错。
-
-**donor 几何铁证 = export 回读（2026-09-09 rubik-game 实证）**：换算 donor 模型尺寸/占位时，**必须 `assets:static-assemblies export` 回读元件页布局**（assembly position + items 两层），**禁止从源码 spawn 参数目测推几何**——实证：spawn 网格 `{2,3,4}` 是连续整数=节距 1（魔方 3m 宽、底面 y=2.5），曾被误读为「间隔 2=节距 2」导致基座尺寸/浮空高度全错一轮返工。export 的元件页布局（如块中心 (0,1.7,0) 节距 1）与源码 spawn 互为印证后才能定外围几何（基座/围栏/铭牌）。
-
-**场景落地（2026-08-20 用户核验实证）**：地面平面从 **y=0** 开始——模型中心 y 必须 ≥ 半高 + 裕量，**禁止陷入地面**（否则用户只看到一半）。如 2×2 魔方（半高 ≈0.965）中心 y 至少取 0.6~1.0，不要用 0。装饰物（锚点/挂载点）默认缩到 0.01 级，坐标 ≈ 偏移值本身，拼装最好控制。
 
 ### 元件三概念与静态/动态（2026-08-20 用户澄清，可复刻）
 
@@ -269,17 +281,13 @@ layout lint）。典型问题：API 写法（连线/参数/引脚错、duplicate
 - 新节点编码以 CLI 权威 `node_pin_records.ts` 为准（第三方元数据只作补充）；新节点先"实验图最小注入 → 游戏加载确认保留且执行"再写生产。**"引擎不认"不是无害**：可能整图解析失败/面板渲染失败/重存时被游戏删除。
 - 每轮只改一个可唯一归因的变量；生产版 = 验证通过才算。
 
-### 物理状态机玩法（2026-08-23 足球实证，刚体球完整物理）
+### 物理状态机玩法（细节见 `references/physics-state-machine.md`）
 
-刚体物理（球）用**状态机**表达：`state` 图变量 0=静止 / 1=空中 / 2=滚滑，外层 `physTick` 只做状态分派，每个状态一个独立 tick 复合。关键教训：
+刚体球/道具用「state 变量 + 每状态独立 tick 复合」表达，图变量（pos/vel/spin）是唯一事实源，运动器只做视觉插值。
+三条最容易踩的：①贴地滚滑**不积分重力**（否则永久微弹）；②碰撞用标准反射公式，不要分量各自反向；
+③`whenBasicMotionDeviceStops` 按运动器名各触发一次，双运动器驱动同一 tick 会**每 tick 执行两次**，入口必须用
+`f.equal(evt.motionDeviceName, new str('<主运动器名>'))` 过滤。其余（三力积分/状态转换/对称门）见参考文件。
 
-1. **贴地状态不积分重力（最容易踩的坑）**：滚滑状态若也套含重力的三力积分，球会持续"重力下沉 → 地面反弹拉回 → 再下沉"循环**微弹**（视觉像在草地上颠簸，不像贴地滚）。正确做法：贴地滚滑用**独立积分复合**——只做水平摩擦（v×μ/tick）、`vy=0`、`y` 锁定贴地高度；重力被地面支持力抵消，**不积分重力**。
-2. **空中三力积分**：`a = 重力 + 空气阻力(-Kd·|v|·v) + 马格努斯(Km·(ω×v))`，旋转衰减 `ω·=exp(-k·dt)`；`p += v·dt`。
-3. **碰撞精确反射**：标准公式 `v' = v - (1+e)(v·n)n`（e=恢复系数，n=碰撞面法向）。**不要用"分量各自反向"**（擦边球会把切线方向误反向）。法向按碰撞体几何：垂直圆柱（门柱）用水平法向 `normalize(dx,0,dz)`；水平圆柱（横梁）用 `normalize(dx,dy,0)`。DSL 实现 = `normalize + dotProduct + zoom + addition` 四个向量节点，避免手写分量反射。
-4. **5Hz 事件链驱动**：`whenBasicMotionDeviceStops`（0.2s 匀速直线运动器停止）→ 积分 → 碰撞写回图变量 → 重新激活运动器。**运动器只做视觉插值，图变量（pos/vel/spin）是唯一事实源**；每步碰撞修正后读最新图变量串行传递（写后读，日志实证成立）。
-5. **状态转换**：落地反弹后 `y < r+ε`（贴地）→ 滚滑；动能耗尽（`|v| < 阈值`）→ 静止；出界（`|x|/|z| > 边界`）→ 瞬移复位。
-6. **两个对称门用 `|x|` 统一处理**：门线 `|x|=52.5`、门柱 `z=±3.6`、横梁 `y=2.5`，用绝对 x 对称，省一半节点。
-7. **多运动器驱动的停止事件必须按 motionDeviceName 过滤（2026-08-23 足球双触发实证，最坑）**：`whenBasicMotionDeviceStops` 的 payload 带 `motionDeviceName`，**每个运动器名各触发一次**。若用"直线运动器(physics) + 旋转运动器(spin)"两个运动器驱动同一个物理 tick，两者 duration 相同同时停止 → **事件触发两次，physTick 每 tick 执行两次**（积分翻倍/状态竞争/视觉逻辑漂移，表现为越升越高/瞬移/测不到物理效果）。修复：事件入口用 `f.equal(evt.motionDeviceName, new str('<主运动器名>'))` 只响应一个运动器，其它忽略。排查"物理状态怪"先统计日志里该事件帧的 `OUT2`(mover_name) 字段分布：`grep "Basic Motion Device Stops" | grep -oE "OUT2:String=[a-z]*" | sort | uniq -c`，出现两个不同名就是双触发。
 
 ### 节点图治理要求（用户 2026-08-12 严格三要求）
 
@@ -348,8 +356,10 @@ layout lint）。典型问题：API 写法（连线/参数/引脚错、duplicate
 - **编译产物 `.gia` 验证用项目根 `tools/decode-gia.ts`**（配 jq 查 accessories 复合名/compositePins/主图节点）；
   `dump_gil_index` / `explain-gil-node-graph` / `parse-gil-node-graph` 只吃 .gil 地图，对 .gia 报"未找到节点图"。
 - **注入前先备份**：`cp <地图.gil> .gsts/backups/<名>.bak` 并 sha256sum 记录；注入后 sha 变化与候选一致才算成功。
-- **注入环境坑**：注入器备份目录 `~/.genshin-ts/backups` 只读 → 注入命令加 `APPDATA=<项目可写目录>`
-  （如 `.gsts/appdata`）重定向；**Arch 本机的真实存档在 Wine prefix**（`/home/h/.local/share/anime-game-launcher/prefix/drive_c/users/h/AppData/LocalLow/miHoYo/原神/BeyondLocal`），`/mnt/wingames` 是只读旧镜像；CLI 用 `GSTS_LOCALLOW_DIR=…/AppData/LocalLow`、`unset LOCALAPPDATA`。
+- **注入环境（Win11）**：真实存档在 `%LOCALAPPDATA%Low\miHoYo\原神\BeyondLocal\110170759\` 下的
+  `Beyond_Local_Save_Level\<mapId>\<mapId>.gil` 与 `Temp\<mapId>.gil` **两份**——注入命令只写 Save_Level 那份，
+  必须手动 `Copy-Item` 覆盖 Temp（编辑器/游戏读 Temp），否则"注入成功但游戏是旧逻辑"；备份目录
+  `~/.genshin-ts/backups` 只读时用 `APPDATA=<项目可写目录>` 重定向。Linux/Wine 路径口径已作废。
 - **注入后两件事**：① 读图自检（`explain-gil-node-graph --composite` 验证被调复合 inflows 非空/执行流条数、
   `scan-gil-var-pins` 0 违规）② **Temp 同步**：编辑器活动目录 `.../Temp/` 的同一 .gil 需手动复制，
   否则编辑器显示旧图（2026-08-20 实证：注入命令不自动同步 Temp）。
