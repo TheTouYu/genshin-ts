@@ -293,7 +293,7 @@
 ### F3 "还是老板版"（多模块漏 register）
 - **原话**（T24 09:23）：「我去真机试玩了，感觉还是老板版，我给你提的问题，全部都在呀。你仔细检查一下，是不是id，挂载等等我老是和你强调的问题又犯了。」
 - **真因**：v2.7 把单文件拆成 **main + config + widgets + audio 四模块**（`require` 加载），但**真机脚本登记表从没加过那 3 个模块** → 游戏里跑的一直是拆分前的单文件旧版。
-- **修法**：`main_1/main_2` 更新 + **每个模块都 `register`** + 判据 `registryEntries == 主脚本数 + 模块数`；模块 external 落在 `<槽>/external_lua_file/default_import_file/lua/<proj>/`；require 路径=映射路径去 `.lua`（引擎补 `default_import_file/`）；**写完必须让用户切出地图再切回**（内存版会覆盖写盘）。
+- **修法**：`main_1/main_2` 更新 + **每个模块都 `register`** + 判据 `registryEntries == 主脚本数 + 模块数`；模块 external 落在 `<槽>/external_lua_file/default_import_file/lua/<proj>/`；require 路径=映射路径去 `.lua`（引擎补 `default_import_file/`）；**写完必须让用户重载地图**（重新打开该地图；不必关闭编辑器/游戏——只有在编辑器里保存才会用内存版覆盖写盘）。
 - **验证锚**：日志 `module ok config/widgets/audio ×3`（T49 真机实测出现）。
 
 ### F4 真机 Lua 200-local 硬限

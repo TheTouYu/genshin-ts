@@ -31,7 +31,7 @@ node bin/gsts.mjs assets:mounts list --gil "$MAP"                 # 挂载（服
 ```
 客户端图新 ID = 客户端段（1082130433+）max+1；服务端图 = 服务端段 max+1。
 
-### ② CLI 资产写入（先干跑 --output 再 --write；编辑器/游戏必须关闭）
+### ② CLI 资产写入（先干跑 --output 再 --write；编辑器/游戏可以开着，写完**重载地图**，期间不要保存）
 ```bash
 node bin/gsts.mjs assets:signals register --gil "$MAP" --name zaowu_probe \
   --param tag:str --param val:str --write        # 三元组自动分配，inspect 核布局

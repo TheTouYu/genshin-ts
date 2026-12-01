@@ -54,7 +54,7 @@
 | 真机白屏 + 零日志 + 弹「too many local variables」 | 真机 200-local 硬限：`grep -cE '^local '` ≤150，超了把大函数挂表 | `13-device` §1 |
 | 真机文字乱位 / 一个巨大的问号 | 真机对齐只收枚举不收字符串 + `SetVisible` 严格计参（被 pcall 吞掉） | `13-device` §2 |
 | require 全失败 / 只有主脚本生效 / 模块改动无效果 | 每个模块都要 `register`；`registryEntries == 主脚本数 + 模块数` | `12-deploy` §3 |
-| CLI 说成功但真机没变 | 让用户**切出地图再切回**（内存版会覆盖写盘）；Temp 同步（`--map-id` 必带） | `12-deploy` §2 |
+| CLI 说成功但真机没变 | 让用户**重载地图**（重新打开；不必关闭编辑器/游戏；保存才会覆盖写盘）；Temp 同步（`--map-id` 必带） | `12-deploy` §2 |
 | 游戏实际执行的是旧脚本 | `assets:scripts mounts` 查**活跃容器挂的是哪条**（deploy 写的可能不是它） | `12-deploy` §1 |
 | `GSTS_LOCALLOW_DIR` 报错找不到 BeyondLocal | CLI 要 `…/AppData/LocalLow`；`deploy.mjs` 要 `…/LocalLow/miHoYo/原神`（两个口径不同） | `12-deploy` §6 |
 | 试玩服务僵死 / 页面打不开 | 重启服务，自证 pid + HTTP 200；旧页面会话失效需刷新 | `13-device` §6 |
@@ -224,6 +224,6 @@ gsts assets:scripts mounts --gil <图.gil>   # 活跃容器挂的是哪条
    d) 注入版：/cell = \{ [0-9]+/ 命中吗（不是 includes('__GUID')）
 ④ 静态预检：node …/scripts/audit-lua.mjs lua/main.lua → 看 fail 数
    重点看 local 预算（200-local 会让整段不编译、白屏零日志）
-⑤ 让用户**切出地图再切回**（内存版会覆盖写盘/不重载）
+⑤ 让用户**重载地图**（重新打开；不必关闭编辑器/游戏；保存才会覆盖写盘）
 ⑥ 复验：再取一次日志，逐项对指纹；写进交付报告（01-verification §6 三栏）
 ```

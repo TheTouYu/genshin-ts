@@ -79,7 +79,7 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
    ```
 3. **判据：`registryEntries == 主脚本数 + 模块数`**（这是唯一可靠的数字判据）。
 4. 模块 external 文件落在 `<槽>/external_lua_file/default_import_file/lua/<proj>/`。
-5. **让用户切出地图再切回**（编辑器/游戏内存版否则仍是旧的）。
+5. **让用户重载地图**（重新打开该地图；不必关闭编辑器/游戏——回写只发生在保存时）。
 6. **注入点可能搬进模块**（例如模板 GUID 常量放在 `config.lua` 里）→ 检查时要扫**全部**脚本，不是只看 `main.lua`。
 
 **日志验证**：真机启动日志出现 `module ok config` / `module ok widgets` / `module ok audio`（每个模块一行）。
@@ -111,7 +111,7 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
 
 ## 5. 写盘纪律（别把编辑器/队友的东西抹掉）
 
-- **回滚/恢复要恢复全部工件，且先停写者**（2026-12-01 事故）：脚本是 `external_lua_file/.../lua/` 外链，只恢复 `.gil` 会加载**别人的** main（日志首行 `tetris-boot` 而非 `build v<tag> fp=…`）。顺序=停编辑器/游戏（它们内存里是旧图，点试玩就写回）→ `.gil` 写 Save+Temp → 从仓库重写 external 树（含 GUID 占位符）→ `assets:scripts list` 核对每条 `external=` 字节。现成工具 `workspace/tetris/tools/restore-device.mjs`（进程在跑就拒写）。
+- **回滚/恢复要恢复全部工件，且先停写者**（2026-12-01 事故）：脚本是 `external_lua_file/.../lua/` 外链，只恢复 `.gil` 会加载**别人的** main（日志首行 `tetris-boot` 而非 `build v<tag> fp=…`）。顺序=（**恢复场景才需要停写者**：内存里是旧/坏图，点试玩或保存会写回；普通写回不需要）→ `.gil` 写 Save+Temp → 从仓库重写 external 树（含 GUID 占位符）→ `assets:scripts list` 核对每条 `external=` 字节。现成工具 `workspace/tetris/tools/restore-device.mjs`（恢复场景进程在跑就拒写）。
 - **Temp 必须同步**（`--map-id` 必带）；**写前留备份**（`update` 自带备份；手工路径要自己留）。
 - **guard 报的悬空要和写前备份对比**：备份也有 = 历史存量（编辑器一直接受），不是本次引入。
 - **跨进程三闸门**（2026-11-30 两次部署事故）：「改源码 → 干跑 → 写存档」跨进程，任一段没锁都会半写/写旧版：
@@ -126,7 +126,7 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
 - 已有可用部署版可整体迁移 `<mapId>/`（`.gil` + 完整 `external_lua_file/`），保留已校准 GUID；先查目标 ID 无冲突、备份目标玩家目录，禁止整份覆盖 Windows 玩家 `.gip`。
 - 复制后用 Windows 存档根运行 `maps:resync --map-id <id>`，合并注册列表并同步 Temp；逐文件 SHA 对账、`assets:scripts list/mounts` 回读、`gil-guard.py --temp` 验收。保留原部署版无需重建玩法。
 - `node_modules` 是 Linux 装的（只有 linux-x64 esbuild）⇒ Windows 上跑 `gsts` 前执行一次 **`node scripts/setup-win-esbuild.mjs`**（幂等，`--check` 可查）：把与 `node_modules/esbuild` 同版本的官方 win32 `esbuild.exe` 装到 `node_modules/.cache/gsts/esbuild-win32-x64-<版本>/`，不碰依赖树（先复用已有副本，否则从 npm registry 下载并按元数据校验 sha512）；`ESBUILD_BINARY_PATH` 可覆盖。别再手工解包到 `%TEMP%`（会被清理）。
-- 本轮完整记录：`workspace/tetris/docs/deploy-win11-20261125.md`。磁盘迁移通过仍需用户重新进入地图；编辑器已打开时勿保存旧内存覆盖新注册表。
+- 本轮完整记录：`workspace/tetris/docs/deploy-win11-20261125.md`。磁盘迁移通过仍需用户重进地图；只要**不在编辑器里保存**旧内存版即可（不必关闭编辑器/游戏）。
 - **搬运脚本（同日足球二次实证，`examples/football/DEPLOY-WIN11-20261125.md`）**：`scripts/deploy-map-dir.ps1` —— fail-closed（目标 `<mapId>/` 已存在即拒绝，不做覆盖式更新）；先落 `<mapId>.deploy-tmp/` 逐文件校验 SHA256，全过才同卷原子改名；只搬地图目录、不碰 `.gip`/Temp（`maps:resync` 是独立的下一步）；`-DryRun` 只盘点，`-ManifestPath` 写逐文件清单。`.gsts/`（CLI 备份历史）不搬——游戏不读，CLI 下次写回自建。
   ```powershell
   powershell -NoProfile -ExecutionPolicy Bypass -File <skill>/scripts/deploy-map-dir.ps1 `
@@ -169,7 +169,7 @@ grep -cE '^local ' lua/main.lua                    # ≤150
 
 # ⑥ 双址同 sha（update 输出里看 Save_Level / Temp）
 ```
-**然后**：让用户**切出地图再切回**，取真机日志逐项对指纹。
+**然后**：让用户**重载地图**（重新打开；不必关闭编辑器/游戏），取真机日志逐项对指纹。
 
 ## 8. 反模式
 
@@ -350,7 +350,7 @@ $GSTS assets:scripts mount --gil <新图.gil> --host 1073742503 --script 1073741
 $GSTS maps:resync --map-id <新图ID>
 ```
 
-**试玩步骤（用户）**：编辑器打开该图 → **切出再切回**（编辑器内存版否则仍是旧的）→ 试玩。
+**试玩步骤（用户）**：编辑器打开该图 → **重载/重新打开该地图**（不必关闭编辑器；回写只发生在保存时）→ 试玩。
 - 图 A 期望：花间茶会 2D 界面（Lua 从 3 个模板 `prim/label/hit` 动态创建全部控件；脚本已把 `T.tpl` 重新烘成本图真实模板 ID）。
 - 图 B 期望：霜华纪 5 层界面（`ganyu_main`）。
 
