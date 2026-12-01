@@ -1790,11 +1790,12 @@ local function startIfWaiting()
     local rowY = -(boardH / 2 + 10 + rowH / 2)
     local minY = -((CANVAS_H or 720) / 2 - rowH / 2)
     if rowY < minY then rowY = minY end
-    local seatW = math.min(760, (CANVAS_W or 1280) - 200)
+    local seatW = math.min(760, (CANVAS_W or 1280) / 2 - 40)
+    local seatFs = (seatW >= 700) and 16 or 14
     local seatX = seatW / 2 + 20
     -- textbox 份：位置/文字保持用例 33 的口径（断言读 text/anchoredPositionX）——但**不显示**
     -- （textbox 在实例层下，显示=双份叠字或直接被 wash/格子吃掉，两个坑都踩过）
-    trySet(keyA, 'fontSize', 16)
+    trySet(keyA, 'fontSize', seatFs)
     -- v6.64：真机字号/字宽与模拟器不同（模拟器 textWidth 偏保守 756/760）。开启引擎自带
     -- 字号自适应（官方文档：adaptiveFontSize 读写 bool / minimumFontSize 读写 int）——
     -- 装不下时由引擎缩字，而不是把尾巴裁掉或整条不画。
@@ -1804,7 +1805,7 @@ local function startIfWaiting()
     tryCall(keyA, 'SetSizeDelta', seatW, rowH)
     tryCall(keyA, 'SetAnchoredPosition', -seatX, rowY)
     HUD_INST.txt(keyA, keys2)
-    trySet(keyB, 'fontSize', 16)
+    trySet(keyB, 'fontSize', seatFs)
     trySet(keyB, 'adaptiveFontSize', true)
     trySet(keyB, 'minimumFontSize', 12)
     trySet(keyB, 'fontColor', seat2)
@@ -1813,7 +1814,7 @@ local function startIfWaiting()
     HUD_INST.txt(keyB, keys2b)
     -- 实例份：左右两张席位卡按盘下摆位（座位色同步，P1/P2 一眼可分）
     if HUD_INST.keyA then
-      trySet(HUD_INST.keyA, 'fontSize', 16)
+      trySet(HUD_INST.keyA, 'fontSize', seatFs)
       trySet(HUD_INST.keyA, 'adaptiveFontSize', true)
       trySet(HUD_INST.keyA, 'minimumFontSize', 12)
       trySet(HUD_INST.keyA, 'fontColor', seat1)
@@ -1823,7 +1824,7 @@ local function startIfWaiting()
       tryCall(HUD_INST.keyA, 'SetVisible', true)
     end
     if HUD_INST.keyB then
-      trySet(HUD_INST.keyB, 'fontSize', 16)
+      trySet(HUD_INST.keyB, 'fontSize', seatFs)
       trySet(HUD_INST.keyB, 'adaptiveFontSize', true)
       trySet(HUD_INST.keyB, 'minimumFontSize', 12)
       trySet(HUD_INST.keyB, 'fontColor', seat2)
@@ -2970,7 +2971,7 @@ FN.layoutDual = function()
     tryCall(HUD_INST.keyA, 'SetAnchoredPosition', 600, -40) tryCall(HUD_INST.keyA, 'SetVisible', true)
   end
   if HUD_INST.keyB then
-    tryCall(HUD_INST.keyB, 'SetSizeDelta', 360, 40) trySet(HUD_INST.keyB, 'fontSize', 16)
+    tryCall(HUD_INST.keyB, 'SetSizeDelta', 360, 40) trySet(HUD_INST.keyB, 'fontSize', seatFs)
     tryCall(HUD_INST.keyB, 'SetAnchoredPosition', 600, -90) tryCall(HUD_INST.keyB, 'SetVisible', true)
   end
   if HUD_INST.keyC then

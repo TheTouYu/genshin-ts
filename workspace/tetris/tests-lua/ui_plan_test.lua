@@ -141,11 +141,24 @@ ok(arrowBad == 0 and arrowChecked > 0,
   string.format('S3 ◀ 必须在 ▶ 左边（%d 组检查，0 违规）', arrowChecked), arrowWorst)
 
 -- S5（v6.64，用户 2026-12-01 图一/图二「P1/P2 键位行被挡住、缺技能键」）：
--- 真机 canvas=2013×899 ⇒ viewScale=1.2486 ⇒ 棋盘高 20×30×1.2486=749、板底 -374.5。
--- 旧写法 rowY=-(H/2-110)=-339.5 落在棋盘**内部**（棋盘格 z 高于 HUD 实例）⇒ 整行被格子吃掉。
--- 判据：准备屏键位行必须 (a) 顶边在板底之下 (b) 底边在画布内 (c) 宽度够装完整文案。
+-- 真机 canvas=2013×899 ⇒ viewScale=1.2486 ⇒ CELL=floor(28*S+.5)=35、GAP=floor(2*S+.5)=2
+-- ⇒ 板高 20*(35+2)=740、板底 -370；旧写法 rowY=-(H/2-110)=-339.5 落在棋盘**内部**
+-- （棋盘格 z 高于 HUD 实例）⇒ 整行被格子吃掉。
+-- 判据：(a) 顶边在板底之下 (b) 底边在画布内 (c) 左右不越界、两卡不重叠 (d) 宽度装得下文案。
 local readyChecked = 0
 local readyWorst = nil
+-- 粗估文本宽度：CJK/全角≈1em，ASCII≈0.55em。用来判「卡宽装不装得下」，不依赖任何渲染器。
+local function estTextWidth(txt, fs)
+  local n, i = 0, 1
+  while i <= #txt do
+    local b = txt:byte(i)
+    local step = 1
+    if b >= 0xF0 then step = 4 elseif b >= 0xE0 then step = 3 elseif b >= 0xC0 then step = 2 end
+    if step == 1 then n = n + fs * 0.55 else n = n + fs end
+    i = i + step
+  end
+  return n
+end
 local function checkReady(W, H)
   local U = UIM.new {
     game = {}, cfg = CFG, widgets = {}, layers = {},
@@ -157,30 +170,46 @@ local function checkReady(W, H)
   }
   local p = U.plan('game', true, true)
   local s = CFG.viewScale(W, H, false)
-  local boardBottom = -(CFG.ROWS * CFG.PITCH * s) / 2
+  local cell = math.floor(CFG.CELL * s + 0.5)
+  local gap = math.floor(CFG.GAP * s + 0.5)
+  local boardBottom = -(CFG.ROWS * (cell + gap)) / 2
+  local rects = {}
   for _, key in ipairs({ 'keyA', 'keyB' }) do
     local r = p.text and p.text[key]
     readyChecked = readyChecked + 1
     if not r then
       readyWorst = readyWorst or string.format('%dx%d %s 缺失', W, H, key)
     else
+      rects[#rects + 1] = r
       local top = r.y + r.h / 2
       local bottom = r.y - r.h / 2
+      local left = r.x - r.w / 2
+      local right = r.x + r.w / 2
+      local msg = CFG.READY_KEYS and CFG.READY_KEYS.pvp and CFG.READY_KEYS.pvp[key == 'keyA' and 'p1' or 'p2'] or ''
+      local need = estTextWidth(msg, r.fs or 16) + 8
       if top > boardBottom + 0.5 then
         readyWorst = readyWorst or string.format('%dx%d %s 顶边 %.1f 压进棋盘（板底 %.1f）', W, H, key, top, boardBottom)
       elseif bottom < -H / 2 then
         readyWorst = readyWorst or string.format('%dx%d %s 底边 %.1f 出画布', W, H, key, bottom)
-      elseif r.w < 700 then
-        readyWorst = readyWorst or string.format('%dx%d %s 宽 %.0f 装不下完整键位串', W, H, key, r.w)
+      elseif left < -W / 2 or right > W / 2 then
+        readyWorst = readyWorst or string.format('%dx%d %s 左右越界（%.0f..%.0f / 画布 %.0f）', W, H, key, left, right, W)
+      elseif r.w < need then
+        readyWorst = readyWorst or string.format('%dx%d %s 宽 %.0f 装不下文案（估 %.0f）', W, H, key, r.w, need)
       end
     end
   end
+  if #rects == 2 then
+    local a, b = rects[1], rects[2]
+    if a.x + a.w / 2 > b.x - b.w / 2 + 0.5 then
+      readyWorst = readyWorst or string.format('%dx%d 两张键位卡重叠（%.0f > %.0f）', W, H, a.x + a.w / 2, b.x - b.w / 2)
+    end
+  end
 end
-for _, cv in ipairs({ { 2013, 899 }, { 1600, 900 }, { 1280, 720 }, { 2560, 1080 } }) do
+for _, cv in ipairs({ { 2013, 899 }, { 1600, 900 }, { 1280, 720 }, { 2560, 1080 }, { 1920, 1080 } }) do
   checkReady(cv[1], cv[2])
 end
 ok(readyChecked > 0 and readyWorst == nil,
-  string.format('S5 准备屏键位行不压棋盘/不出画布/宽度够（%d 项检查）', readyChecked), readyWorst)
+  string.format('S5 准备屏键位行不压棋盘/不出画布/不重叠/装得下（%d 项检查）', readyChecked), readyWorst)
 
 -- T1（v6.64）：准备期键位文案必须带技能键（用户原话「缺少 p1，p2 释放技能的按键」）。
 local K = CFG.READY_KEYS or {}

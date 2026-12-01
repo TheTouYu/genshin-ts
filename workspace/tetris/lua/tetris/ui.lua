@@ -290,7 +290,7 @@ M.new = function(spec)
         -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
         -- 🔴 v6.64（用户 2026-12-01 图一/图二「P1/P2 键位行还是被挡住、缺技能键」）：
         -- 上面那两行数字只在 1280×720（S=1、板高 600、板底 -300）成立。真机 canvas=2013×899
-        -- ⇒ viewScale=1.2486 ⇒ 板高 749、板底 -374.6，而 rowY 仍按旧式 -(H/2-110)=-339.5
+        -- ⇒ viewScale=1.2486 ⇒ CELL=35/GAP=2 ⇒ 板高 740、板底 -370，而 rowY 仍按旧式 -(H/2-110)=-339.5
         -- ⇒ **整行落在棋盘内部**；棋盘格 z(445+) 高于 HUD 实例(262) ⇒ 被格子整片盖掉。
         -- 现在行位由**板底**反解（板底 - 10px 间隙），并保证底边不出画布；卡宽按 760 给足
         -- （460 装不下「… · Z 技能」这类补全串，ui_plan_test S5 守宽度）。
@@ -304,10 +304,13 @@ M.new = function(spec)
         local rowY = -(boardH / 2 + 10 + rowH / 2)
         local minY = -(H / 2 - rowH / 2)          -- 底边贴画布底，不再压进棋盘
         if rowY < minY then rowY = minY end
-        local seatW = math.min(760, W - 200)
+        -- 两张卡必须同时放进画布：每张最多半个画布减 40（左右各 20 边距 + 中缝 40）
+        local seatW = math.min(760, W / 2 - 40)
         local seatX = seatW / 2 + 20
-        t.keyA = T('keyA', -seatX, rowY, seatW, rowH, 16)
-        t.keyB = T('keyB', seatX, rowY, seatW, rowH, 16)
+        -- 窄画布（1280×720 这类设计基准）两张卡只有 600 宽，16 号估宽会顶格 ⇒ 降 14 号
+        local seatFs = (seatW >= 700) and 16 or 14
+        t.keyA = T('keyA', -seatX, rowY, seatW, rowH, seatFs)
+        t.keyB = T('keyB', seatX, rowY, seatW, rowH, seatFs)
         t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
         -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
         t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)
