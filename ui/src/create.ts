@@ -793,7 +793,8 @@ export function createClientContainerCandidate(
   // 模板侧反向引用：模板族 f14 实例列表登记布局实例组（编辑器同款双向树）
   out = linkTemplateInstance(out, {
     templateGroupId,
-    instanceGroupId: layoutGroupId
+    instanceGroupId: layoutGroupId,
+    reset: true
   })
 
   return {

@@ -802,12 +802,22 @@ export function ensureClientUiHierarchyRoots(
   const ids = allocateRun(parsed, templates.length, options.id)
   const records: Uint8Array[] = []
   const added: EnsureClientUiRootsResult['added'] = []
+  const existingIds = new Set(parsed.recordsById.keys())
   templates.forEach((item, index) => {
     const cloned = cloneFields(
       parseWireMessage(item.record.raw) ?? [],
       new Map([[item.record.id, ids[index]]])
     )
-    records.push(emitWireMessage(cloned))
+    // donor 根的成员表（f503）引用的是 donor 图里的记录，直接搬过来就是悬空引用；
+    // 编辑器保存时会据此重整整棵 ClientUI 树（2026-12-02 实测：容器/模板被整棵删掉）。
+    // 只保留目标图里真实存在的成员。
+    const rewritten = cloned.flatMap((field) => {
+      if (field.number !== 503 || field.wire !== 2) return [field]
+      const members = decodePackedVarints(field.value as Uint8Array) ?? []
+      const kept = members.filter((id) => existingIds.has(id))
+      return kept.length > 0 ? [{ ...field, value: encodePackedVarints(kept) }] : []
+    })
+    records.push(emitWireMessage(rewritten))
     added.push({ id: ids[index], name: item.record.name, family: item.family })
   })
   const out = withRoot9Section(bytes, (section) => {
@@ -1282,7 +1292,7 @@ export function saveInstanceAsTemplate(
  */
 export function linkTemplateInstance(
   bytes: Uint8Array,
-  options: { templateGroupId: number; instanceGroupId: number }
+  options: { templateGroupId: number; instanceGroupId: number; reset?: boolean }
 ): Uint8Array {
   const parsed = parseRoot9(bytes)
   const template = parsed.recordsById.get(options.templateGroupId)
@@ -1296,8 +1306,9 @@ export function linkTemplateInstance(
   return withRoot9Section(bytes, (section) => {
     const templateFields =
       parseWireMessage(recordEntry(section, options.templateGroupId).value as Uint8Array) ?? []
-    const current = instanceIdsOf(templateFields)
-    // 只追加（保留既有项，含历史悬空引用——编辑器同款行为）
+    const current = options.reset ? [] : instanceIdsOf(templateFields)
+    // 只追加（保留既有项——编辑器同款行为）；create 从 donor 克隆时用 reset 丢掉 donor 的实例 ID，
+    // 否则会留下本图不存在的悬空实例引用（2026-12-02 实测：编辑器保存时整棵容器树被重整删除）。
     if (!current.includes(options.instanceGroupId)) {
       setInstanceList(section, options.templateGroupId, [...current, options.instanceGroupId])
     }
