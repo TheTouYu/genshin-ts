@@ -11,6 +11,11 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 
 ## 阶段总览
 
+> **开工前（新工程）**：用 `game-workspace-bootstrap` 一条命令立工程——
+> `node scripts/bootstrap-game.mjs --name <name> --with-tools`。技能是**目录链接**（主仓库单一副本，
+> 迭代即时生效），项目只提交 `.agents/skills.lock.json`；断链/搬家用 `--check` / `--relink`。
+> 不要 `cp -r` 技能。
+
 ```text
 0 规划（玩法→输入→节点图能力映射，写 CONTEXT/ADR，设计意图留档）
 → 1 地图骨架（maps:create + 占位节点图）

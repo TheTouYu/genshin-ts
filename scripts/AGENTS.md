@@ -11,6 +11,7 @@
 - 文档检索/索引：`docs-search.ts`、`docs-index.ts`（对应 `npm run docs:search`、`npm run docs:index`）。
 - 交付效率复盘：`session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边界.json]`，区间并集计时，输出聚合账本；原始会话留本机。
 - 技能体积预算：`skills-budget.mjs`（复盘往技能落盘前跑；`--skill <名>` 看单技能，`--update` 只在净减后重校准，`--strict` 供 CI）。基线 `.agents/skills/budget-baseline.json` 随仓库提交。
+- 新工程引导：`bootstrap-game.mjs --name <名> [--profile 2d|min] [--with-tools]`（技能用目录链接挂到新工程，不复制；`--check` / `--relink` 自检修复；技能 `game-workspace-bootstrap`）。
 - 共享工作树提交：`commit-scoped.mjs --check -- <精确路径...>` 预览，`--message "范围" -- <同一清单>` 提交；私有暂存区运行现有钩子，保留其他任务暂存内容。工具回归：`node --test scripts/tests/process-assets.test.mjs`。
 - 发布：`release.mjs`、`postbuild.mjs`；高影响，未经确认不得发布或改版本。
 

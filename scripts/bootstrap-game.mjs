@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+// 新建游戏工程 + 以「目录链接」挂载主仓库技能套件（不复制，主仓库迭代即时生效）。
+//
+// 用法：
+//   node scripts/bootstrap-game.mjs --name my-game [--dir <path>] [--profile 2d|min]
+//        [--skills a,b,c] [--with-tools] [--no-git] [--force] [--dry-run] [--json]
+//   node scripts/bootstrap-game.mjs --check [--dir <path>]     # 校验链接与锁文件
+//   node scripts/bootstrap-game.mjs --relink [--dir <path>]    # 断链/主仓库搬家后重建链接
+//
+// 设计：技能只在主仓库维护一份；项目里是 junction（Windows）/symlink（POSIX），
+//      项目 git 忽略 .agents/skills/，只提交 .agents/skills.lock.json（记录主仓库 HEAD）。
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const REPO = path.dirname(HERE)
+const SKILLS_ROOT = path.join(REPO, '.agents', 'skills')
+
+const PROFILES = {
+  // 2D 小游戏默认套件：入口 + 资产写回 + 建模 + 节点图（服务端/客户端/读写）+ 校验 + 真机 + UI/模拟器 + 音效
+  '2d': [
+    'game-from-scratch',
+    'genshin-ts-asset-operations',
+    'static-gil-model-builder',
+    'dsl-nodegraph-development',
+    'gil-node-graph-reading',
+    'gil-node-graph-editing',
+    'client-nodegraph-development',
+    'composite-docs-navigator',
+    'verify-injection',
+    'debug-log-investigator',
+    'device-playtest-loop',
+    'lua-2d-ui-game-build',
+    'qxqy-ui-framework',
+    'simulator-2d-route',
+    'game-sfx-kit'
+  ],
+  min: [
+    'game-from-scratch',
+    'genshin-ts-asset-operations',
+    'dsl-nodegraph-development',
+    'gil-node-graph-reading',
+    'verify-injection',
+    'debug-log-investigator'
+  ]
+}
+
+const args = process.argv.slice(2)
+const has = (k) => args.includes(k)
+const val = (k, d = null) => {
+  const i = args.indexOf(k)
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d
+}
+
+const json = has('--json')
+const dry = has('--dry-run')
+const force = has('--force')
+const noGit = has('--no-git')
+const withTools = has('--with-tools')
+const profileName = val('--profile', '2d')
+const name = val('--name')
+const target = val('--dir') || (name ? path.join(path.dirname(REPO), name) : null)
+
+const say = (...a) => { if (!json) console.log(...a) }
+const out = (obj) => { if (json) console.log(JSON.stringify(obj, null, 2)) }
+const fail = (msg) => { console.error(`bootstrap-game: ${msg}`); process.exit(1) }
+
+const gitEnv = () => {
+  const env = { ...process.env }
+  delete env.GIT_DIR
+  delete env.GIT_WORK_TREE
+  delete env.GIT_INDEX_FILE
+  return env
+}
+const gitHead = (repo) => {
+  try {
+    // 不用 -C <repo>：Windows 上仓库根目录可能被外部进程锁住枚举（WinBtrfs），
+    // --git-dir 只读 .git，不 chdir 到工作树。
+    return execFileSync('git', ['--git-dir', path.join(repo, '.git'), 'rev-parse', 'HEAD'], {
+      env: gitEnv(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+  } catch {
+    return null
+  }
+}
+const isLink = (p) => {
+  try {
+    return fs.lstatSync(p).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+const linkTarget = (p) => {
+  try {
+    return fs.realpathSync(p)
+  } catch {
+    return null
+  }
+}
+const removeLink = (p) => {
+  try {
+    fs.unlinkSync(p)
+  } catch {
+    fs.rmdirSync(p)
+  }
+}
+
+function resolveSkills() {
+  const explicit = val('--skills')
+  if (explicit) return explicit.split(',').map((s) => s.trim()).filter(Boolean)
+  const list = PROFILES[profileName]
+  if (!list) fail(`未知 profile: ${profileName}（可用：${Object.keys(PROFILES).join(' / ')}）`)
+  return list
+}
+
+function readLock(dir) {
+  const p = path.join(dir, '.agents', 'skills.lock.json')
+  if (!fs.existsSync(p)) return null
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''))
+  } catch {
+    return null
+  }
+}
+
+function check(dir) {
+  const lock = readLock(dir)
+  if (!lock) fail(`${dir} 不是 bootstrap 工程（缺 .agents/skills.lock.json）`)
+  const problems = []
+  const head = gitHead(REPO)
+  if (lock.mainRepo !== REPO) problems.push(`主仓库搬家：锁里是 ${lock.mainRepo}，当前是 ${REPO}（跑 --relink）`)
+  if (head && lock.mainHead && lock.mainHead !== head) {
+    problems.push(
+      `主仓库 HEAD 变了：锁 ${lock.mainHead.slice(0, 8)} → 当前 ${head.slice(0, 8)}` +
+        '（技能内容已随链接更新；要复现就把主仓库 checkout 到锁的 commit）'
+    )
+  }
+  for (const s of lock.skills || []) {
+    const p = path.join(dir, '.agents', 'skills', s.name)
+    if (!isLink(p)) { problems.push(`${s.name}: 不是链接（可能被复制/删除）`); continue }
+    const real = linkTarget(p)
+    if (!real || real !== fs.realpathSync(s.target)) problems.push(`${s.name}: 链接目标不符（${real || '断链'}）`)
+    if (real && !fs.existsSync(path.join(real, 'SKILL.md'))) problems.push(`${s.name}: 目标里没有 SKILL.md`)
+  }
+  const linksDir = path.join(dir, '.agents', 'skills')
+  if (fs.existsSync(linksDir)) {
+    const extra = fs.readdirSync(linksDir).filter((n) => !(lock.skills || []).some((s) => s.name === n))
+    if (extra.length) problems.push(`多出未登记的条目：${extra.join(', ')}`)
+  }
+  out({ ok: problems.length === 0, dir, mainRepo: REPO, mainHead: head, problems })
+  if (problems.length) {
+    say('FAIL')
+    for (const p of problems) say(`  - ${p}`)
+    process.exit(1)
+  }
+  say(`OK  ${dir}  ${(lock.skills || []).length} 个技能链接，主仓库 ${String(head).slice(0, 8)}`)
+}
+
+function relink(dir) {
+  const lock = readLock(dir)
+  if (!lock) fail('没有锁文件，先正常跑一次 bootstrap')
+  const skills = lock.skills.map((s) => s.name)
+  mkdirs(dir)
+  forceLinks = true
+  linkSkills(dir, skills)
+  writeLock(dir, skills, lock.profile || 'custom')
+  say(`relinked ${skills.length} skills → ${dir}`)
+}
+
+let forceLinks = force
+
+function mkdirs(dir) {
+  for (const d of ['.agents/skills', 'src', 'docs', 'tests']) fs.mkdirSync(path.join(dir, d), { recursive: true })
+}
+
+function linkSkills(dir, skills) {
+  const linksRoot = path.join(dir, '.agents', 'skills')
+  if (!dry) fs.mkdirSync(linksRoot, { recursive: true })
+  const made = []
+  for (const skillName of skills) {
+    const src = path.join(SKILLS_ROOT, skillName)
+    if (!fs.existsSync(path.join(src, 'SKILL.md'))) fail(`主仓库没有技能 ${skillName}（${src}）`)
+    const dst = path.join(linksRoot, skillName)
+    if (isLink(dst)) {
+      const real = linkTarget(dst)
+      if (real === fs.realpathSync(src)) { made.push([skillName, 'kept']); continue }
+      if (!forceLinks) fail(`${dst} 已存在且指向 ${real}，用 --force 重链`)
+      removeLink(dst)
+    } else if (fs.existsSync(dst)) {
+      fail(`${dst} 已存在且不是链接（拒绝覆盖真实目录；确认后手动删除）`)
+    }
+    if (dry) { made.push([skillName, 'would-link']); continue }
+    fs.symlinkSync(src, dst, process.platform === 'win32' ? 'junction' : 'dir')
+    made.push([skillName, 'linked'])
+  }
+  return made
+}
+
+function writeLock(dir, skills, profile) {
+  const lock = {
+    schemaVersion: 1,
+    mainRepo: REPO,
+    mainHead: gitHead(REPO),
+    profile,
+    createdAt: new Date().toISOString(),
+    skills: skills.map((s) => ({ name: s, target: path.join(SKILLS_ROOT, s) }))
+  }
+  fs.writeFileSync(path.join(dir, '.agents', 'skills.lock.json'), JSON.stringify(lock, null, 2) + '\n', 'utf8')
+  return lock
+}
+
+const AGENTS = (name) => `# ${name} · 工程规则
+
+> 技能是**目录链接**，源在主仓库 \`${REPO}/.agents/skills/\`；本仓库不复制技能。
+> 改技能 = 去主仓库改并在主仓库提交；本项目里的改动会**立刻**生效。
+
+## 开工顺序
+1. 加载 \`game-from-scratch\`（阶段管线 + 能力面 × 技能加载表）
+2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令
+3. 每条写回命令后跟 \`list/inspect\` 回读；只做到模拟器 = 没做完
+
+## 自检
+\`\`\`bash
+node ${REPO}/scripts/bootstrap-game.mjs --check --dir .
+\`\`\`
+断链/主仓库搬家后：\`--relink\`。新增技能时重跑 bootstrap 更新锁文件。
+
+## 红线
+- **不要复制技能**（\`cp -r\`）：副本会随主仓库迭代过期，且同一技能出现两份实体
+- **不要把 \`.agents/skills/\` 提交进本仓库**（\`.gitignore\` 已排除；只提交 lock）
+- 技能只读：要改就改主仓库，改完在本项目重跑 \`--check\` 确认链接仍通
+`
+
+const README = (name) => `# ${name}
+
+千星沙箱（Genshin-TS）游戏工程。由 \`scripts/bootstrap-game.mjs\` 生成。
+
+- 技能：\`.agents/skills/\`（目录链接到主仓库；见 \`AGENTS.md\`）
+- 自检：\`node ${REPO}/scripts/bootstrap-game.mjs --check --dir .\`
+- 开工：加载 \`game-from-scratch\` 技能
+
+## 目录
+
+\`\`\`
+src/    玩法/客户端 Lua 或 TS 源码
+docs/   设计、规格、复盘
+tests/  无头用例
+\`\`\`
+`
+
+const GITIGNORE = `.agents/skills/
+.scratch/
+node_modules/
+dist/
+*.log
+`
+
+function main() {
+  if (has('--check')) {
+    check(path.resolve(val('--dir', process.cwd())))
+    return
+  }
+  if (has('--relink')) {
+    relink(path.resolve(val('--dir', process.cwd())))
+    return
+  }
+  if (!name || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(name)) fail('需要 --name（小写字母/数字/短横，2~41 字符）')
+  if (!target) fail('无法推断目标目录，用 --dir 指定')
+  const dir = path.resolve(target)
+  if (dir === REPO || dir.startsWith(REPO + path.sep)) fail('目标不能放在主仓库内部（会造成技能/构建递归）')
+  const skills = resolveSkills()
+
+  const steps = []
+  if (!dry) mkdirs(dir)
+  for (const [n, how] of linkSkills(dir, skills)) steps.push(`${how}  ${n}`)
+
+  if (!dry) {
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), AGENTS(name), 'utf8')
+    fs.writeFileSync(path.join(dir, 'README.md'), README(name), 'utf8')
+    fs.writeFileSync(path.join(dir, '.gitignore'), GITIGNORE, 'utf8')
+    if (withTools) {
+      const src = path.join(REPO, 'tools')
+      const dst = path.join(dir, 'tools')
+      if (!isLink(dst) && !fs.existsSync(dst)) {
+        fs.symlinkSync(src, dst, process.platform === 'win32' ? 'junction' : 'dir')
+      }
+    }
+    writeLock(dir, skills, val('--skills') ? 'custom' : profileName)
+    if (!noGit) {
+      try {
+        execFileSync('git', ['init', '-b', 'main'], { cwd: dir, env: gitEnv(), stdio: 'ignore' })
+        steps.push('git init -b main')
+      } catch (e) {
+        steps.push(`git init skipped: ${String(e.message).split('\n')[0]}`)
+      }
+    }
+  }
+
+  out({ ok: true, dir, mainRepo: REPO, profile: val('--skills') ? 'custom' : profileName, skills, links: steps, dryRun: dry })
+  say(`${dry ? 'DRY-RUN' : 'OK'}  ${dir}`)
+  say(`  技能 ${skills.length} 个（${val('--skills') ? 'custom' : profileName}）：${skills.join(', ')}`)
+  say('  下一步：打开该目录，加载 game-from-scratch；自检 --check')
+}
+
+main()
