@@ -15,6 +15,7 @@
 ## 常用命令
 
 **运行环境**：本机自 2026-11-25 起为 **Win11**（Linux/wine 路径为历史）。仓库的 Python 件一律 `node scripts/py.mjs <脚本> [参数]`
+现役工程自2026-12-01起为 `E:\h\genshin-ts`；旧 `H:\@home\h\genshin-ts` 只读。历史证据中的旧路径保留原样，当前命令和新增产物使用现役工程。
 （自动找 Python、子进程 UTF-8）；提交钩子经它找 Python，提交无需任何设置；新机器首次就绪两条命令：
 `bash scripts/install-git-hooks.sh`、`node scripts/setup-win-esbuild.mjs`。PKC（`tools/pkc.py`）与耗时监控（`cmdmon`）在 Win11 **尚不可用**。
 游戏存档根见 `examples/football/AGENTS.md` §〇，机器读数见 `docs/longtask/03-state.md` §四。

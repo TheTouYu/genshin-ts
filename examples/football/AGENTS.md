@@ -16,7 +16,7 @@
 
 - **Win11（现行）**：游戏 `E:\ys\Genshin Impact Game\YuanShen.exe`（编辑器 `BeyondEditor.exe` 自动连接）；
   存档根 `C:\Users\Administrator\AppData\LocalLow\miHoYo\原神\BeyondLocal\110170759\`——**游戏装在 E 盘、
-  存档在用户 LocalLow，两者分开定位**；仓库仍在原 Linux 家目录 `H:\@home\h\genshin-ts`。
+  存档在用户 LocalLow，两者分开定位**；现役仓库为 `E:\h\genshin-ts`，旧 `H:\@home\h\genshin-ts` 只读。
 - **CLI 走包装**：`node examples/football/gsts-win.mjs <子命令…>`（自动补 `GSTS_LOCALLOW_DIR` 与
   `ESBUILD_BINARY_PATH`——`node_modules` 是 Linux 装的，只有 linux-x64 esbuild；首次先 `node scripts/setup-win-esbuild.mjs`）。裸跑 `bin/gsts.mjs` 须先自己设这两个变量。
 - **Python 件一律** `node scripts/py.mjs <脚本.py> [参数]`（自动找 python3 / python / py / DSH 运行时，可用 `GSTS_PYTHON` 指定；子进程固定 UTF-8）——

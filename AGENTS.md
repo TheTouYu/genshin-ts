@@ -1,9 +1,9 @@
 # Genshin-TS Agent Instructions
 
-> 本文件与根 `CLAUDE.md` 每次会话都会注入模型上下文，务必精简。本文件只放**行为纪律**：
-> 仓库架构/命令/代码边界见 `CLAUDE.md`；领域细节按下方路由加载技能本体，不要在此展开。
+> 本文件与根 `CLAUDE.md` 每会话注入；行为纪律放此处，架构/命令/代码边界见 `CLAUDE.md`，领域规则按表加载。
 > **运行环境**：本机自 2026-11-25 起为 **Win11**——仓库 Python 件一律 `node scripts/py.mjs <脚本>`；提交钩子经它找 Python（提交零设置）；
 > 新机器首次就绪：`bash scripts/install-git-hooks.sh` ＋ `node scripts/setup-win-esbuild.mjs`；PKC 与 `cmdmon` 在 Win11 尚不可用（命令见 `CLAUDE.md`）。
+> **现役仓库（2026-12-01）**：`E:\h\genshin-ts`；旧 `H:\@home\h\genshin-ts` 只读。
 
 ## 项目愿景（2026-08-14 用户定义，详见 docs/project-vision.md）
 

@@ -5,13 +5,13 @@ description: 查询/分析原神 Beyond_Debug_Log 调试日志（.gia）的专�
 
 # 日志分析：先概览，再定点解码
 
-> 最近校验：2026-11-30。默认入口只放高频步骤；编码与案例按问题查参考。
+> 最近校验：2026-12-01。默认入口只放高频步骤；编码与案例按问题查参考。
 > Authority：[debug-log-format.md](../../../docs/game-engine-knowledge/debug-log-format.md)。
 
 ## 动手前四项
 
-1. 明确用户症状、目标图/设备、操作时段与已有证据路径；先穷尽工件再问用户。
-2. 已知日志先用稳定快照：路径、SHA、大小随结论保留；已有快照直接复用。
+1. 明确症状、目标图/设备、操作窗口与现成工件；单点修复按10分钟可试玩规划，先定位决定性帧，新增架构另列成本。
+2. 稳定快照按路径、SHA、大小复用；已有全量报告先查覆盖清单，只重解缺少的帧/字段，不重跑同输入全量分析。
 3. 正在试玩时只分析已有快照，让用户继续试玩；需要取新日志/操作真机时再走device-playtest-loop。
 4. 以真实日志帧值＋读回的真实GIL取证；编译通过、结构在位、运行行为分别报告。
 
@@ -37,7 +37,7 @@ node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.
 - prepare产物：index.json（记录字节偏移/图/秒/文本）、overview.json（全量活动分布）、server.txt、lua.txt。
 - 每次先校验日志内容SHA及工具指纹再复用索引；同路径、同大小、同时间戳也不能替代内容校验。
 - batch计划字段：command=text/frames、rec=整数或数组、graph=图ID、sec="起:止"、channel=f22/f23/all、contains=文本子串、maxRecords=正数；每批1..20项，SHA只核一次。
-- 控制台只返回计数、耗时和少量样例；完整输出落文件，随后按明确rec/窗口逐步加深。
+- 运行前把完整输出定向落文件；控制台只回计数/耗时/少量样例，再按rec/窗口深入，避免截断后全文重读。
 - frames限定记录数是探索保护，不是全程验证；结论若涉及整个窗口，要覆盖该窗口全部候选记录并注明覆盖范围。
 - --gil <地图快照.gil>可标节点名，原生Node入口dump_gil_index.mjs读取当前dist构建（缺产物先npm run build）；索引只定位日志，执行流取证继续走真实GIL读取工具。
 - f21字节量是活动画像，不是f6计算负载。全节点分析仍需要逐帧解码，索引不会代替它。
