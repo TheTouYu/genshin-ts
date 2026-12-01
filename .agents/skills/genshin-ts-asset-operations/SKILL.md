@@ -32,6 +32,13 @@ compatibility: Genshin-TS repository with node, tsx, `gsts assets:*` CLI (assets
 
 参数速查：[asset-cli-reference.md](references/asset-cli-reference.md)。未知参数先查具体命令文档，不试猜形态。
 
+### CLI 动作表与 UI 容器的既成事实（2026-12-01 核验）
+
+- 动作名不在 `--help` 里时，查 `usage()` 或 `src/cli/*.ts` 的 `.command('assets:x')`，不要凭 `--help` 断言「没有这个命令」；`assets:ui|level-variables|mounts` 已改回打印完整动作表。
+- 客户端控件只能 `--on container:<容器节点ID>`；CLI create 会自动往容器插 f503，无需「模板侧建子再提升」。
+- 模板↔实例：`assets:ui container save-template --instance <实例组ID>` / `container instantiate --container <模板组ID> --layout <布局ID> [--force]`；`assets:ui delete <id>` 预览、`--write --yes` 级联删；模板本体/布局 fail-closed 不可删。
+- `maps:create` 写 `Save_Level/<id>/<id>.gil`（子目录）；`assets:level-variables --map-id <id>` 等价于 `--gil`；client-* 控件文本暂不可写（经典文本框可用 `--text`，空串会被当缺值）。
+
 ## 通用安全写回七步
 
 0. 地图来源：Win11 LocalLow/miHoYo/原神/BeyondLocal/<uid>/Beyond_Local_Save_Level/<id>/<id>.gil；Temp同UID下。已有精确路径直接使用；首次定位用gsts maps。

@@ -62,6 +62,7 @@ function usage(exitCode = 1): never {
     'Options:',
     '  --entity <id>           scene entity id (default 1094713345 = 关卡实体)',
     '  --gil <file>            explicit GIL source',
+    '  --map-id <id>           target map id (needs --config; same as inject.mapId)',
     '  --name <name>           variable name (current for update)',
     '  --new-name <name>       rename variable (update only)',
     `  --type <type>           ${ALL_TYPE_NAMES}`,
@@ -94,6 +95,7 @@ function parseArgs(argv: readonly string[]) {
   let rawValue: string | undefined
   let newName: string | undefined
   let entityId: number | undefined
+  let mapId: number | undefined
   let index = 0
   if (argv[0] === 'list' || argv[0] === 'create' || argv[0] === 'update') {
     command = argv[0]
@@ -121,7 +123,11 @@ function parseArgs(argv: readonly string[]) {
       }
       type = TYPE_CODES[raw]
     } else if (arg === '--value') rawValue = value(argv, index++)
-    else if (arg === '--help' || arg === '-h') usage(0)
+    else if (arg === '--map-id') {
+      mapId = Number(value(argv, index++))
+      if (!Number.isSafeInteger(mapId) || mapId <= 0)
+        throw new Error('[error] --map-id must be a positive safe integer')
+    } else if (arg === '--help' || arg === '-h') usage(0)
     else usage()
   }
   if (command === 'create') {
@@ -134,14 +140,15 @@ function parseArgs(argv: readonly string[]) {
       throw new Error('[error] update requires --value or --new-name')
   }
   if (write && outputPath) throw new Error('[error] --write and --output are mutually exclusive')
-  return { command, gilPath, outputPath, write, format, name, type, rawValue, newName, entityId }
+  return { command, gilPath, outputPath, write, format, name, type, rawValue, newName, entityId, mapId }
 }
 
 function resolveGilPath(args: ReturnType<typeof parseArgs>, projectConfig: GstsConfig | undefined): string {
   if (args.gilPath) return path.resolve(args.gilPath)
   const inject: GstsInjectConfig = { ...(projectConfig?.inject ?? {}) }
+  if (args.mapId !== undefined) inject.mapId = args.mapId
   if (inject.mapId === undefined) {
-    throw new Error('[error] mapId is required; use --gil or configure inject.mapId')
+    throw new Error('[error] mapId is required; use --gil, or --map-id with a project config')
   }
   return resolveGilTarget(inject).gilPath
 }

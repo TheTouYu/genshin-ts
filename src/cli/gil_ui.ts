@@ -191,7 +191,10 @@ function setUiContent(record: Uint8Array, content: string): Uint8Array {
     }
     return field
   })
-  if (!changed) throw new Error('[error] UI control content path not found')
+  if (!changed)
+    throw new Error(
+      '[error] UI control content path not found（该控件不是经典文本框/按钮；client-* 控件文本由容器模板定义，当前 CLI 不可写）'
+    )
   return emitWireMessage(out)
 }
 

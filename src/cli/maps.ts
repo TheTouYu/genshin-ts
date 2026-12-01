@@ -371,10 +371,13 @@ export function createMap(
   const nextId = existing.length
     ? Math.max(...existing.map((map) => map.mapId)) + 1
     : FIRST_MAP_ID
-  const gilPath = path.join(saveLevelDir, `${nextId}.gil`)
+  // 落盘形态与现役存档一致：Save_Level/<id>/<id>.gil（票 24 实测；平铺只在旧档出现）。
+  // 编辑器/引擎都按数字子目录识别，平铺图会被编辑器迁移，迁移窗口里两份并存会读到旧图。
+  const gilPath = path.join(saveLevelDir, String(nextId), `${nextId}.gil`)
   if (fs.existsSync(gilPath)) {
     throw new Error(`[error] target map file already exists: ${gilPath}`)
   }
+  fs.mkdirSync(path.dirname(gilPath), { recursive: true })
   const playerIdDir = path.basename(path.dirname(saveLevelDir))
   const playerId = Number(playerIdDir)
   if (!/^\d+$/.test(playerIdDir) || !Number.isSafeInteger(playerId)) {

@@ -1932,6 +1932,9 @@ async function main() {
   program
     .command('assets:ui')
     .description('list, clone (create) or update screen UI controls (root 9)')
+    // 子动作是位置参数：关掉 commander 的 --help 拦截，让它落到 assets_ui.ts 的 usage()，
+    // 否则 `assets:ui --help` 只显示 4 个全局选项，list/create/update/delete/container 全看不见。
+    .helpOption(false)
     .option('--gil <file>', 'explicit GIL source')
     .option('--output <file>', 'create output without overwriting')
     .option('--write', 'write source GIL after backup')
@@ -1998,6 +2001,8 @@ async function main() {
   program
     .command('assets:level-variables')
     .description('list or create level variables (关卡变量, root5 level entity)')
+    // 同 assets:ui：动作在 usage() 里，--help 必须交给解析器。
+    .helpOption(false)
     .option('--gil <file>', 'explicit GIL source')
     .option('--output <file>', 'create output without overwriting')
     .option('--write', 'write source GIL after backup')
@@ -2155,6 +2160,8 @@ async function main() {
   program
     .command('assets:mounts')
     .description('mount or unmount a NodeGraph on a definition or scene entity (type 3 slot)')
+    // 同 assets:ui：attach/detach/list 与 --graph/--def 只在 usage() 里。
+    .helpOption(false)
     .option('--config <file>', 'project config (for --map-id resolution)')
     .option('--gil <file>', 'explicit GIL source')
     .option('--map-id <id>', 'target map ID (location only; requires project config)')

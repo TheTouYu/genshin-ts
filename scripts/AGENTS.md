@@ -14,6 +14,7 @@
 - 新工程引导：`bootstrap-game.mjs --name <名> [--profile 2d|min] [--with-tools]`（技能用目录链接挂到新工程，不复制；`--check` / `--relink` 自检修复；`--set-map <id>` 把本工程地图登记进 `.agents/project.json`；技能 `game-workspace-bootstrap`）。
 - 云端同步：`cloud-sync.mjs`（计划任务 `GenshinTS-CloudSync` 每 3 小时调用；只推 master、只 fast-forward、绝不 force；日志 `~/.dsh/logs/cloud-sync.log`）。
 - 地图写前闸门：`assert-map-owner.mjs --map-id <id> --dir <工程>`（exit 1 = 不是本工程地图，禁止任何 `--write`）。
+- 技能完整性：`check-skills-integrity.mjs`（`git ls-files .agents/skills` 对照磁盘，缺失/空技能 exit 1；2026-12-01 六个技能目录被清空后加的闸门）。
 - 共享工作树提交：`commit-scoped.mjs --check -- <精确路径...>` 预览，`--message "范围" -- <同一清单>` 提交；私有暂存区运行现有钩子，保留其他任务暂存内容。工具回归：`node --test scripts/tests/process-assets.test.mjs`。
 - 发布：`release.mjs`、`postbuild.mjs`；高影响，未经确认不得发布或改版本。
 
