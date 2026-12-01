@@ -52,6 +52,40 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 回读断言，没有回读的"成功"不算成功；③**只做到模拟器 = 没做完**——真机链路（注入→日志→截图）必须走通，
 否则交付物只是演示。
 
+### 节点图能力表（服务端 / 客户端 / 真实图，另一半入口）
+
+| 你要做的事 | 入口 | 先加载技能 | 验收断言 |
+|---|---|---|---|
+| 写服务端图逻辑 | `g.server({id}).on(...)` + `gsts --config` 编译 | `dsl-nodegraph-development` | 编译 IR 断言 + `gameNodeCount ≤ 2000` |
+| 读真实图 / 追数据来源 | `assets:node-graphs read/explain --gil` | `gil-node-graph-reading` | `explain` 执行流/数据流逐条对得上 |
+| 改真实图（节点/引脚/连线/参数） | `assets:node-graphs patch --gil --write` | `gil-node-graph-editing` | 快照备份 → 候选 → 回读 → 写回 |
+| 客户端计算（技能/常驻循环） | `g.creationSkill` / 技能实例 20002/20008 | `client-nodegraph-development` | 帧级日志 + 客户端信号回传 |
+| 复用复合节点 | `docs/composite-library/README.md` | `composite-docs-navigator` | 复合定义/引用计数 + `check-gil-composite-refs` |
+| 信号/变量 pin 校验 | `scan-gil-signals` / `scan-gil-var-pins` | `gil-node-graph-reading` | 0 违规 |
+| 注入后行为取证 | `.gia` 日志 `gia_log.py` | `debug-log-investigator` | 帧值/变量读回，不看"应该" |
+
+## 「生产可用」的十条判据（demo ≠ 交付）
+
+1. **资源齐全**：地图 + 关卡变量 + 信号（四 id 齐）+ 成就表 + 挂载 + 脚本注册表，全部 `list/inspect` 可回读。
+2. **玩法闭环**：开局 → 进行 → 胜负 → 结算 → 重开 → 退出，每个模式都跑通，无卡死、无 Lua 报错。
+3. **服务端权威**：结算与成就在服务端图里写，客户端只发信号；成就闸门顺序 = 先查已完成 → 记账 → 再查刚达成才推卡。
+4. **注入可复现**：一条命令从源码到地图；写后 READBACK PASS + `check-modules DIFF 0` + Save/Temp 同步。
+5. **真机自证**：日志出现 `boot` / `module ok` / 至少一条行为断言，关键屏截图留档（不把核验甩给用户）。
+6. **性能预算**：单图 ≤2000 节点、运行时实例 ≤430、单 tick <3000 帧；重开局不泄漏实例。
+7. **可回滚**：部署前备份 + 版本戳（防"注入成功但游戏跑旧逻辑"）+ 回滚命令写进 README。
+8. **视觉与文案**：六屏无空文案/无遮挡/无裁切；多画布（PC/手机）出图对比，不能只抽一张。
+9. **验收矩阵**：CHECKLIST 全项可自跑，读数落盘（命令 + 期望值 + 实际值）。
+10. **交接**：README 写清环境、命令、已知限制、`TODO(unknown)`；不含本机绝对路径。
+
+## 接手半成品工程（文档 + 不完整代码）
+
+1. **盘点缺什么**：按上面两张能力表逐项 `list/inspect`，列「已有 / 缺失 / 坏了」三栏，不要先读全部源码。
+2. **按缺失项加载技能补齐**：缺资源走资产技能，缺图走节点图技能，缺真机走 `device-playtest-loop`；
+   每补一项立刻写下回读断言，避免"以为补了"。
+3. **按十条判据收口**：缺哪条补哪条，补完再交付；交付物必须包含真机读数，不接受"模拟器全绿"。
+
+
+
 ## 0. 规划与域建模
 
 - 先回答三个问题：玩法是什么 / 输入用什么机制（选项卡、按钮、碰撞…）/ 节点图有哪些现成能力（查 miliastra-knowledge + docs-search，官方无"设置 Transform"节点、有"恒定旋转运动器"等，直接改运行时 Transform 不被官方支持）。
@@ -74,25 +108,12 @@ node ./bin/gsts.mjs maps:create --name "<游戏名>"
   （图 id 自动分配 1073741825 起；--write 前自动备份；`--graphs` 只命名不落可注入图记录）
 - 验收：新地图 inspect 显示 0 definition/instance/entity，且骨架预置 root 4/8/27 段（旧骨架会报 `unsupported GIL layout`）。
 
-### ⚠️ 新地图首次保存门槛（2026-08-21 完整演练实证 + 自动补全修复）
+### 新地图骨架（一句话）
 
-**新地图创建后（未经用户首次保存）缺少 root 7 地形等引擎骨架字段**——`maps:create` 只写
-root 1/2/4/5/6/8/10/22/27/34/39/40/41 等基础段，**没有 root 7（地形）/root 3/9/11-49**。
-引擎在用户编辑器**第一次手动保存**时才补全骨架（地形 400 块、布局注册、角色/玩家信息等；
-文件 size 从 ~166B 暴涨到 ~21KB，1073741902/1903 实证）。
+`maps:create` 只写基础段（无 root7 地形等）；**先跑 `gsts maps:init --map-id <id> --write`** 补全 36 个骨架 root
+（与用户首次保存逐字节一致），之后再写元件/实体/扩草地。写元件本身不依赖 init；未 init 就写实体可能
+导致引擎识别错乱（1073741904 实证）。判定：`assets:terrain list` 不报错即骨架已全。
 
-**✅ 已修复：`gsts maps:init --map-id <id> --write` 自动补全**（2026-08-21）：
-从 `resources/first-save-template.gil`（用户首次保存后的干净图）复制 root 3-49 骨架
-（保留新地图的 mapId/名称/占位图/创建标记 root 1/2/10/34/39/40/41），免去人工首次保存。
-实测 init 图与用户真实保存仅差地图特有值（mapId/名称/节点图/时间戳），36 个骨架 root
-逐字节一致；init 后可直接写元件+实体+扩草地（1073741906 全流程验证）。
-
-- ✅ **写元件（prefab/definition）可以直接写**：root 4/8/27 段 maps:create 已预置，无需首次保存。
-- ✅ **写场景实体 + 扩草地**：先跑 `maps:init` 补全骨架即可，无需用户手动保存。
-- ⛔ **旧流程（无 maps:init 时）**：写实体前必须先让用户首次保存；未保存就写元件可能
-  导致引擎识别错乱（1073741904 实证：节点图面板出现异常实体）。
-- 判定方法：`maps:create` 后检查 GIL root 集合是否含 7（python `walk` payload 收集 field number），
-  或直接跑 `assets:terrain list` 看是否报错。
 
 ### 地形/草地（一行速查，细节见权威文档）
 
@@ -106,15 +127,9 @@ root 1/2/4/5/6/8/10/22/27/34/39/40/41 等基础段，**没有 root 7（地形）
 路由：加载 `static-gil-model-builder`，读 `calibration-and-geometry.md` 已闭合资源表 + `production-workflow.md`。
 **元件要配组件（运动/选项卡/铭牌/光源等）时，先读本阶段「组件配置（components）」节**——它指向 `genshin-ts-asset-operations` 技能 + `docs/game-engine-knowledge/components.md` 权威文档，给出组件配置三入口，防止"组件丢失/运动器不生效"掉坑。
 
-**已闭合基础资源速查**（2026-08-12 验证）：
+**基础元件 resID 速查表**（长方体/平面/空模型/棱柱/圆柱的尺寸语义与厚度规则）在
+`static-gil-model-builder/references/production-workflow.md`，不要凭记忆写 scale。
 
-| resID | 规则 |
-|---|---|
-| 10009001 长方体 | scale=1 = 1×1×1（边长 1 米）；scale 就是边长；面片外贴 = ±0.5×scale + 半厚 + 间隙 0.005~0.01 |
-| 10009003 平面 | 零旋转平躺、法线 +Y、XZ 平面 1×1（外接圆直径 1）、绕 Y 水平旋转；**scale 厚度不生效，要厚度用长方体** |
-| 10005018 空模型 | 隐藏 1×1×1 正方体体积（坐标在中心点）；与同尺寸装饰物重叠会闪烁；宿主 scale 连带装饰物缩放（缩宿主需反比放大装饰物）；**可用场景：缩成极小点（如 scale 0.01）当旋转中心/挂载点——越小越像"点"，坐标 ≈ 偏移值本身，无需为装饰物自身尺寸重算中心** |
-| 10009004/5 棱柱 | 高度轴 Y、底面外接圆直径 1、顶点朝 -Z |
-| 10009008 圆柱 | 零旋转轴向 Y |
 
 **建模要点（速查，完整规则与配色通则见 `static-gil-model-builder`）**：
 - 基础元件直接当可见主体；空模型只用于"点"（缩到 0.01 当旋转中心/挂载点，装饰物缩放 ×100 补偿宿主缩放）。
@@ -223,39 +238,18 @@ node ./bin/gsts.mjs assets:entities apply-candidate \
 - **引擎规则速查（先查再问）**：`references/engine-rules.md`——坐标系（Y 垂直上、XZ 地面）、运动器 6 类全表与选择准则（无椭圆类，轨迹用分段直线）、关键事件 payload（含 whenEntityIsCreated / whenBasicMotionDeviceStops / whenTimerIsTriggered）、关卡实体（g.stage）、动态创建（createPrefab 无 GUID）、定时器同步推进、输入锁模式。设计/实现前先翻它，避免向用户重复问已沉淀的规则。
 - **组件前置依赖**：运动类节点（如旋转运动器）要求目标实体带**基础运动器组件（basicMotion）**，否则节点执行时报错（P4 最小实验真实踩坑：用户手动补组件后日志恢复正常；基础元件模板自带 preset=default）。**basicMotion 组件配置入口见阶段 2「组件配置（components）」**——重建元件时 structure JSON 漏配 components 会导致实体继承时组件丢失（足球实证）。
 
-### 节点编写与优化的可复刻总览（2026-08-20 魔方性能战役，细节见 dsl-nodegraph-development）
+### 节点编写与二次核验（判据在此，完整清单见 `references/node-graph-playbook.md`）
 
-节点图逻辑和资产一样是可复刻能力，主线五块：
+- **预算**：单图 `gameNodeCount ≤ 2000`（复合 impl 递归展开之和），`gsts assets:node-graphs nodes --gil <map>` 检查；
+  超限拆图 + 信号/变量事件跨图，拆复合不解决负载。
+- **膨胀三源**：helper 被 N 分支各展开一份；条件分支改变量/序列索引（1846→753 实证）；常量表走字面量。
+- **复合硬规则**：exec 链首必须普通节点；有 outflows 必须显式 `f.outflow`；`start_timer` 不用 0.0；
+  `finiteLoop` 完成流不自动续接。**删除复合定义危险**（ID 前移→拒载），改名保留。
+- **核验顺序**：`decode-gia` 核预期 → 注入 → `list-gil-node-graphs` 全景 → `explain` 逐条对逻辑 →
+  `nodes`/`scan-gil-signals`/`scan-gil-var-pins`/`check-gil-composite-refs` 定点检查 → 才进游戏。
+- 技能分工：写 DSL → `dsl-nodegraph-development`；读图 → `gil-node-graph-reading`；改图 → `gil-node-graph-editing`；
+  客户端图 → `client-nodegraph-development`；复合 → `composite-docs-navigator` + `docs/composite-library/README.md`。
 
-1. **节点预算（先算后写）**：单图上限 **2000**（所有复合 impl 递归展开之和；2026-08-31 用户强制更正：
-   引擎拒载线 = 2000，实测 gameNodeCount 2465 拒载——旧 3000 口径作废）；
-   预算检查 `gsts assets:node-graphs nodes --gil <map.gil>`（gameNodeCount ≤2000 为硬门槛，
-   direct 物理节点数作优化指标）。超限拆多图用信号/变量变更事件跨图触发。
-2. **膨胀模式（性能杀手）**：helper 函数被 N 分支调用 = N 份展开；**变量代替条件展开**
-   （定时器用 `evt.timerSequenceId` 当索引单次调用，8 分支→1 调用，1846→753 节点）；
-   循环体只物化 1 次；**常量表直接字面量/槽位**（不要变量读，魔方 implTotal 3138→2909）；
-   顺带移除诊断 print/事件监听。
-3. **复合编写硬规则**：exec 入口链首必须普通节点（复合调用只作链中/链尾，显式 link 会 duplicate
-   physical route 编译失败）；声明 outflows 的 exec 复合必须显式 f.outflow；start_timer 延迟
-   列表不用 0.0；finiteLoop 完成流不会自动续到循环后节点（后续放循环体最后迭代或 JS 展开）。
-4. **复合生命周期**：改名/改内部实现安全（ID 按定义顺序稳定）；**删除定义危险**（ID 前移 →
-   残留引用类型错位 → 游戏拒载）——不要的复合改名保留；改复合集合形状后必须
-   `tools/check-gil-composite-refs.ts` 全量校验。
-5. **性能优化范式（rubik 实证）**：定时器序列化（8 块 0.05~0.4s → 4 槽位 0.05~0.20s）、
-   命中块预知（逻辑层表数据直接定块，不再逐位置判断）、合并布尔图变量（is_solved）、
-   移除诊断 print/监听。优化后必查 `implTotal` 与 `direct` 两个口径。
-
-> 编写 DSL 细节（受限子集/值类型/capture 限制/常见错误）→ `dsl-nodegraph-development`；
-> 日志逐帧性能分析 → `debug-log-investigator` 的 perf 子命令。
-
-### 编写后二次核验（2026-08-20 用户要求，防 API 写法/编译器 bug）
-
-**写完 DSL → 编译注入后，先用读图技能核验生成的图，再交用户游戏测试**（核验细节与工具清单见
-`gil-node-graph-reading` Step 3.6）。顺序：decode-gia 解码核预期（复合 def/节点数）→ 注入 →
-list-gil-node-graphs 全景（图名 _GSTS_/节点数）→ explain 人读式逐条核对写的逻辑 →
-定点检查（`nodes` 预算 / `scan-gil-signals` pin / `scan-gil-var-pins` / `check-gil-composite-refs` /
-layout lint）。典型问题：API 写法（连线/参数/引脚错、duplicate physical route）与编译器 bug
-（节点爆炸、漏节点、capture 异常、丢边）——核验通过才进游戏，发现问题直接修不猜测。
 
 ### 复合节点编写（2026-08-14 方法论沉淀——重要技能）
 
@@ -265,21 +259,13 @@ layout lint）。典型问题：API 写法（连线/参数/引脚错、duplicate
 - 能力边界与编写步骤见 `references/composite-authoring.md`；通用型复合（比较/数学扩展）是跨项目资产。
 - **使用层总纲见 `docs/game-engine-knowledge/composite-usage-guide.md`**（何时复合化 5-7 节点标准、
   四种形态分类、接口设计、调用流/事件流/混合三模式参考实现、已知边界、验证流程、设计检查清单）。
-### 玩法逻辑架构模式（用户 2026-08-10/12 亲手教学，rubik 旋转）
+### 玩法逻辑架构模式（旋转类，完整推导见 `references/rubik-2x2-case.md`）
 
-旋转类玩法拆成**两大块独立实现**：
-1. **内部状态变化**：独立复合节点，施加旋转后更新逻辑状态（图变量：位置/旋转/累计值）；
-2. **旋转效果表现**：已知旋转方向 → 确定该层 4 块 → 每块施加"自旋 + 分段公转"两个运动器（ADR-0003，2026-08-13 替代旧"绑定枢轴跟随"方案）：
-   - 自旋 = 匀速旋转运动器（90°/1s；axis 为**相对朝向（局部轴）**——绕世界层轴须传 localAxis = R^T·worldAxis，见 engine-rules.md）；
-   - 公转 = **N 段匀速直线折线逼近 90° 圆弧**（官方无椭圆/圆弧运动器；速度向量 = 段弦向量 ÷ 段时长，不依赖当前位置）；
-   - 段推进用**定时器序列同步**（startTimer + whenTimerIsTriggered，timerSequenceId=段号），不要用停止事件驱动多实体（停止事件交错会弄乱共享段号变量）；
-   - **输入锁**：bool 图变量，旋转期间忽略新输入，完成解锁。
+**内部状态**（复合节点 + 图变量）与**表现**分离：表现 = 每块「自旋（局部轴，localAxis = R^T·worldAxis）+ 分段直线
+逼近 90° 圆弧（官方无圆弧运动器）」，段推进用定时器序列，**不用停止事件驱动多实体**（段号会被交错弄乱）；
+旋转期间用 bool 图变量做输入锁。硬约束：方向变量三处同名一致；每轮只改一个可归因变量；新节点先最小注入验证
+保留再上生产（"引擎不认"可能整图拒载/重存被删）。
 
-硬约束（踩坑换来的）：
-- 旋转时用的 direction 变量与结束计算方向必须是**同一个变量**；变量名定义/设置/使用三处一致。
-- 单图节点上限约 **2000**（4000 实测跑不了）：超限拆多个节点图，用信号/自定义变量变更事件跨图触发；拆复合节点不解决负载（复合 impl 计入宿主图）。
-- 新节点编码以 CLI 权威 `node_pin_records.ts` 为准（第三方元数据只作补充）；新节点先"实验图最小注入 → 游戏加载确认保留且执行"再写生产。**"引擎不认"不是无害**：可能整图解析失败/面板渲染失败/重存时被游戏删除。
-- 每轮只改一个可唯一归因的变量；生产版 = 验证通过才算。
 
 ### 物理状态机玩法（细节见 `references/physics-state-machine.md`）
 
@@ -316,32 +302,13 @@ layout lint）。典型问题：API 写法（连线/参数/引脚错、duplicate
 - **挂载图到实体**（事件触发前提，P4 用）：`gsts assets:mounts attach <实体ID> --graph <图ID> --gil <地图.gil> --write`；挂载后 whenTabIsSelected 等事件才会在实体上触发。
 - **注入后先回读核验再进游戏**（用户 2026-08-13 要求）：直接写代码生成的节点图可能有 bug，先读真实 GIL 确认节点/连线/参数与意图一致，再让用户去游戏。
 
-### 端到端注入顺序纪律（2026-08-16 灯阵回归实证——按此顺序一次性跑对）
+### 端到端注入顺序纪律（2026-08-16 灯阵回归实证，按此顺序一次跑对）
 
-```text
-1 信号注册（assets:signals register 每条 --write；全部注册完后用 inspect 核验版本一致性）
-2 玩法图注入（node-graphs create 占位图 → injectGilFile / gsts 单文件注入 → 回读节点数）
-3 实体 import（assets:entities import --write；先确认 root4 定义已就位）
-4 挂载（assets:mounts attach <实体> --graph <图> --write）
-5 提醒用户重新加载编辑器 → 保存 → 游戏测试
-```
+`信号注册 → 玩法图注入 → 实体 import → 挂载 attach → 重载编辑器并保存 → 游戏`。顺序不可颠倒：实体 import 会重写
+root 5/6，先 attach 再 import 会丢挂载。import 前 root4 定义必须已在目标地图（否则 CLI 当官方直引、编辑器丢弃实体）。
+信号 register 后 `inspect` 核版本一致（v≥max(3,ceil(3N/4))）。**每次写回后让用户先重载编辑器再保存**——旧内存保存
+会覆盖磁盘写回（"变更消失"先对 hash）。**游戏拒载不产生日志**（"进不去+无新日志"走三版本差分，别等日志）。
 
-关键规则（每条都是真实踩坑换来的）：
-- **顺序不可颠倒**：实体 import 会重写 root 5/6，晚于它执行的挂载才保留；先 attach 再 import
-  会导致挂载丢失。信号注册、图注入、实体 import、挂载互相独立但共用 root 10/5/8/6，
-  后写者覆盖先写者的风险按上述顺序规避。
-- **实体 import 前置条件——root4 元件定义必须在目标地图**：import 的 definitionId 若不在目标
-  root4，CLI 会误判为"官方 res 直引"（relation 带 f2:1）→ 编辑器加载时实体被丢弃（场景实体空）。
-  先 `assets:entities import` 前用 `assets:static-assemblies`/donor 把定义补齐，或确认
-  `--definitions-gil` 已提供。有效自定义定义实体 relation = `{定义ID}` 无 f2:1。
-- **信号注册后必须核验版本一致性**：inspect 输出每信号的 v= 与 defs=[..] 应一致且
-  ≥ 阈值（N 个被引用信号 → ≥ max(3, ceil(3N/4))）；CLI register 已全表回填只升不降。
-- **每次写回（register/inject/import/attach）后，用户先重新加载编辑器再保存**（协议见 `genshin-ts-asset-operations`「通用安全写回流程」step 6）：
-  编辑器旧内存保存会覆盖磁盘写回（v19 教训复发：灯柱实体两次"消失"、信号 v4 出错版均因此）。
-  排查"变更消失"先核对当前 hash 是否等于写回后 hash。
-- **游戏拒载类错误无日志**：进不去地图时 Beyond_Debug_Log 不产生新文件（加载期错误不落
-  执行日志）。"进不去 + 无新日志"走三版本差分（我们版/自动保存版/用户修复版逐字段对比），
-  不要等日志。
 
 ### 信号参数默认值规则（第 4 次信号错误根因，2026-08-16 已修）
 
