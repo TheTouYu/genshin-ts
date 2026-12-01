@@ -59,8 +59,10 @@ const dry = has('--dry-run')
 const force = has('--force')
 const noGit = has('--no-git')
 const withTools = has('--with-tools')
+const withToolchain = has('--with-toolchain')
 const profileName = val('--profile', '2d')
 const name = val('--name')
+const title = val('--title', name)
 const setMapId = val('--set-map')
 const target = val('--dir') || (name ? path.join(path.dirname(REPO), name) : null)
 
@@ -175,7 +177,7 @@ function relink(dir) {
 let forceLinks = force
 
 function mkdirs(dir) {
-  for (const d of ['.agents/skills', 'src', 'docs', 'tests']) fs.mkdirSync(path.join(dir, d), { recursive: true })
+  for (const d of ['.agents/skills', ...(withToolchain ? [] : ['src']), 'docs', 'tests']) fs.mkdirSync(path.join(dir, d), { recursive: true })
 }
 
 function linkSkills(dir, skills) {
@@ -316,9 +318,30 @@ function main() {
   for (const [n, how] of linkSkills(dir, skills)) steps.push(`${how}  ${n}`)
 
   if (!dry) {
-    fs.writeFileSync(path.join(dir, 'AGENTS.md'), AGENTS(name), 'utf8')
-    fs.writeFileSync(path.join(dir, 'README.md'), README(name), 'utf8')
-    fs.writeFileSync(path.join(dir, '.gitignore'), GITIGNORE, 'utf8')
+    for (const [file, content] of [['AGENTS.md', AGENTS(title)], ['README.md', README(title)], ['.gitignore', GITIGNORE]]) {
+      const dest = path.join(dir, file)
+      if (!fs.existsSync(dest)) fs.writeFileSync(dest, content, 'utf8')
+    }
+    if (withToolchain) {
+      // Preserve existing relative compiler imports in extracted games. Never copy the toolchain.
+      const links = ['src', 'dist', 'bin', 'types', 'node_modules', 'scripts', 'tools']
+      for (const item of links) {
+        const source = path.join(REPO, item), dest = path.join(dir, item)
+        if (!fs.existsSync(source)) fail(`工具链缺失：${source}`)
+        if (fs.existsSync(dest) || isLink(dest)) {
+          if (!isLink(dest) || linkTarget(dest) !== fs.realpathSync(source)) fail(`拒绝覆盖：${dest}`)
+        } else fs.symlinkSync(source, dest, process.platform === 'win32' ? 'junction' : 'dir')
+      }
+      const ignore = path.join(dir, '.gitignore')
+      const current = fs.readFileSync(ignore, 'utf8')
+      const extra = links.map(item => `/${item}/`).filter(line => !current.split(/\r?\n/).includes(line))
+      if (extra.length) fs.appendFileSync(ignore, '\n# Shared genshin-ts toolchain\n' + extra.join('\n') + '\n')
+      fs.writeFileSync(path.join(dir, '.agents', 'toolchain.json'), JSON.stringify({mainRepo: REPO, links}, null, 2) + '\n')
+      for (const file of ['tsconfig.json', 'tsconfig.tsx.json', 'package-lock.json']) {
+        const dest = path.join(dir, file)
+        if (!fs.existsSync(dest)) fs.copyFileSync(path.join(REPO, file), dest)
+      }
+    }
     if (withTools) {
       const src = path.join(REPO, 'tools')
       const dst = path.join(dir, 'tools')
@@ -327,7 +350,7 @@ function main() {
       }
     }
     writeLock(dir, skills, val('--skills') ? 'custom' : profileName)
-    writeProject(dir, name)
+    writeProject(dir, title)
     if (!noGit) {
       try {
         execFileSync('git', ['init', '-b', 'main'], { cwd: dir, env: gitEnv(), stdio: 'ignore' })

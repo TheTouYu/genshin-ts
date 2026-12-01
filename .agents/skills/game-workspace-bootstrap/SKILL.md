@@ -11,6 +11,7 @@ description: 新建千星沙箱（Genshin-TS）游戏工程时，用「目录链
 # 在 genshin-ts 主仓库根目录
 node scripts/bootstrap-game.mjs --name my-game                 # 默认 2d 套件，建在主仓库同级目录
 node scripts/bootstrap-game.mjs --name my-game --with-tools    # 连 tools/ 一起挂（真机脚本要用）
+node scripts/bootstrap-game.mjs --name my-game --title "游戏正式名" --with-toolchain # 拆仓复用编译器
 node scripts/bootstrap-game.mjs --name my-game --profile min   # 只要 6 个最小技能
 ```
 
