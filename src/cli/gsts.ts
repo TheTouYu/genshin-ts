@@ -68,6 +68,8 @@ import {
   readRegisteredSignalsFromGil
 } from './gil_signals.js'
 import { listMaps, renameMap, createMap, cloneMap, resyncMap, initFromTemplate } from './maps.js'
+import { clientUiRootStatus, ensureClientUiHierarchyRoots } from '../../ui/src/container-subtree.js'
+import { parseRoot9 } from '../../ui/src/record.js'
 import { getMapKey, loadState, saveState } from './state.js'
 import { createUi } from './ui.js'
 import { openAndSelect, openDir } from './windows_open.js'
@@ -1410,7 +1412,7 @@ async function runMapsResync(opts: GlobalOptions, commandOptions: { mapId: strin
 
 async function runMapsInit(
   opts: GlobalOptions,
-  commandOptions: { mapId: string; template?: string; write?: boolean }
+  commandOptions: { mapId: string; template?: string; write?: boolean; systemDonor?: string; force?: boolean }
 ) {
   const loaded = await loadConfigOrNull(opts, 'project')
   const gil: GstsInjectConfig = loaded?.cfg.inject ?? {}
@@ -1433,9 +1435,58 @@ async function runMapsInit(
     throw new Error(`[error] template not found: ${templatePath}`)
   }
   const source = fs.readFileSync(gilPath)
-  const { bytes, replacedRoots } = initFromTemplate(gilPath, templatePath, {
+  // 防呆：root9 是整块 UI 记录。已经部署/编辑保存过的图再跑 maps:init，模板会覆盖它们
+  // （容器/模板/控件全丢，且这不属于"补骨架"）。只补层级根请走 container instantiate。
+  const root9UiRecords = (bytes: Uint8Array): number => {
+    try {
+      return parseRoot9(bytes).records.filter(
+        (record) => !record.familyTypes.includes(87) && !record.familyTypes.includes(88)
+      ).length
+    } catch {
+      return 0
+    }
+  }
+  const sourceUiRecords = root9UiRecords(source)
+  const templateUiRecords = root9UiRecords(fs.readFileSync(templatePath))
+  if (sourceUiRecords > templateUiRecords && !commandOptions.force) {
+    throw new Error(
+      `[error] map ${mapId} 的 root9 已有 ${sourceUiRecords} 条 UI 记录（模板 ${templateUiRecords} 条）：` +
+        'maps:init 会用模板覆盖它们（容器/模板/控件会丢）。\n' +
+        '  只补 ClientUI 层级根请用：assets:ui container instantiate --container <模板组ID> ' +
+        '--layout <布局ID> --system-donor <含 87/88 根的图.gil> --write --yes\n' +
+        '  确实要重置 UI 请加 --force'
+    )
+  }
+  const { bytes: initialized, replacedRoots } = initFromTemplate(gilPath, templatePath, {
     warn: (message) => console.error(`[warning] ${message}`)
   })
+  // ClientUI 层级根（fam 87/88）：编辑器首开才会建；缺根就上客户端控件，编辑器一打开会自建这两条根，
+  // 并丢弃/重编号客户端容器子树（2026-10-29 事故）。与补骨架合并：默认用仓库内最小 donor，
+  // 也可用 --system-donor <任意含根的图.gil> 覆盖（只读）。
+  let bytes = initialized
+  const rootStatus = clientUiRootStatus(bytes)
+  if (rootStatus.missing.length > 0) {
+    const donorPath = commandOptions.systemDonor
+      ? path.resolve(commandOptions.systemDonor)
+      : path.resolve('resources/client-ui-root-donor.gil')
+    if (!fs.existsSync(donorPath)) {
+      console.error(
+        `[warning] 地图缺 ClientUI 层级根（fam 87/88），且找不到 donor：${donorPath}；` +
+          '编辑器打开会自建这两条根并丢弃容器子树（用 --system-donor <含根的图.gil> 指定）'
+      )
+    } else {
+      const ensured = ensureClientUiHierarchyRoots(bytes, {
+        donor: new Uint8Array(fs.readFileSync(donorPath))
+      })
+      bytes = ensured.bytes
+      console.log(
+        `clientUiRoots added=[${ensured.added.map((item) => `${item.id}:${item.name}`).join(',')}] ` +
+          `donor=${donorPath} netChange=${Buffer.compare(Buffer.from(bytes), Buffer.from(source)) !== 0}`
+      )
+    }
+  } else {
+    console.log(`clientUiRoots present=${rootStatus.rootId}/${rootStatus.prototypeRootId}`)
+  }
   const candidateSha = createHash('sha256').update(bytes).digest('hex')
   const sourceSha = createHash('sha256').update(source).digest('hex')
   if (commandOptions.write) {
@@ -1815,11 +1866,13 @@ async function main() {
 
   program
     .command('maps:init')
-    .description('bootstrap a fresh map with engine skeleton fields (root 3-49) from template')
+    .description('bootstrap a fresh map with engine skeleton fields (root 3-49 + ClientUI roots 87/88) from template')
     .requiredOption('--map-id <id>', t('mapsOptMapId'))
     .option('--template <file>', 'first-save template GIL (default: resources/first-save-template.gil)')
+    .option('--system-donor <file>', 'GIL with ClientUI hierarchy roots 87/88 (default: resources/client-ui-root-donor.gil)')
+    .option('--force', 'allow overwriting an already-populated root9 (container/template/control records)')
     .option('--write', 'write source GIL after backup')
-    .action(async (commandOptions: { mapId: string; template?: string; write?: boolean }) => {
+    .action(async (commandOptions: { mapId: string; template?: string; write?: boolean; systemDonor?: string; force?: boolean }) => {
       const opts = program.opts<GlobalOptions>()
       await runMapsInit(opts, commandOptions)
     })

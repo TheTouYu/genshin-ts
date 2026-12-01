@@ -59,6 +59,7 @@ import {
   type UiUpdateOptions
 } from './gil_ui.js'
 import { resyncMap } from './maps.js'
+import { clientUiRootStatus, ensureClientUiHierarchyRoots } from '../../ui/src/container-subtree.js'
 import { prettyStableJson } from './static_assembly/json.js'
 import { cssColorToArgb } from './static_assembly/library_css.js'
 
@@ -242,6 +243,7 @@ function parseArgs(argv: readonly string[]) {
   let templateSub: TemplateSub = 'list'
   let gilPath: string | undefined
   let donorGilPath: string | undefined
+  let systemDonorPath: string | undefined
   let topLevel = false      // template clone --top-level：建成顶层模板（删掉 f504）
   let outputPath: string | undefined
   let write = false
@@ -297,6 +299,7 @@ function parseArgs(argv: readonly string[]) {
     const arg = argv[index]
     if (arg === '--gil') gilPath = value(argv, index++)
     else if (arg === '--donor-gil') donorGilPath = value(argv, index++)
+    else if (arg === '--system-donor') systemDonorPath = value(argv, index++)
     else if (arg === '--output') outputPath = value(argv, index++)
     else if (arg === '--top-level') topLevel = true
     else if (arg === '--write') write = true
@@ -443,6 +446,7 @@ function parseArgs(argv: readonly string[]) {
     templateSub,
     gilPath,
     donorGilPath,
+    systemDonorPath,
     topLevel,
     outputPath,
     write,
@@ -1121,13 +1125,38 @@ async function execute(argv: readonly string[], projectConfig: GstsConfig | unde
 
       // 空客户端控件容器（两件套：容器组 f502=23 + 容器节点 f502=86）——2026-10-23 hl 差分
       if (createKind === 'client-container') {
-        const parsedCC = parseRoot9(sourceBytes)
+        // ClientUI 层级根（fam 87/88）预检：缺根时编辑器一开就自建两条根并丢弃容器子树（2026-10-29 事故）。
+        // 与 create 合并：有 --system-donor 用指定 donor，否则用仓库默认 donor；都没有则 fail-closed。
+        let containerBase: Uint8Array = sourceBytes
+        const rootStatusCC = clientUiRootStatus(containerBase)
+        let rootNoteCC = ''
+        if (rootStatusCC.missing.length > 0) {
+          const donor = args.systemDonorPath
+            ? path.resolve(args.systemDonorPath)
+            : path.resolve('resources/client-ui-root-donor.gil')
+          if (!fs.existsSync(donor)) {
+            throw new Error(
+              '[error] 地图缺 ClientUI 层级根（fam 87/88：ClientUIRootHierarchyRoot / ' +
+                'ClientUIPrototypeHierarchyRoot），编辑器打开会自建并丢弃容器子树。\n' +
+                '  用 --system-donor <含根的图.gil> 指定 donor（默认 resources/client-ui-root-donor.gil 不存在）'
+            )
+          }
+          const ensuredCC = ensureClientUiHierarchyRoots(containerBase, {
+            donor: new Uint8Array(fs.readFileSync(donor))
+          })
+          containerBase = ensuredCC.bytes
+          rootNoteCC =
+            `clientUiRoots added=[${ensuredCC.added
+              .map((item) => `${item.id}:${item.name}`)
+              .join(',')}] donor=${donor}`
+        }
+        const parsedCC = parseRoot9(containerBase)
         const surfaceCC =
           args.on !== undefined ? resolveSurfaceTarget(parsedCC, args.on) : defaultCreateSurface()
         if (surfaceCC.kind !== 'layout') {
           throw new Error('[error] client-container 只支持 --on layout:<ID|名称>（容器本体挂在布局上）')
         }
-        const resultCC = createClientContainerCandidate(sourceBytes, {
+        const resultCC = createClientContainerCandidate(containerBase, {
           surface: { kind: 'layout', layoutId: surfaceCC.layoutId },
           ...(args.newId !== undefined ? { id: args.newId } : {}),
           ...(args.name !== undefined ? { name: args.name } : {})
@@ -1147,6 +1176,7 @@ async function execute(argv: readonly string[], projectConfig: GstsConfig | unde
           donorChildId: resultCC.donorChildId
         }
         const logCC = (line: string) => (jsonMode ? console.error(line) : console.log(line))
+        if (rootNoteCC) logCC(rootNoteCC)
         logCC('kind=client-container')
         logCC(`surface=${JSON.stringify(resultCC.surface)}`)
         logCC(`parentId=${resultCC.parentId}`)
