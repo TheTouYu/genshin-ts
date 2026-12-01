@@ -1,0 +1,46 @@
+{
+  "extreme": {
+    "id": 1,
+    "name": "提瓦特之巅",
+    "image": "assets/extreme.jpg"
+  },
+  "normal": [
+    {
+      "id": 2,
+      "name": "初来乍到",
+      "desc": "第一次开始一局游戏。",
+      "count": 1,
+      "rarity": "bronze"
+    },
+    {
+      "id": 3,
+      "name": "积少成多",
+      "desc": "累计消掉 10 行方块。",
+      "count": 10,
+      "rarity": "bronze"
+    },
+    {
+      "id": 4,
+      "name": "四行归元",
+      "desc": "完成一次四消。",
+      "count": 1,
+      "rarity": "silver"
+    },
+    {
+      "id": 5,
+      "name": "小草神的援手",
+      "desc": "让纳西妲接管一次。",
+      "count": 1,
+      "rarity": "bronze",
+      "hidden": true
+    },
+    {
+      "id": 6,
+      "name": "翻开手册",
+      "desc": "第一次打开说明页。",
+      "count": 1,
+      "rarity": "silver",
+      "hidden": true
+    }
+  ]
+}
