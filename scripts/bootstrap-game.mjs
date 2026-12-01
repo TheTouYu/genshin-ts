@@ -61,6 +61,7 @@ const noGit = has('--no-git')
 const withTools = has('--with-tools')
 const profileName = val('--profile', '2d')
 const name = val('--name')
+const setMapId = val('--set-map')
 const target = val('--dir') || (name ? path.join(path.dirname(REPO), name) : null)
 
 const say = (...a) => { if (!json) console.log(...a) }
@@ -213,6 +214,29 @@ function writeLock(dir, skills, profile) {
   return lock
 }
 
+function writeProject(dir, projectName) {
+  const p = path.join(dir, '.agents', 'project.json')
+  const prev = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null
+  const marker = {
+    schemaVersion: 1,
+    name: projectName,
+    mapId: prev?.mapId ?? null,
+    createdAt: prev?.createdAt ?? new Date().toISOString()
+  }
+  fs.writeFileSync(p, JSON.stringify(marker, null, 2) + '\n', 'utf8')
+  return marker
+}
+
+function setProjectMap(dir, id) {
+  const p = path.join(dir, '.agents', 'project.json')
+  if (!fs.existsSync(p)) fail(`${dir} 不是 bootstrap 工程（缺 .agents/project.json）`)
+  const marker = JSON.parse(fs.readFileSync(p, 'utf8'))
+  marker.mapId = Number(id)
+  marker.mapUpdatedAt = new Date().toISOString()
+  fs.writeFileSync(p, JSON.stringify(marker, null, 2) + '\n', 'utf8')
+  say(`mapId=${marker.mapId} → ${p}`)
+}
+
 const AGENTS = (name) => `# ${name} · 工程规则
 
 > 技能是**目录链接**，源在主仓库 \`${REPO}/.agents/skills/\`；本仓库不复制技能。
@@ -222,6 +246,14 @@ const AGENTS = (name) => `# ${name} · 工程规则
 1. 加载 \`game-from-scratch\`（阶段管线 + 能力面 × 技能加载表）
 2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令
 3. 每条写回命令后跟 \`list/inspect\` 回读；只做到模拟器 = 没做完
+
+## 地图所有权（硬规则，2026-12-01 事故）
+- 本工程必须用 \`gsts maps:create --name "${name}"\` 建**自己的地图**，然后
+  \`node ${REPO}/scripts/bootstrap-game.mjs --set-map <id> --dir .\` 登记到 \`.agents/project.json\`。
+- **禁止**对 \`project.json\` 里 \`mapId\` 以外的一切地图执行写操作（变量/信号/成就/挂载/脚本注册/注入）。
+  别人的地图只能 \`list/inspect\` 只读；要复用素材先复制成自己的地图。
+- 每次写地图前先跑：
+  \`node ${REPO}/scripts/assert-map-owner.mjs --map-id <id> --dir .\`
 
 ## 自检
 \`\`\`bash
@@ -269,6 +301,10 @@ function main() {
     relink(path.resolve(val('--dir', process.cwd())))
     return
   }
+  if (setMapId) {
+    setProjectMap(path.resolve(val('--dir', process.cwd())), setMapId)
+    return
+  }
   if (!name || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(name)) fail('需要 --name（小写字母/数字/短横，2~41 字符）')
   if (!target) fail('无法推断目标目录，用 --dir 指定')
   const dir = path.resolve(target)
@@ -291,6 +327,7 @@ function main() {
       }
     }
     writeLock(dir, skills, val('--skills') ? 'custom' : profileName)
+    writeProject(dir, name)
     if (!noGit) {
       try {
         execFileSync('git', ['init', '-b', 'main'], { cwd: dir, env: gitEnv(), stdio: 'ignore' })

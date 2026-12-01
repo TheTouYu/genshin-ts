@@ -33,6 +33,21 @@ node scripts/bootstrap-game.mjs --relink --dir <工程>   # 断链/搬家/目标
 `--check` 的六类判据：不是链接（被复制/被删）、链接目标不符、目标里没有 `SKILL.md`、
 多出未登记条目、主仓库 HEAD 漂移（技能内容已更新，要复现就 checkout 到锁的 commit）、主仓库搬家。
 
+## 地图所有权（硬规则，2026-12-01 事故）
+
+新工程**必须有自己的地图**，不能用、更不能写别人工程的地图：
+
+```bash
+node ./bin/gsts.mjs maps:create --name "<工程名>"          # 记下返回的 map id
+node scripts/bootstrap-game.mjs --set-map <id> --dir <工程> # 登记到 .agents/project.json
+node scripts/assert-map-owner.mjs --map-id <id> --dir <工程> # 每次写地图前跑，exit 1 = 不许写
+```
+
+- 允许对别人的地图做的事**只有** `list / inspect / read / explain`（只读）；要复用素材先复制成自己的地图再写。
+- 禁止写别人的：关卡变量、信号（含 `signals update`）、成就、挂载、脚本注册、GIA 注入。
+- 事故实证：独立重建模型把服务端图注入到方块大战的生产地图 `1073741834`，还 `assets:signals update`
+  改了 `tetris_settle` 的参数——用户的游戏被别的项目改坏。
+
 ## 规则
 
 1. **目标不能放在主仓库内部**（会递归）；脚本会拒。

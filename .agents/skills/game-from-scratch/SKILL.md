@@ -100,6 +100,10 @@ description: 从零开始做一个完整的千星沙箱（原神 Genshin-TS）�
 
 ## 1. 地图骨架
 
+> **地图所有权（硬规则，2026-12-01 事故）**：新项目**必须 `maps:create` 建自己的地图**，id 记进
+> `.agents/project.json`，之后所有 `--write` 只准打这个 id。**禁止**改别人的地图（变量/信号/成就/挂载/
+> 脚本/注入）——只能只读。写前自检 `node scripts/assert-map-owner.mjs --map-id <id>`。
+
 ```bash
 node ./bin/gsts.mjs maps:create --name "<游戏名>"
 ```
@@ -115,16 +119,13 @@ node ./bin/gsts.mjs maps:create --name "<游戏名>"
 
 ### 新地图骨架（一句话）
 
-`maps:create` 只写基础段（无 root7 地形等）；**先跑 `gsts maps:init --map-id <id> --write`** 补全 36 个骨架 root
-（与用户首次保存逐字节一致），之后再写元件/实体/扩草地。写元件本身不依赖 init；未 init 就写实体可能
-导致引擎识别错乱（1073741904 实证）。判定：`assets:terrain list` 不报错即骨架已全。
+`maps:create` 只写基础段；**先 `gsts maps:init --map-id <id> --write`** 补全 36 个骨架 root（与首次保存逐字节一致），
+再写元件/实体/草地；未 init 就写实体可能识别错乱（1073741904 实证）。判定：`assets:terrain list` 不报错即全。
 
+### 地形/草地（一行速查）
 
-### 地形/草地（一行速查，细节见权威文档）
-
-默认地形 20×20 格（100×100m，格 5×2.61×5m，顶面 y=0）；CLI 只有 `assets:terrain list` 与
-`set-range --col-min.. --row-max.. --write`；编码（root7→f1→f4 每格 7B、column-major）与坐标换算见
-`docs/game-engine-knowledge/terrain-grass.md`。
+默认 20×20 格（100×100m，格 5×2.61×5m，顶面 y=0）；CLI 只有 `assets:terrain list` 与
+`set-range --col-min.. --row-max.. --write`；编码与坐标换算见 `docs/game-engine-knowledge/terrain-grass.md`。
 
 
 ## 2. 元件建模
