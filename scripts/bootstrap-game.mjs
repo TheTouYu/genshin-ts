@@ -4,6 +4,7 @@
 // 用法：
 //   node scripts/bootstrap-game.mjs --name my-game [--dir <path>] [--profile 2d|min]
 //        [--skills a,b,c] [--with-tools] [--no-git] [--force] [--dry-run] [--json]
+//        [--template <name>]   # 从 frameworks/qxqy-ui/templates/<name>/ 或 <repo>/templates/<name>/ 复制骨架
 //   node scripts/bootstrap-game.mjs --check [--dir <path>]     # 校验链接与锁文件
 //   node scripts/bootstrap-game.mjs --relink [--dir <path>]    # 断链/主仓库搬家后重建链接
 //
@@ -64,6 +65,7 @@ const profileName = val('--profile', '2d')
 const name = val('--name')
 const title = val('--title', name)
 const setMapId = val('--set-map')
+const templateName = val('--template')
 const target = val('--dir') || (name ? path.join(path.dirname(REPO), name) : null)
 
 const say = (...a) => { if (!json) console.log(...a) }
@@ -229,6 +231,66 @@ function writeProject(dir, projectName) {
   return marker
 }
 
+// ── 骨架模板（--template）────────────────────────────────────────────────
+// 模板来源（按顺序）：<repo>/frameworks/qxqy-ui/templates/<name>/、<repo>/templates/<name>/
+// 内容由 S3 填充；本函数只负责「找到、校验非空、复制、dry-run 打印计划」。
+const TEMPLATE_ROOTS = [
+  path.join(REPO, 'frameworks', 'qxqy-ui', 'templates'),
+  path.join(REPO, 'templates'),
+]
+
+function walkFiles(root) {
+  const out = []
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) walk(full)
+      else if (e.isFile()) out.push(full)
+    }
+  }
+  walk(root)
+  return out
+}
+
+function listTemplates() {
+  const list = []
+  for (const root of TEMPLATE_ROOTS) {
+    if (!fs.existsSync(root)) continue
+    for (const e of fs.readdirSync(root, { withFileTypes: true })) {
+      // 只把合法模板名算作可用模板（与 --template 的命名校验一致）
+      if (e.isDirectory() && /^[a-z0-9][a-z0-9-]*$/.test(e.name) && !list.some((t) => t.name === e.name)) {
+        list.push({ name: e.name, dir: path.join(root, e.name) })
+      }
+    }
+  }
+  return list
+}
+
+function resolveTemplate(name) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) fail('非法模板名 ' + JSON.stringify(name) + '（小写字母/数字/短横，不允许路径分隔符）')
+  const all = listTemplates()
+  const hit = all.find((t) => t.name === name)
+  if (!hit) {
+    fail('找不到模板 ' + name + '；可用模板：' + (all.length ? all.map((t) => t.name).join(' / ') : '(无，S3 才提供 templates/<name>/)'))
+  }
+  const files = walkFiles(hit.dir)
+  if (!files.length) fail('模板 ' + name + ' 是空目录（' + hit.dir + '）；模板至少要有一个文件，否则 bootstrap 后等于没装')
+  return { name, dir: hit.dir, files: files.map((f) => path.relative(hit.dir, f)) }
+}
+
+function copyTemplate(dir, tpl) {
+  const rows = []
+  for (const rel of tpl.files) {
+    const src = path.join(tpl.dir, rel)
+    const dst = path.join(dir, rel)
+    if (fs.existsSync(dst) && !force) { rows.push(['skip', rel]); continue }
+    fs.mkdirSync(path.dirname(dst), { recursive: true })
+    fs.copyFileSync(src, dst)
+    rows.push(['copy', rel])
+  }
+  return rows
+}
+
 function setProjectMap(dir, id) {
   const p = path.join(dir, '.agents', 'project.json')
   if (!fs.existsSync(p)) fail(`${dir} 不是 bootstrap 工程（缺 .agents/project.json）`)
@@ -327,8 +389,11 @@ function main() {
   const dir = path.resolve(target)
   if (dir === REPO || dir.startsWith(REPO + path.sep)) fail('目标不能放在主仓库内部（会造成技能/构建递归）')
   const skills = resolveSkills()
+  // 模板先校验（不存在/空目录在这里就报错，不留下半成品工程）
+  const tpl = templateName ? resolveTemplate(templateName) : null
 
   const steps = []
+  let tplRows = null
   if (!dry) mkdirs(dir)
   for (const [n, how] of linkSkills(dir, skills)) steps.push(`${how}  ${n}`)
 
@@ -367,6 +432,9 @@ function main() {
     }
     writeLock(dir, skills, val('--skills') ? 'custom' : profileName)
     writeProject(dir, title)
+    // 骨架模板最后复制：已存在的工程文件（AGENTS/README/.gitignore/docs）不覆盖，
+    // 除非 --force；模板自己的文件按相对路径落盘。
+    if (tpl) tplRows = copyTemplate(dir, tpl)
     if (!noGit) {
       try {
         execFileSync('git', ['init', '-b', 'main'], { cwd: dir, env: gitEnv(), stdio: 'ignore' })
@@ -377,9 +445,23 @@ function main() {
     }
   }
 
-  out({ ok: true, dir, mainRepo: REPO, profile: val('--skills') ? 'custom' : profileName, skills, links: steps, dryRun: dry })
+  if (tpl && dry) tplRows = tpl.files.map((rel) => ['would-copy', rel])
+  if (tplRows) {
+    for (const [how, rel] of tplRows) steps.push(how + '  ' + rel)
+  }
+  out({
+    ok: true, dir, mainRepo: REPO, profile: val('--skills') ? 'custom' : profileName, skills, links: steps, dryRun: dry,
+    template: tpl ? { name: tpl.name, dir: tpl.dir, files: tpl.files.length, rows: tplRows } : null,
+  })
   say(`${dry ? 'DRY-RUN' : 'OK'}  ${dir}`)
   say(`  技能 ${skills.length} 个（${val('--skills') ? 'custom' : profileName}）：${skills.join(', ')}`)
+  if (tpl) {
+    const copied = (tplRows || []).filter(([how]) => how === 'copy').length
+    const skipped = (tplRows || []).filter(([how]) => how === 'skip').length
+    say(`  模板 ${tpl.name}（${tpl.dir}）：${dry ? '将复制 ' + tpl.files.length + ' 个文件' : '复制 ' + copied + ' 个文件' + (skipped ? '，跳过已存在 ' + skipped + ' 个' : '')}`)
+    if (dry) for (const [how, rel] of tplRows) say('    ' + how + '  ' + rel)
+    else for (const [how, rel] of tplRows) if (how === 'copy') say('    copy  ' + rel)
+  }
   say('  下一步：打开该目录，先读 docs/CURRENT.md；新游戏加载 game-from-scratch；自检 --check')
 }
 

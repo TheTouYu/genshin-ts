@@ -394,6 +394,56 @@ M.new = function(spec)
     return ok
   end
 
+  -- ===== 官方控件填充（fillType + 方向 + 比例）=====
+  -- 2026-11-30 用户两图铁证：真机上外圈永远满圈、水位 16% 却铺满整圆。渲染层只调了
+  -- `SetFillRadial360(Top, amt)` / `SetFillVertical(Bottom, amt)`，而官方文档里
+  -- **`fillType` 是独立的读写字段**（Enum.ImageFillType: Unused/Horizontal/Vertical/Radial90/180/360）。
+  -- 模拟器 `scene.js` 的方法会顺手写 `fillType`，真机若不写就停在 Unused ⇒ 整图不裁。
+  -- 修法：属性通道（fillType + 方向 + fillAmount）+ 方法通道，双保险；并回读一次写日志。
+  local FILL_MODE = {
+    v    = { typeName = 'Vertical',   enumName = 'ImageFillVerticalType',   attr = 'fillVerticalType',   method = 'SetFillVertical' },
+    h    = { typeName = 'Horizontal', enumName = 'ImageFillHorizontalType', attr = 'fillHorizontalType', method = 'SetFillHorizontal' },
+    r90  = { typeName = 'Radial90',   enumName = 'ImageFillRadial90Type',   attr = 'fillRadial90Type',   method = 'SetFillRadial90' },
+    r180 = { typeName = 'Radial180',  enumName = 'ImageFillRadialType',     attr = 'fillRadialType',     method = 'SetFillRadial180' },
+    r360 = { typeName = 'Radial360',  enumName = 'ImageFillRadialType',     attr = 'fillRadialType',     method = 'SetFillRadial360' },
+  }
+  -- 文档里 Enum.ImageFillType 的声明顺序（Unused 起算）——Enum 不存在时按数值兜底
+  local FILL_TYPE_NUM = { Horizontal = 1, Vertical = 2, Radial90 = 3, Radial180 = 4, Radial360 = 5 }
+  local fillSaid = {}
+
+  local function enumTry(tblName, member)
+    local ok, v = pcall(function() return Enum[tblName][member] end)
+    if ok then return v end
+    return nil
+  end
+
+  function P.fill(ctl, mode, fillType, amt)
+    if not ctl then return false end
+    local spec = FILL_MODE[mode] or FILL_MODE.v
+    amt = tonumber(amt) or 0
+    if amt < 0 then amt = 0 elseif amt > 1 then amt = 1 end
+    -- ① 起点：字符串 → 枚举（真机方法严格收枚举；模拟器两种都收）
+    if type(fillType) == 'string' then
+      local ev = enumTry(spec.enumName, fillType)
+      if ev ~= nil then fillType = ev end
+    end
+    -- ② 先切 fillType（关键：真机 SetFill* 只设"起点 + 比例"，不把图元切到 Filled）
+    local ft = enumTry('ImageFillType', spec.typeName)
+    P.set(ctl, 'fillType', (ft ~= nil) and ft or FILL_TYPE_NUM[spec.typeName])
+    -- ③ 起点与比例（属性通道：方法失败也有救）
+    P.set(ctl, spec.attr, fillType)
+    P.set(ctl, 'fillAmount', amt)
+    -- ④ 方法通道（官方文档主用法；模拟器只认这个）
+    P.call(ctl, spec.method, fillType, amt)
+    -- ⑤ 回读自证：每种 mode 只打一次 —— 真机日志里直接看 fill 是否吃进去
+    if not fillSaid[mode] then
+      fillSaid[mode] = true
+      P.log(string.format('fill %s type=%s ft=%s amt=%s', tostring(mode), tostring(fillType),
+        tostring(P.get(ctl, 'fillType')), tostring(P.get(ctl, 'fillAmount'))))
+    end
+    return true
+  end
+
   -- 图元贴图（引擎内置六类）：MS.addShape 走的就是这条路。
   -- 胶囊的左右半圆靠 circle 图元，不做这一步就只能拿到矩形（圆角丢失）。
   local IMAGE_PRIMITIVES = { rect = 100001, circle = 100002, triangle = 100003,
@@ -494,6 +544,68 @@ M.new = function(spec)
     local ok, w, h = pcall(function() return game.GetUICanvasSize() end)
     if ok and w and h then return w, h end
     return 1280, 720
+  end
+
+  -- 浮层遮挡 = **把文字层移走**，不是把文字清空。
+  -- 旧实现（v6.60/v6.61）拿影子账本记住"最后一次写进去的字符串"，关页后回放。那是补丁：
+  --   ①构建期直写实例的常量（holdLab 的「暂存」）不进账本，空账本一回放就被抹掉；
+  --   ②会复活**过期**的瞬时文案（局内关说明后把「四消 +800」重新贴回底栏，而状态早已不是它）；
+  --   ③每个新的直写点都要记得补账本，同类问题必然复发。
+  -- 本质是：浮层只是遮挡，文本值从头到尾不该被改写。所以只挪位置（官方属性可读可写），
+  -- 关页后按原坐标挪回——内容、定时器、直写常量都不受影响，也就不需要账本。
+  -- items[i] = { key=..., get=function()->x,y, set=function(x,y) }（get/set 同一坐标系）。
+  function P.positionPark(parkY)
+    local saved, hidden, lastItems = {}, false, {}
+    local S = {}
+    -- 每帧调用：第一次抓到原坐标就记住，之后只挪位（幂等，不覆盖已记的坐标）。
+    -- 传 force=true 用于「画布变了 / HUD 重建了」：节点被重建后必须重新挪一次。
+    function S.park(items, force)
+      if hidden and not force then return 0 end
+      lastItems = items or lastItems
+      local n = 0
+      for i = 1, #lastItems do
+        local it = lastItems[i]
+        local s = saved[it.key]
+        if not s then
+          local x, y = it.get()
+          if type(x) == 'number' and type(y) == 'number' then
+            s = { x, y }
+            saved[it.key] = s
+          end
+        end
+        if s then it.set(s[1], parkY) n = n + 1 end
+      end
+      hidden = true
+      return n
+    end
+    -- 关页后原样挪回；返回真正归位的节点数（0 = 根本没藏过）。
+    function S.restore()
+      if not hidden then return 0 end
+      local n = 0
+      for i = 1, #lastItems do
+        local it = lastItems[i]
+        local s = saved[it.key]
+        if s then it.set(s[1], s[2]) saved[it.key] = nil n = n + 1 end
+      end
+      hidden = false
+      return n
+    end
+    -- 画布变化 / HUD 重建：旧坐标失效，清账重新抓（此时节点已在当前画布的新位置上）。
+    function S.reset()
+      saved, hidden = {}, false
+      return S
+    end
+    -- 只丢指定前缀的账（例如横幅被 layout 重新摆过，要用新坐标作为归位点）。
+    function S.forget(prefix)
+      if not prefix then return S.reset() end
+      for k in pairs(saved) do
+        if tostring(k):sub(1, #prefix) == prefix then saved[k] = nil end
+      end
+      return S
+    end
+    function S.parked() return hidden end
+    function S.count() local n = 0 for _ in pairs(saved) do n = n + 1 end return n end
+    return S
   end
 
   return P

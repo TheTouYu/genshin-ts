@@ -221,3 +221,17 @@ M.STATE_MIN_DELTA = 12                                -- 与 normal 的**最小�
 ⚠ 两个静默坑：
 1. 胶囊在渲染层是**三块**（`key..'B'/'L'/'R'`）。给状态机的 `keys` 只写基名 ⇒ `R.write` 什么也没写、**不报错**。
 2. `readField` 读回的 `imageColor` 是**有符号 int32**（如 `-657679`），比较前先 `+2^32`。
+
+## 12. 工具链（tooling/，2026-12-02 S2 移植）
+
+框架只保证 L0（lua5.3 纯逻辑）。要让一个**新工程**真的能构建/跑用例/出图，还需要一薄层工具链，
+已从参考实现 qxqy/ 移植到 `tooling/` 并参数化（项目名、模块目录、输出名、模板 guid、模拟器根）：
+
+    node tooling/build.mjs  --project . --config qxqy/build.config.mjs   # save.json + GIA + 成功后验
+    node tooling/runner.mjs --project .                                  # tests/*.json 用例
+    node tooling/shots.mjs  --project . --out docs/shots/latest          # PNG + frame.json + fits 审计
+
+- 路径只有一个入口 `tooling/paths.mjs`（模拟器/仓库/工程/LocalLow/uid/mapGil），禁止在业务脚本写绝对路径。
+- Windows 主块守卫用 `pathToFileURL(process.argv[1]).href`（旧写法 `'file://' + argv[1]` 恒 false ⇒ 空转报成功）。
+- 构建后验不信任退出码：save 字节/mtime/内联 BUILD_TAG+MODULE_FP+GIA 回读，任一不符即失败。
+- 自测夹具与用法见 `tooling/README.md`；验证台阶仍是 L0 单测 < L1 runner < L2 出图，层层要真跑。

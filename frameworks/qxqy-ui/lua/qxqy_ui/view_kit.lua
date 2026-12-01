@@ -283,6 +283,50 @@ M.new = function(spec)
     }
   end
 
+  -- ===== ①b 圆角矩形：中段横条 + 左右竖条 + 四角圆 =====
+  -- 与 pill 的区别：pill 两端是**半圆**（r 恒等于 h/2，永远是胶囊/药丸形），
+  -- rrect 的圆角半径 r 可调（默认 18），看起来是"卡片"而不是"药丸"。
+  -- 引擎没有圆角矩形图元，只能用「1 横条 + 2 竖条 + 4 圆」拼（共 7 节点）；
+  -- 每条/每圆都外扩 gap/2 半像素，避免接缝处露出背景色（真机缩放下会看见一条细缝）。
+  function K.rrect(o)
+    local key = assert(o.key, 'rrect: 需要 key')
+    local x, y = o.x or 0, o.y or 0
+    local w, h = o.w or 200, o.h or 64
+    local r = math.max(0, math.min(o.r or 18, math.min(w, h) / 2))
+    local layer = o.layer or 'card'
+    local tpl = o.tpl or 'cell'
+    local color = o.color
+    local gap = o.gap or 0.5
+    local bodyW = math.max(0, w - 2 * r)
+    local barH = math.max(0, h - 2 * r)
+    local cy = math.max(0, h / 2 - r)
+    local nodes = {
+      { key = key .. 'B', layer = layer, tpl = tpl, name = key .. 'B', parentKey = o.parentKey,
+        pos = { x, y }, size = { bodyW, h }, color = color, image = { s = 'rect' } },
+    }
+    if barH > 0 then
+      nodes[#nodes + 1] = { key = key .. 'LB', layer = layer, tpl = tpl, name = key .. 'LB',
+        parentKey = o.parentKey, pos = { x - bodyW / 2 - r / 2 + gap / 2, y },
+        size = { r + gap, barH }, color = color, image = { s = 'rect' } }
+      nodes[#nodes + 1] = { key = key .. 'RB', layer = layer, tpl = tpl, name = key .. 'RB',
+        parentKey = o.parentKey, pos = { x + bodyW / 2 + r / 2 - gap / 2, y },
+        size = { r + gap, barH }, color = color, image = { s = 'rect' } }
+    end
+    if r > 0 then
+      local d = 2 * r + gap
+      for _, sy in ipairs({ -1, 1 }) do
+        for _, sx in ipairs({ -1, 1 }) do
+          local tag = (sy < 0 and 'T' or 'B') .. (sx < 0 and 'L' or 'R')
+          nodes[#nodes + 1] = { key = key .. 'C' .. tag, layer = layer, tpl = tpl,
+            name = key .. 'C' .. tag, parentKey = o.parentKey,
+            pos = { x + sx * (w / 2 - r), y + sy * cy }, size = { d, d }, color = color,
+            image = { s = 'circle' } }
+        end
+      end
+    end
+    return nodes
+  end
+
   -- ===== ② 文字 =====
   function K.text(o)
     local key = assert(o.key, 'text: 需要 key')
