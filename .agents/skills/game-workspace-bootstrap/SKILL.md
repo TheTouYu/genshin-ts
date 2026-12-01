@@ -15,7 +15,7 @@ node scripts/bootstrap-game.mjs --name my-game --title "游戏正式名" --with-
 node scripts/bootstrap-game.mjs --name my-game --profile min   # 只要 6 个最小技能
 ```
 
-产出：工程目录（`src/ docs/ tests/`）+ `AGENTS.md` + `README.md` + `.gitignore`
+产出：工程目录（`src/ docs/ tests/`；`--with-toolchain` 时玩法用 `game/`，`src/` 是共享链接）+ `docs/CURRENT.md` 短入口 + `AGENTS.md` + `README.md` + `.gitignore`
 + `.agents/skills.lock.json` + `.agents/skills/*`（**junction / symlink**）+ `git init -b main`。
 
 ## 为什么必须用链接
@@ -71,6 +71,6 @@ node scripts/assert-map-owner.mjs --map-id <id> --dir <工程> # 每次写地图
 
 ## 与其它技能的衔接
 
-- 工程立好后，进入 `game-from-scratch` 阶段 0，它会按「能力面 × 技能加载表」逐阶段加载。
+- 工程立好先读 `docs/CURRENT.md`：全新游戏进入 `game-from-scratch` 阶段0；已有游戏按当前任务加载，不自动重建地图。重复执行保留既有AGENTS/README/CURRENT；游戏专用预检不复制到任意新游戏。
 - 技能体积与合并式落盘 → `skill-creator` + `scripts/skills-budget.mjs`。
 - 同名技能副本审计 → `agents-md-auditor`。

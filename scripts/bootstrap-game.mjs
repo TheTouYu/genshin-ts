@@ -245,12 +245,12 @@ const AGENTS = (name) => `# ${name} · 工程规则
 > 改技能 = 去主仓库改并在主仓库提交；本项目里的改动会**立刻**生效。
 
 ## 开工顺序
-1. 加载 \`game-from-scratch\`（阶段管线 + 能力面 × 技能加载表）
-2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令
+1. 先读 \`docs/CURRENT.md\`；全新游戏加载 \`game-from-scratch\`，已有游戏按当前任务加载必要技能，不重走创建流程。
+2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令；完整输出落文件，单次返回≤6000字符，未变化材料不重复全文读取。
 3. 每条写回命令后跟 \`list/inspect\` 回读；只做到模拟器 = 没做完
 
 ## 地图所有权（硬规则，2026-12-01 事故）
-- 本工程必须用 \`gsts maps:create --name "${name}"\` 建**自己的地图**，然后
+- 若尚未登记地图，取得用户当轮授权后用 \`gsts maps:create --name "${name}"\` 建**自己的地图**，然后
   \`node ${REPO}/scripts/bootstrap-game.mjs --set-map <id> --dir .\` 登记到 \`.agents/project.json\`。
 - **禁止**对 \`project.json\` 里 \`mapId\` 以外的一切地图执行写操作（变量/信号/成就/挂载/脚本注册/注入）。
   别人的地图只能 \`list/inspect\` 只读；要复用素材先复制成自己的地图。
@@ -275,12 +275,12 @@ const README = (name) => `# ${name}
 
 - 技能：\`.agents/skills/\`（目录链接到主仓库；见 \`AGENTS.md\`）
 - 自检：\`node ${REPO}/scripts/bootstrap-game.mjs --check --dir .\`
-- 开工：加载 \`game-from-scratch\` 技能
+- 开工：先读 \`docs/CURRENT.md\`；新游戏加载 \`game-from-scratch\`，已有游戏按当前任务选技能
 
 ## 目录
 
 \`\`\`
-src/    玩法/客户端 Lua 或 TS 源码
+${withToolchain ? 'game/' : 'src/'}    玩法/客户端 Lua 或 TS 源码${withToolchain ? '（src/ 是共享工具链链接，不放玩法）' : ''}
 docs/   设计、规格、复盘
 tests/  无头用例
 \`\`\`
@@ -292,6 +292,21 @@ tools/
 node_modules/
 dist/
 *.log
+`
+
+const CURRENT = (name) => `# ${name} · 当前入口
+
+> doc-type: R · status: active · updated: ${new Date().toISOString().slice(0, 10)}
+> 状态：工程骨架已生成；玩法、地图与游戏行为尚未验证。
+
+- 本页记录当前目标、权威证据、下一步与授权边界；每轮更新，不依赖历史全文。
+- 全新项目：加载 game-from-scratch 按阶段推进；已有项目：按任务加载必要技能，不自动建图。
+- 地图登记以 ../.agents/project.json 为准；尚无mapId时先请求当轮建图授权，不使用其他项目地图。
+- 技能通过目录链接共享；共享工具链目录不放玩法源码。启用 --with-toolchain 时，玩法放 game/；否则放 src/。
+- 自检：node "${REPO}/scripts/bootstrap-game.mjs" --check --dir .
+- 修改与写回按对应技能执行；真实写回需当轮授权、候选验证、备份、实际回读及Temp同步。
+- 编译/结构/离线测试/真机行为分开报告；≤6000字符/次，日志明细落文件。
+- 当前目标：待填写。权威证据：待建立。下一步：确认玩法与验收标准。
 `
 
 function main() {
@@ -318,11 +333,12 @@ function main() {
   for (const [n, how] of linkSkills(dir, skills)) steps.push(`${how}  ${n}`)
 
   if (!dry) {
-    for (const [file, content] of [['AGENTS.md', AGENTS(title)], ['README.md', README(title)], ['.gitignore', GITIGNORE]]) {
+    for (const [file, content] of [['AGENTS.md', AGENTS(title)], ['README.md', README(title)], ['.gitignore', GITIGNORE], ['docs/CURRENT.md', CURRENT(title)]]) {
       const dest = path.join(dir, file)
       if (!fs.existsSync(dest)) fs.writeFileSync(dest, content, 'utf8')
     }
     if (withToolchain) {
+      fs.mkdirSync(path.join(dir, 'game'), {recursive: true})
       // Preserve existing relative compiler imports in extracted games. Never copy the toolchain.
       const links = ['src', 'dist', 'bin', 'types', 'node_modules', 'scripts', 'tools']
       for (const item of links) {
@@ -364,7 +380,7 @@ function main() {
   out({ ok: true, dir, mainRepo: REPO, profile: val('--skills') ? 'custom' : profileName, skills, links: steps, dryRun: dry })
   say(`${dry ? 'DRY-RUN' : 'OK'}  ${dir}`)
   say(`  技能 ${skills.length} 个（${val('--skills') ? 'custom' : profileName}）：${skills.join(', ')}`)
-  say('  下一步：打开该目录，加载 game-from-scratch；自检 --check')
+  say('  下一步：打开该目录，先读 docs/CURRENT.md；新游戏加载 game-from-scratch；自检 --check')
 }
 
 main()
