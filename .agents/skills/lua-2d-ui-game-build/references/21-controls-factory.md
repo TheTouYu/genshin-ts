@@ -24,6 +24,10 @@
 
 一条可复制的判据：**`ctl dump` 里没有这一行 = 这个按钮不存在**（不管你画了多好看）。
 
+**两条三态路线（别混）**：
+- **编辑器授权按钮**（静态、直接摆在地图里的）走官方 **state material**：`gsts assets:ui state material add --target <按钮ID> --state normal|hover|press --member text|image [--text/--color]`。引擎原生 hover/pressed 状态子节点（模拟器 `hoverChildId/pressedChildId`）自动切换，**不依赖 Lua 重绘**——用户提示的「官方 api 文档也有相关解法」指的就是这条。
+- **运行期实例**（2D UI 游戏里 `InstantiateClientUIControl` 建的按钮）没有这套状态子节点，走 **Lua 三态 + render overrides**（§3 坑 5）。
+
 ---
 
 ## 2. 工厂 API（可直接复制的模板：`references/templates/controls.lua`）
