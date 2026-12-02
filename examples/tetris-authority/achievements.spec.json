@@ -42,5 +42,9 @@
       "rarity": "silver",
       "hidden": true
     }
-  ]
+  ],
+  "flags": {
+    "f5": 1,
+    "f6": 1
+  }
 }

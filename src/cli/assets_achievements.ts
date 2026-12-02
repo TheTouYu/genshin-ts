@@ -124,7 +124,12 @@ type SpecEntry = {
   hidden?: boolean
 }
 
-type Spec = { extreme?: { id?: number; name?: string; image?: string }; normal?: SpecEntry[] }
+type Spec = {
+  extreme?: { id?: number; name?: string; image?: string }
+  normal?: SpecEntry[]
+  /** 成就组开关（原版 1834：f5=1 开启成就 / f6=1 允许房间内结算）；spec 未给则沿用地图现值 */
+  flags?: { f5?: number; f6?: number }
+}
 
 function readSpec(file: string): AchievementTable {
   const text = fs.readFileSync(path.resolve(file), 'utf8').replace(/^\uFEFF/, '')
@@ -148,7 +153,10 @@ function readSpec(file: string): AchievementTable {
     rarity: normalizeRarity(entry.rarity),
     hidden: entry.hidden === true ? true : undefined
   }))
-  return { extreme, normal, flags: {} }
+  const flags: { f5?: number; f6?: number } = {}
+  if (raw.flags?.f5 !== undefined) flags.f5 = Number(raw.flags.f5)
+  if (raw.flags?.f6 !== undefined) flags.f6 = Number(raw.flags.f6)
+  return { extreme, normal, flags }
 }
 
 const RARITY_LABEL: Record<string, string> = { gold: '耀金', silver: '星银', bronze: '辉铜' }
