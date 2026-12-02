@@ -317,6 +317,12 @@ python3 .agents/skills/debug-log-investigator/scripts/gia_log.py <log.gia> lua \
 胶囊三块（`B/L/R`）要**给全 keys**，只写基名是静默无效；
 `imageColor` 读回是有符号 int32。
 
+**2026-12-02 复发（中国象棋）：三态"写了但画面不变"**
+症状：状态机日志 enter→hover、`onChange` 也调了 `R.write`，paint 里按钮底色仍是 normal。
+根因：视图**每帧**重建描述并 `R.apply`；旧 `R.write` 把 `applied` 改成 hover 色，下一帧 apply 见"描述底色≠applied"又写回。
+判据：**对比进入前后 paint 的 `imageColor`**；节点结构/状态机对象恒在，不能当证据（press 读数夹在 down/up 之间）。
+修法：render 记 `overrides`（写入当时**描述里的值**），描述不变就跳过；commit `9d624613`；starter acceptance 的 `INTERACT` 门 + `no-hover` 阴性对照。
+
 #### 两个静默陷阱（本轮踩到）
 
 1. `rawget(_G, 'someFn')` 拿不到同文件里的 `local function` ⇒ `pcall` 静默跳过、无日志。

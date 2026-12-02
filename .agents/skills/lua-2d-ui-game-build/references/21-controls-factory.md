@@ -72,6 +72,11 @@ btn.style('hover')   -- 需要时手动置态（键盘聚焦等）
 4. **状态串和色板键不一致**：状态是 `'normal'/'hover'/'down'`，色板键是 `normal/hover/press`。
    `fill[st]` 取不到 `press` 会静默回落成正常色 ⇒ 按下只有位移没有变色（实测读数：
    hover `#f3edde`、press 也 `#f3edde`，修后 press `#f1e8d3`）。**映射写显式**。
+5. **三态色被每帧 apply 写回**（2026-12-02 中国象棋，用户截图"没有视觉和听觉反馈"）：
+   视图每帧重建描述 ⇒ `R.apply` 每帧跑；旧 `R.write` 只改 `applied`，apply 下一帧看到"描述底色≠applied"
+   就把 hover 色写回底座。**表现是状态机触发、颜色也写了、paint 里没变**。
+   判据：进入前后读 paint 的 `imageColor`（不是看节点在不在）；修法：render 的 `overrides` 记"写入当时的描述值"，
+   描述不变就跳过（框架 commit `9d624613`，starter `INTERACT` 门 + `no-hover` 阴性对照）。
 
 ---
 
@@ -90,6 +95,9 @@ normal #f5f6f1 y=148   →   hover #f3edde y=144（抬起 4）  →   down #f1e8
 
 // ④ 音效（模拟器侧看 audio 通道计数）
 hover/press 各一次，`audio: 50883×1 50872×1`
+
+// ⑤ 悬停动态读数（一条命令跑完；starter acceptance 的 INTERACT 门就是它）
+进入前后 paint.imageColor 必须有差、audio.recent 必须 +1；只读节点结构会假绿。
 ```
 
 四条全绿才算"这个按钮做完了"；只有 ①③ 绿 = 能点但没反馈；只有 ② 绿 = 好看但点不动（本工程踩过）。
