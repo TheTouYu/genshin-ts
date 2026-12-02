@@ -993,6 +993,97 @@ export function listTemplates(bytes: Uint8Array): UiControlInfo[] {
     .filter((x): x is UiControlInfo => x !== undefined && x.name !== '')
 }
 
+
+/** 记录内某层第一个 varint 字段值 */
+function firstVarintIn(fields: readonly WireField[], number: number): number | undefined {
+  const hit = fields.find((f) => f.number === number && f.wire === 0)
+  return hit ? (hit.value as number) : undefined
+}
+
+/** 顶层 502 族描述符（族类型 = 内层 501）在记录中的位置 */
+function familyAt(fields: readonly WireField[], type: number): { index: number; nested: WireField[] } | undefined {
+  for (let i = 0; i < fields.length; i += 1) {
+    const field = fields[i]
+    if (field.number !== 502 || field.wire !== 2) continue
+    const nested = parseWireMessage(field.value as Uint8Array)
+    if (!nested) continue
+    if (firstVarintIn(nested, 501) === type) return { index: i, nested }
+  }
+  return undefined
+}
+
+/** 图中下一个模板序号（族2 描述符 f12{f501} 的最大值 + 1） */
+function nextTemplateSeqInMap(bytes: Uint8Array): number {
+  const top = parseWireMessage(bytes.slice(20, -4))
+  if (!top) return 1
+  const root9 = top.find((field) => field.number === 9 && field.wire === 2)
+  if (!root9) return 1
+  const section = parseWireMessage(root9.value as Uint8Array)
+  if (!section) return 1
+  let max = 0
+  for (const field of section) {
+    if (field.number !== 502 || field.wire !== 2) continue
+    const fields = parseWireMessage(field.value as Uint8Array)
+    if (!fields) continue
+    const family = familyAt(fields, 2)
+    if (!family) continue
+    const wrap = family.nested.find((x) => x.number === 12 && x.wire === 2)
+    const inner = wrap ? parseWireMessage(wrap.value as Uint8Array) : undefined
+    const seq = inner ? firstVarintIn(inner, 501) : undefined
+    if (seq !== undefined && seq > max) max = seq
+  }
+  return max + 1
+}
+
+const FAMILY_SELF = { number: 502, wire: 2 as const }
+const wrappedRef = (number: number, ref: number): WireField => ({
+  number,
+  wire: 2,
+  value: emitWireMessage([{ number: 501, wire: 0, value: ref }]),
+})
+
+/**
+ * 把顶层模板记录补成编辑器同款三件族描述（族1 自引用 / 族2 模板序号 / 族4 模板族）：
+ * 只有族1 的记录虽然进了 root9 索引、CLI 也认，但编辑器保存时因「不是族4 模板」被整条丢弃
+ * （2026-12-02 中国象棋 1073741846 第三次事故：模板 2510-2512 保存后消失）。
+ * 参照样本：1073741834/1844/1845 的存活模板记录都是族1+族2+族4。
+ */
+function asTopLevelTemplateRecord(record: Uint8Array, id: number, seq: number): Uint8Array {
+  const fields = parseWireMessage(record)
+  if (!fields) throw new Error('[error] 模板记录解析失败')
+  const kept = fields.filter((field) => {
+    if (field.number !== 502 || field.wire !== 2) return true
+    const nested = parseWireMessage(field.value as Uint8Array)
+    if (!nested) return true
+    const type = firstVarintIn(nested, 501)
+    return type !== 1 && type !== 2 && type !== 4
+  })
+  const family1: WireField = {
+    ...FAMILY_SELF,
+    value: emitWireMessage([wrappedRef(11, id), { number: 501, wire: 0, value: 1 }, { number: 502, wire: 0, value: 5 }]),
+  }
+  const family2: WireField = {
+    ...FAMILY_SELF,
+    value: emitWireMessage([wrappedRef(12, seq), { number: 501, wire: 0, value: 2 }, { number: 502, wire: 0, value: 6 }]),
+  }
+  const family4: WireField = {
+    ...FAMILY_SELF,
+    value: emitWireMessage([
+      { number: 14, wire: 2, value: new Uint8Array(0) },
+      { number: 501, wire: 0, value: 4 },
+      { number: 502, wire: 0, value: 4 },
+    ]),
+  }
+  const idAt = kept.findIndex((f) => f.number === 501 && f.wire === 0)
+  const at = idAt >= 0 ? idAt + 1 : 0
+  const out = [...kept.slice(0, at), family1, family2, family4, ...kept.slice(at)]
+  const check = parseWireMessage(emitWireMessage(out))
+  if (!check || !familyAt(check, 4) || !familyAt(check, 2) || !familyAt(check, 1)) {
+    throw new Error('[error] 顶层模板缺少族1/2/4 描述（编辑器保存会丢弃）')
+  }
+  return emitWireMessage(out)
+}
+
 export function cloneTemplate(
   bytes: Uint8Array,
   sourceId: number,
@@ -1007,6 +1098,8 @@ export function cloneTemplate(
   if (!source) throw new Error(`[error] source template not found: ${sourceId}`)
   let record = source.value as Uint8Array
   record = setUiControlId(record, options.id)
+  // --top-level：必须补成编辑器同款三件族描述，否则编辑器保存时按「不是模板」整条丢弃
+  if (options.parentId === 0) record = asTopLevelTemplateRecord(record, options.id, nextTemplateSeqInMap(bytes))
   if (options.parentId !== undefined) {
     const rf = parseMessageFields(record)
     if (!rf) throw new Error('[error] invalid UI control record')
