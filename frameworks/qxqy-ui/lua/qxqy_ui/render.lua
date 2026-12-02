@@ -70,12 +70,24 @@ M.new = function(spec)
     return true
   end
 
-  local function applyFields(ctl, n, applied)
+  -- 外部写入（R.write/R.writePos）的覆盖标记：记住写入时**描述里的值**。
+  -- 下一帧描述没变（值仍等于标记）⇒ 跳过写，保留外部值；描述真的变了 ⇒ 清除标记并写新值。
+  -- 为什么需要：视图每帧重建描述并 apply；旧实现把 applied 改成新值后，apply 见「描述值≠applied」
+  -- 会立刻写回底座色，表现为 hover 状态机触发了、颜色也写了，但一帧后被覆盖（2026-12-02 象棋实测）。
+  local function overridden(ov, field, current)
+    local mark = ov[field]
+    if mark == nil then return false end
+    if mark.desc == current then return true end
+    ov[field] = nil
+    return false
+  end
+
+  local function applyFields(ctl, n, applied, ov)
     local touched = false
     if n.size then
       local w, h = n.size[1] or 0, n.size[2] or 0
       local key = 'size:' .. w .. 'x' .. h
-      if applied.__size ~= key then
+      if not overridden(ov, '__size', key) and applied.__size ~= key then
         applied.__size = key
         P.call(ctl, 'SetSizeDelta', w, h)
         touched = true
@@ -84,23 +96,24 @@ M.new = function(spec)
     if n.pos then
       local x, y = n.pos[1] or 0, n.pos[2] or 0
       local key = x .. ',' .. y
-      if applied.__pos ~= key then
+      if not overridden(ov, '__pos', key) and applied.__pos ~= key then
         applied.__pos = key
         P.call(ctl, 'SetAnchoredPosition', x, y)
         touched = true
       end
     end
-    if n.color ~= nil and setIfChanged(ctl, applied, 'imageColor', n.color) then touched = true end
+    if n.color ~= nil and not overridden(ov, 'imageColor', n.color)
+      and setIfChanged(ctl, applied, 'imageColor', n.color) then touched = true end
     -- 图元形状（rect/circle/…）：胶囊两端要靠 circle 才是圆角；值变才重贴
     if n.image ~= nil then
       local shape = type(n.image) == 'table' and n.image.s or n.image
-      if applied.__image ~= shape then
+      if not overridden(ov, '__image', shape) and applied.__image ~= shape then
         applied.__image = shape
         if P.setImage then P.setImage(ctl, shape, type(n.image) == 'table' and n.image.source or nil) end
         touched = true
       end
     end
-    if n.rot ~= nil and applied.__rot ~= n.rot then
+    if n.rot ~= nil and not overridden(ov, '__rot', n.rot) and applied.__rot ~= n.rot then
       applied.__rot = n.rot
       if P.setRotation then P.setRotation(ctl, n.rot) end
       touched = true
@@ -114,7 +127,7 @@ M.new = function(spec)
       local amt = tonumber(n.fill.amount) or 0
       if amt < 0 then amt = 0 elseif amt > 1 then amt = 1 end
       local key = mode .. ':' .. tostring(n.fill.type) .. ':' .. string.format('%.3f', amt)
-      if applied.__fill ~= key then
+      if not overridden(ov, '__fill', key) and applied.__fill ~= key then
         applied.__fill = key
         -- v6.57：走 P.fill 的双通道（fillType 属性 + SetFill* 方法），不再只调方法。
         -- 真机方法不会顺手写 fillType，只调方法的话图元停在 Unused ⇒ 整图不裁剪
@@ -123,13 +136,19 @@ M.new = function(spec)
         touched = true
       end
     end
-    if n.text ~= nil and setIfChanged(ctl, applied, 'text', n.text) then touched = true end
-    if n.font ~= nil and setIfChanged(ctl, applied, 'fontSize', n.font) then touched = true end
-    if n.fcolor ~= nil and setIfChanged(ctl, applied, 'fontColor', n.fcolor) then touched = true end
-    if n.bg ~= nil and setIfChanged(ctl, applied, 'bgColor', n.bg) then touched = true end
-    if n.align ~= nil and setIfChanged(ctl, applied, 'horizontalAlignment', n.align) then touched = true end
-    if n.valign ~= nil and setIfChanged(ctl, applied, 'verticalAlignment', n.valign) then touched = true end
-    if n.visible ~= nil and applied.__visible ~= n.visible then
+    if n.text ~= nil and not overridden(ov, 'text', n.text)
+      and setIfChanged(ctl, applied, 'text', n.text) then touched = true end
+    if n.font ~= nil and not overridden(ov, 'fontSize', n.font)
+      and setIfChanged(ctl, applied, 'fontSize', n.font) then touched = true end
+    if n.fcolor ~= nil and not overridden(ov, 'fontColor', n.fcolor)
+      and setIfChanged(ctl, applied, 'fontColor', n.fcolor) then touched = true end
+    if n.bg ~= nil and not overridden(ov, 'bgColor', n.bg)
+      and setIfChanged(ctl, applied, 'bgColor', n.bg) then touched = true end
+    if n.align ~= nil and not overridden(ov, 'horizontalAlignment', n.align)
+      and setIfChanged(ctl, applied, 'horizontalAlignment', n.align) then touched = true end
+    if n.valign ~= nil and not overridden(ov, 'verticalAlignment', n.valign)
+      and setIfChanged(ctl, applied, 'verticalAlignment', n.valign) then touched = true end
+    if n.visible ~= nil and not overridden(ov, '__visible', n.visible) and applied.__visible ~= n.visible then
       applied.__visible = n.visible
       P.call(ctl, 'SetVisible', n.visible)
       touched = true
@@ -145,7 +164,7 @@ M.new = function(spec)
     end
     P.set(ctl, 'name', n.name or n.key)
     local applied = {}
-    applyFields(ctl, n, applied)
+    applyFields(ctl, n, applied, {})
     if n.cursor then
       for i = 1, #n.cursor do
         local kind = n.cursor[i]
@@ -188,7 +207,7 @@ M.new = function(spec)
       local key = n.key or n.name
       local ent = prev[key]
       if ent then
-        local touched = applyFields(ent.ctl, n, ent.applied)
+        local touched = applyFields(ent.ctl, n, ent.applied, ent.ov)
         ent.node = n
         if touched then stats.updated = stats.updated + 1 end
         if ent.applied.__layer and ent.applied.__layer > layerOf(n) then
@@ -199,7 +218,7 @@ M.new = function(spec)
         if ctl then
           checkOrder(n, builtMax, 0)
           if layerOf(n) > builtMax then builtMax = layerOf(n) end
-          prev[key] = { ctl = ctl, applied = applied, node = n }
+          prev[key] = { ctl = ctl, applied = applied, node = n, ov = {} }
         end
       end
     end
@@ -235,12 +254,12 @@ M.new = function(spec)
       local key = n.key or n.name
       local ent = prev[key]
       if ent then
-        applyFields(ent.ctl, n, ent.applied)
+        applyFields(ent.ctl, n, ent.applied, ent.ov)
         ent.node = n
         stats.updated = stats.updated + 1
       else
         local ctl, applied = create(n)
-        if ctl then prev[key] = { ctl = ctl, applied = applied, node = n } end
+        if ctl then prev[key] = { ctl = ctl, applied = applied, node = n, ov = {} } end
       end
     end
     return R
@@ -288,14 +307,18 @@ M.new = function(spec)
   function R.write(key, field, value)
     local ent = prev[key]
     if not ent then return false end
-    ent.applied[field] = value
+    -- 记「写入当时的描述值」而不是新值：apply 下一帧看到的描述还是它，就会跳过写、保留外部值。
+    ent.ov[field] = { desc = ent.node and ent.node[field] }
     return P.set(ent.ctl, field, value)
   end
 
   function R.writePos(key, x, y)
     local ent = prev[key]
     if not ent then return false end
-    ent.applied.__pos = x .. ',' .. y
+    local node = ent.node
+    local px, py = 0, 0
+    if node and node.pos then px, py = node.pos[1] or 0, node.pos[2] or 0 end
+    ent.ov.__pos = { desc = px .. ',' .. py }
     return P.call(ent.ctl, 'SetAnchoredPosition', x, y)
   end
 
