@@ -1,0 +1,4 @@
+operation target=player prefabId=1086324737 changed=1 synchronizedInstances=9
+operation target=character prefabId=1090519041 changed=1 synchronizedInstances=1
+written=E:\h\genshin-ts\evidence\2026-12-04-qax-global-vars\candidate-1073741852-global-vars.gil
+operations=2 changed=12 synchronizedInstances=10

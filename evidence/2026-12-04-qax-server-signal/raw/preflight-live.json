@@ -1,0 +1,34 @@
+{
+  "mapPath": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741852\\1073741852.gil",
+  "sha256": "d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad",
+  "size": 445133,
+  "headHex": "0006cac90000000100000326000000020006cab5",
+  "graphs": [],
+  "graphCount": 0,
+  "nextServerGraphId": 1073741825,
+  "expectedGraphId": 1073741825,
+  "signals": {
+    "qax_ping": {
+      "sendId": 1610612741,
+      "monitorId": 1610612742,
+      "serverId": 1610612743,
+      "clientScriptId": 1610612737,
+      "signalVersion": 3,
+      "params": [
+        "value:int"
+      ]
+    },
+    "qax_pong": {
+      "sendId": 1610612744,
+      "monitorId": 1610612745,
+      "serverId": 1610612746,
+      "clientScriptId": 1610612738,
+      "signalVersion": 3,
+      "params": [
+        "value:int"
+      ]
+    }
+  },
+  "ok": true,
+  "problems": []
+}

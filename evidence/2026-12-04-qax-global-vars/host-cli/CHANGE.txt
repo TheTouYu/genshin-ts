@@ -1,0 +1,6 @@
+host CLI change: src/cli/assets_custom_variables.ts
+before_sha256=23d082af8ef58541b2e7c4fe61f3f647af80e0ea27cd9f00e4f495c6cb1d9f47
+after_sha256=b0fc73e9db3d8e78d8b255df4d78f51892f6b55bfc05af8661ebc32cb2de8442
+baseline=HEAD 4b2e262d (git status showed file clean before change)
+diffstat:  src/cli/assets_custom_variables.ts | 37 +++++++++++++++++++++++++++++++------
+ 1 file changed, 31 insertions(+), 6 deletions(-)

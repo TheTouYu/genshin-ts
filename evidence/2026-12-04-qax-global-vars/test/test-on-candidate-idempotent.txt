@@ -1,0 +1,32 @@
+{
+  "sourceGilPath": "evidence/2026-12-04-qax-global-vars/candidate-1073741852-global-vars.gil",
+  "sourceSha256": "1ae776076ccfb3e484f962a0fb8ebe37a735b993a9d7919532a49239e1d382f7",
+  "playerPrefabId": 1086324737,
+  "characterPrefabId": 1090519041,
+  "alreadyDeclaredInSource": {
+    "playerDef": true,
+    "playerInstances": true,
+    "characterDef": true,
+    "characterInstances": true
+  },
+  "playerSynchronizedInstances": 0,
+  "characterSynchronizedInstances": 0,
+  "playerInstanceIds": [
+    1086324737,
+    1086324738,
+    1086324739,
+    1086324740,
+    1086324741,
+    1086324742,
+    1086324743,
+    1086324744,
+    1086324745
+  ],
+  "characterInstanceIds": [
+    1090519041
+  ],
+  "playerVar": 7,
+  "characterVar": 9,
+  "idempotent": true,
+  "sourceUnmodified": true
+}

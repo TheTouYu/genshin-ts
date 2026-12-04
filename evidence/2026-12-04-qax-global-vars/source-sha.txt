@@ -1,0 +1,3 @@
+source-map: /c/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741852/1073741852.gil
+before: sha256=d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad bytes=445133
+after_all_work: sha256=d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad bytes=445133

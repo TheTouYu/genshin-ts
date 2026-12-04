@@ -1,0 +1,210 @@
+{
+  "gilPath": ".scratch/qax-global-vars/1073741852-before.gil",
+  "payloadBytes": 445109,
+  "root4Count": 2,
+  "root4": [
+    {
+      "prefabId": 1086324737,
+      "basePrefabId": 1000000,
+      "variables": []
+    },
+    {
+      "prefabId": 1090519041,
+      "basePrefabId": 1000001,
+      "variables": []
+    }
+  ],
+  "root5Count": 11,
+  "root5": [
+    {
+      "id": 1094713345,
+      "defRef": 10003004,
+      "variables": [
+        {
+          "name": "qax_level_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 42
+        }
+      ]
+    },
+    {
+      "id": 1086324737,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1090519041,
+      "defRef": 1090519041,
+      "variables": []
+    },
+    {
+      "id": 1086324738,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324739,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324740,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324741,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324742,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324743,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324744,
+      "defRef": 1086324737,
+      "variables": []
+    },
+    {
+      "id": 1086324745,
+      "defRef": 1086324737,
+      "variables": []
+    }
+  ],
+  "playerTemplate": {
+    "id": 1086324737,
+    "def": {
+      "prefabId": 1086324737,
+      "basePrefabId": 1000000,
+      "variables": []
+    },
+    "instances": [
+      {
+        "id": 1086324737,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324738,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324739,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324740,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324741,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324742,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324743,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324744,
+        "defRef": 1086324737,
+        "variables": []
+      },
+      {
+        "id": 1086324745,
+        "defRef": 1086324737,
+        "variables": []
+      }
+    ]
+  },
+  "characterTemplate": {
+    "id": 1090519041,
+    "def": {
+      "prefabId": 1090519041,
+      "basePrefabId": 1000001,
+      "variables": []
+    },
+    "instances": [
+      {
+        "id": 1090519041,
+        "defRef": 1090519041,
+        "variables": []
+      }
+    ]
+  },
+  "textHits": [
+    {
+      "text": "默认模版",
+      "offset": 51
+    },
+    {
+      "text": "默认模版",
+      "offset": 259
+    },
+    {
+      "text": "默认模版",
+      "offset": 1480
+    },
+    {
+      "text": "默认模版",
+      "offset": 1701
+    },
+    {
+      "text": "默认模版",
+      "offset": 2695
+    },
+    {
+      "text": "默认模版",
+      "offset": 2916
+    },
+    {
+      "text": "默认模版",
+      "offset": 3137
+    },
+    {
+      "text": "默认模版",
+      "offset": 3358
+    },
+    {
+      "text": "默认模版",
+      "offset": 3579
+    },
+    {
+      "text": "默认模版",
+      "offset": 3800
+    },
+    {
+      "text": "默认模版",
+      "offset": 4021
+    },
+    {
+      "text": "默认模版",
+      "offset": 4242
+    },
+    {
+      "text": "角色编辑",
+      "offset": 272
+    },
+    {
+      "text": "角色编辑",
+      "offset": 1714
+    }
+  ]
+}

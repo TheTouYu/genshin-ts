@@ -1,0 +1,5 @@
+d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad  .scratch/qax-server-signal/work/step0-live.gil
+52c519b4aa63fafa9cd7ddc7d9345ec2f41fea0f961764b10cc33db5f4886791  .scratch/qax-server-signal/work/step1-graph.gil
+ecbe9e98b82561937b39f3b001c997d0303cc9cbba375f12779d614f6fcc7dd5  .scratch/qax-server-signal/work/step2-injected.gil
+f8e81ff64aed5d4390b2486d4d226907afafec6a05d512c61809cb78326d60a8  .scratch/qax-server-signal/work/step3-mounted.gil
+d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad  C:\Users\Administrator\AppData\LocalLow\miHoYo\原神\BeyondLocal\110170759\Beyond_Local_Save_Level\1073741852\1073741852.gil

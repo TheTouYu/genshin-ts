@@ -1,0 +1,17 @@
+# GIA 构建不是字节可复现（2026-12-04 18:10 实测）
+
+同一份 src/graph.ts、同一条命令连跑两次：
+  node bin/gsts.mjs -c tests/qax_server_signal/gsts.config.ts --noinject
+
+build#1 graph.gia sha256 = 1bc9a9966c89efa2894867e22643cf0334752d959de0fac3160ef37526333f47  (4,208 B) ← 候选链 step2 实际注入的那份
+build#2 graph.gia sha256 = 7d2e1b7fd0dfe87e654f1e41ebb818063a002ffa491ce1425a7cbe2478011a08  (4,208 B)
+
+两侧 decode 后 diff：**只有节点 position 的 x/y 变化**（其余 genericId/concreteId/pins/compositePinIndex/连线/字面量全同）。
+根因：src/thirdparty/Genshin-Impact-Miliastra-Wonderland-Code-Node-Editor-Pack/gia_gen/basic.ts:194-195
+  x: body.x * 300 + Math.random() * 10, // shakings
+  y: body.y * 200 + Math.random() * 10, // shakings
+
+⇒ 判据口径：
+- **不要用 GIA sha 当复现判据**；用 decode 的节点/引脚/信号 id 结构，或注入后 GIL 的 assets:node-graphs read 回读。
+- 候选链 step2/step3 的 sha 只在「复用同一份 .gia 文件」时可复现；重编译后 byte sha 会变（结构不变）。
+- 本目录 raw/graph.gia 是 build#1（即候选链实际使用的那份）；.scratch/qax-server-signal/dist/graph.gia 已被 18:08 的重编覆盖为 build#2。

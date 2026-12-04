@@ -1,0 +1,1 @@
+validate: OK（R<T> concreteId 与 pin indexOfConcrete 全部一致）

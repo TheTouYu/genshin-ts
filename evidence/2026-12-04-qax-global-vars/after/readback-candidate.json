@@ -1,0 +1,151 @@
+{
+  "gilPath": "evidence/2026-12-04-qax-global-vars/candidate-1073741852-global-vars.gil",
+  "fileBytes": 445637,
+  "sha256": "1ae776076ccfb3e484f962a0fb8ebe37a735b993a9d7919532a49239e1d382f7",
+  "playerPrefabId": 1086324737,
+  "playerDef": [
+    {
+      "name": "qax_player_var",
+      "type": "int",
+      "typeCode": 3,
+      "value": 7,
+      "initialValueWireHex": "0807"
+    }
+  ],
+  "playerInstanceCount": 9,
+  "playerInstances": [
+    {
+      "id": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324738,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324739,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324740,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324741,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324742,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324743,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324744,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    },
+    {
+      "id": 1086324745,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7,
+          "initialValueWireHex": "0807"
+        }
+      ]
+    }
+  ],
+  "characterPrefabId": 1090519041,
+  "characterDef": [
+    {
+      "name": "qax_avatar_var",
+      "type": "int",
+      "typeCode": 3,
+      "value": 9,
+      "initialValueWireHex": "0809"
+    }
+  ],
+  "characterInstanceCount": 1,
+  "characterInstances": [
+    {
+      "id": 1090519041,
+      "variables": [
+        {
+          "name": "qax_avatar_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 9,
+          "initialValueWireHex": "0809"
+        }
+      ]
+    }
+  ]
+}

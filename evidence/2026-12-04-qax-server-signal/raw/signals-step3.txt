@@ -1,0 +1,4 @@
+source=E:\h\genshin-ts\.scratch\qax-server-signal\work\step3-mounted.gil
+signals=2
+  qax_ping send=1610612741 monitor=1610612742 server=1610612743 clientScript=1610612737 params=[value:int]
+  qax_pong send=1610612744 monitor=1610612745 server=1610612746 clientScript=1610612738 params=[value:int]

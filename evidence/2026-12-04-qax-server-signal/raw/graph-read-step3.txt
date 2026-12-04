@@ -1,0 +1,39 @@
+n=1 When Entity Is Created (71) pos=(3.417943000793457,1.8119142055511475)
+    OutFlow[0] → n2 InFlow[0]
+    OutParam[0] Ety = C1 Ety
+    OutParam[1] Gid = C1 Gid
+n=2 Print String (1) pos=(807.2412719726562,0.42949751019477844)
+    OutFlow[0] → n5 InFlow[0]
+    InParam[0] Str = C5 Str "qax-server-signal-armed"
+n=5 复合:发送客户端脚本信号 (1610612738) pos=(1606.7855224609375,6.851632595062256)
+    InParam[0] Ety = C1 Ety cpi=6 → n4 OutParam[0]
+    InParam[1] Int = C2 Int 1111 cpi=7
+    ClientExec[0] = C5  "qax_pong" cpi=4
+n=3 Get Specified Type of Entity on the Field (319) pos=(1003.2381591796875,255.078125)
+    InParam[0] EnumItem = C6 EnumItem true
+    OutParam[0] EtyList = ConcreteBase
+n=4 Get Corresponding Value From List (128 cid=130) pos=(1307.4710693359375,251.09202575683594)
+    InParam[0] EtyList = ConcreteBase  2 → n3 OutParam[0]
+    InParam[1] Int = C2 Int 0
+    OutParam[0] Ety = ConcreteBase  2
+n=6 复合:监听信号 (1610612742) pos=(8.82734203338623,856.7208862304688)
+    OutFlow[0] cpi=13 → n7 InFlow[0]
+    ClientExec[0] = C5  "qax_ping" cpi=44
+n=7 Print String (1) pos=(805.9016723632812,857.4573974609375)
+    OutFlow[0] → n11 InFlow[0]
+    InParam[0] Str = C5 Str "qax-server-signal-pong"
+n=11 复合:发送客户端脚本信号 (1610612738) pos=(1604.7833251953125,852.9407348632812)
+    InParam[0] Ety = C1 Ety cpi=6 → n9 OutParam[0]
+    InParam[1] Int = C2 Int cpi=7 → n10 OutParam[0]
+    ClientExec[0] = C5  "qax_pong" cpi=4
+n=8 Get Specified Type of Entity on the Field (319) pos=(1003.77001953125,1103.211181640625)
+    InParam[0] EnumItem = C6 EnumItem true
+    OutParam[0] EtyList = ConcreteBase
+n=9 Get Corresponding Value From List (128 cid=130) pos=(1301.9759521484375,1103.6915283203125)
+    InParam[0] EtyList = ConcreteBase  2 → n8 OutParam[0]
+    InParam[1] Int = C2 Int 0
+    OutParam[0] Ety = ConcreteBase  2
+n=10 Addition (200) pos=(1303.6090087890625,1358.0052490234375)
+    InParam[0] Int = ConcreteBase → n6 OutParam[3]
+    InParam[1] Int = ConcreteBase
+    OutParam[0] Int = ConcreteBase

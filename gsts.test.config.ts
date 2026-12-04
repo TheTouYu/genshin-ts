@@ -15,6 +15,8 @@ const config: GstsConfig = {
     '!./tests/layout/physics-motion/**/*.ts',
     // 独立 fixture：自带 gsts.config.ts，靠目标地图的信号注册表编译（见 tests/client_script_signal/）
     '!./tests/client_script_signal/**/*.ts',
+    // 独立 fixture：同样靠目标地图（1073741852）的信号注册表编译（见 tests/qax_server_signal/）
+    '!./tests/qax_server_signal/**/*.ts',
     '!./tests/builtins_math_success_test.ts',
     '!./tests/local_variable_list_literal_test.ts',
     '!./tests/local_variable_d2_api_test.ts',

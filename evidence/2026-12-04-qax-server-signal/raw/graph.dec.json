@@ -1,0 +1,1791 @@
+{
+  "accessories": [
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612745
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612746
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612744
+      },
+      "name": "发送信号",
+      "which": 14,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 3
+              }
+            ],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 5
+              }
+            ],
+            "inputs": [
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 3,
+                  "index": 0
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 68
+              }
+            ],
+            "outputs": [],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612744
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612744
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1001
+            },
+            "name": "发送信号",
+            "description": "",
+            "xxx": 1
+          }
+        }
+      }
+    },
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612744
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612746
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612745
+      },
+      "name": "监听信号",
+      "which": 12,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 13
+              }
+            ],
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "事件源实体",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "type": {
+                  "class": 0,
+                  "type1": 1,
+                  "type2": 1,
+                  "valueId": null
+                },
+                "pinIndex": 15
+              },
+              {
+                "name": "事件源GUID",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "type": {
+                  "class": 1,
+                  "type1": 2,
+                  "type2": 2,
+                  "valueId": null
+                },
+                "pinIndex": 16
+              },
+              {
+                "name": "信号来源实体",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 2
+                },
+                "type": {
+                  "class": 0,
+                  "type1": 1,
+                  "type2": 1,
+                  "valueId": null
+                },
+                "pinIndex": 17
+              },
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 3
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 76
+              }
+            ],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612745
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612745
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1002
+            },
+            "name": "监听信号",
+            "description": "",
+            "xxx": 2
+          }
+        }
+      }
+    },
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612745
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612744
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612746
+      },
+      "name": "向服务器节点图发送信号",
+      "which": 14,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 19
+              }
+            ],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 20
+              }
+            ],
+            "inputs": [
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 3,
+                  "index": 0
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 83
+              }
+            ],
+            "outputs": [],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20002,
+                "kind": 22001,
+                "id": 1610612746
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20002,
+                "kind": 22000,
+                "id": 2000
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1001
+            },
+            "name": "向服务器节点图发送信号",
+            "description": "",
+            "xxx": 1
+          }
+        }
+      }
+    },
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612742
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612743
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612741
+      },
+      "name": "发送信号",
+      "which": 14,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 3
+              }
+            ],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 5
+              }
+            ],
+            "inputs": [
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 3,
+                  "index": 0
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 68
+              }
+            ],
+            "outputs": [],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612741
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612741
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1001
+            },
+            "name": "发送信号",
+            "description": "",
+            "xxx": 1
+          }
+        }
+      }
+    },
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612741
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612743
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612742
+      },
+      "name": "监听信号",
+      "which": 12,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 13
+              }
+            ],
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "事件源实体",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 0
+                },
+                "type": {
+                  "class": 0,
+                  "type1": 1,
+                  "type2": 1,
+                  "valueId": null
+                },
+                "pinIndex": 15
+              },
+              {
+                "name": "事件源GUID",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 1
+                },
+                "type": {
+                  "class": 1,
+                  "type1": 2,
+                  "type2": 2,
+                  "valueId": null
+                },
+                "pinIndex": 16
+              },
+              {
+                "name": "信号来源实体",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 2
+                },
+                "type": {
+                  "class": 0,
+                  "type1": 1,
+                  "type2": 1,
+                  "valueId": null
+                },
+                "pinIndex": 17
+              },
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 4,
+                  "index": 3
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 76
+              }
+            ],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612742
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "id": 1610612742
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1002
+            },
+            "name": "监听信号",
+            "description": "",
+            "xxx": 2
+          }
+        }
+      }
+    },
+    {
+      "relatedIds": [
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612742
+        },
+        {
+          "class": 23,
+          "type": 0,
+          "id": 1610612741
+        }
+      ],
+      "id": {
+        "class": 23,
+        "type": 0,
+        "id": 1610612743
+      },
+      "name": "向服务器节点图发送信号",
+      "which": 14,
+      "compositeDef": {
+        "inner": {
+          "def": {
+            "inflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 1,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 19
+              }
+            ],
+            "outflows": [
+              {
+                "name": "",
+                "visible": true,
+                "index": {
+                  "kind": 2,
+                  "index": 0
+                },
+                "description": "",
+                "pinIndex": 20
+              }
+            ],
+            "inputs": [
+              {
+                "name": "value",
+                "visible": true,
+                "index": {
+                  "kind": 3,
+                  "index": 0
+                },
+                "type": {
+                  "class": 2,
+                  "type1": 3,
+                  "type2": 3,
+                  "valueId": null
+                },
+                "pinIndex": 83
+              }
+            ],
+            "outputs": [],
+            "id": {
+              "genericId": {
+                "class": 10001,
+                "type": 20002,
+                "kind": 22001,
+                "id": 1610612743
+              },
+              "concreteId": {
+                "class": 10001,
+                "type": 20002,
+                "kind": 22000,
+                "id": 2000
+              },
+              "graphId": {
+                "class": 0,
+                "type": 0,
+                "kind": 0,
+                "id": 0
+              }
+            },
+            "type": {
+              "kind": 1001
+            },
+            "name": "向服务器节点图发送信号",
+            "description": "",
+            "xxx": 1
+          }
+        }
+      }
+    }
+  ],
+  "graph": {
+    "relatedIds": [
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612744
+      },
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612745
+      },
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612738
+      },
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612741
+      },
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612742
+      },
+      {
+        "class": 23,
+        "type": 0,
+        "id": 1610612737
+      }
+    ],
+    "id": {
+      "class": 5,
+      "type": 0,
+      "id": 1073741825
+    },
+    "name": "_GSTS_qax_server_signal",
+    "which": 9,
+    "graph": {
+      "inner": {
+        "graph": {
+          "nodes": [
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 2,
+                      "connect": {
+                        "kind": 1,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 1,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "value": null,
+                  "type": 0
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 1,
+                    "alreadySetVal": false,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 1,
+                        "kind": 0
+                      }
+                    },
+                    "bId": {
+                      "val": 0
+                    }
+                  },
+                  "type": 1
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 1,
+                    "alreadySetVal": false,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 2,
+                        "kind": 0
+                      }
+                    },
+                    "bId": {
+                      "val": 0
+                    }
+                  },
+                  "type": 2
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 1,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 71
+              },
+              "x": 3.417943000793457,
+              "y": 1.8119142055511475,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 71
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 5,
+                      "connect": {
+                        "kind": 1,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 1,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "value": null,
+                  "type": 0
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 5,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 6,
+                        "kind": 0
+                      }
+                    },
+                    "bString": {
+                      "val": "qax-server-signal-armed"
+                    }
+                  },
+                  "type": 6
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 2,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 1
+              },
+              "x": 807.2412719726562,
+              "y": 0.42949751019477844,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 1
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 4,
+                      "connect": {
+                        "kind": 4,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 1,
+                    "alreadySetVal": false,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 1,
+                        "kind": 0
+                      }
+                    },
+                    "bId": {
+                      "val": 0
+                    }
+                  },
+                  "type": 1,
+                  "compositePinIndex": 6
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 2,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 3,
+                        "kind": 0
+                      }
+                    },
+                    "bInt": {
+                      "val": 1111
+                    }
+                  },
+                  "type": 3,
+                  "compositePinIndex": 7
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 5,
+                    "index": 0
+                  },
+                  "i2": null,
+                  "value": {
+                    "class": 5,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 0,
+                        "kind": 0
+                      }
+                    },
+                    "bString": {
+                      "val": "qax_pong"
+                    }
+                  },
+                  "type": 0,
+                  "clientExecNode": {
+                    "kind": 6,
+                    "index": 1
+                  },
+                  "compositePinIndex": 4
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 5,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612738
+              },
+              "x": 1606.7855224609375,
+              "y": 6.851632595062256,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612738
+              },
+              "signalVersion": 3
+            },
+            {
+              "pins": [
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 6,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 14,
+                        "kind": 0
+                      }
+                    },
+                    "bEnum": {
+                      "val": 1403
+                    }
+                  },
+                  "type": 14
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 0,
+                      "value": {
+                        "class": 10002,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 13,
+                            "kind": 0
+                          }
+                        },
+                        "bArray": {
+                          "entries": []
+                        }
+                      }
+                    }
+                  },
+                  "type": 13
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 3,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 319
+              },
+              "x": 1003.2381591796875,
+              "y": 255.078125,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 319
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 3,
+                      "connect": {
+                        "kind": 4,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 2,
+                      "value": {
+                        "class": 10002,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 13,
+                            "kind": 0
+                          }
+                        },
+                        "bArray": {
+                          "entries": []
+                        }
+                      }
+                    }
+                  },
+                  "type": 13
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 2,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 3,
+                        "kind": 0
+                      }
+                    },
+                    "bInt": {
+                      "val": 0
+                    }
+                  },
+                  "type": 3
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 2,
+                      "value": {
+                        "class": 0,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 1,
+                            "kind": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "type": 1
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 4,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 128
+              },
+              "x": 1307.4710693359375,
+              "y": 251.09202575683594,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 130
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 7,
+                      "connect": {
+                        "kind": 1,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 1,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "value": null,
+                  "type": 0,
+                  "compositePinIndex": 13
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 5,
+                    "index": 0
+                  },
+                  "i2": null,
+                  "value": {
+                    "class": 5,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 0,
+                        "kind": 0
+                      }
+                    },
+                    "bString": {
+                      "val": "qax_ping"
+                    }
+                  },
+                  "type": 0,
+                  "clientExecNode": {
+                    "kind": 6,
+                    "index": 1
+                  },
+                  "compositePinIndex": 44
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 6,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612742
+              },
+              "x": 8.82734203338623,
+              "y": 856.7208862304688,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612742
+              },
+              "signalVersion": 3
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 11,
+                      "connect": {
+                        "kind": 1,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 1,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 2,
+                    "index": 0
+                  },
+                  "value": null,
+                  "type": 0
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 5,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 6,
+                        "kind": 0
+                      }
+                    },
+                    "bString": {
+                      "val": "qax-server-signal-pong"
+                    }
+                  },
+                  "type": 6
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 7,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 1
+              },
+              "x": 805.9016723632812,
+              "y": 857.4573974609375,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 1
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 9,
+                      "connect": {
+                        "kind": 4,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 1,
+                    "alreadySetVal": false,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 1,
+                        "kind": 0
+                      }
+                    },
+                    "bId": {
+                      "val": 0
+                    }
+                  },
+                  "type": 1,
+                  "compositePinIndex": 6
+                },
+                {
+                  "connects": [
+                    {
+                      "id": 10,
+                      "connect": {
+                        "kind": 4,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 2,
+                    "alreadySetVal": false,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 3,
+                        "kind": 0
+                      }
+                    },
+                    "bInt": {
+                      "val": 0
+                    }
+                  },
+                  "type": 3,
+                  "compositePinIndex": 7
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 5,
+                    "index": 0
+                  },
+                  "i2": null,
+                  "value": {
+                    "class": 5,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 0,
+                        "kind": 0
+                      }
+                    },
+                    "bString": {
+                      "val": "qax_pong"
+                    }
+                  },
+                  "type": 0,
+                  "clientExecNode": {
+                    "kind": 6,
+                    "index": 1
+                  },
+                  "compositePinIndex": 4
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 11,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612738
+              },
+              "x": 1604.7833251953125,
+              "y": 852.9407348632812,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22001,
+                "nodeId": 1610612738
+              },
+              "signalVersion": 3
+            },
+            {
+              "pins": [
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 6,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 14,
+                        "kind": 0
+                      }
+                    },
+                    "bEnum": {
+                      "val": 1403
+                    }
+                  },
+                  "type": 14
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 0,
+                      "value": {
+                        "class": 10002,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 13,
+                            "kind": 0
+                          }
+                        },
+                        "bArray": {
+                          "entries": []
+                        }
+                      }
+                    }
+                  },
+                  "type": 13
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 8,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 319
+              },
+              "x": 1003.77001953125,
+              "y": 1103.211181640625,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 319
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 8,
+                      "connect": {
+                        "kind": 4,
+                        "index": 0
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 2,
+                      "value": {
+                        "class": 10002,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 13,
+                            "kind": 0
+                          }
+                        },
+                        "bArray": {
+                          "entries": []
+                        }
+                      }
+                    }
+                  },
+                  "type": 13
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 2,
+                    "alreadySetVal": true,
+                    "itemType": {
+                      "classBase": 1,
+                      "type_server": {
+                        "type": 3,
+                        "kind": 0
+                      }
+                    },
+                    "bInt": {
+                      "val": 0
+                    }
+                  },
+                  "type": 3
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 2,
+                      "value": {
+                        "class": 0,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 1,
+                            "kind": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "type": 1
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 9,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 128
+              },
+              "x": 1301.9759521484375,
+              "y": 1103.6915283203125,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 130
+              }
+            },
+            {
+              "pins": [
+                {
+                  "connects": [
+                    {
+                      "id": 6,
+                      "connect": {
+                        "kind": 4,
+                        "index": 3
+                      },
+                      "connect2": {
+                        "kind": 4,
+                        "index": 3
+                      }
+                    }
+                  ],
+                  "i1": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 0,
+                      "value": {
+                        "class": 2,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 3,
+                            "kind": 0
+                          }
+                        },
+                        "bInt": {
+                          "val": 0
+                        }
+                      }
+                    }
+                  },
+                  "type": 3
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "i2": {
+                    "kind": 3,
+                    "index": 1
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 0,
+                      "value": {
+                        "class": 2,
+                        "alreadySetVal": true,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 3,
+                            "kind": 0
+                          }
+                        },
+                        "bInt": {
+                          "val": 1
+                        }
+                      }
+                    }
+                  },
+                  "type": 3
+                },
+                {
+                  "connects": [],
+                  "i1": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "i2": {
+                    "kind": 4,
+                    "index": 0
+                  },
+                  "value": {
+                    "class": 10000,
+                    "alreadySetVal": true,
+                    "bConcreteValue": {
+                      "indexOfConcrete": 0,
+                      "value": {
+                        "class": 2,
+                        "alreadySetVal": false,
+                        "itemType": {
+                          "classBase": 1,
+                          "type_server": {
+                            "type": 3,
+                            "kind": 0
+                          }
+                        },
+                        "bInt": {
+                          "val": 0
+                        }
+                      }
+                    }
+                  },
+                  "type": 3
+                }
+              ],
+              "usingStruct": [],
+              "nodeIndex": 10,
+              "genericId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 200
+              },
+              "x": 1303.6090087890625,
+              "y": 1358.0052490234375,
+              "concreteId": {
+                "class": 10001,
+                "type": 20000,
+                "kind": 22000,
+                "nodeId": 200
+              }
+            }
+          ],
+          "compositePins": [],
+          "comments": [],
+          "graphValues": [],
+          "affiliations": [],
+          "id": {
+            "class": 10000,
+            "type": 20000,
+            "kind": 21001,
+            "id": 1073741825
+          },
+          "name": "_GSTS_qax_server_signal"
+        }
+      }
+    }
+  },
+  "filePath": "110170759-1796378610-1073741852-\\_gsts_qax_server_signal",
+  "gameVersion": "7.2.0"
+}

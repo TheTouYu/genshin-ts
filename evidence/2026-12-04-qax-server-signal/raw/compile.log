@@ -1,0 +1,22 @@
+[warn] Stage3 shared impl backend 已启用（backend=shared-vendor-impl-graph, source=default）；当前生产默认路径为 shared vendor Graph，可通过显式 config/CLI 回退 handwritten
+[info] [stage3-backend] backend=shared-vendor-impl-graph
+[info] [stage3-backend] source=default
+[info] [stage3-backend] default=shared-vendor-impl-graph
+[info] [stage3-backend] env=GSTS_STAGE3_VENDOR_IMPL_GRAPH
+[info] [stage3-backend] config=options.stage3.vendorImplGraphBeta
+[info] [stage3-backend] cli=--stage3-shared-impl-beta
+[info] [stage3-backend] highRiskPending=signal,dynamic-pin-payload,graphValues,affiliations
+[info] [stage3-backend] note: BETA: composite ordinary impl nodes use shared vendor Graph materializer.
+[info] [stage3-backend] note: High-risk families (signal / dynamic pin payload / graphValues / affiliations) may generate but are not fully game-proven; report failures with backend + source.
+[info] [stage3-backend] note: Default production backend is shared vendor-impl Graph.
+[info] [stage3-backend] note: The handwritten legacy backend remains available as an explicit fallback.
+[info] [stage3-backend] note: To fall back to legacy: set options.stage3.vendorImplGraphBeta=false, use the explicit legacy API surface, or use a CLI/config override.
+[info] 开始编译…
+[ok] E:\h\genshin-ts\.scratch\qax-server-signal\dist\graph.gs.ts
+
+[info] 开始生成 GIA…
+[ok] E:\h\genshin-ts\.scratch\qax-server-signal\dist\graph.json
+[ok] E:\h\genshin-ts\.scratch\qax-server-signal\dist\graph.json
+[ok] E:\h\genshin-ts\.scratch\qax-server-signal\dist\graph.gia (id=1073741825)
+[info] GIA 全部生成完成（1 个）
+[warn] --noinject 已启用，跳过注入

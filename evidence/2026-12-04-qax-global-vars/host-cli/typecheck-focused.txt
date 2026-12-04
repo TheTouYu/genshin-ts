@@ -1,0 +1,6 @@
+focused_tsc_exit=0 (empty output = 0 errors)
+
+Full npm run build on 2026-12-04 was blocked by an UNRELATED pre-existing/uncommitted file:
+  examples/tetris-production/src/game.ts: TS2339 Property tetris_settle does not exist ...
+  (examples/tetris-production/src/ is untracked ?? — not part of this task)
+The failed build discarded its incremental state; dist stayed at previous successful build.

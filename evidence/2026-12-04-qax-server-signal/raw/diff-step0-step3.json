@@ -1,0 +1,44 @@
+{
+  "files": {
+    "before": {
+      "path": ".scratch/qax-server-signal/work/step0-live.gil",
+      "bytes": 445133,
+      "sha256": "d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad"
+    },
+    "after": {
+      "path": ".scratch/qax-server-signal/work/step3-mounted.gil",
+      "bytes": 446915,
+      "sha256": "f8e81ff64aed5d4390b2486d4d226907afafec6a05d512c61809cb78326d60a8"
+    }
+  },
+  "graphs": {
+    "beforeCount": 0,
+    "afterCount": 1,
+    "added": [
+      {
+        "seq": 0,
+        "id": {
+          "low": 1073741825,
+          "high": 0,
+          "unsigned": false
+        },
+        "type": 20000,
+        "name": "_GSTS_qax_server_signal",
+        "nodeCount": 11,
+        "blobSha": "eb3e07316446",
+        "key": "#0 gid=1073741825 \"_GSTS_qax_server_signal\""
+      }
+    ],
+    "removed": [],
+    "changed": [],
+    "unchanged": 0
+  },
+  "composites": {
+    "beforeCount": 8,
+    "afterCount": 8,
+    "added": [],
+    "removed": [],
+    "changed": [],
+    "unchanged": 8
+  }
+}

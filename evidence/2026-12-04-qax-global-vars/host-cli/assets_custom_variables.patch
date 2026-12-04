@@ -1,0 +1,65 @@
+diff --git a/src/cli/assets_custom_variables.ts b/src/cli/assets_custom_variables.ts
+index 714f3a39..3da1d339 100644
+--- a/src/cli/assets_custom_variables.ts
++++ b/src/cli/assets_custom_variables.ts
+@@ -19,6 +19,8 @@ import {
+   decodeCustomVariableValue,
+   readCustomPrefabInitialCustomVariables,
+   readEntityCustomVariables,
++  syncCharacterCustomVariableDeclarations,
++  syncPlayerCustomVariableDeclarations,
+   syncPrefabCustomVariableDeclarations,
+   type ApplyCustomVariableUpdatesResult,
+   type CustomVariableDeclaration,
+@@ -420,6 +422,9 @@ export async function runAssetsCustomVariables(argv: readonly string[] = process
+       selected.forEach(validateOperation)
+       for (const operation of selected) {
+         const declarations = operation.declarations as readonly GstsCustomVariableDeclaration[]
++        // target=player / character：初始声明必须同时落到模板定义（4.1.8.11）和明确引用该模板的
++        // 场景实例容器（5.1.7.11），否则编辑器与运行时看不到变量（docs/architecture/gil-custom-variables.md §4.2/4.3）。
++        // target=prefab 保持旧行为：只有显式 syncInstances 才同步实例。
+         const result = applyCustomPrefabInitialCustomVariableDeclarations({
+           gilPath: temporary,
+           prefabId: operation.prefabId,
+@@ -427,15 +432,35 @@ export async function runAssetsCustomVariables(argv: readonly string[] = process
+         })
+         fs.writeFileSync(temporary, result.bytes)
+         changed += result.changed.length
+-        if (operation.syncInstances) {
+-          const sync = syncPrefabCustomVariableDeclarations({
+-            gilPath: temporary,
+-            prefabId: operation.prefabId,
+-            declarations
+-          })
++        const shouldSync =
++          operation.target === 'prefab'
++            ? operation.syncInstances === true
++            : operation.syncInstances !== false
++        if (shouldSync) {
++          const sync =
++            operation.target === 'character'
++              ? syncCharacterCustomVariableDeclarations({
++                  gilPath: temporary,
++                  characterPrefabId: operation.prefabId,
++                  declarations
++                })
++              : operation.target === 'player'
++                ? syncPlayerCustomVariableDeclarations({
++                    gilPath: temporary,
++                    playerPrefabId: operation.prefabId,
++                    declarations
++                  })
++                : syncPrefabCustomVariableDeclarations({
++                    gilPath: temporary,
++                    prefabId: operation.prefabId,
++                    declarations
++                  })
+           fs.writeFileSync(temporary, sync.bytes)
+           synchronized += sync.synchronizedInstanceCount
+           changed += sync.changed.length
++          console.log(
++            `operation target=${operation.target} prefabId=${operation.prefabId} changed=${result.changed.length} synchronizedInstances=${sync.synchronizedInstanceCount}`
++          )
+         }
+       }
+       operations = selected.length

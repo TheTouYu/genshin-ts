@@ -1,0 +1,66 @@
+== qax-diff ==
+before: E:\h\genshin-ts\evidence\2026-12-04-qax-api-testbed\raw\before-d2-d2c59126.gil
+  size=445133 sha256=d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad mapId=1073741852 name="QAX API 测试台" version="7.2.0"
+after : E:\h\genshin-ts\evidence\2026-12-04-qax-api-testbed\raw\after-d2-ba4d3c19.gil
+  size=445174 sha256=ba4d3c19f42a5b2ed64d4f696ee27241d9bfc1387c06b3062da75910fb47472b mapId=1073741852 name="QAX API 测试台" version="7.2.0"
+  delta size=41B
+
+== TOP ROOTS (bytes/count) ==
+  root 21: 4B/1x -> 5B/1x [changed]
+  root 35: 198B/1x -> 238B/1x [changed]
+
+== ROOT 9 (UI records) ==
+  records: 33 -> 33; packedIndex(f501): 8 -> 8
+  (no record-level changes)
+
+== ROOT 35 ==
+  records: 1 -> 1
+  ADDED 1
+  + id=undefined name="" parent=- size=235B
+    f1 len=188 hex=0a140a0ce9bb98e8aea4e68890e5b0b1..
+      f1 len=20 hex=0a0ce9bb98e8aea4e68890e5b0b12001..
+        f1 str="默认成就"
+        f4 varint=1
+        f501 str="\n"
+      f1 len=26 hex=0a12e9bb98e8aea4e69e81e887b4e688..
+        f1 str="默认极致成就"
+        f4 varint=1
+        f501 str="\n"
+      f1 len=17 hex=0a09e4bda0e5a5bdefbc812001aa1f01..
+        f1 str="你好！"
+        f4 varint=1
+        f501 len=1 hex=0f
+      f1 len=14 hex=0a06e585a8e5b1802001aa1f010f
+        f1 str="全局"
+        f4 varint=1
+        f501 len=1 hex=0f
+      f1 len=26 hex=0a12e5889de5a78be789a9e4bbb6e998..
+        f1 str="初始物件阵营"
+        f4 varint=1
+        f501 len=1 hex=11
+      f1 len=26 hex=0a12e5889de5a78be78ea9e5aeb6e998..
+        f1 str="初始玩家阵营"
+        f4 varint=1
+        f501 len=1 hex=11
+      f1 len=26 hex=0a12e5889de5a78be980a0e789a9e998..
+        f1 str="初始造物阵营"
+        f4 varint=1
+        f501 len=1 hex=11
+      f1 len=15 hex=0a0750524f42452d302001aa1f0102
+        f1 str="PROBE-0"
+        f4 varint=1
+        f501 len=1 hex=02
+      f2 varint=2
+    f2 len=42 hex=0a260a0e7161785f746578745f68656c..
+      f1 len=38 hex=0a0e7161785f746578745f68656c6c6f..
+        f1 str="qax_text_hello"
+        f2 varint=1
+        f3 len=18 hex=0802120e514158e69cace59cb0e58c96..
+          f1 varint=2
+          f2 str="QAX本地化OK"
+      f2 varint=2
+  REMOVED 1
+  - key=undefined size=195B
+
+== SUMMARY ==
+  diff=true rootChanges=2 root9(+/0 -/0 ~/0)

@@ -1,0 +1,3516 @@
+{
+  "gilPath": ".scratch/qax-global-vars/1073741852-before.gil",
+  "fileBytes": 445133,
+  "payloadBytes": 445109,
+  "topLevelRoots": [
+    {
+      "field": 2,
+      "byteLength": 17,
+      "payloadOffset": 8
+    },
+    {
+      "field": 3,
+      "byteLength": 0,
+      "payloadOffset": 27
+    },
+    {
+      "field": 4,
+      "byteLength": 1189,
+      "payloadOffset": 30
+    },
+    {
+      "field": 5,
+      "byteLength": 3216,
+      "payloadOffset": 1222
+    },
+    {
+      "field": 6,
+      "byteLength": 1584,
+      "payloadOffset": 4441
+    },
+    {
+      "field": 7,
+      "byteLength": 3642,
+      "payloadOffset": 6028
+    },
+    {
+      "field": 8,
+      "byteLength": 0,
+      "payloadOffset": 9672
+    },
+    {
+      "field": 9,
+      "byteLength": 11975,
+      "payloadOffset": 9675
+    },
+    {
+      "field": 10,
+      "byteLength": 2863,
+      "payloadOffset": 21653
+    },
+    {
+      "field": 11,
+      "byteLength": 348,
+      "payloadOffset": 24519
+    },
+    {
+      "field": 12,
+      "byteLength": 0,
+      "payloadOffset": 24869
+    },
+    {
+      "field": 14,
+      "byteLength": 78,
+      "payloadOffset": 24871
+    },
+    {
+      "field": 15,
+      "byteLength": 8336,
+      "payloadOffset": 24952
+    },
+    {
+      "field": 16,
+      "byteLength": 0,
+      "payloadOffset": 33291
+    },
+    {
+      "field": 17,
+      "byteLength": 0,
+      "payloadOffset": 33294
+    },
+    {
+      "field": 18,
+      "byteLength": 83,
+      "payloadOffset": 33297
+    },
+    {
+      "field": 19,
+      "byteLength": 0,
+      "payloadOffset": 33383
+    },
+    {
+      "field": 20,
+      "byteLength": 0,
+      "payloadOffset": 33386
+    },
+    {
+      "field": 21,
+      "byteLength": 4,
+      "payloadOffset": 33389
+    },
+    {
+      "field": 22,
+      "byteLength": 0,
+      "payloadOffset": 33396
+    },
+    {
+      "field": 23,
+      "byteLength": 7,
+      "payloadOffset": 33399
+    },
+    {
+      "field": 25,
+      "byteLength": 131,
+      "payloadOffset": 33410
+    },
+    {
+      "field": 27,
+      "byteLength": 0,
+      "payloadOffset": 33544
+    },
+    {
+      "field": 29,
+      "byteLength": 55,
+      "payloadOffset": 33547
+    },
+    {
+      "field": 30,
+      "byteLength": 0,
+      "payloadOffset": 33605
+    },
+    {
+      "field": 31,
+      "byteLength": 0,
+      "payloadOffset": 33608
+    },
+    {
+      "field": 32,
+      "byteLength": 0,
+      "payloadOffset": 33611
+    },
+    {
+      "field": 33,
+      "byteLength": 0,
+      "payloadOffset": 33614
+    },
+    {
+      "field": 35,
+      "byteLength": 198,
+      "payloadOffset": 33618
+    },
+    {
+      "field": 36,
+      "byteLength": 62,
+      "payloadOffset": 33819
+    },
+    {
+      "field": 37,
+      "byteLength": 0,
+      "payloadOffset": 33884
+    },
+    {
+      "field": 38,
+      "byteLength": 4,
+      "payloadOffset": 33887
+    },
+    {
+      "field": 43,
+      "byteLength": 5,
+      "payloadOffset": 33910
+    },
+    {
+      "field": 44,
+      "byteLength": 0,
+      "payloadOffset": 33918
+    },
+    {
+      "field": 45,
+      "byteLength": 0,
+      "payloadOffset": 33921
+    },
+    {
+      "field": 46,
+      "byteLength": 110,
+      "payloadOffset": 33924
+    },
+    {
+      "field": 48,
+      "byteLength": 0,
+      "payloadOffset": 34037
+    },
+    {
+      "field": 49,
+      "byteLength": 0,
+      "payloadOffset": 34040
+    },
+    {
+      "field": 50,
+      "byteLength": 411064,
+      "payloadOffset": 34045
+    }
+  ],
+  "root4": [
+    {
+      "path": "4.1[0]",
+      "payloadOffset": 33,
+      "byteLength": 205,
+      "prefabId": 1086324737,
+      "basePrefabId": 1000000,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 34,
+          "varint": 1086324737
+        },
+        {
+          "field": 2,
+          "wire": 0,
+          "offsetGlobal": 40,
+          "varint": 1000000
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 45,
+          "size": 18,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 46,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 49,
+              "size": 14,
+              "text": "\n\f默认模版"
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 65,
+          "size": 22,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 66,
+              "varint": 3
+            },
+            {
+              "field": 12,
+              "wire": 2,
+              "offsetGlobal": 69,
+              "size": 18,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 2,
+                  "offsetGlobal": 71,
+                  "size": 8
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 80,
+                  "varint": 1090519041
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 86,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 89,
+          "size": 12,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 90,
+              "varint": 110
+            },
+            {
+              "field": 92,
+              "wire": 2,
+              "offsetGlobal": 94,
+              "size": 7,
+              "nested": [
+                {
+                  "field": 2,
+                  "wire": 0,
+                  "offsetGlobal": 95,
+                  "varint": 15
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 97,
+                  "varint": 1
+                },
+                {
+                  "field": 502,
+                  "wire": 0,
+                  "offsetGlobal": 100,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 103,
+          "size": 27,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 104,
+              "varint": 5
+            },
+            {
+              "field": 14,
+              "wire": 2,
+              "offsetGlobal": 107,
+              "size": 23,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 108,
+                  "varint": 1601
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 111
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 116
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 121,
+                  "varint": 1
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 123,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 125,
+                  "varint": 10
+                },
+                {
+                  "field": 7,
+                  "wire": 0,
+                  "offsetGlobal": 127,
+                  "varint": 10
+                },
+                {
+                  "field": 9,
+                  "wire": 0,
+                  "offsetGlobal": 129,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 132,
+          "size": 11,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 133,
+              "varint": 13
+            },
+            {
+              "field": 22,
+              "wire": 2,
+              "offsetGlobal": 137,
+              "size": 6,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 138,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 145,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 146,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 150,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 152,
+          "size": 37,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 153,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 156,
+              "size": 33,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 158,
+                  "size": 5
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 165,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 167,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 184,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 191,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 192,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 195,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 197,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 198,
+              "varint": 6
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 202,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 204,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 205,
+              "varint": 15
+            },
+            {
+              "field": 25,
+              "wire": 2,
+              "offsetGlobal": 209,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 210,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 213,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 214,
+              "varint": 40
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 216,
+              "varint": 1
+            },
+            {
+              "field": 51,
+              "wire": 2,
+              "offsetGlobal": 220,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 222,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 223,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 225,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 228,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 230,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 231,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 233,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 236,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 10,
+          "wire": 0,
+          "offsetGlobal": 237,
+          "varint": 1
+        }
+      ]
+    },
+    {
+      "path": "4.1[1]",
+      "payloadOffset": 241,
+      "byteLength": 978,
+      "prefabId": 1090519041,
+      "basePrefabId": 1000001,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 242,
+          "varint": 1090519041
+        },
+        {
+          "field": 2,
+          "wire": 0,
+          "offsetGlobal": 248,
+          "varint": 1000001
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 253,
+          "size": 32,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 254,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 257,
+              "size": 28,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 259,
+                  "size": 26,
+                  "text": "默认模版(角色编辑)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 287,
+          "size": 11,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 288,
+              "varint": 13
+            },
+            {
+              "field": 22,
+              "wire": 2,
+              "offsetGlobal": 292,
+              "size": 6,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 293,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 300,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 301,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 305,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 307,
+          "size": 37,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 308,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 311,
+              "size": 33,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 313,
+                  "size": 5
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 320,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 322,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 339,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 346,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 347,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 350,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 352,
+          "size": 8,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 353,
+              "varint": 5
+            },
+            {
+              "field": 15,
+              "wire": 2,
+              "offsetGlobal": 356,
+              "size": 4,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 357,
+                  "varint": 1
+                },
+                {
+                  "field": 2,
+                  "wire": 0,
+                  "offsetGlobal": 359,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 362,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 363,
+              "varint": 6
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 367,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 369,
+          "size": 69,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 370,
+              "varint": 7
+            },
+            {
+              "field": 17,
+              "wire": 2,
+              "offsetGlobal": 374,
+              "size": 64,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 5,
+                  "offsetGlobal": 375
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 380
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 385
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 390,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 2,
+                  "offsetGlobal": 393,
+                  "size": 5
+                },
+                {
+                  "field": 8,
+                  "wire": 5,
+                  "offsetGlobal": 399
+                },
+                {
+                  "field": 9,
+                  "wire": 5,
+                  "offsetGlobal": 404
+                },
+                {
+                  "field": 10,
+                  "wire": 5,
+                  "offsetGlobal": 409
+                },
+                {
+                  "field": 11,
+                  "wire": 5,
+                  "offsetGlobal": 414
+                },
+                {
+                  "field": 12,
+                  "wire": 5,
+                  "offsetGlobal": 419
+                },
+                {
+                  "field": 13,
+                  "wire": 5,
+                  "offsetGlobal": 424
+                },
+                {
+                  "field": 14,
+                  "wire": 5,
+                  "offsetGlobal": 429
+                },
+                {
+                  "field": 15,
+                  "wire": 5,
+                  "offsetGlobal": 434
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 441,
+          "size": 609,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 442,
+              "varint": 11
+            },
+            {
+              "field": 21,
+              "wire": 2,
+              "offsetGlobal": 447,
+              "size": 603,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 449,
+                  "size": 40
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 491,
+                  "size": 34
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 527,
+                  "size": 34
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 563,
+                  "size": 42
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 607,
+                  "size": 42
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 651,
+                  "size": 81
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 734,
+                  "size": 55
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 791,
+                  "size": 61
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 854,
+                  "size": 44
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 900,
+                  "size": 44
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 946,
+                  "size": 54
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1002,
+                  "size": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1052,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1053,
+              "varint": 17
+            },
+            {
+              "field": 27,
+              "wire": 2,
+              "offsetGlobal": 1057,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1059,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1060,
+              "varint": 19
+            },
+            {
+              "field": 29,
+              "wire": 2,
+              "offsetGlobal": 1064,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 1065,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1068,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1069,
+              "varint": 22
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1071,
+              "varint": 1
+            },
+            {
+              "field": 33,
+              "wire": 2,
+              "offsetGlobal": 1075,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1077,
+          "size": 88,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1078,
+              "varint": 18
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1080,
+              "varint": 1
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 1084,
+              "size": 81,
+              "nested": [
+                {
+                  "field": 9,
+                  "wire": 2,
+                  "offsetGlobal": 1086,
+                  "size": 37
+                },
+                {
+                  "field": 10,
+                  "wire": 2,
+                  "offsetGlobal": 1125,
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1167,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1168,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1170,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1173,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1175,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1176,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1178,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1181,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1183,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1184,
+              "varint": 6
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1186,
+              "varint": 1
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 1190,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1192,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1193,
+              "varint": 14
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1195,
+              "varint": 1
+            },
+            {
+              "field": 24,
+              "wire": 2,
+              "offsetGlobal": 1199,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1201,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1202,
+              "varint": 21
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1204,
+              "varint": 1
+            },
+            {
+              "field": 32,
+              "wire": 2,
+              "offsetGlobal": 1208,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 2,
+          "offsetGlobal": 1210,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1211,
+              "varint": 32
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1213,
+              "varint": 1
+            },
+            {
+              "field": 43,
+              "wire": 2,
+              "offsetGlobal": 1217,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 10,
+          "wire": 0,
+          "offsetGlobal": 1218,
+          "varint": 1
+        }
+      ]
+    }
+  ],
+  "root5AllIds": [
+    {
+      "path": "5.1[0]",
+      "payloadOffset": 1225,
+      "byteLength": 230,
+      "id": 1094713345,
+      "defRef": 10003004
+    },
+    {
+      "path": "5.1[1]",
+      "payloadOffset": 1458,
+      "byteLength": 218,
+      "id": 1086324737,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[2]",
+      "payloadOffset": 1679,
+      "byteLength": 991,
+      "id": 1090519041,
+      "defRef": 1090519041
+    },
+    {
+      "path": "5.1[3]",
+      "payloadOffset": 2673,
+      "byteLength": 218,
+      "id": 1086324738,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[4]",
+      "payloadOffset": 2894,
+      "byteLength": 218,
+      "id": 1086324739,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[5]",
+      "payloadOffset": 3115,
+      "byteLength": 218,
+      "id": 1086324740,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[6]",
+      "payloadOffset": 3336,
+      "byteLength": 218,
+      "id": 1086324741,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[7]",
+      "payloadOffset": 3557,
+      "byteLength": 218,
+      "id": 1086324742,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[8]",
+      "payloadOffset": 3778,
+      "byteLength": 218,
+      "id": 1086324743,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[9]",
+      "payloadOffset": 3999,
+      "byteLength": 218,
+      "id": 1086324744,
+      "defRef": 1086324737
+    },
+    {
+      "path": "5.1[10]",
+      "payloadOffset": 4220,
+      "byteLength": 218,
+      "id": 1086324745,
+      "defRef": 1086324737
+    }
+  ],
+  "root5Details": [
+    {
+      "path": "5.1[0]",
+      "payloadOffset": 1225,
+      "byteLength": 230,
+      "id": 1094713345,
+      "defRef": 10003004,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 1226,
+          "varint": 1094713345
+        },
+        {
+          "field": 2,
+          "wire": 2,
+          "offsetGlobal": 1233,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1234,
+              "varint": 10003004
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1239,
+              "varint": 1
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1242,
+          "size": 18,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1243,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1246,
+              "size": 14,
+              "text": "\n\f关卡实体"
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1262,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1263,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 1267,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1269,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1270,
+              "varint": 19
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 1274,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1276,
+          "size": 32,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1277,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1280,
+              "size": 28,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1282,
+                  "size": 0
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 1284,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 1286,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 1303,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1310,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1311,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1314,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1316,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1317,
+              "varint": 4
+            },
+            {
+              "field": 14,
+              "wire": 2,
+              "offsetGlobal": 1320,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 1321,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1324,
+          "size": 69,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1325,
+              "varint": 7
+            },
+            {
+              "field": 17,
+              "wire": 2,
+              "offsetGlobal": 1329,
+              "size": 64,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 5,
+                  "offsetGlobal": 1330
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 1335
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 1340
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 1345,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 2,
+                  "offsetGlobal": 1348,
+                  "size": 5
+                },
+                {
+                  "field": 8,
+                  "wire": 5,
+                  "offsetGlobal": 1354
+                },
+                {
+                  "field": 9,
+                  "wire": 5,
+                  "offsetGlobal": 1359
+                },
+                {
+                  "field": 10,
+                  "wire": 5,
+                  "offsetGlobal": 1364
+                },
+                {
+                  "field": 11,
+                  "wire": 5,
+                  "offsetGlobal": 1369
+                },
+                {
+                  "field": 12,
+                  "wire": 5,
+                  "offsetGlobal": 1374
+                },
+                {
+                  "field": 13,
+                  "wire": 5,
+                  "offsetGlobal": 1379
+                },
+                {
+                  "field": 14,
+                  "wire": 5,
+                  "offsetGlobal": 1384
+                },
+                {
+                  "field": 15,
+                  "wire": 5,
+                  "offsetGlobal": 1389
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1395,
+          "size": 47,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1396,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1398,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1401,
+              "size": 41,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1403,
+                  "size": 39
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1444,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1445,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1447,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1450,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 0,
+          "offsetGlobal": 1451,
+          "varint": 10003004
+        }
+      ]
+    },
+    {
+      "path": "5.1[1]",
+      "payloadOffset": 1458,
+      "byteLength": 218,
+      "id": 1086324737,
+      "defRef": 1086324737,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 1459,
+          "varint": 1086324737
+        },
+        {
+          "field": 2,
+          "wire": 2,
+          "offsetGlobal": 1466,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1467,
+              "varint": 1086324737
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1474,
+          "size": 18,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1475,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1478,
+              "size": 14,
+              "text": "\n\f默认模版"
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1494,
+          "size": 22,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1495,
+              "varint": 3
+            },
+            {
+              "field": 12,
+              "wire": 2,
+              "offsetGlobal": 1498,
+              "size": 18,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 2,
+                  "offsetGlobal": 1500,
+                  "size": 8
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 1509,
+                  "varint": 1090519041
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 1515,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1518,
+          "size": 12,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1519,
+              "varint": 110
+            },
+            {
+              "field": 92,
+              "wire": 2,
+              "offsetGlobal": 1523,
+              "size": 7,
+              "nested": [
+                {
+                  "field": 2,
+                  "wire": 0,
+                  "offsetGlobal": 1524,
+                  "varint": 15
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 1526,
+                  "varint": 1
+                },
+                {
+                  "field": 502,
+                  "wire": 0,
+                  "offsetGlobal": 1529,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1532,
+          "size": 27,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1533,
+              "varint": 5
+            },
+            {
+              "field": 14,
+              "wire": 2,
+              "offsetGlobal": 1536,
+              "size": 23,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 1537,
+                  "varint": 1601
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 1540
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 1545
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 1550,
+                  "varint": 1
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 1552,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 1554,
+                  "varint": 10
+                },
+                {
+                  "field": 7,
+                  "wire": 0,
+                  "offsetGlobal": 1556,
+                  "varint": 10
+                },
+                {
+                  "field": 9,
+                  "wire": 0,
+                  "offsetGlobal": 1558,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1561,
+          "size": 11,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1562,
+              "varint": 13
+            },
+            {
+              "field": 22,
+              "wire": 2,
+              "offsetGlobal": 1566,
+              "size": 6,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 1567,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1574,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1575,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 1579,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1581,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1582,
+              "varint": 19
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 1586,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1588,
+          "size": 37,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1589,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1592,
+              "size": 33,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1594,
+                  "size": 5
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 1601,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 1603,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 1620,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1627,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1628,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1631,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1633,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1634,
+              "varint": 6
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 1638,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1640,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1641,
+              "varint": 15
+            },
+            {
+              "field": 25,
+              "wire": 2,
+              "offsetGlobal": 1645,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 1646,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1649,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1650,
+              "varint": 40
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1652,
+              "varint": 1
+            },
+            {
+              "field": 51,
+              "wire": 2,
+              "offsetGlobal": 1656,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1658,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1659,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1661,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1664,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 1666,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1667,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 1669,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1672,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 0,
+          "offsetGlobal": 1673,
+          "varint": 1000000
+        }
+      ]
+    },
+    {
+      "path": "5.1[2]",
+      "payloadOffset": 1679,
+      "byteLength": 991,
+      "id": 1090519041,
+      "defRef": 1090519041,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 1680,
+          "varint": 1090519041
+        },
+        {
+          "field": 2,
+          "wire": 2,
+          "offsetGlobal": 1687,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1688,
+              "varint": 1090519041
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1695,
+          "size": 32,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1696,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1699,
+              "size": 28,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1701,
+                  "size": 26,
+                  "text": "默认模版(角色编辑)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1729,
+          "size": 11,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1730,
+              "varint": 13
+            },
+            {
+              "field": 22,
+              "wire": 2,
+              "offsetGlobal": 1734,
+              "size": 6,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 1735,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1742,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1743,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 1747,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 1749,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1750,
+              "varint": 19
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 1754,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1756,
+          "size": 37,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1757,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 1760,
+              "size": 33,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1762,
+                  "size": 5
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 1769,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 1771,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 1788,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1795,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1796,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 1799,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1801,
+          "size": 8,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1802,
+              "varint": 5
+            },
+            {
+              "field": 15,
+              "wire": 2,
+              "offsetGlobal": 1805,
+              "size": 4,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 1806,
+                  "varint": 1
+                },
+                {
+                  "field": 2,
+                  "wire": 0,
+                  "offsetGlobal": 1808,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1811,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1812,
+              "varint": 6
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 1816,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1818,
+          "size": 69,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1819,
+              "varint": 7
+            },
+            {
+              "field": 17,
+              "wire": 2,
+              "offsetGlobal": 1823,
+              "size": 64,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 5,
+                  "offsetGlobal": 1824
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 1829
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 1834
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 1839,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 2,
+                  "offsetGlobal": 1842,
+                  "size": 5
+                },
+                {
+                  "field": 8,
+                  "wire": 5,
+                  "offsetGlobal": 1848
+                },
+                {
+                  "field": 9,
+                  "wire": 5,
+                  "offsetGlobal": 1853
+                },
+                {
+                  "field": 10,
+                  "wire": 5,
+                  "offsetGlobal": 1858
+                },
+                {
+                  "field": 11,
+                  "wire": 5,
+                  "offsetGlobal": 1863
+                },
+                {
+                  "field": 12,
+                  "wire": 5,
+                  "offsetGlobal": 1868
+                },
+                {
+                  "field": 13,
+                  "wire": 5,
+                  "offsetGlobal": 1873
+                },
+                {
+                  "field": 14,
+                  "wire": 5,
+                  "offsetGlobal": 1878
+                },
+                {
+                  "field": 15,
+                  "wire": 5,
+                  "offsetGlobal": 1883
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 1890,
+          "size": 609,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 1891,
+              "varint": 11
+            },
+            {
+              "field": 21,
+              "wire": 2,
+              "offsetGlobal": 1896,
+              "size": 603,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1898,
+                  "size": 40
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1940,
+                  "size": 34
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 1976,
+                  "size": 34
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2012,
+                  "size": 42
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2056,
+                  "size": 42
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2100,
+                  "size": 81
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2183,
+                  "size": 55
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2240,
+                  "size": 61
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2303,
+                  "size": 44
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2349,
+                  "size": 44
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2395,
+                  "size": 54
+                },
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2451,
+                  "size": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2501,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2502,
+              "varint": 17
+            },
+            {
+              "field": 27,
+              "wire": 2,
+              "offsetGlobal": 2506,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2508,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2509,
+              "varint": 19
+            },
+            {
+              "field": 29,
+              "wire": 2,
+              "offsetGlobal": 2513,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 2514,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2517,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2518,
+              "varint": 22
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2520,
+              "varint": 1
+            },
+            {
+              "field": 33,
+              "wire": 2,
+              "offsetGlobal": 2524,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2526,
+          "size": 88,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2527,
+              "varint": 18
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2529,
+              "varint": 1
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 2533,
+              "size": 81,
+              "nested": [
+                {
+                  "field": 9,
+                  "wire": 2,
+                  "offsetGlobal": 2535,
+                  "size": 37
+                },
+                {
+                  "field": 10,
+                  "wire": 2,
+                  "offsetGlobal": 2574,
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2616,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2617,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2619,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 2622,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2624,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2625,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2627,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 2630,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2632,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2633,
+              "varint": 6
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2635,
+              "varint": 1
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 2639,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2641,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2642,
+              "varint": 14
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2644,
+              "varint": 1
+            },
+            {
+              "field": 24,
+              "wire": 2,
+              "offsetGlobal": 2648,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2650,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2651,
+              "varint": 21
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2653,
+              "varint": 1
+            },
+            {
+              "field": 32,
+              "wire": 2,
+              "offsetGlobal": 2657,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2659,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2660,
+              "varint": 32
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2662,
+              "varint": 1
+            },
+            {
+              "field": 43,
+              "wire": 2,
+              "offsetGlobal": 2666,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 0,
+          "offsetGlobal": 2667,
+          "varint": 1000001
+        }
+      ]
+    },
+    {
+      "path": "5.1[3]",
+      "payloadOffset": 2673,
+      "byteLength": 218,
+      "id": 1086324738,
+      "defRef": 1086324737,
+      "fields": [
+        {
+          "field": 1,
+          "wire": 0,
+          "offsetGlobal": 2674,
+          "varint": 1086324738
+        },
+        {
+          "field": 2,
+          "wire": 2,
+          "offsetGlobal": 2681,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2682,
+              "varint": 1086324737
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2689,
+          "size": 18,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2690,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 2693,
+              "size": 14,
+              "text": "\n\f默认模版"
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2709,
+          "size": 22,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2710,
+              "varint": 3
+            },
+            {
+              "field": 12,
+              "wire": 2,
+              "offsetGlobal": 2713,
+              "size": 18,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 2,
+                  "offsetGlobal": 2715,
+                  "size": 8
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 2724,
+                  "varint": 1090519041
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 2730,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2733,
+          "size": 12,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2734,
+              "varint": 110
+            },
+            {
+              "field": 92,
+              "wire": 2,
+              "offsetGlobal": 2738,
+              "size": 7,
+              "nested": [
+                {
+                  "field": 2,
+                  "wire": 0,
+                  "offsetGlobal": 2739,
+                  "varint": 15
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 2741,
+                  "varint": 1
+                },
+                {
+                  "field": 502,
+                  "wire": 0,
+                  "offsetGlobal": 2744,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2747,
+          "size": 27,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2748,
+              "varint": 5
+            },
+            {
+              "field": 14,
+              "wire": 2,
+              "offsetGlobal": 2751,
+              "size": 23,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 2752,
+                  "varint": 1601
+                },
+                {
+                  "field": 2,
+                  "wire": 5,
+                  "offsetGlobal": 2755
+                },
+                {
+                  "field": 3,
+                  "wire": 5,
+                  "offsetGlobal": 2760
+                },
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 2765,
+                  "varint": 1
+                },
+                {
+                  "field": 5,
+                  "wire": 0,
+                  "offsetGlobal": 2767,
+                  "varint": 1
+                },
+                {
+                  "field": 6,
+                  "wire": 0,
+                  "offsetGlobal": 2769,
+                  "varint": 10
+                },
+                {
+                  "field": 7,
+                  "wire": 0,
+                  "offsetGlobal": 2771,
+                  "varint": 10
+                },
+                {
+                  "field": 9,
+                  "wire": 0,
+                  "offsetGlobal": 2773,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2776,
+          "size": 11,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2777,
+              "varint": 13
+            },
+            {
+              "field": 22,
+              "wire": 2,
+              "offsetGlobal": 2781,
+              "size": 6,
+              "nested": [
+                {
+                  "field": 4,
+                  "wire": 0,
+                  "offsetGlobal": 2782,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2789,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2790,
+              "varint": 111
+            },
+            {
+              "field": 93,
+              "wire": 2,
+              "offsetGlobal": 2794,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 5,
+          "wire": 2,
+          "offsetGlobal": 2796,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2797,
+              "varint": 19
+            },
+            {
+              "field": 28,
+              "wire": 2,
+              "offsetGlobal": 2801,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2803,
+          "size": 37,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2804,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 2807,
+              "size": 33,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 2,
+                  "offsetGlobal": 2809,
+                  "size": 5
+                },
+                {
+                  "field": 2,
+                  "wire": 2,
+                  "offsetGlobal": 2816,
+                  "size": 0
+                },
+                {
+                  "field": 3,
+                  "wire": 2,
+                  "offsetGlobal": 2818,
+                  "size": 15
+                },
+                {
+                  "field": 501,
+                  "wire": 0,
+                  "offsetGlobal": 2835,
+                  "varint": -1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2842,
+          "size": 4,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2843,
+              "varint": 3
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 2846,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2848,
+          "size": 5,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2849,
+              "varint": 6
+            },
+            {
+              "field": 16,
+              "wire": 2,
+              "offsetGlobal": 2853,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 6,
+          "wire": 2,
+          "offsetGlobal": 2855,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2856,
+              "varint": 15
+            },
+            {
+              "field": 25,
+              "wire": 2,
+              "offsetGlobal": 2860,
+              "size": 2,
+              "nested": [
+                {
+                  "field": 1,
+                  "wire": 0,
+                  "offsetGlobal": 2861,
+                  "varint": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2864,
+          "size": 7,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2865,
+              "varint": 40
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2867,
+              "varint": 1
+            },
+            {
+              "field": 51,
+              "wire": 2,
+              "offsetGlobal": 2871,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2873,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2874,
+              "varint": 1
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2876,
+              "varint": 1
+            },
+            {
+              "field": 11,
+              "wire": 2,
+              "offsetGlobal": 2879,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 7,
+          "wire": 2,
+          "offsetGlobal": 2881,
+          "size": 6,
+          "nested": [
+            {
+              "field": 1,
+              "wire": 0,
+              "offsetGlobal": 2882,
+              "varint": 3
+            },
+            {
+              "field": 2,
+              "wire": 0,
+              "offsetGlobal": 2884,
+              "varint": 1
+            },
+            {
+              "field": 13,
+              "wire": 2,
+              "offsetGlobal": 2887,
+              "size": 0
+            }
+          ]
+        },
+        {
+          "field": 8,
+          "wire": 0,
+          "offsetGlobal": 2888,
+          "varint": 1000000
+        }
+      ]
+    }
+  ],
+  "playerDefContainer": [
+    {
+      "path": "4.1.8.11",
+      "field": 11,
+      "byteLength": 0,
+      "payloadOffset": 228
+    }
+  ],
+  "characterDefContainer": [
+    {
+      "path": "4.1.8.11",
+      "field": 11,
+      "byteLength": 0,
+      "payloadOffset": 1173
+    }
+  ],
+  "playerInstanceContainers": [
+    {
+      "id": 1086324737,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 1664
+        }
+      ]
+    },
+    {
+      "id": 1086324738,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 2879
+        }
+      ]
+    },
+    {
+      "id": 1086324739,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 3100
+        }
+      ]
+    },
+    {
+      "id": 1086324740,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 3321
+        }
+      ]
+    },
+    {
+      "id": 1086324741,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 3542
+        }
+      ]
+    },
+    {
+      "id": 1086324742,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 3763
+        }
+      ]
+    },
+    {
+      "id": 1086324743,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 3984
+        }
+      ]
+    },
+    {
+      "id": 1086324744,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 4205
+        }
+      ]
+    },
+    {
+      "id": 1086324745,
+      "defRef": 1086324737,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 4426
+        }
+      ]
+    }
+  ],
+  "characterInstanceContainers": [
+    {
+      "id": 1090519041,
+      "defRef": 1090519041,
+      "containers": [
+        {
+          "path": "5.1.7.11",
+          "field": 11,
+          "byteLength": 0,
+          "payloadOffset": 2622
+        }
+      ]
+    }
+  ]
+}

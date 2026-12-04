@@ -1,0 +1,378 @@
+{
+  "gilPath": "evidence/2026-12-04-qax-global-vars/candidate-1073741852-global-vars.gil",
+  "payloadBytes": 445613,
+  "root4Count": 2,
+  "root4": [
+    {
+      "prefabId": 1086324737,
+      "basePrefabId": 1000000,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "prefabId": 1090519041,
+      "basePrefabId": 1000001,
+      "variables": [
+        {
+          "name": "qax_avatar_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 9
+        }
+      ]
+    }
+  ],
+  "root5Count": 11,
+  "root5": [
+    {
+      "id": 1094713345,
+      "defRef": 10003004,
+      "variables": [
+        {
+          "name": "qax_level_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 42
+        }
+      ]
+    },
+    {
+      "id": 1086324737,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1090519041,
+      "defRef": 1090519041,
+      "variables": [
+        {
+          "name": "qax_avatar_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 9
+        }
+      ]
+    },
+    {
+      "id": 1086324738,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324739,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324740,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324741,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324742,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324743,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324744,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": 1086324745,
+      "defRef": 1086324737,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    }
+  ],
+  "playerTemplate": {
+    "id": 1086324737,
+    "def": {
+      "prefabId": 1086324737,
+      "basePrefabId": 1000000,
+      "variables": [
+        {
+          "name": "qax_player_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 7
+        }
+      ]
+    },
+    "instances": [
+      {
+        "id": 1086324737,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324738,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324739,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324740,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324741,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324742,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324743,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324744,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      },
+      {
+        "id": 1086324745,
+        "defRef": 1086324737,
+        "variables": [
+          {
+            "name": "qax_player_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 7
+          }
+        ]
+      }
+    ]
+  },
+  "characterTemplate": {
+    "id": 1090519041,
+    "def": {
+      "prefabId": 1090519041,
+      "basePrefabId": 1000001,
+      "variables": [
+        {
+          "name": "qax_avatar_var",
+          "type": "int",
+          "typeCode": 3,
+          "value": 9
+        }
+      ]
+    },
+    "instances": [
+      {
+        "id": 1090519041,
+        "defRef": 1090519041,
+        "variables": [
+          {
+            "name": "qax_avatar_var",
+            "type": "int",
+            "typeCode": 3,
+            "value": 9
+          }
+        ]
+      }
+    ]
+  },
+  "textHits": [
+    {
+      "text": "默认模版",
+      "offset": 51
+    },
+    {
+      "text": "默认模版",
+      "offset": 301
+    },
+    {
+      "text": "默认模版",
+      "offset": 1564
+    },
+    {
+      "text": "默认模版",
+      "offset": 1827
+    },
+    {
+      "text": "默认模版",
+      "offset": 2863
+    },
+    {
+      "text": "默认模版",
+      "offset": 3126
+    },
+    {
+      "text": "默认模版",
+      "offset": 3389
+    },
+    {
+      "text": "默认模版",
+      "offset": 3652
+    },
+    {
+      "text": "默认模版",
+      "offset": 3915
+    },
+    {
+      "text": "默认模版",
+      "offset": 4178
+    },
+    {
+      "text": "默认模版",
+      "offset": 4441
+    },
+    {
+      "text": "默认模版",
+      "offset": 4704
+    },
+    {
+      "text": "角色编辑",
+      "offset": 314
+    },
+    {
+      "text": "角色编辑",
+      "offset": 1840
+    }
+  ]
+}

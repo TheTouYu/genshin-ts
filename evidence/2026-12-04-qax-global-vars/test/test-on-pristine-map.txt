@@ -1,0 +1,32 @@
+{
+  "sourceGilPath": ".scratch/qax-global-vars/1073741852-before.gil",
+  "sourceSha256": "d2c591266eff7cf6cb58fc38dbea51f76bf69e829b46370868c937b24b8a09ad",
+  "playerPrefabId": 1086324737,
+  "characterPrefabId": 1090519041,
+  "alreadyDeclaredInSource": {
+    "playerDef": false,
+    "playerInstances": false,
+    "characterDef": false,
+    "characterInstances": false
+  },
+  "playerSynchronizedInstances": 9,
+  "characterSynchronizedInstances": 1,
+  "playerInstanceIds": [
+    1086324737,
+    1086324738,
+    1086324739,
+    1086324740,
+    1086324741,
+    1086324742,
+    1086324743,
+    1086324744,
+    1086324745
+  ],
+  "characterInstanceIds": [
+    1090519041
+  ],
+  "playerVar": 7,
+  "characterVar": 9,
+  "idempotent": true,
+  "sourceUnmodified": true
+}

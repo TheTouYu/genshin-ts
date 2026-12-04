@@ -1,0 +1,94 @@
+rec0: [qax-smoke] OnInit.enter ok=1
+rec1: [qax-smoke] OnInit.root ok=1 id=1 prefabIndex=1073742503 name=容器节点
+rec2: [qax-smoke] OnEnable.enter ok=1
+rec3: [qax-smoke] OnStart.enter ok=1
+rec4: [qax] module=bind op=child ok=1
+rec5: [qax-smoke] bind.child ok=1 id=2 prefabIndex=1073742504 name=probe_text
+rec6: [qax] module=bind op=find ok=1
+rec7: [qax-smoke] bind.find ok=1 id=2 prefabIndex=1073742504 name=probe_text
+rec8: [qax] module=bind op=param ok=1
+rec9: [qax-smoke] bind.param ok=1 v=1073742504
+rec10: [qax] module=bind op=by_prefab ok=1
+rec11: [qax-smoke] bind.by_prefab ok=1 id=2 prefabIndex=1073742504 name=probe_text
+rec12: [qax] module=bind op=runtime_id ok=1
+rec13: [qax-smoke] bind.runtime_id ok=1 v=2
+rec14: [qax] module=bind op=by_id ok=1
+rec15: [qax-smoke] bind.by_id ok=1 id=2 prefabIndex=1073742504 name=probe_text
+rec16: [qax] module=ui op=set_text ok=1
+rec17: [qax-smoke] ui.set_text ok=1
+rec18: [qax] module=ui op=get_text ok=1
+rec19: [qax-smoke] ui.get_text ok=1 v=QAX SMOKE
+rec20: [qax] module=ui op=set_visible ok=1 visible=true
+rec21: [qax-smoke] ui.set_visible ok=1
+rec22: [qax] module=ui op=set_active ok=1 active=true
+rec23: [qax-smoke] ui.set_active ok=1
+rec24: [qax] module=ui op=fill ok=0 err=control has no SetFillHorizontal (not an image control?)
+rec25: [qax-smoke] ui.fill.non-image ok=0 err=control has no SetFillHorizontal (not an image control?)
+rec26: [qax] module=tween op=play ok=1 duration=0.8 ease=OutBack
+rec27: [qax-smoke] tween.play ok=1 fontSize=40 ease=OutBack
+rec28: [qax] module=tween op=sequence ok=1
+rec29: [qax-smoke] tween.sequence ok=1
+rec30: [qax] module=tween op=play ok=1 duration=0.5 ease=InOutQuad
+rec31: [qax-smoke] tween.sequence.play ok=1
+rec32: [qax] module=input op=on_cursor ok=0 err=missing AddCursorEventListener method
+rec33: [qax-smoke] input.on_cursor ok=0 err=missing AddCursorEventListener method
+rec34: [qax] module=bind op=child ok=1
+rec35: [qax-smoke] bind.child.smoke_bar ok=1 id=3 prefabIndex=1073742505 name=smoke_bar
+rec36: [qax] module=ui op=set_visible ok=1 visible=true
+rec37: [qax-smoke] ui.set_visible.bar ok=1
+rec38: [qax] module=ui op=fill ok=1 mode=h amount=0.4
+rec39: [qax-smoke] ui.fill.image ok=1 err=nil
+rec40: [qax] module=tween op=play ok=1 duration=1.0 ease=OutQuad
+rec41: [qax-smoke] tween.fillAmount ok=1
+rec42: [qax] module=input op=on_key ok=1 event=KeyboardInteractKeyDown
+rec43: [qax-smoke] input.on_key ok=1 err=nil
+rec44: [qax] module=signal op=on_server ok=1 name=smoke_ping
+rec45: [qax-smoke] signal.on_server ok=1 err=nil
+rec46: [qax] module=signal op=send ok=1 name=smoke_ping params=1
+rec47: [qax-smoke] signal.send.unknown ok=1 err=nil
+rec48: [qax] module=audio op=play ok=1 id=0 instance=0
+rec49: [qax-smoke] audio.play(0) ok=1 inst=0 err=nil
+rec50: [qax-smoke] script.EnableUpdate ok=1 err=nil
+rec51: [qax] module=bind op=child ok=0 err=child not found: 开始按钮
+rec52: [qax] module=bind op=param ok=0 err=param missing: hud_start_button
+rec53: [default_import_file/lua/hud] 控件未命中 hud_start_button：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec54: [qax] module=bind op=child ok=0 err=child not found: 光标层
+rec55: [qax] module=bind op=param ok=0 err=param missing: hud_cursor_layer
+rec56: [default_import_file/lua/hud] 控件未命中 hud_cursor_layer：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec57: [qax] module=input op=on_key ok=1 event=KeyboardInteractKeyDown
+rec58: [qax] module=bind op=child ok=0 err=child not found: 波次横幅
+rec59: [qax] module=bind op=param ok=0 err=param missing: hud_wave_banner
+rec60: [default_import_file/lua/hud] 控件未命中 hud_wave_banner：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec61: [qax] module=bind op=child ok=0 err=child not found: 交互提示
+rec62: [qax] module=bind op=param ok=0 err=param missing: hud_hint_interact
+rec63: [default_import_file/lua/hud] 控件未命中 hud_hint_interact：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec64: [qax] module=bind op=child ok=0 err=child not found: 道具列表
+rec65: [qax] module=bind op=param ok=0 err=param missing: hud_inventory_grid
+rec66: [default_import_file/lua/hud] 控件未命中 hud_inventory_grid：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec67: [qax] module=bind op=child ok=0 err=child not found: 开始按钮
+rec68: [qax] module=bind op=param ok=0 err=param missing: hud_start_button
+rec69: [default_import_file/lua/hud] 控件未命中 hud_start_button：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec70: [qax] module=tween op=sequence ok=1
+rec71: [qax] module=bind op=child ok=0 err=child not found: 标题图
+rec72: [qax] module=bind op=param ok=0 err=param missing: hud_title_image
+rec73: [default_import_file/lua/hud] 控件未命中 hud_title_image：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec74: [qax] module=signal op=on_server ok=1 name=score_changed
+rec75: [qax-smoke] OnUpdate.first ok=1 dt=0.0
+rec76: [qax] module=bind op=child ok=0 err=child not found: 开场动效
+rec77: [qax] module=bind op=param ok=0 err=param missing: hud_intro_animation
+rec78: [default_import_file/lua/hud] 控件未命中 hud_intro_animation：检查编辑器控件名/层级，或在客户端脚本变量填入模板索引
+rec79: [qax-smoke] OnUpdate.60 ok=1 keyFired=false
+rec80: [qax-smoke] tween.sequence.callback ok=1
+rec81: [qax] module=ui op=set_text ok=1
+rec82: [qax-smoke] OnDisable.enter ok=1
+rec83: [qax] module=input op=clear ok=1 removed=1
+rec84: [qax-smoke] OnDestroy.enter ok=1
+rec85: [qax-smoke] OnDestroy.ticks ok=1 ticks=6798 keyFired=false
+rec86: [qax] module=input op=clear ok=1 removed=0
+rec87: [qax] module=tween op=cancel_all ok=1 killed=0
+rec88: [qax] module=signal op=clear ok=1
+rec89: [qax] module=audio op=stop_all ok=1 instances=1
+rec90: [qax] module=input op=clear ok=1 removed=1
+rec91: [qax] module=tween op=cancel_all ok=1 killed=0
+rec92: [qax] module=signal op=clear ok=1
+rec93: [qax] module=audio op=stop_all ok=1 instances=0

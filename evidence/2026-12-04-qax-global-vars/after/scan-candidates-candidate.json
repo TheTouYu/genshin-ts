@@ -1,0 +1,207 @@
+{
+  "gilPath": "evidence/2026-12-04-qax-global-vars/candidate-1073741852-global-vars.gil",
+  "count": 13,
+  "candidates": [
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "4.1.8.11.1",
+      "ownerPath": "4.1",
+      "ownerId": 1086324737,
+      "ownerBasePrefabId": 1000000,
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_avatar_var",
+      "typeCode": 3,
+      "path": "4.1.8.11.1",
+      "ownerPath": "4.1",
+      "ownerId": 1090519041,
+      "ownerBasePrefabId": 1000001,
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:9}"
+    },
+    {
+      "name": "qax_level_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:42}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_avatar_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:9}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    },
+    {
+      "name": "qax_player_var",
+      "typeCode": 3,
+      "path": "5.1.7.11.1",
+      "typeFields": [
+        1,
+        2,
+        13
+      ],
+      "valueFields": [
+        1,
+        2
+      ],
+      "initialValueWire": "1=varint:3, 2={1=varint:3, 2=bytes:}, 13={1=varint:7}"
+    }
+  ]
+}
