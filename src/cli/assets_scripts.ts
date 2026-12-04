@@ -16,17 +16,23 @@ import {
   parseScriptMounts,
   parseScriptRegistry,
   registerScriptInPayload,
+  setScriptVariablesInPayload,
   unmountScriptInPayload,
   removeScriptFromPayload,
   updateScriptInPayload,
   SCRIPT_PATH_PREFIX,
-  type ScriptRegistryEntry
+  type ScriptRegistryEntry,
+  type ScriptVariable
 } from './gil_scripts.js'
 
 const UTF8_BOM = '\uFEFF'
 
+type ScriptVariableArg = { name: string; prefabIndex: number }
+
 type Args = {
   command?: string
+  /** variables 子命令（list|set） */
+  variablesAction?: string
   gilPath?: string
   mapId?: number
   name?: string
@@ -41,6 +47,10 @@ type Args = {
   force?: boolean
   format?: string
   yes?: boolean
+  /** --var name=prefabIndex（可重复；客户端控件ID 脚本变量） */
+  variables?: ScriptVariableArg[]
+  /** variables set --clear：清空脚本变量 */
+  clear?: boolean
 }
 
 const USAGE = [
@@ -63,13 +73,22 @@ const USAGE = [
   '  --script <guid>     mount/unmount 的脚本 guid（须已在 f50 登记）',
   '  --output <file>     只写候选文件，不覆盖源',
   '  --write             备份后写回源 .gil 并同步 Temp',
-  '  --format <format>   text 或 json (list/register/update 摘要)'
+  '  --format <format>   text 或 json (list/register/update 摘要)',
+  '  --var <name>=<idx>  脚本变量（客户端控件ID → prefabIndex），可重复；register/variables set 用',
+  '',
+  '  variables list      列出脚本变量（f50 条目 f7/f8）',
+  '  variables set       替换脚本变量；--var 可重复，--clear 清空',
 ]
 
 function parseArgs(argv: readonly string[]): Args {
   const args: Args = {}
   args.command = argv[0]
-  for (let i = 1; i < argv.length; i++) {
+  let start = 1
+  if (args.command === 'variables') {
+    args.variablesAction = argv[1] ?? ''
+    start = 2
+  }
+  for (let i = start; i < argv.length; i++) {
     const arg = argv[i]
     const next = (): string => {
       const value = argv[++i]
@@ -115,6 +134,26 @@ function parseArgs(argv: readonly string[]): Args {
         break
       case '--yes':
         args.yes = true
+        break
+      case '--var': {
+        const raw = next()
+        const eq = raw.indexOf('=')
+        if (eq <= 0) throw new Error(`[error] --var expects <name>=<prefabIndex>, got: ${raw}`)
+        const varName = raw.slice(0, eq).trim()
+        const rawIndex = raw.slice(eq + 1).trim()
+        if (!varName) throw new Error(`[error] --var has an empty name: ${raw}`)
+        if (!/^[0-9]+$/.test(rawIndex)) {
+          throw new Error(`[error] --var ${varName}: prefabIndex must be a positive integer, got: ${rawIndex}`)
+        }
+        const prefabIndex = Number(rawIndex)
+        if (!Number.isSafeInteger(prefabIndex) || prefabIndex <= 0) {
+          throw new Error(`[error] --var ${varName}: prefabIndex out of range: ${rawIndex}`)
+        }
+        args.variables = [...(args.variables ?? []), { name: varName, prefabIndex }]
+        break
+      }
+      case '--clear':
+        args.clear = true
         break
       case '--help':
       case '-h':
@@ -196,7 +235,16 @@ async function execute(argv: readonly string[], projectConfig?: GstsConfig): Pro
   const log = (message: string): void => {
     if (!jsonMode) console.log(message)
   }
-  const knownCommands = ['list', 'register', 'update', 'remove', 'mounts', 'mount', 'unmount'] as const
+  const knownCommands = [
+    'list',
+    'register',
+    'update',
+    'remove',
+    'mounts',
+    'mount',
+    'unmount',
+    'variables'
+  ] as const
   if (!knownCommands.includes(args.command as (typeof knownCommands)[number])) {
     console.log(USAGE.join('\n'))
     if (!args.command) return
@@ -205,6 +253,138 @@ async function execute(argv: readonly string[], projectConfig?: GstsConfig): Pro
   const gilPath = resolveGilPath(args, projectConfig)
   const sourceBytes = new Uint8Array(fs.readFileSync(gilPath))
   const payload = sourceBytes.slice(20, sourceBytes.length - 4)
+
+  if (args.command === 'variables') {
+    const action = args.variablesAction
+    if (action === '--help' || action === '-h') {
+      console.log(USAGE.join('\n'))
+      return
+    }
+    if (action !== 'list' && action !== 'set') {
+      throw new Error('[error] variables requires a subcommand: list | set')
+    }
+    const entries = parseScriptRegistry(payload)
+    const locate = (entry: ScriptRegistryEntry): boolean =>
+      args.guid !== undefined ? entry.guid === args.guid : entry.name === args.name
+
+    if (action === 'list') {
+      const scoped =
+        args.guid !== undefined || args.name !== undefined ? entries.filter(locate) : entries
+      if (scoped.length === 0) {
+        throw new Error(`[error] script not found: ${args.guid ?? args.name}`)
+      }
+      const summary = {
+        schemaVersion: 1,
+        kind: 'gsts.assets-scripts-variables-list',
+        gilPath,
+        entries: scoped.map((entry) => ({
+          guid: entry.guid,
+          name: entry.name,
+          variables: entry.variables.map((variable) => ({
+            name: variable.name,
+            kind: variable.kind,
+            prefabIndex: variable.prefabIndex,
+            f7f8Duplicated: variable.fields.length === 0 ? 0 : 2
+          }))
+        }))
+      }
+      log(`gil=${gilPath}`)
+      log(`entries=${scoped.length}`)
+      for (const entry of scoped) {
+        log(`  guid=${entry.guid} name=${entry.name} variables=${entry.variables.length}`)
+        for (const variable of entry.variables) {
+          log(
+            `    var=${variable.name} kind=${variable.kind} prefabIndex=${variable.prefabIndex ?? 'null'}`
+          )
+        }
+      }
+      if (jsonMode) process.stdout.write(stableJson(summary))
+      return
+    }
+
+    // set
+    if (args.guid === undefined && !args.name) {
+      throw new Error('[error] variables set requires --name or --guid')
+    }
+    if (args.clear === true && (args.variables ?? []).length > 0) {
+      throw new Error('[error] variables set: --clear 与 --var 不能同时使用')
+    }
+    const variables = args.clear === true ? [] : (args.variables ?? [])
+    if (args.clear !== true && variables.length === 0) {
+      throw new Error('[error] variables set requires at least one --var <name>=<index> or --clear')
+    }
+    const result = setScriptVariablesInPayload(payload, {
+      ...(args.name !== undefined ? { name: args.name } : {}),
+      ...(args.guid !== undefined ? { guid: args.guid } : {}),
+      variables
+    })
+    const candidate = buildFile(result.payload, {
+      schema: readUint32BE(sourceBytes, 4),
+      headTag: readUint32BE(sourceBytes, 8),
+      fileType: readUint32BE(sourceBytes, 12),
+      tailTag: readUint32BE(sourceBytes, sourceBytes.length - 4)
+    })
+    const summary: Record<string, unknown> = {
+      schemaVersion: 1,
+      kind: 'gsts.assets-scripts-variables-set',
+      gilPath,
+      sourceSha256: sha256(sourceBytes),
+      candidateSha256: sha256(candidate),
+      entry: {
+        guid: result.entry.guid,
+        name: result.entry.name,
+        variables: result.entry.variables.map((variable: ScriptVariable) => ({
+          name: variable.name,
+          kind: variable.kind,
+          prefabIndex: variable.prefabIndex
+        }))
+      }
+    }
+    log(`gil=${gilPath}`)
+    log(`entry=guid:${result.entry.guid} name:${result.entry.name} variables:${result.entry.variables.length}`)
+    for (const variable of result.entry.variables) {
+      log(
+        `  var=${variable.name} kind=${variable.kind} prefabIndex=${variable.prefabIndex ?? 'null'}`
+      )
+    }
+    if (args.output) {
+      const absolute = path.resolve(args.output)
+      fs.mkdirSync(path.dirname(absolute), { recursive: true })
+      fs.writeFileSync(absolute, candidate)
+      summary.output = absolute
+      log(`output=${absolute}`)
+    } else if (args.write) {
+      const currentHash = sha256(new Uint8Array(fs.readFileSync(gilPath)))
+      if (currentHash !== summary.sourceSha256) {
+        throw new Error(
+          `[error] source changed during operation: expected ${summary.sourceSha256}, got ${currentHash}`
+        )
+      }
+      const backup = backupPath(gilPath)
+      fs.copyFileSync(gilPath, backup)
+      fs.writeFileSync(gilPath, candidate)
+      summary.backup = backup
+      summary.writePerformed = true
+      log(`backup=${backup}`)
+      log('writePerformed=true gil')
+      const mapId = args.mapId ?? projectConfig?.inject?.mapId
+      if (mapId !== undefined) {
+        const tempPath = syncGilToTemp(saveLevelDirOf(gilPath), `${mapId}.gil`)
+        if (tempPath) {
+          summary.tempSync = tempPath
+          log(`temp-sync=${tempPath}`)
+        }
+      } else {
+        log('temp-sync=skipped (no --map-id)')
+      }
+      log('editorOrGameValidation=not-performed; 编辑器需重开地图才会读到盘外写入')
+    } else {
+      summary.previewOnly = true
+      log('preview only; use --write to apply after backup, or --output for a candidate')
+    }
+    if (jsonMode) process.stdout.write(stableJson(summary))
+    return
+  }
 
   if (args.command === 'mounts') {
     const mounts = parseScriptMounts(payload)
@@ -352,16 +532,23 @@ async function execute(argv: readonly string[], projectConfig?: GstsConfig): Pro
         name: entry.name,
         filePath: entry.filePath,
         sourceHead: entry.source === null ? null : entry.source.slice(0, 80),
-        external: externalFileStatus(gilPath, entry)
+        external: externalFileStatus(gilPath, entry),
+        variables: entry.variables.map((variable) => ({
+          name: variable.name,
+          kind: variable.kind,
+          prefabIndex: variable.prefabIndex
+        }))
       }))
     }
     log(`gil=${gilPath}`)
     log(`registryEntries=${entries.length}`)
     for (const entry of entries) {
       const external = externalFileStatus(gilPath, entry)
+      const vars = entry.variables.map((variable) => variable.name).join(',')
       log(
         `  guid=${entry.guid} name=${entry.name} path=${entry.filePath}` +
-          ` external=${external.exists ? `${external.size}B` : 'MISSING'}`
+          ` external=${external.exists ? `${external.size}B` : 'MISSING'}` +
+          ` variables=${entry.variables.length > 0 ? vars : '-'}`
       )
     }
     if (jsonMode) process.stdout.write(stableJson(summary))
@@ -458,7 +645,8 @@ async function execute(argv: readonly string[], projectConfig?: GstsConfig): Pro
     name: args.name,
     filePath: args.scriptPath,
     source,
-    ...(args.guid !== undefined ? { guid: args.guid } : {})
+    ...(args.guid !== undefined ? { guid: args.guid } : {}),
+    ...(args.variables !== undefined ? { variables: args.variables } : {})
   })
   const candidate = buildFile(result.payload, {
     schema: readUint32BE(sourceBytes, 4),

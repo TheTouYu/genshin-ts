@@ -665,6 +665,58 @@ function insertRecordOnly(bytes: Uint8Array, record: Uint8Array, afterRecordId?:
   })
 }
 
+/** root9 顶层索引追加（只追加，不重排；编辑器按索引加载森林根） */
+function appendIndexEntries(bytes: Uint8Array, ids: readonly number[]): Uint8Array {
+  const top = parseWireMessage(bytes.subarray(20, bytes.length - 4))
+  if (!top) throw new Error('[error] malformed GIL payload')
+  const root9 = top.find((f) => f.number === 9 && f.wire === 2)
+  if (!root9) throw new Error('[error] root9 section missing')
+  const section = parseWireMessage(root9.value as Uint8Array)
+  if (!section) throw new Error('[error] invalid root 9 section')
+  const indexField = section.find((f) => f.number === 501 && f.wire === 2)
+  if (!indexField) throw new Error('[error] root9 顶层索引缺失')
+  const current = packedVarints(indexField.value as Uint8Array)
+  const additions = ids.filter((id) => !current.includes(id))
+  if (additions.length === 0) return bytes
+  indexField.value = encodePackedVarints([...current, ...additions])
+  root9.value = emitWireMessage(section)
+  return buildFile(emitWireMessage(top), {
+    schema: readUint32BE(bytes, 4),
+    headTag: readUint32BE(bytes, 8),
+    fileType: readUint32BE(bytes, 12),
+    tailTag: readUint32BE(bytes, bytes.length - 4)
+  })
+}
+
+/**
+ * 空挂载槽 f74 补成编辑器同款 `f74{ f501: 1 }`。
+ * 依据（2026-12-02 干净新图 1073741842，编辑器手工添加客户端控件容器的保存结果）：
+ * 容器节点必须有 f74 槽且 f501=1；CLI 原来 clear 成空 `f74{}`，编辑器保存会把节点整条丢掉。
+ */
+function ensureMountSlotMarker(record: Uint8Array): Uint8Array {
+  const fields = parseWireMessage(record)
+  if (!fields) return record
+  let changed = false
+  for (const field of fields) {
+    if (field.number === 74 && field.wire === 2) {
+      if ((field.value as Uint8Array).length === 0) {
+        field.value = emitWireMessage([{ number: 501, wire: 0, value: 1 }])
+        changed = true
+      }
+      continue
+    }
+    if (field.wire !== 2) continue
+    const nested = parseWireMessage(field.value as Uint8Array)
+    if (!nested) continue
+    const next = ensureMountSlotMarker(field.value as Uint8Array)
+    if (Buffer.compare(next, field.value as Uint8Array) !== 0) {
+      field.value = next
+      changed = true
+    }
+  }
+  return changed ? emitWireMessage(fields) : record
+}
+
 function clearScriptMountSlots(record: Uint8Array): Uint8Array {
   const fields = parseWireMessage(record)
   if (!fields) return record
@@ -773,11 +825,11 @@ export function createClientContainerCandidate(
     templateGroup = setUiControlName(templateGroup, options.name)
     layoutGroup = setUiControlName(layoutGroup, options.name)
   }
-  const templateChild = clearScriptMountSlots(
-    remapUiRecordVarints(Buffer.from(templateChildDonor.hex, 'hex'), mapping)
+  const templateChild = ensureMountSlotMarker(
+    clearScriptMountSlots(remapUiRecordVarints(Buffer.from(templateChildDonor.hex, 'hex'), mapping))
   )
-  const layoutChild = clearScriptMountSlots(
-    remapUiRecordVarints(Buffer.from(layoutChildDonor.hex, 'hex'), mapping)
+  const layoutChild = ensureMountSlotMarker(
+    clearScriptMountSlots(remapUiRecordVarints(Buffer.from(layoutChildDonor.hex, 'hex'), mapping))
   )
   templateGroup = clearScriptMountSlots(templateGroup)
   layoutGroup = clearScriptMountSlots(layoutGroup)
@@ -796,6 +848,9 @@ export function createClientContainerCandidate(
     instanceGroupId: layoutGroupId,
     reset: true
   })
+  // 编辑器只加载 root9 顶层索引里的“森林根”：模板组/模板节点/实例节点必须进索引，实例组不进
+  // （2026-12-02 干净新图实测：不写索引 → 保存后整棵容器树被删，只留未被引用的实例组空壳）
+  out = appendIndexEntries(out, [templateGroupId, templateChildId, layoutChildId])
 
   return {
     bytes: out,

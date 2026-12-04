@@ -528,10 +528,15 @@ export function cloneMap(
   if (!Number.isSafeInteger(mapId) || mapId < 0) {
     throw new Error(`[error] invalid map id: ${mapId}`)
   }
-  const gilPath = path.join(saveLevelDir, `${mapId}.gil`)
-  if (fs.existsSync(gilPath)) {
-    throw new Error(`[error] target map file already exists: ${gilPath}`)
+  // 2026-12-04：新版存档是 <mapId>/<mapId>.gil 子目录式；clone 曾写扁平文件，
+  // 导致 assets:* / map-id 解析 ENOENT（QAX API 测试台 1073741852 实测）。
+  const mapDir = path.join(saveLevelDir, `${mapId}`)
+  const gilPath = path.join(mapDir, `${mapId}.gil`)
+  const existingTarget = gilPathInSaveLevel(saveLevelDir, mapId)
+  if (existingTarget !== null) {
+    throw new Error(`[error] target map file already exists: ${existingTarget}`)
   }
+  fs.mkdirSync(mapDir, { recursive: true })
   const playerIdDir = path.basename(path.dirname(saveLevelDir))
   const playerId = Number(playerIdDir)
   if (!/^\d+$/.test(playerIdDir) || !Number.isSafeInteger(playerId)) {

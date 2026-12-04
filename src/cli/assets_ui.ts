@@ -16,6 +16,7 @@ import {
   resolveSurfaceTarget
 } from '../../ui/src/create.js'
 import { createTemplateCandidate, templateizeTargetInfo } from '../../ui/src/templateize.js'
+import { createClientControlTemplate } from '../../ui/src/client-template.js'
 import { createFloatingPageCandidate } from '../../ui/src/floating-page.js'
 import { createTabCandidate } from '../../ui/src/tab.js'
 import { collectUsedControlIds } from '../../ui/src/create.js'
@@ -72,7 +73,7 @@ type Command =
   | 'delete'
   | 'variables'
   | 'states'
-type TemplateSub = 'list' | 'clone' | 'create'
+type TemplateSub = 'list' | 'clone' | 'create' | 'from-control'
 type Format = 'text' | 'json'
 type Vector2 = readonly [number, number]
 
@@ -146,6 +147,9 @@ function usage(exitCode = 1): never {
     '  template clone: gsts assets:ui template clone <source-id> --id <new-id> [--name <name>] [--top-level]',
     '                  # --top-level：删掉 f504 建成模板根（顶层模板记录没有 f504，见 cell/容器组实测）',
     '  template create: gsts assets:ui template create --id <模板ID> --asset <素材索引ID> [--name <n>] [--position <x,y>] [--size <w,h>]',
+    '  template from-control: gsts assets:ui template from-control <source-id> [--id <模板ID>] [--name <n>]',
+    '                     [--output <file> | --write --yes]',
+    '                     # 客户端控件实例→模板：去 f504 + f502{12{seq}}+f502{14{}}；模板 GUID=InstantiateClientUIControl 模板索引',
     '  variables list: gsts assets:ui variables list [--gil <file>] [--page <悬浮交互页ID>] [--format json]',
     '  states: gsts assets:ui states --id <自定义按钮ID> [--gil <file>] [--format json]',
     '  variables list: gsts assets:ui variables list [--page <悬浮交互页ID>] [--gil <file>] [--format json]',
@@ -281,7 +285,12 @@ function parseArgs(argv: readonly string[]) {
     command = argv[0]
     index++
     if (command === 'template') {
-      if (argv[1] === 'list' || argv[1] === 'clone' || argv[1] === 'create') {
+      if (
+        argv[1] === 'list' ||
+        argv[1] === 'clone' ||
+        argv[1] === 'create' ||
+        argv[1] === 'from-control'
+      ) {
         templateSub = argv[1]
         index++
       } else {
@@ -408,6 +417,9 @@ function parseArgs(argv: readonly string[]) {
     throw new Error('[error] update requires <control-id>')
   if (command === 'delete' && targetId === undefined)
     throw new Error('[error] delete requires <control-id>')
+  if (command === 'template' && templateSub === 'from-control' && targetId === undefined) {
+    throw new Error('[error] template from-control requires <source-id>（客户端控件实例 ID）')
+  }
   const semanticTemplateCreate =
     command === 'template' &&
     templateSub === 'create' &&
@@ -843,6 +855,54 @@ async function execute(argv: readonly string[], projectConfig: GstsConfig | unde
         summary.previewOnly = true
         log2('preview only; use --write to apply after backup, or --output for a candidate')
       }
+      if (jsonMode) process.stdout.write(prettyStableJson(summary))
+      return
+    } else if (args.templateSub === 'from-control') {
+      const result = createClientControlTemplate(sourceBytes, {
+        sourceId: args.targetId!,
+        ...(args.newId !== undefined ? { templateId: args.newId } : {}),
+        ...(args.name !== undefined ? { name: args.name } : {})
+      })
+      const summary: Record<string, unknown> = {
+        schemaVersion: 1,
+        kind: 'ui-client-template-from-control',
+        sourceSha256: sourceHash,
+        sourceId: result.sourceId,
+        sourceKind: result.sourceKind,
+        sourceName: result.sourceName,
+        templateId: result.templateId,
+        prefabIndex: result.templateId,
+        seq: result.seq,
+        previousMaxSeq: result.previousMaxSeq,
+        name: result.name,
+        recordIds: result.recordIds
+      }
+      const log2 = (line: string) => (jsonMode ? console.error(line) : console.log(line))
+      log2(`sourceId=${result.sourceId}`)
+      log2(`templateId=${result.templateId}`)
+      log2(`seq=${result.seq}`)
+      log2(`name=${result.name}`)
+      summary.candidateSha256 = sha256(result.bytes)
+      log2(`candidateSha256=${summary.candidateSha256}`)
+      if (args.outputPath) {
+        summary.candidate = writeNew(args.outputPath, result.bytes)
+        log2(`candidate=${summary.candidate}`)
+      } else if (args.write) {
+        if (!args.yes) {
+          summary.writeRequiresUserConfirm = true
+          log2('writeRequiresUserConfirm=true (未执行：--write 须附 --yes)')
+        } else {
+          const mapId = projectConfig?.inject?.mapId
+          summary.backup = writeBack(gilPath, result.bytes, sourceHash, mapId)
+          summary.writePerformed = true
+          log2(`backup=${summary.backup}`)
+          log2('writePerformed=true')
+        }
+      } else {
+        summary.previewOnly = true
+        log2('preview only; use --write --yes to apply after backup, or --output for a candidate')
+      }
+      log2('editorOrGameValidation=not-performed')
       if (jsonMode) process.stdout.write(prettyStableJson(summary))
       return
     } else {

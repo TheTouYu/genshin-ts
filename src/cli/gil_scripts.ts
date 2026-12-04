@@ -17,11 +17,44 @@ export const SCRIPT_REGISTRY_FIELD = 50
 export const FIRST_SCRIPT_GUID = 1073741825
 export const SCRIPT_PATH_PREFIX = 'default_import_file/'
 
+// ---------------------------------------------------------------------------
+// 脚本变量（f50 条目 f7/f8，类型 3 = 客户端控件ID）
+//
+// 真机差分（2026-12-04 GF验收01，B2 快照）：编辑器给每个变量在条目里写**两份相同**的
+// f7/f8 消息（单变量 44B）：
+//   f2 = 变量名
+//   f3 = 3（客户端控件ID）
+//   f4 = { f1:2, f2:1, f4:{ f1:1, f100:{ f1:3 } }, f102:{ f1:prefabIndex } }
+//   f7 = 6, f8 = 6, f10 = 22
+// FD-0001：f102.f1 是控件模板索引 prefabIndex，不是运行时 ID（运行时 ID 是 control.id）。
+// 多变量的字段顺序没有差分样本（现有全部快照都是单变量）；写入按「每个变量 f7+f8 相邻」，
+// 单变量输出与编辑器逐字节一致，多变量待真机/编辑器二次差分确认。
+export const SCRIPT_VARIABLE_FIELDS = [7, 8] as const
+export const SCRIPT_VARIABLE_KIND_CLIENT_CONTROL = 3
+
+export type ScriptVariable = {
+  name: string
+  /** f3 类型码；目前只实证 3 = 客户端控件ID */
+  kind: number
+  /** 客户端控件ID 的值（= prefabIndex）；类型码非 3 或缺失时为 null */
+  prefabIndex: number | null
+  /** 原始变量消息字段；写入时按规范重写，读取时保留未知字段 */
+  fields: WireField[]
+}
+
+export type ScriptVariableInput = {
+  name: string
+  /** 控件模板索引（编辑器「客户端控件ID」变量里填的值） */
+  prefabIndex: number
+}
+
 export type ScriptRegistryEntry = {
   guid: number
   name: string
   filePath: string
   source: string | null
+  /** f7/f8 脚本变量（编辑器同名去重后按出现顺序；f7/f8 是同一变量的两份） */
+  variables: ScriptVariable[]
 }
 
 function decodeUtf8(bytes: Uint8Array): string {
@@ -73,6 +106,87 @@ function registryContainerFields(payload: Uint8Array): WireField[] | null {
   return container
 }
 
+function scriptVariableOf(field: WireField): ScriptVariable | null {
+  if (field.wire !== 2) return null
+  const body = parseWireMessage(field.value as Uint8Array)
+  if (!body) return null
+  const nameField = body.find((f) => f.number === 2 && f.wire === 2)
+  if (!nameField) return null
+  const kindField = body.find((f) => f.number === 3 && f.wire === 0)
+  const kind = kindField ? Number(kindField.value) : 0
+  let prefabIndex: number | null = null
+  if (kind === SCRIPT_VARIABLE_KIND_CLIENT_CONTROL) {
+    const valueWrap = body.find((f) => f.number === 4 && f.wire === 2)
+    const wrap = valueWrap ? parseWireMessage(valueWrap.value as Uint8Array) : undefined
+    const indexWrap = wrap?.find((f) => f.number === 102 && f.wire === 2)
+    const index = indexWrap ? parseWireMessage(indexWrap.value as Uint8Array) : undefined
+    const indexField = index?.find((f) => f.number === 1 && f.wire === 0)
+    if (indexField) prefabIndex = Number(indexField.value)
+  }
+  return {
+    name: decodeUtf8(nameField.value as Uint8Array),
+    kind,
+    prefabIndex,
+    fields: body
+  }
+}
+
+// 读条目里的脚本变量：f7/f8 是同一变量的两份，按 name 去重（保留首次出现）。
+function scriptVariablesOf(fields: readonly WireField[]): ScriptVariable[] {
+  const variables: ScriptVariable[] = []
+  const seen = new Set<string>()
+  for (const field of fields) {
+    if (!(SCRIPT_VARIABLE_FIELDS as readonly number[]).includes(field.number)) continue
+    const variable = scriptVariableOf(field)
+    if (!variable) continue
+    if (seen.has(variable.name)) continue
+    seen.add(variable.name)
+    variables.push(variable)
+  }
+  return variables
+}
+
+// 生成一条脚本变量消息（与编辑器单变量 44B 形态逐字节一致）。
+export function scriptVariableFieldOf(variable: ScriptVariableInput): WireField {
+  if (typeof variable.name !== 'string' || variable.name === '') {
+    throw new Error('[error] variable name must be a non-empty string')
+  }
+  if (!Number.isSafeInteger(variable.prefabIndex) || variable.prefabIndex <= 0) {
+    throw new Error(
+      `[error] variable ${variable.name}: prefabIndex must be a positive integer, got ${variable.prefabIndex}`
+    )
+  }
+  const message = emitWireMessage([
+    { number: 2, wire: 2, value: encodeUtf8(variable.name) },
+    { number: 3, wire: 0, value: SCRIPT_VARIABLE_KIND_CLIENT_CONTROL },
+    {
+      number: 4,
+      wire: 2,
+      value: emitWireMessage([
+        { number: 1, wire: 0, value: 2 },
+        { number: 2, wire: 0, value: 1 },
+        {
+          number: 4,
+          wire: 2,
+          value: emitWireMessage([
+            { number: 1, wire: 0, value: 1 },
+            { number: 100, wire: 2, value: emitWireMessage([{ number: 1, wire: 0, value: 3 }]) }
+          ])
+        },
+        {
+          number: 102,
+          wire: 2,
+          value: emitWireMessage([{ number: 1, wire: 0, value: variable.prefabIndex }])
+        }
+      ])
+    },
+    { number: 7, wire: 0, value: 6 },
+    { number: 8, wire: 0, value: 6 },
+    { number: 10, wire: 0, value: 22 }
+  ])
+  return { number: 7, wire: 2, value: message }
+}
+
 function entryOfFields(fields: WireField[]): ScriptRegistryEntry | null {
   const guidField = fields.find((f) => f.number === 1 && f.wire === 0)
   const nameField = fields.find((f) => f.number === 2 && f.wire === 2)
@@ -83,7 +197,8 @@ function entryOfFields(fields: WireField[]): ScriptRegistryEntry | null {
     guid: Number(guidField.value),
     name: decodeUtf8(nameField.value as Uint8Array),
     filePath: decodeUtf8(pathField.value as Uint8Array),
-    source: sourceField ? decodeUtf8(sourceField.value as Uint8Array) : null
+    source: sourceField ? decodeUtf8(sourceField.value as Uint8Array) : null,
+    variables: scriptVariablesOf(fields)
   }
 }
 
@@ -120,6 +235,8 @@ export type RegisterScriptOptions = {
   source: string
   /** 显式 guid（缺省 = 既有最大 guid + 1，下限 FIRST_SCRIPT_GUID） */
   guid?: number
+  /** 脚本变量（客户端控件ID → prefabIndex）；写 f7+f8 两份，单变量与编辑器逐字节一致 */
+  variables?: ScriptVariableInput[]
 }
 
 export type RegisterScriptResult = {
@@ -175,11 +292,25 @@ export function registerScriptInPayload(
   if (takenGuids.has(guid)) {
     throw new Error(`[error] script guid already registered: ${guid}`)
   }
+  const variableInputs = options.variables ?? []
+  const seenVariableNames = new Set<string>()
+  for (const variable of variableInputs) {
+    if (seenVariableNames.has(variable.name)) {
+      throw new Error(`[error] duplicate variable name: ${variable.name}`)
+    }
+    seenVariableNames.add(variable.name)
+  }
   const entry: ScriptRegistryEntry = {
     guid,
     name: nameResult.name,
     filePath: pathResult.filePath,
-    source: options.source
+    source: options.source,
+    variables: variableInputs.map((variable) => ({
+      name: variable.name,
+      kind: SCRIPT_VARIABLE_KIND_CLIENT_CONTROL,
+      prefabIndex: variable.prefabIndex,
+      fields: []
+    }))
   }
   const entryFields: WireField[] = [
     { number: 1, wire: 0, value: entry.guid },
@@ -187,6 +318,10 @@ export function registerScriptInPayload(
     { number: 3, wire: 2, value: encodeUtf8(entry.filePath) },
     { number: 5, wire: 2, value: encodeUtf8(options.source) }
   ]
+  for (const variable of variableInputs) {
+    const variableField = scriptVariableFieldOf(variable)
+    entryFields.push(variableField, { number: 8, wire: 2, value: variableField.value })
+  }
 
   const registryIndex = top.findIndex(
     (f) => f.number === SCRIPT_REGISTRY_FIELD && f.wire === 2
@@ -291,6 +426,97 @@ export function updateScriptInPayload(
   }
   if (!replaced) {
     newBody.push({ number: 5, wire: 2, value: encodeUtf8(options.source) })
+  }
+
+  const newContainer = [...container]
+  newContainer[hitIndex] = { number: 1, wire: 2, value: emitWireMessage(newBody) }
+  const registryIndex = top.findIndex(
+    (f) => f.number === SCRIPT_REGISTRY_FIELD && f.wire === 2
+  )
+  const newTop = [...top]
+  newTop[registryIndex] = {
+    number: SCRIPT_REGISTRY_FIELD,
+    wire: 2,
+    value: emitWireMessage(newContainer)
+  }
+
+  const entry = entryOfFields(newBody)
+  if (!entry) throw new Error('[error] internal: rebuilt entry failed to parse')
+  return { payload: emitWireMessage(newTop), entry }
+}
+
+export type SetScriptVariablesOptions = {
+  /** 按名字定位（与 guid 二选一） */
+  name?: string
+  /** 按 guid 定位（与 name 二选一） */
+  guid?: number
+  /** 新的变量全集（替换）：空数组 = 清空该脚本的全部变量 */
+  variables: ScriptVariableInput[]
+}
+
+export type SetScriptVariablesResult = {
+  payload: Uint8Array
+  entry: ScriptRegistryEntry
+}
+
+// 替换脚本变量（f7/f8）：保留条目其它字段与未知字段，只重写变量字段。
+// fail-closed：条目里存在非「客户端控件ID」(kind!=3) 的变量时拒绝，避免静默丢掉编辑器字段。
+export function setScriptVariablesInPayload(
+  payload: Uint8Array,
+  options: SetScriptVariablesOptions
+): SetScriptVariablesResult {
+  if (options.guid === undefined && !options.name) {
+    throw new Error('[error] variables set requires --name or --guid to locate the script')
+  }
+  const top = parseWireMessage(payload)
+  if (!top) throw new Error('[error] malformed GIL payload')
+  const container = registryContainerFields(payload)
+  if (!container) throw new Error('[error] no script registry (f50) in this map')
+
+  let hitIndex = -1
+  let hits = 0
+  for (let i = 0; i < container.length; i++) {
+    const field = container[i]
+    if (field.number !== 1 || field.wire !== 2) continue
+    const body = parseWireMessage(field.value as Uint8Array)
+    if (!body) continue
+    const candidate = entryOfFields(body)
+    if (!candidate) continue
+    const matched =
+      options.guid !== undefined ? candidate.guid === options.guid : candidate.name === options.name
+    if (matched) {
+      hits++
+      if (hitIndex < 0) hitIndex = i
+    }
+  }
+  if (hitIndex < 0) {
+    throw new Error(`[error] script not found: ${options.guid ?? options.name}`)
+  }
+  if (hits > 1 && options.guid === undefined) {
+    throw new Error(`[error] ambiguous script name "${options.name}" (${hits} hits); use --guid`)
+  }
+
+  const origBody = parseWireMessage(container[hitIndex].value as Uint8Array)!
+  for (const variable of scriptVariablesOf(origBody)) {
+    if (variable.kind !== SCRIPT_VARIABLE_KIND_CLIENT_CONTROL) {
+      throw new Error(
+        `[error] script variable "${variable.name}" has kind ${variable.kind}; ` +
+          'writer only supports kind 3 (client control id)'
+      )
+    }
+  }
+
+  const seenNames = new Set<string>()
+  const newBody: WireField[] = origBody.filter(
+    (field) => !(SCRIPT_VARIABLE_FIELDS as readonly number[]).includes(field.number)
+  )
+  for (const variable of options.variables) {
+    if (seenNames.has(variable.name)) {
+      throw new Error(`[error] duplicate variable name: ${variable.name}`)
+    }
+    seenNames.add(variable.name)
+    const variableField = scriptVariableFieldOf(variable)
+    newBody.push(variableField, { number: 8, wire: 2, value: variableField.value })
   }
 
   const newContainer = [...container]
