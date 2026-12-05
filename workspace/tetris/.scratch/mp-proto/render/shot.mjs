@@ -54,7 +54,7 @@ function buildStudio(scen) {
   return createStudio(saveObj, { workspacePath: root })
 }
 
-const scenNames = { a: 'a-collide', b: 'b-stand', c: 'c-clear', d: 'd-skill' }
+const scenNames = { col: 'col-collide', stand: 'stand-leg', clear: 'clear-rows', skill: 'skill-clear2', 'w-i': 'width-i', 'w-o': 'width-o', 'w-t': 'width-tl' }
 const want = process.argv[2] || 'all'
 const outDir = join(root, 'docs/shots/t1-mp')
 mkdirSync(outDir, { recursive: true })
