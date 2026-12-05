@@ -105,6 +105,24 @@ M.new = function(spec)
       if P.setRotation then P.setRotation(ctl, n.rot) end
       touched = true
     end
+    -- 官方控件的**填充/遮罩**（文档：ClientUIControl.fillAmount + SetFillVertical / SetFillRadial360）：
+    --   n.fill = { mode = 'v' | 'h' | 'r90' | 'r180' | 'r360', type = <Enum.ImageFill*Type 成员>, amount = 0..1 }
+    -- 这是"水位"和"圆环进度"的正解：不用切条/拼点，直接把图元按比例裁出来（实机与模拟器同 API）。
+    -- `r90`/`r180` 是**画弧线段**的手段：一条 ring + 四分之一扇形 = 一段圆弧描边（拱券就用它拼）。
+    if n.fill ~= nil then
+      local mode = n.fill.mode or 'v'
+      local amt = tonumber(n.fill.amount) or 0
+      if amt < 0 then amt = 0 elseif amt > 1 then amt = 1 end
+      local key = mode .. ':' .. tostring(n.fill.type) .. ':' .. string.format('%.3f', amt)
+      if applied.__fill ~= key then
+        applied.__fill = key
+        -- v6.57：走 P.fill 的双通道（fillType 属性 + SetFill* 方法），不再只调方法。
+        -- 真机方法不会顺手写 fillType，只调方法的话图元停在 Unused ⇒ 整图不裁剪
+        -- （用户 2026-11-30 两图：外圈永远满、水位铺满整圆）。
+        P.fill(ctl, mode, n.fill.type, amt)
+        touched = true
+      end
+    end
     if n.text ~= nil and setIfChanged(ctl, applied, 'text', n.text) then touched = true end
     if n.font ~= nil and setIfChanged(ctl, applied, 'fontSize', n.font) then touched = true end
     if n.fcolor ~= nil and setIfChanged(ctl, applied, 'fontColor', n.fcolor) then touched = true end

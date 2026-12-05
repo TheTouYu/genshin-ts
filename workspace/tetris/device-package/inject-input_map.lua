@@ -45,10 +45,14 @@ M.ACTIONS = {
             'ControllerJumpKeyDown', 'ControllerCraftspersonKey5Down' },
   soft  = { 'KeyboardCraftspersonKey37Down', 'KeyboardMoveBackwardKeyDown',
             'ControllerCharacterSkill1KeyDown', 'ControllerCraftspersonKey7Down' },
-  -- hard 含 pvp 的 P2 键 X（Drop）；hold 含 P2 键 F（Interact）——原本是两条补丁式 listen
-  hard  = { 'KeyboardJumpKeyDown', 'KeyboardDropKeyDown',
+  -- v6.38（用户 2026-11-28 试玩反馈⑤「两套键位没有结合实际的键盘按键来分配」）：
+  -- 旧 P2 键 X（Drop）/ F（Interact）在键盘**左半边**、正好是 P1 的手（A S D W + G）底下，两个人打架。
+  -- P2 的附加键改到方向键旁边：右Shift（工匠槽 41）直落、右Ctrl（工匠槽 40）暂存——
+  -- 物理键映射表见模拟器 studio/play/key-bindings.js 的 craftCodes（与真机同表）。
+  -- X / F 保留为 P1 一侧的隐藏别名（单人也能用），不再归 P2（见 P2KEYS）。
+  hard  = { 'KeyboardJumpKeyDown', 'KeyboardDropKeyDown', 'KeyboardCraftspersonKey41Down',
             'ControllerNormalAttackKeyDown', 'ControllerCraftspersonKey6Down' },
-  hold  = { 'KeyboardCraftspersonKey14Down', 'KeyboardInteractKeyDown',
+  hold  = { 'KeyboardCraftspersonKey14Down', 'KeyboardInteractKeyDown', 'KeyboardCraftspersonKey40Down',
             'ControllerCharacterSkill2KeyDown', 'ControllerCraftspersonKey8Down' },
 
   -- —— 屏级动作 ——
@@ -66,22 +70,28 @@ M.ACTIONS = {
   mode4      = { 'KeyboardCraftspersonKey4Down' },
   confirm    = { 'ControllerMenuConfirmKeyDown', 'ControllerCraftspersonKey9Down' },
   roster     = { 'KeyboardCraftspersonKey16Down' },    -- 角色档案开/关
-  skill1     = { 'KeyboardCraftspersonKey12Down' },    -- Z
+  skill1     = { 'KeyboardCraftspersonKey12Down' },    -- Z：席位 1 的技能
   skill2     = { 'KeyboardCraftspersonKey11Down' },    -- U
   skillSwitch = { 'KeyboardCraftspersonKey13Down' },   -- Y：切台前角色
+  skillP2    = { 'KeyboardCraftspersonKey35Down' },    -- /：席位 2（P2）的技能，v6.38
   debugUnlock = { 'KeyboardCraftspersonKey30Down' },   -- 调试：解锁全部角色
+  debugTime  = { 'KeyboardCraftspersonKey28Down' },    -- F10：调试，对局用时 +300 秒（用例验「满 2 分钟才能结算」），v6.38
+  debugToast = { 'KeyboardCraftspersonKey29Down' },    -- F11：调试，弹一张成就通知（出图/联调通知链路用），v6.49
+  debugEnergy = { 'KeyboardCraftspersonKey27Down' },   -- F9：调试，纳西妲能量直接充满（验「满格才能放 Q」），v6.50
+  debugDumpUI = { 'KeyboardCraftspersonKey26Down' },   -- F8：调试，把当前屏控件几何打进日志（真机布局对账用），v6.50
 }
 
 -- ===== ①b 这颗键归哪块盘（pvp 双盘路由；coop 分工过滤也读它）=====
 -- 注意粒度是**键**不是动作：`left` 动作名下同时有 ←（pvp 里归 P2）与手柄/移动键（归 P1），
 -- 所以 playerOf 用键判定；动作只作缺省（未列出的键一律 p1）。
+-- v6.38：P2 的整套键全在键盘右半边（方向键 + 右Shift + 右Ctrl + /）；X / F 交还给 P1 一侧。
 M.P2KEYS = {
   KeyboardCraftspersonKey38Down = true,   -- ←
   KeyboardCraftspersonKey39Down = true,   -- →
   KeyboardCraftspersonKey36Down = true,   -- ↑（旋转）
   KeyboardCraftspersonKey37Down = true,   -- ↓（软降）
-  KeyboardDropKeyDown = true,             -- X（硬降）
-  KeyboardInteractKeyDown = true,         -- F（Hold）
+  KeyboardCraftspersonKey41Down = true,   -- 右Shift（直落）
+  KeyboardCraftspersonKey40Down = true,   -- 右Ctrl（暂存）
 }
 
 function M.playerOf(keyName, action)

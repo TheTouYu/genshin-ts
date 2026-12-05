@@ -196,6 +196,62 @@ M.new = function(spec)
     }
   end
 
+  -- 文字内容宽度预留宿主两侧内边距；ASCII 保守按 0.65em，避免再次自动折行。
+  local function glyphW(ch, font)
+    local b = string.byte(ch, 1)
+    if b and b < 0x80 then
+      if ch == ' ' then return font * 0.55 end
+      return font * 0.65
+    end
+    return font
+  end
+
+  -- CJK 折行（引擎的单行 textbox 不自动换行，多行必须自己给 '\n'）
+  function K.wrapText(text, font, maxW)
+    maxW = math.max(1, (maxW or 200) - 4)
+    local out, line, w = {}, {}, 0
+    local function flush(force)
+      if force or #line > 0 then out[#out + 1] = table.concat(line) end
+      line, w = {}, 0
+    end
+    local str = tostring(text or '')
+    local i, n = 1, #str
+    while i <= n do
+      local b = string.byte(str, i)
+      local len = 1
+      if b >= 0xF0 then len = 4 elseif b >= 0xE0 then len = 3 elseif b >= 0xC0 then len = 2 end
+      local ch = str:sub(i, i + len - 1)
+      i = i + len
+      if ch == '\n' then
+        flush(true)
+      else
+        local cw = glyphW(ch, font)
+        if w + cw > maxW and #line > 0 then
+          -- 断行禁则：行尾的 ASCII 词整体挪到下一行（'skills' 不许断成 'ski'/'lls'）
+          local tail, back = {}, 0
+          while #line - back > 0 do
+            local c = line[#line - back]
+            if c:match('[%w%%%.]') then back = back + 1 else break end
+          end
+          if back > 0 and back < #line then
+            for k = #line - back + 1, #line do tail[#tail + 1] = line[k] end
+            for k = #line, #line - back + 1, -1 do line[k] = nil end
+          end
+          flush()
+          line, w = tail, 0
+          for k = 1, #tail do w = w + glyphW(tail[k], font) end
+        end
+        line[#line + 1] = ch
+        w = w + cw
+      end
+    end
+    flush(str:sub(-1) == '\n')
+    if #out == 0 then out[1] = '' end
+    return out
+  end
+
+
+
   -- 文字框最小高度（引擎判据）：低于它 textbox 会 fits=false 整条不画
   function K.textMinH(font, lines)
     return math.ceil((font or 16) * 1.45 + 6) * (lines or 1)
@@ -227,18 +283,61 @@ M.new = function(spec)
     }
   end
 
+  -- ===== ①b 圆角矩形：中段横条 + 左右竖条 + 四角圆 =====
+  -- 与 pill 的区别：pill 两端是**半圆**（r 恒等于 h/2，永远是胶囊/药丸形），
+  -- rrect 的圆角半径 r 可调（默认 18），看起来是"卡片"而不是"药丸"。
+  -- 引擎没有圆角矩形图元，只能用「1 横条 + 2 竖条 + 4 圆」拼（共 7 节点）；
+  -- 每条/每圆都外扩 gap/2 半像素，避免接缝处露出背景色（真机缩放下会看见一条细缝）。
+  function K.rrect(o)
+    local key = assert(o.key, 'rrect: 需要 key')
+    local x, y = o.x or 0, o.y or 0
+    local w, h = o.w or 200, o.h or 64
+    local r = math.max(0, math.min(o.r or 18, math.min(w, h) / 2))
+    local layer = o.layer or 'card'
+    local tpl = o.tpl or 'cell'
+    local color = o.color
+    local gap = o.gap or 0.5
+    local bodyW = math.max(0, w - 2 * r)
+    local barH = math.max(0, h - 2 * r)
+    local cy = math.max(0, h / 2 - r)
+    local nodes = {
+      { key = key .. 'B', layer = layer, tpl = tpl, name = key .. 'B', parentKey = o.parentKey,
+        pos = { x, y }, size = { bodyW, h }, color = color, image = { s = 'rect' } },
+    }
+    if barH > 0 then
+      nodes[#nodes + 1] = { key = key .. 'LB', layer = layer, tpl = tpl, name = key .. 'LB',
+        parentKey = o.parentKey, pos = { x - bodyW / 2 - r / 2 + gap / 2, y },
+        size = { r + gap, barH }, color = color, image = { s = 'rect' } }
+      nodes[#nodes + 1] = { key = key .. 'RB', layer = layer, tpl = tpl, name = key .. 'RB',
+        parentKey = o.parentKey, pos = { x + bodyW / 2 + r / 2 - gap / 2, y },
+        size = { r + gap, barH }, color = color, image = { s = 'rect' } }
+    end
+    if r > 0 then
+      local d = 2 * r + gap
+      for _, sy in ipairs({ -1, 1 }) do
+        for _, sx in ipairs({ -1, 1 }) do
+          local tag = (sy < 0 and 'T' or 'B') .. (sx < 0 and 'L' or 'R')
+          nodes[#nodes + 1] = { key = key .. 'C' .. tag, layer = layer, tpl = tpl,
+            name = key .. 'C' .. tag, parentKey = o.parentKey,
+            pos = { x + sx * (w / 2 - r), y + sy * cy }, size = { d, d }, color = color,
+            image = { s = 'circle' } }
+        end
+      end
+    end
+    return nodes
+  end
+
   -- ===== ② 文字 =====
   function K.text(o)
     local key = assert(o.key, 'text: 需要 key')
     local font = o.font or 22
-    local lines = 1
-    if o.h and o.h > 0 then lines = math.max(1, math.floor(o.h / K.textMinH(font))) end
+    local lines = select(2, tostring(o.text or ''):gsub('\n', '')) + 1
     local h = o.h or K.textMinH(font, lines)
     return {
       key = key, layer = o.layer or 'card', tpl = o.tpl or 'stext', name = o.name or key,
       parentKey = o.parentKey, pos = { o.x or 0, o.y or 0 }, size = { o.w or 200, h },
       text = o.text or '', font = font, fcolor = o.color, bg = o.bg,
-      align = o.align or 'Middle', valign = o.valign,
+      align = o.align or 'Middle', valign = o.valign or 'Middle',
       visible = o.visible,
     }
   end

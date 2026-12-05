@@ -91,7 +91,7 @@ M.BANNER = {
   yMid = 0.5, yDy = 2, yTopInset = 48,          -- y = min(winTop+(halfH-winTop)*0.5+2, halfH-48)
   ruleW = 150, ruleH = 3, ruleDy = 6,           -- menuBannerRule
   bigW = 660, bigHPad = 12,                     -- menuBig：框高 = ⌊字号×1.45+12⌋
-  bigDefault = '俄罗斯方块',
+  bigDefault = '方块大战',
   focusW = 720, focusH = 100, focusFs = 26,     -- MS.focusLock：模式名大字（动画窗 0.5s）
 }
 
@@ -125,7 +125,7 @@ M.CARD = {
 
 -- 两张入口卡（角色档案 / 说明）
 M.ENTRY = {
-  exMax = 520, exInset = 169, eyPc = 302, eyMobileInset = 138, helpDx = -240,
+  exMax = 520, exInset = 169, eyPc = 242, eyMobileInset = 198, helpDx = -240,
   -- v6.14（设计审计：两张入口卡高度 96/78、标题 22/20、副标 13/12 互不相同，看着像没做完）：
   -- 统一 h=88、标题 22、副标 13，只保留宽度差表达主次（角色档案宽、说明窄）。
   roster = { w = 290, h = 88, fs = 22, subFs = 13, pad = 86, padSub = 16,
@@ -140,7 +140,7 @@ M.ENTRY = {
 }
 
 -- 品牌标（画布左上）与版本水印（画布右下）
-M.SUB = { text = 'TEYVAT SKY · 四元素街机', w = 390, h = 34, font = 16, xInset = 210, yInset = 72 }
+M.SUB = { text = 'TEYVAT SKY · 四元素街机', w = 330, h = 28, font = 13, xInset = 178, yInset = 36 }
 M.TAG = { w = 220, h = 25, font = 13, xInset = 120, yInset = 16, text = 'v6 · tetris' }
 
 -- 旅行者手记（一行；轮播是状态，交接线方按帧号换 noteIdx）
@@ -236,7 +236,7 @@ M.new = function(spec)
   --   canvas = { w, h }, device = 'pc' | 'mobile',
   --   modes = { { key, name, desc, color, colorDeep }, ... },   -- 覆盖 config.MODE_INFO
   --   active = 1..4|modeId, hover = 1..4|modeId, pressed = 1..4|modeId,
-  --   stage = { on = true, visible = true, title = '俄罗斯方块', mode = 'pvp' },
+  --   stage = { on = true, visible = true, title = '方块大战', mode = 'pvp' },
   --   hints = { '段1', '段2', '段3' }, noteIdx = 1, note = '自定义文案', noteAlpha = 255,
   --   buildTag = 'v6 · tetris',
   --   -- 回调：onPick(i) 接 CursorDown（按下即选，触屏的"选中反馈"通道）；
@@ -529,6 +529,15 @@ M.new = function(spec)
     -- 而且与对局屏的「角色 / 说明」导航键同位置（同一个心智模型）。
     local ex = -(halfW - EN.exInset)
     local ey = (device == 'mobile') and (halfH - EN.eyMobileInset) or EN.eyPc
+    -- 🔴 v6.50（用户 2026-11-29 试玩反馈④「移动端布局又没检查到，重叠了」）：
+    -- 入口卡的 y 只按画布高算（halfH - 198），而四张模式卡是**固定设计坐标**（M.CARD.rows 的
+    -- ±104，按 900 高设计）。20:9 / 16:9 画布的设计空间只有 720 高 ⇒ halfH=360、入口卡落到 162，
+    -- 正好压住顶排模式卡（54..154 的卡面）：2400×1080 出图实锤「角色档案」盖住「1 休闲」左端、
+    -- 「说明」盖住「3 双人对战」右端（两项都是 clickable，会互相抢点击）。
+    -- 判据：入口卡的**下缘**不许低于顶排模式卡的上缘 + 10。PC（900 高）算出来 floor=208 < 242，
+    -- 位置不变；竖高画布才生效。
+    local entryFloor = M.CARD.rows[1][2] + M.CARD.pillH / 2 + EN.roster.h / 2 + 10
+    if ey < entryFloor then ey = entryFloor end
     local hx = halfW - EN.exInset      -- 说明：右上角（原来是 ex + helpDx，跟着角色卡往右排）
     local entryFill = K.over(wall, gold, 0.12)      -- controls.lua PRESET.gold.base
 

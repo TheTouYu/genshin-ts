@@ -359,7 +359,14 @@ M.new = function(spec)
 
   -- 主动技能能量成本（少女单人分支不耗能：只吃 CD，否则没对手时按钮长期不可用）
   local function costOf(state, role, mode)
-    local cost = numOr(isTable(NUM.COST) and NUM.COST[role], 0)
+    -- v6.50：充能型（纳西妲）的代价 = CHARGE.MAX（必须充满才能放，放完清零）；
+    -- 判据与 skills.lua 共用 NUM.costOf，两份实现不会漂移。
+    local cost
+    if type(NUM.costOf) == 'function' then
+      cost = numOr(NUM.costOf(role), 0)
+    else
+      cost = numOr(isTable(NUM.COST) and NUM.COST[role], 0)
+    end
     if role == 'columbina' and not isDuelMode(mode) then
       cost = numOr(isTable(NUM.COLUMBINA) and NUM.COLUMBINA.SOLO_COST, 0)
     end
@@ -415,7 +422,7 @@ M.new = function(spec)
     local p = { aiTier = 0, aiDur = 0, freezeRows = 0, freezeSec = 0, holdCutMs = 0, clearRows = 0,
                 gravityMult = 1, chainRows = 0, seedGap = 0, domainScore = 0,
                 gravity = 0, gravityMax = 0, lure = 0, lureBonus = 0, lureLeft = 0,
-                charge = 0, chargeMax = 0, absorbSec = 0,
+                charge = 0, chargeMax = 0, absorbSec = 0, durTier = 0, cdUse = 0,
                 lotusLeft = 0, freezeLeft = 0, markLeft = 0, markCol = 0, yhLeft = 0,
                 seedLeft = 0, domainLeft = 0 }
     if not isTable(state) or type(role) ~= 'string' then return p end
@@ -429,8 +436,11 @@ M.new = function(spec)
     if role == 'nahida' then
       N = NUM.NAHIDA or {}
       p.aiTier = tierOf(role, lv)
-      p.aiDur = pick3(N.TAKE_DUR, nodeLv(state, role, 1))
+      -- v6.38：档位挂角色等级（公式在 NUM.durTierOf，与 skills.lua 共用同一份）
+      p.durTier = isTable(NUM) and type(NUM.durTierOf) == 'function' and NUM.durTierOf(lv) or 1
+      p.aiDur = pick3(N.TAKE_DUR, p.durTier)
                 + numOr(meta.AI_DUR_PER_LV, 0) * g
+      p.cdUse = isTable(NUM) and type(NUM.cdOf) == 'function' and NUM.cdOf('nahida', lv) or 0
       p.clearRows = numOr(N.KARMA_ROWS, 1)
       p.chainRows = nahidaChainRows(state, role)
       p.domainScore = numOr(N.DOMAIN_SCORE, 0)
@@ -579,7 +589,10 @@ M.new = function(spec)
         local dmg, crit = nahidaPower(state, role)
         if numOr(t.domainT, 0) > 0 then note('domain=1') end
         -- 蕴种印：持续期内、触发间隔到 ⇒ 灭净三业
-        if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0 then
+        -- v6.38：对战里只给多消（≥ SEED_MIN_LINES 行）加行，单消不送（与 skills.lua 同口径）
+        local seedMin = numOr(N.SEED_MIN_LINES, 1)
+        if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
+          and (not duel or cleared >= seedMin) then
           local gap = (numOr(t.domainT, 0) > 0) and numOr(N.TRIGGER_GAP_DOMAIN, 0)
                       or numOr(N.TRIGGER_GAP, 0)
           t.seedCd = gap
@@ -783,7 +796,9 @@ M.new = function(spec)
       local N = NUM.NAHIDA or {}
       local takeDur = p.aiDur + nahidaAbsorb(state, role)
       amount = p.aiTier
-      useCd = numOr((NUM.CD or {}).nahida, 0)
+      -- v6.38：冷却仍走 NUM.cdOf（与 skills.lua 共用同一份）；用户 2026-11-29 裁决「冷却不动」⇒ 任何等级都是 18 秒
+      useCd = isTable(NUM) and type(NUM.cdOf) == 'function' and NUM.cdOf('nahida', lv)
+        or numOr((NUM.CD or {}).nahida, 0)
       -- 蕴种印 + 摩耶之殿 + 净善摄受明论 同时就位（官方：E 上印、Q 展开领域）
       t.seedT = numOr(N.SEED_DUR, 0)
       t.domainT = numOr(N.DOMAIN_DUR, 0)
@@ -922,8 +937,7 @@ M.new = function(spec)
     if dt <= 0 then return out end
 
     local list = rolesList(state)
-    local regen = numOr(NUM.ENERGY_REGEN, 0) * dt
-    local eCap = numOr(NUM.ENERGY_MAX, math.huge)
+    -- v6.58：上限按角色取（充能型 = CHARGE.MAX 60，其它 = ENERGY_MAX 100），与 skills.addEnergy 同一口径。
 
     for i = 1, #list do
       local r = list[i]
@@ -933,7 +947,12 @@ M.new = function(spec)
           state.cd[r] = (c > 0) and c or 0
         end
         if isTable(state.energy) then
+          -- v6.50：回复速度按角色取（充能型 = 0，只能靠 addEnergy 进账）
+          local regen = (type(NUM.regenOf) == 'function' and numOr(NUM.regenOf(r), 0)
+            or numOr(NUM.ENERGY_REGEN, 0)) * dt
           local e = numOr(state.energy[r], 0) + regen
+          local eCap = numOr(type(NUM.energyCapOf) == 'function' and NUM.energyCapOf(r) or nil,
+            numOr(NUM.ENERGY_MAX, math.huge))
           if e > eCap then e = eCap end
           state.energy[r] = e
         end

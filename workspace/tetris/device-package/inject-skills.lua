@@ -80,17 +80,38 @@ M.NUM = {
   EXP_BACK_PER10  = 5,            -- 后台每 10 块
   NODE_GATE = { 3, 6, 9, 12 },    -- N2..N5 的解锁等级
 
-  -- ---- 能量（少女的月之领域靠它,其余角色仅作展示）----
-  ENERGY_MAX   = 100,
+  -- ---- 能量（纳西妲 Q 的充能槽）----
+  ENERGY_MAX   = 100,             -- 非充能角色的能量上限
   ENERGY_REGEN = 6,               -- 点/秒
 
   -- ---- 切换 ----
   SWITCH_CD = 8,                  -- 前台角色切换冷却（秒）
 
   -- ---- 冷却 / 耗能 ----
-  CD   = { nahida = 25, keqing = 7.5,  ganyu = 12, columbina = 17 },
+  -- v6.37（用户 2026-11-27 定，上线版）：纳西妲冷却 25 → 18 秒，与接管时长 10/15/20 秒配套。
+  -- v6.38：用户 2026-11-29 裁决「冷却时间不动」⇒ 纳西妲任何等级都是 18 秒（NAHIDA.CD_BY_LV 整列 18）；
+  --        其它角色不随级变，直接读本表。取值一律走 NUM.cdOf(role, lv)，别在这里写 if。
+  CD   = { nahida = 18, keqing = 7.5,  ganyu = 12, columbina = 17 },
   CD2  = { nahida = 30, keqing = 5,    ganyu = 20, columbina = 15 },  -- 第二技能（v4 遗留：未接线，保留字段）
   COST = { nahida = 0,  keqing = 0,    ganyu = 0,  columbina = 60 },
+
+  -- ---- v6.50 充能型 Q（用户 2026-11-29 试玩反馈⑥「修改为需要充能才能释放的 q」）----
+  -- 纳西妲的 Q 必须**充满**才能放：不放自然回复（regenOf=0），只能靠局内事件攒能量微粒；
+  -- 放完清零 + 起 CD（CD 仍是 18 秒）。其它角色沿用 ENERGY_REGEN/COST，不受影响。
+  -- 数字都可调；判据统一走 NUM.chargeOf / regenOf / costOf / gainOfClear。
+  CHARGE = {
+    -- v6.66（用户 2026-12-05 校正）：纳西妲满充能是 40 点，不是 60。
+    -- 40 同时是满格阈值与施放代价；所有判据走 chargeOf / energyCapOf / costOf，别在别处写死。
+    MAX   = 40,
+    FLASH = 0.45,         -- 每次获得能量时图标绿色高亮的时长（秒）
+    GAIN  = {
+      line     = 12,      -- 每消 1 行
+      perExtra = 10,      -- 多消的每多一行再加（2 消 22 / 3 消 32 / 四消 42 + 四消奖励）
+      tetris   = 12,      -- 四消一次性追加
+      lock     = 1,       -- 每落一块（细水长流：长时间不消行也能慢慢攒）
+      takeover = 8,       -- 每次「接手」成功（技能真实收益事件）
+    },
+  },
 
   -- ---- 纳西妲：蕴种印 / 灭净三业 / 慧明缘觉智论 / 摩耶之殿 / 净善摄受明论 ----
   NAHIDA = {
@@ -99,7 +120,20 @@ M.NUM = {
     -- 裁决 #5「初始 AI 档上限 = 4」由 TIER_BY_LV 的 lv1..5 段实现（lv5→4），
     -- 本字段是同一事实的对外声明/调试读数，**不参与计算**（改它不会生效，改表才生效）
     TIER_CAP_START = 4,
-    TAKE_DUR   = { 6, 8, 10 },    -- 「接手」持续时间（N1 的 3 级）
+    -- v6.37（用户 2026-11-27 定，上线版）：「接手」持续时间 6/8/10 → 10/15/20 秒（N1 的 3 级）。
+    -- Lv1 实得 = 10 + 净善摄受明论加时（约 +0.5~1 秒）。
+    TAKE_DUR   = { 10, 15, 20 },
+    -- v6.38（用户 2026-11-28 试玩：「全程 CD 一样、测不出升级」）：三档改挂**角色等级**。
+    -- 原先挂在天赋节点 N1 的等级上，而 N1 没有任何升级途径 ⇒ 实测 Lv3/4/5 都是 10.9~11.6 秒。
+    -- DUR_LV = 升到第 2 / 3 档所需的等级（Lv1–2 → 10 秒，Lv3–4 → 15 秒，Lv5 起 → 20 秒）。
+    DUR_LV     = { 3, 5 },
+    -- 冷却：用户 2026-11-29 裁决「冷却时间不动」⇒ 任何等级都是 CD.nahida（18 秒）。
+    -- 表留着（下标 = 等级）只为以后想按级调时改这一处；现在整列都是 18，等级收益只体现在接管时长与 AI 档位上。
+    CD_BY_LV   = { 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18 },
+    -- 蕴种印在对战里的触发门槛：只有 ≥2 行的消行才发动灭净三业。
+    -- 基础规则是「2/3/4 消 → 1/2/4 行」（说明页教的），单消不送；旧实现单消也推 1 行，
+    -- 玩家体感是「按了 Z 之后随便消一行都给对手塞垃圾」（2026-11-28 试玩反馈）。单人模式不受影响。
+    SEED_MIN_LINES = 2,
     KARMA_ROWS = 1,               -- [v4 遗留] 「业障除」清盘底行数（v6 由 CHAIN_ROWS 取代，保留兼容）
 
     -- ===== v6 天赋数值 =====
@@ -201,10 +235,86 @@ M.NUM = {
     ganyu     = { lines = 600, time = 300 },    -- 累计消行 600 行 或 单局 300 秒
     columbina = { pvp = 1,     tetris = 50 },   -- 打过 1 局 PvP 或 50 次四消
   },
+  -- v6.37（用户 2026-11-27 裁决，上线版）：刻晴 / 甘雨 / 少女（哥伦比娅）标「敬请期待」，
+  -- **本版不可解锁、不可上场**——条件满足也不解锁，调试解锁键（Key30）同样解不开；
+  -- 页面上只保留她们的设计介绍当预告。下个版本放开谁，就把谁从这里删掉（UNLOCK 规则原样生效）。
+  COMING_SOON = { keqing = true, ganyu = true, columbina = true },
 
   -- ---- 天赋确定性随机（可复现；测试可写 state.tal[role].rng 直接定序列）----
   RNG_SEED = 20261029,
 }
+
+-- ===========================================================================
+-- NUM 上的两个纯查表函数（只依赖 NUM 自己的表）：skills.lua 与 core_skills.lua 共用这一份，
+-- 两套实现的「冷却 / 接管档位」公式因此不可能漂移（差分测试 7.x 盯着）。
+-- ===========================================================================
+-- NUM.cdOf(role, lv) -> 秒   该角色在该等级施放后的冷却
+do
+  local function numOr(v, d)
+    local n = tonumber(v)
+    if n == nil then return d end
+    if n ~= n then return d end
+    return n
+  end
+  local function isTable(v) return type(v) == 'table' end
+  local function clampLv(lv, n)
+    local i = math.floor(numOr(lv, 1))
+    if i < 1 then i = 1 end
+    if i > n then i = n end
+    return i
+  end
+  M.NUM.cdOf = function(role, lv)
+    local N = M.NUM
+    if role == 'nahida' and isTable(N.NAHIDA) and isTable(N.NAHIDA.CD_BY_LV) then
+      local t = N.NAHIDA.CD_BY_LV
+      return numOr(t[clampLv(lv, #t)], numOr(N.CD.nahida, 18))
+    end
+    return numOr(isTable(N.CD) and N.CD[role] or nil, 0)
+  end
+  -- NUM.durTierOf(lv) -> 1..3   接管时长档位（TAKE_DUR 的下标）
+  M.NUM.durTierOf = function(lv)
+    local N = M.NUM
+    local gates = isTable(N.NAHIDA) and N.NAHIDA.DUR_LV
+    if not isTable(gates) then return 1 end
+    local i = math.floor(numOr(lv, 1))
+    local t = 1
+    for s = 1, #gates do                 -- 过第 s 道门槛 ⇒ 档位 s+1（{3,5} ⇒ Lv3 第二档、Lv5 第三档）
+      if i >= numOr(gates[s], math.huge) then t = s + 1 end
+    end
+    return t
+  end
+  -- ===== v6.50 充能型 Q（用户 2026-11-29 试玩反馈⑥）=====
+  -- 纳西妲的 Q 改成「必须充满才能放」：不放自然回复，只能靠局内事件攒能量微粒。
+  -- 判据全部走这三个函数（本文件与 core_skills.lua 都只调用它们，公式不会漂移）。
+  M.NUM.chargeOf = function(role) return role == 'nahida' end
+  -- 自然回复：充能型 = 0（只能靠事件），其余沿用 ENERGY_REGEN
+  M.NUM.regenOf = function(role)
+    if M.NUM.chargeOf(role) then return 0 end
+    return numOr(M.NUM.ENERGY_REGEN, 0)
+  end
+  -- 一次施放扣多少：充能型扣满（放完清零），其余沿用 COST
+  M.NUM.costOf = function(role)
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 40) end
+    return numOr(isTable(M.NUM.COST) and M.NUM.COST[role] or nil, 0)
+  end
+  -- v6.58（用户 2026-11-30）：能量上限按角色取——充能型封顶 CHARGE.MAX（60 就满），
+  -- 其它角色仍是 ENERGY_MAX。addEnergy/tick 都必须走这一条，否则会出现
+  -- 「UI 说满了、addEnergy.full 还是 false」或「放完还剩 40」这类双口径 bug。
+  M.NUM.energyCapOf = function(role)
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 40) end
+    return numOr(M.NUM.ENERGY_MAX, 100)
+  end
+  -- 每消 n 行给多少能量（多种获取条件之一：连消比单消划算，四消另给奖励）
+  M.NUM.gainOfClear = function(lines)
+    local G = isTable(M.NUM.CHARGE) and M.NUM.CHARGE.GAIN or {}
+    local n = math.floor(numOr(lines, 0))
+    if n <= 0 then return 0 end
+    local v = numOr(G.line, 0) * n
+    if n > 1 then v = v + numOr(G.perExtra, 0) * (n - 1) end
+    if n >= 4 then v = v + numOr(G.tetris, 0) end
+    return v
+  end
+end
 
 -- ===========================================================================
 -- 内部工具（全部容错，不抛错）
@@ -459,7 +569,6 @@ M.tick = function(state, dt)
   if dt <= 0 then return nil end
 
   local list = rolesList(state)
-  local regen = M.NUM.ENERGY_REGEN * dt
   for i = 1, #list do
     local r = list[i]
     if type(r) == 'string' then
@@ -468,14 +577,40 @@ M.tick = function(state, dt)
         state.cd[r] = (c > 0) and c or 0
       end
       if isTable(state.energy) then
+        -- v6.50：回复速度按角色取（充能型 = 0，只能靠事件攒）
+        local regen = M.NUM.regenOf(r) * dt
         local e = numOr(state.energy[r], 0) + regen
-        if e > M.NUM.ENERGY_MAX then e = M.NUM.ENERGY_MAX end
+        local cap = numOr(M.NUM.energyCapOf and M.NUM.energyCapOf(r), M.NUM.ENERGY_MAX)
+        if e > cap then e = cap end
         state.energy[r] = e
       end
       tickTal(state, r, dt)          -- v6：四条天赋的计时器
     end
   end
   return nil
+end
+
+-- ===========================================================================
+-- M.addEnergy(state, role, amount) -> { added, energy, full }
+--   v6.50 充能型 Q 的进账口：消行 / 落块 / 接手 等事件都走它（夹在 [0, 角色能量上限]）。
+--   added=实际进账（已满时是 0）；full=这一笔之后是否满格（满格 ⇒ 键上出「可释放」动效）。
+-- ===========================================================================
+M.addEnergy = function(state, role, amount)
+  local out = { added = 0, energy = 0, full = false }
+  if not isTable(state) or not isTable(state.energy) then return out end
+  local cap = numOr(M.NUM.energyCapOf and M.NUM.energyCapOf(role), M.NUM.ENERGY_MAX)
+  local cur = numOr(state.energy[role], 0)
+  local amt = numOr(amount, 0)
+  if amt > 0 then
+    local want = cur + amt
+    if want > cap then want = cap end
+    state.energy[role] = want
+    out.added = want - cur
+    cur = want
+  end
+  out.energy = cur
+  out.full = (cur >= cap - 1e-6)
+  return out
 end
 
 -- ===========================================================================
@@ -629,7 +764,8 @@ M.cast = function(state, role, ctx)
   --   少女的「月之领域」只在有对手时生效；单人/合作降级为「引力值满后清盘底」，
   --   该分支不耗能（只吃 CD），否则没对手时按钮长期不可用。
   local duel = (role == 'columbina') and isDuelMode(mode)
-  local cost = numOr(M.NUM.COST[role], 0)
+  -- v6.50：充能型（纳西妲）的代价 = CHARGE.MAX，满了才能放；其它角色沿用 COST 表
+  local cost = numOr(M.NUM.costOf(role), 0)
   if role == 'columbina' and not duel then
     cost = numOr(M.NUM.COLUMBINA.SOLO_COST, 0)
   end
@@ -654,7 +790,8 @@ M.cast = function(state, role, ctx)
   if role == 'nahida' then
     effect = 'ai-takeover'
     n = p.aiTier
-    useCd = numOr(M.NUM.CD.nahida, 25)
+    useCd = M.NUM.cdOf('nahida', lv)     -- v6.38：冷却随等级下降（Lv1–2 = CD.nahida）
+    out.durTier = p.durTier              -- 接管时长档位（1..3 = 10 / 15 / 20 秒的基础档）
     -- P4 净善摄受明论：按本局精通延长接管（至多 +2.5s）
     out.takeDur = p.aiDur + nahidaAbsorb(state, role)
     -- P1 蕴种印：25 秒；P3 摩耶之殿：15 秒领域
@@ -766,8 +903,14 @@ M.cast = function(state, role, ctx)
   out.effect = effect or 'none'
   out.n = numOr(n, 0)
   out.tier = tierOf(role, lv)
+  out.cdUse = useCd                     -- v6.38：本次起算的冷却（HUD / 技能区画冷却环要用总时长）
   return out
 end
+
+-- M.cdOf(role, lv) -> 秒        该等级施放后的冷却（= NUM.cdOf）
+-- M.durTierOf(lv) -> 1..3       纳西妲接管时长档位（= NUM.durTierOf）
+M.cdOf = function(role, lv) return M.NUM.cdOf(role, lv) end
+M.durTierOf = function(lv) return M.NUM.durTierOf(lv) end
 
 -- ===========================================================================
 -- M.params(state, role) -> table   给 main 读的数值
@@ -787,7 +930,7 @@ M.params = function(state, role)
   local p = { aiTier = 0, aiDur = 0, freezeRows = 0, freezeSec = 0, holdCutMs = 0, clearRows = 0,
               gravityMult = 1, chainRows = 0, seedGap = 0, domainScore = 0,
               gravity = 0, gravityMax = 0, lure = 0, lureBonus = 0, lureLeft = 0,
-              charge = 0, chargeMax = 0, absorbSec = 0,
+              charge = 0, chargeMax = 0, absorbSec = 0, durTier = 0, cdUse = 0,
               lotusLeft = 0, freezeLeft = 0, markLeft = 0, markCol = 0, yhLeft = 0,
               seedLeft = 0, domainLeft = 0 }
   if not isTable(state) or type(role) ~= 'string' then return p end
@@ -801,8 +944,11 @@ M.params = function(state, role)
 
   if role == 'nahida' then
     p.aiTier = tierOf(role, lv)
-    p.aiDur  = pick3(M.NUM.NAHIDA.TAKE_DUR, nodeLv(state, role, 1))
+    -- v6.38：档位挂角色等级（原来挂天赋节点 N1 的等级，而 N1 无升级途径 ⇒ 永远第一档）
+    p.durTier = M.NUM.durTierOf(lv)
+    p.aiDur  = pick3(M.NUM.NAHIDA.TAKE_DUR, p.durTier)
                + numOr(meta.AI_DUR_PER_LV, 0) * g
+    p.cdUse  = M.NUM.cdOf('nahida', lv)     -- v6.38：该等级的冷却总时长
     p.clearRows = numOr(M.NUM.NAHIDA.KARMA_ROWS, 1)
     p.chainRows = nahidaChainRows(state, role)
     p.domainScore = M.NUM.NAHIDA.DOMAIN_SCORE
@@ -853,13 +999,24 @@ M.params = function(state, role)
 end
 
 -- ===========================================================================
+-- M.isComingSoon(role) -> bool   该角色是否「敬请期待」（本版不可解锁上场，见 NUM.COMING_SOON）
+-- ===========================================================================
+function M.isComingSoon(role)
+  local cs = M.NUM.COMING_SOON
+  return isTable(cs) and cs[role] == true
+end
+
+-- ===========================================================================
 -- M.tryUnlock(state, role, reason) -> bool, string
 --   reason：'lines:312,games:3' 形态的累计计数串（OR 语义，命中任一条件即解锁）
---   返回：是否本次新解锁 / 未解锁原因（'already'|'need:lines>=40'|'unknown-role'…）
+--   返回：是否本次新解锁 / 未解锁原因（'already'|'need:lines>=40'|'unknown-role'|
+--         'coming-soon'=本版未上线，条件满足也不解锁）
 -- ===========================================================================
 M.tryUnlock = function(state, role, reason)
   if not isTable(state) then return false, 'bad-state' end
   if not knownRole(role) then return false, 'unknown-role' end
+  -- v6.37：敬请期待的角色排在最前面——不管计数多少、不管是不是调试键，一律不解锁
+  if M.isComingSoon(role) then return false, 'coming-soon' end
 
   if not isTable(state.unlocked) then state.unlocked = {} end
   if state.unlocked[role] == true then return false, 'already' end
@@ -1088,7 +1245,10 @@ M.onClear = function(state, role, cleared, info)
       notes[#notes + 1] = 'domain=1'
     end
     -- P1 蕴种印：25 秒内、间隔 ≥ 2.5s（领域内 2.25s）⇒ 灭净三业
-    if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0 then
+    -- v6.38：对战里只给「本就够格的多消」加行（SEED_MIN_LINES）；单消不送，与基础垃圾规则同口径
+    local seedMin = numOr(N.NAHIDA.SEED_MIN_LINES, 1)
+    if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
+      and (not duel or cleared >= seedMin) then
       local gap = (numOr(t.domainT, 0) > 0) and N.NAHIDA.TRIGGER_GAP_DOMAIN or N.NAHIDA.TRIGGER_GAP
       t.seedCd = gap
       t.seedHits = numOr(t.seedHits, 0) + 1
@@ -1217,14 +1377,14 @@ M.TALENTS = {
     { id = 'nahida.active', kind = 'active', name = '所闻遍计 · 智慧代打', gate = 0,
       official = '施放元素战技，对命中的至多 8 名敌人施加蕴种印；施放大招展开摩耶之殿。',
       source = '纳西妲 · 所闻遍计 / 心景幻成',
-      map = '按 Z 把盘面交给智慧之神代打，持续 6~10 秒（按 N1 等级）；同时施加蕴种印并展开摩耶之殿。',
-      see = '名卡「纳西妲·所闻遍计」+ 棋盘下方浮字「标准代打 · 8 秒」+ 接管倒计时。',
+      map = '按 Z 把盘面交给智慧之神代打：Lv1–2 代打 10 秒、Lv3–4 15 秒、Lv5 起 20 秒（冷却 18 秒）。代打期间棋盘蒙一层淡绿，按任意键立刻交还。',
+      see = '技能区圆键显示倒计时、棋盘蒙淡绿；等级越高代打越久、AI 越强。',
       verify = '日志 `skill ai start tier=… dur=…`；状态 state.tal.nahida.domainT>0' },
     { id = 'nahida.seed', kind = 'passive', name = '蕴种印', gate = 0,
       official = '蕴种印持续 25.0 秒；对处于蕴种印状态下的敌人触发元素反应后，释放灭净三业。',
       source = '纳西妲 · 所闻遍计（属性表：蕴种印持续时间 25.0 秒 / 灭净三业触发间隔 2.5 秒）',
-      map = '施放后 25 秒内，每次消行触发一次「灭净三业」：对战推对手 1 行、单人清自己盘底 1 行；两次触发至少隔 2.5 秒。',
-      see = 'HUD 显示「蕴种印 23.4s」倒计时；触发时飘字「灭净三业」+ 对手盘顶起一行。',
+      map = '施放后 25 秒内，消行触发一次「灭净三业」：对战里多消（2 行起）多推对手 1 行、单人每次消行清自己盘底 1 行；两次触发至少隔 2.5 秒。',
+      see = '对战里多消时对手盘多顶起一行；单人消行时盘底少一行。',
       verify = '日志 `talent nahida-seed push n=1` / `clear n=1`；状态 state.tal.nahida.seedHits 自增' },
     { id = 'nahida.wisdom', kind = 'passive', name = '慧明缘觉智论', gate = 3,
       official = '基于纳西妲总元素精通超过 200 点的部分，每 1 点使灭净三业伤害 +0.1%、暴击率 +0.03%（至多 +80% / +24%）。',

@@ -50,15 +50,15 @@ local IMG = { rect = 100001, circle = 100002, triangle = 100003,
               fourstar = 100004, fivestar = 100005, ring = 100006 }
 
 -- 槽位模式（数值码，update 里走表分派，比字符串比较省）
-local M_FLASH, M_EDGE, M_FRAME, M_PART, M_RING, M_BAND, M_CARD, M_TEXT =
-  1, 2, 3, 4, 5, 6, 7, 8
+local M_FLASH, M_EDGE, M_FRAME, M_PART, M_RING, M_BAND, M_CARD, M_TEXT, M_BED =
+  1, 2, 3, 4, 5, 6, 7, 8, 9
 
--- 池容量（一次建好，之后只复用）。**合计必须 = 24**：Lead 的判据是"同一时刻在屏的
--- fx 控件 ≤ 24 个"（池比这个数大就会在狂按技能时堆到 60+，真机掉帧）。分配依据是
--- "一次完整技能反馈"的最坏并集：闪1 + 边缘光4 + 棋盘描边4 + 粒子5 + 环2 + 横扫带2
--- + 名卡3 + 文字3 = 24。
+-- 池容量（一次建好，之后只复用）。**旧口径：合计 = 24**（Lead 2026-10 的"同一时刻在屏的 fx 控件 ≤ 24"）。
+-- v6.50 三轮实测放宽（用户 2026-11-30 令：「谁规定的，按实际测试为准」）：新增 M_BED 20 个（结界框：
+-- 4 角花 + 4 条细线 + 12 颗渐变圆点），合计 44。**待真机取帧率**再决定是否回收；同一时刻只在
+-- 释放/代打期间出现，20 个里最多 20 个同屏（不是叠加到 44）。
 local CAP = { flash = 1, edge = 4, frame = 4, part = 5, ring = 2,
-              band = 2, card = 3, text = 3 }
+              band = 2, card = 3, text = 3, bed = 20 }
 
 -- 粒子子型（part 通道里的形状/运动谱系）
 local P_SPARK, P_SHARD, P_ICE, P_LEAF, P_PETAL, P_BOLT = 1, 2, 3, 4, 5, 6
@@ -229,6 +229,7 @@ M.new = function(spec)
     add(M_RING,  CAP.ring,  IMG.ring)
     add(M_BAND,  CAP.band,  IMG.rect)
     add(M_CARD,  CAP.card,  IMG.rect)
+    add(M_BED,   CAP.bed,   IMG.rect)
     add(M_TEXT,  CAP.text,  nil)
     S.ready = #S.slot > 0
     S.dead = not S.ready
@@ -622,7 +623,15 @@ M.new = function(spec)
     pcall(s.wPos, cx + S.sdx, cy - slide + S.sdy)
     pcall(s.wCol, setA(s.r, s.g, s.b, a))
   end
-  UPD[8] = function(s, p)                       -- 文字：名卡淡入淡出 / 浮字上浮
+  UPD[9] = function(s, p)                       -- 结界框 v2（v6.50 反馈⑥ 图⑧：角花+细线+渐变圆点）
+    -- 淡入淡出 + 极轻呼吸：整框只在释放/代打期间存在，安静地"罩"住屏幕，不抢玩法视线。
+    local env = math.min(1, s.t / 0.25) * math.min(1, math.max(0, s.dur - s.t) / 0.3)
+    local br = 0.88 + 0.12 * math.abs(math.sin(s.t * 2.2 + (s.i % 4) * 0.5))
+    pcall(s.wCol, setA(s.r, s.g, s.b, s.a0 * env * br))
+  end
+
+  -- 文字：名卡淡入淡出 / 浮字上浮
+  UPD[8] = function(s, p)
     local inn = easeOut(math.min(1, p / 0.16))
     local env = math.min(1, (1 - p) / 0.3)
     local y = s.y0 + (s.rise or 0) * p + S.sdy
@@ -761,8 +770,13 @@ M.new = function(spec)
   end
 
   -- ── fx.edgeGlow / boardOutline：持续型（dur 可续；同角色再次调用=延长）───────
-  local function ensureEdge(col, dur)
+  local function ensureEdge(col, dur, thick)
     local r, g, b = rgbOf(col)
+    -- v6.50：加粗档（反馈⑥ 图⑧「释放过程用特效包裹屏幕边框」）——thick=1 是 4px 细金边（旧观感），
+    -- thick=3 ⇒ 12px、α150 的"结界框"。不新增节点，只复用这 4 条边，池子容量不变。
+    local t = math.max(1, math.floor(tonumber(thick) or 1))
+    local px = 4 * t
+    local aMax = (t > 1) and 150 or 120
     for i = 1, CAP.edge do
       local s = S.slot[(S.lo[M_EDGE] or 1) + i - 1]
       if s then
@@ -773,13 +787,14 @@ M.new = function(spec)
         -- v5.4 重做（美术评审 A12 同族：7px/α150 的硬色带在浅底上像渲染残留）：
         -- 改成 **4px 细描金边**（α 上限 120），四条在四角互相搭接（横条比画布宽 8px），
         -- 读作「结界边线」而不是一条贴边的彩色胶布。
-        s.a0 = 120
+        s.a0 = aMax
         s.r, s.g, s.b = r, g, b
         local W, H = S.W, S.H
-        if i == 1 then pcall(s.wSize, W + 8, 4) pcall(s.wPos, 0, H / 2 - 2)
-        elseif i == 2 then pcall(s.wSize, W + 8, 4) pcall(s.wPos, 0, -(H / 2 - 2))
-        elseif i == 3 then pcall(s.wSize, 4, H + 8) pcall(s.wPos, -(W / 2 - 2), 0)
-        else pcall(s.wSize, 4, H + 8) pcall(s.wPos, W / 2 - 2, 0) end
+        local hw = px / 2
+        if i == 1 then pcall(s.wSize, W + 8, px) pcall(s.wPos, 0, H / 2 - hw)
+        elseif i == 2 then pcall(s.wSize, W + 8, px) pcall(s.wPos, 0, -(H / 2 - hw))
+        elseif i == 3 then pcall(s.wSize, px, H + 8) pcall(s.wPos, -(W / 2 - hw), 0)
+        else pcall(s.wSize, px, H + 8) pcall(s.wPos, W / 2 - hw, 0) end
         pcall(s.wCol, setA(r, g, b, 0))
       end
     end
@@ -808,12 +823,99 @@ M.new = function(spec)
     end
   end
 
-  fx.edgeGlow = function(role, dur)
+  fx.edgeGlow = function(role, dur, thick)
     if not ensure() then return false end
     local d = tonumber(dur) or 1.0
     if d < 0.4 then d = 0.4 end
     local col = tonumber(type(S.colorOf) == 'function' and S.colorOf(role)) or 4286566250
-    ensureEdge(col, d)
+    ensureEdge(col, d, thick)
+    S.edgeT, S.edgeDur, S.edgeRole = d, d, role
+    return true
+  end
+
+  -- ── fx.bedGlow：结界框 v2（v6.50 反馈⑥ 图⑧）─────────────────────────────────
+  -- 素材 `r8_frame.png` 的构成：四角四瓣花 + 每条边「圆点 → 圆点 → 细线」渐变 + 极细的连线。
+  -- 20 个槽位：4 角花(fourstar) + 8 段细线(rect) + 8 颗圆点(circle)，全部只改 alpha，不动位置。
+  -- 位置按画布算（双盘/单盘同一套），随窗口尺寸在 ensure 时重算。
+  local function ensureBed(col, dur)
+    local r, g, b = rgbOf(col)
+    local W, H = S.W, S.H
+    local m = math.min(W, H)
+    local cm = m * 0.022            -- 距画布边的留白
+    local cs = m * 0.044            -- 角花直径（素雅：约 54px@1080，别做成按钮那么大）
+    local inset = cs * 0.45         -- 角花中心相对角点的内缩
+    local hx, hy = W / 2 - cm - inset, H / 2 - cm - inset
+    local base = S.lo[M_BED] or 1
+    -- ① 4 角花
+    local cornerX = { -hx, hx, -hx, hx }
+    local cornerY = { hy, hy, -hy, -hy }
+    for i = 1, 4 do
+      local s = S.slot[base + i - 1]
+      if s then
+        if s.on ~= 1 then S.n = S.n + 1 end
+        s.on, s.kind, s.i = 1, 9, i
+        s.t, s.dur, s.a0 = 0, dur, 245
+        s.r, s.g, s.b = r, g, b
+        setImg(s.ctl, IMG.fourstar)
+        pcall(s.wSize, cs, cs)
+        pcall(s.wPos, cornerX[i], cornerY[i])
+        pcall(s.wCol, setA(r, g, b, 0))
+      end
+    end
+    -- ② 每条边 2 段细线 + 2+2 颗圆点（从角花往中间：点 → 点 → 线 ... 线 → 点 → 点 → 角花）
+    local segFrac = { { 0.02, 0.13 }, { 0.87, 0.98 } }
+    local dotFrac = { 0.17, 0.83 }
+    local dotSz = m * 0.010
+    local thick = math.max(2, m * 0.0026)
+    for e = 1, 4 do
+      local vertical = (e >= 3)                    -- 3/4 = 左右两条竖边
+      local span = vertical and (2 * hy) or (2 * hx)
+      local fixedX = (e == 3) and -hx or hx
+      local fixedY = (e == 1) and hy or -hy
+      for k = 1, 2 do
+        local s = S.slot[base + 4 + (e - 1) * 2 + k - 1]
+        if s then
+          local f0, f1 = segFrac[k][1], segFrac[k][2]
+          local mid, len = (f0 + f1) / 2 - 0.5, (f1 - f0)
+          if s.on ~= 1 then S.n = S.n + 1 end
+          s.on, s.kind, s.i = 1, 9, 4 + e
+          s.t, s.dur, s.a0 = 0, dur, 120
+          s.r, s.g, s.b = r, g, b
+          setImg(s.ctl, IMG.rect)
+          if vertical then
+            pcall(s.wSize, thick, span * len)
+            pcall(s.wPos, fixedX, mid * span)
+          else
+            pcall(s.wSize, span * len, thick)
+            pcall(s.wPos, mid * span, fixedY)
+          end
+          pcall(s.wCol, setA(r, g, b, 0))
+        end
+      end
+      for k = 1, 2 do
+        local s = S.slot[base + 12 + (e - 1) * 2 + (k - 1)]
+        if s then
+          local d0 = dotFrac[k] - 0.5
+          if s.on ~= 1 then S.n = S.n + 1 end
+          s.on, s.kind, s.i = 1, 9, 8 + e
+          s.t, s.dur, s.a0 = 0, dur, 170
+          s.r, s.g, s.b = r, g, b
+          setImg(s.ctl, IMG.circle)
+          pcall(s.wSize, dotSz, dotSz)
+          if vertical then pcall(s.wPos, fixedX, d0 * span)
+          else pcall(s.wPos, d0 * span, fixedY) end
+          pcall(s.wCol, setA(r, g, b, 0))
+        end
+      end
+    end
+  end
+
+  fx.bedGlow = function(role, dur)
+    if not ensure() then return false end
+    local d = tonumber(dur) or 1.0
+    if d < 0.4 then d = 0.4 end
+    local col = tonumber(type(S.colorOf) == 'function' and S.colorOf(role)) or 4289946048
+    ensureBed(col, d)
     S.edgeT, S.edgeDur, S.edgeRole = d, d, role
     return true
   end

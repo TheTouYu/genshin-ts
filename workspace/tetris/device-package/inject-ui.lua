@@ -83,11 +83,11 @@ M.new = function(spec)
   end
 
   -- 五屏共用同一条背景路径：两层各守一件事，**别再混成一条判据**
-  --   ① wash（整屏底色）：走**拉伸锚点**铺满父容器 ⇒ 与 GetUICanvasSize 无关，四边必然满；
+  --   ① wash（整屏底色）：走框架 fillBackdrop，以高度比例出血覆盖父画布外的边缘；真机像素仍须截图验收；
   --   ② 构图（cfg.MODE_BG）：cover 缩放 bs = max(W/baseW, H/baseH) ⇒ 保证屏幕上有美术。
   -- v6.27 的关键修正：旧判据把 wash 的外缘也计入"四边 0 缺口"（wash 恒盖满 ⇒ 判据恒真），
   -- 于是"构图根本没画到边"永远测不出来（真机 comps=0/14 那次是 wash 也 nil 才偶然报红）。
-  -- 现在 wash 只报 stretch=1/0，缺口判据**只看构图**；构图的数据不变量由框架
+  -- 现在 wash 报几何读回与出血量（不是 viewport 像素证明），缺口判据**只看构图**；构图的数据不变量由框架
   -- view_node.lintCover（C1 设计板覆盖）在 headless 层看住，运行时不变量退化成实测读数。
   U.bgApply = function(mode, screen)
     local m = mode or 'casual'
@@ -113,15 +113,9 @@ M.new = function(spec)
     if pool then
       local wash = pool[1]
       if wash then
-        local okFill = WID.fill and WID.fill(wash, 0.01)
-        if not okFill then
-          -- 宿主不认锚点：回落像素尺寸（仍比什么都不铺强），并把读数打出来别静默
-          tryCall(wash, 'SetSizeDelta', W + 20, H + 20)
-          tryCall(wash, 'SetAnchoredPosition', 0, 0)
-          washState = 'px'
-        else
-          washState = 'stretch'
-        end
+        local okFill, pad = false, nil
+        if spec.backdrop then okFill, pad = spec.backdrop(wash, W, H) end
+        washState = okFill and ('bleed:' .. f1(pad)) or 'FAILED'
         trySet(wash, 'imageColor', t.bg)
       end
       for i = 1, #pool - 1 do
@@ -183,19 +177,32 @@ M.new = function(spec)
   local function T(name, x, y, w, h, fs) return { name = name, x = x, y = y, w = w, h = h, fs = fs } end
   local function B(id, x, y, w, h, fs) return { id = id, x = x, y = y, w = w, h = h, fs = fs } end
 
-  -- 导航键（角色 / 说明）的**画布两角**：PC 与移动端同一份几何 ——
+  -- 顶部导航带要给横幅让出的宽度（单侧）：v6.14 是一颗键（116 + 18 + 16）；
+  -- v6.38 起右上角两颗（说明 + 回主页）⇒ 两颗键宽 + 键间距 + 边距 + 净空。
+  local NAV_GAP = 10
+  local function navInset()
+    local nw = (NUM.PHONE and NUM.PHONE.NAV_W) or 116
+    return 2 * nw + NAV_GAP + (KIT.MARGIN or 18) + 16
+  end
+  U.navInset = navInset
+
+  -- 导航键（角色 / 说明 / 回主页）的**画布两角**：PC 与移动端同一份几何 ——
   -- v6.12（用户 2026-11-02「pc 端没有移动端的角色和帮助按钮，需要统一」）：
   -- 以前只有移动端 nav，PC 只能靠键盘 H / 名册键；现在两端都出这两颗胶囊（鼠标点 ≡ 键盘）。
+  -- v6.38（用户 2026-11-28 试玩反馈⑥「游玩过程中想回主页，没有对应的按钮，只能强行死亡重开」）：
+  -- 对局屏右上角再出一颗「回主页」（说明键左边）。二段确认在 main 的 FN.homeRequest 里。
+  -- 左上 = 角色，右上 = 说明 + 回主页（PC 的 topBanner 已按 navInset 留边 ⇒ 不压字）
   local function navCorners(W, H)
     local halfW, halfH = W / 2, H / 2
     local nw, nh = (NUM.PHONE and NUM.PHONE.NAV_W) or 116, (NUM.PHONE and NUM.PHONE.NAV_H) or 56
     local pad = KIT.MARGIN or 18
-    -- 左上 = 角色，右上 = 说明（两角对称；PC 的 topBanner 已按 W-180 宽留出 90px 边距 ⇒ 不压字）
     return {
       B('roster', -halfW + pad + nw / 2, halfH - pad - nh / 2, nw, nh, KIT.FS),
       B('help', halfW - pad - nw / 2, halfH - pad - nh / 2, nw, nh, KIT.FS),
+      B('home', halfW - pad - nw * 1.5 - NAV_GAP, halfH - pad - nh / 2, nw, nh, KIT.FS),
     }
   end
+  U.navCorners = navCorners
 
   -- PC：逐字保留 v4.0 `layout()` 的数值（PC 不许因为移动端改动而变样）
   local function planPC(W, H)
@@ -217,7 +224,7 @@ M.new = function(spec)
       keyC = T('keyC', rightCX, -120, panelW, 38, 22),
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
     }
     -- 实例份尺寸与 textbox 份不同（历史上按实测定的，见 v3.5 ④）：hudNext 240 / 其余同宽
@@ -231,7 +238,7 @@ M.new = function(spec)
       keyC = T('keyC', rightCX, -120, panelW, 38, 22),
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
     }
     -- 技能 HUD（PC 也上屏：用户 2026-10-29「四个角色技能和没做没区别」）；摆在左栏 hint 下方
@@ -266,34 +273,50 @@ M.new = function(spec)
       -- 位置由 coop 分支自己写，本模块一律不碰（用例 33 断言 keyA.x=-280）。
       -- v6.14：横幅宽度扣掉两角导航键（角色/说明），否则胶囊与横幅盒相交（审计 2200px²/角）
       topBanner = T('topBanner', 0, halfH - 36,
-        W - 2 * (((NUM.PHONE and NUM.PHONE.NAV_W) or 116) + (KIT.MARGIN or 18) + 16), 64, 34),
+        W - 2 * navInset(), 64, 34),
       botBanner = T('botBanner', 0, -(halfH - 28), W - 180, 48, 22),
       -- 🔴 v6.25（ui_plan_test P4 实测）：420 宽居中在 gutterX=-(halfW-186) ⇒ 1600 宽下左缘
       -- -824 出画布 24px。本屏 title 恒为空串（main 的 setText(title,'')），属**潜在**裁切；
       -- 收窄到与同栏 best/hint 一致的 330 即落在画布内，且保持与那一列对齐。
       title = T('title', gutterX, 130, 330, 100),
     }
-    if spec.mode and spec.mode() ~= 'coop' then
-      if guide then
-        -- v5.4 修 A5（5 份评审 2/5：「双盘准备屏右侧键位说明被右缘裁字/折出孤字」）：
-        -- 准备期 keyA/B 装的是**长键位串**（P1 一行 24~30 全角），塞进右栏 360 宽 ⇒ 折行孤字。
-        -- 席位的语义位置就在**各自棋盘正下方**（P1 左 / AI·P2 右），与 main 准备态写位同一份数值；
-        -- 540×44 + 18 号实测单行可容纳，中缝留 320 给「按任意键开始」。
-        -- v5.4（用户 2026-10-30 二-1「两盘往中间靠一点」）：盘心 ±280 → ±236，
-        -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
-        local seatW = 460
-        local rowY = -(H / 2 - 110)
-        local seatX = 236
-        t.keyA = T('keyA', -seatX, rowY, seatW, 44, 17)
-        t.keyB = T('keyB', seatX, rowY, seatW, 44, 17)
-        t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
-        -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
-        t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)
-      else
-        t.keyA = T('keyA', 600, -40, 360, 76, 18)   -- 3 行折行需 73.3
-        t.keyB = T('keyB', 600, -104, 360, 56, 16)  -- 2 行需 51.7
-        t.keyC = T('keyC', 600, -162, 360, 56, 16)
-      end
+    -- v6.64b：**两种模式共用同一条键位行**（原先 coop 走右侧竖列 x=600/360 宽，与 main 写的
+    -- ∓400/760 不一致——一旦 layout 触发 applyText，coop 的两行会被挪进右侧棋盘区被格子压住，
+    -- 正是用户图二「P2 被挡住」的合作模式形态）。几何统一在这里算一次。
+    if guide then
+      -- v5.4 修 A5（5 份评审 2/5：「双盘准备屏右侧键位说明被右缘裁字/折出孤字」）：
+      -- 准备期 keyA/B 装的是**长键位串**（P1 一行 24~30 全角），塞进右栏 360 宽 ⇒ 折行孤字。
+      -- 席位的语义位置就在**各自棋盘正下方**（P1 左 / AI·P2 右），与 main 准备态写位同一份数值；
+      -- 540×44 + 18 号实测单行可容纳，中缝留 320 给「按任意键开始」。
+      -- v5.4（用户 2026-10-30 二-1「两盘往中间靠一点」）：盘心 ±280 → ±236，
+      -- 席位卡改成**以盘心对称**的 460 宽（18 → 17 号字仍单行放得下），中缝 12px 不打架。
+      -- 🔴 v6.64（用户 2026-12-01 图一/图二「P1/P2 键位行还是被挡住、缺技能键」）：
+      -- 上面那两行数字只在 1280×720（S=1、板高 600、板底 -300）成立。真机 canvas=2013×899
+      -- ⇒ viewScale=1.2486 ⇒ CELL=35/GAP=2 ⇒ 板高 740、板底 -370，而 rowY 仍按旧式 -(H/2-110)=-339.5
+      -- ⇒ **整行落在棋盘内部**；棋盘格 z(445+) 高于 HUD 实例(262) ⇒ 被格子整片盖掉。
+      -- 现在行位由**板底**反解（板底 - 10px 间隙），并保证底边不出画布；卡宽按 760 给足
+      -- （460 装不下「… · Z 技能」这类补全串，ui_plan_test S5 守宽度）。
+
+      local s = (type(cfg.viewScale) == 'function') and cfg.viewScale(W, H, false) or 1
+      -- 与 main.lua 的缩放同一取整顺序（CELL 与 GAP 各自 round 后再相加）——
+      -- 不这么写会差 9px（2013×899 实测：PITCH 37 vs 37.5），而行位正是靠板底反解的。
+      local cell = math.floor(cfg.CELL * s + 0.5)
+      local gap = math.floor(cfg.GAP * s + 0.5)
+      local boardH = cfg.ROWS * (cell + gap)
+      local rowH = 44
+      local rowY = -(boardH / 2 + 10 + rowH / 2)
+      local minY = -(H / 2 - rowH / 2)          -- 底边贴画布底，不再压进棋盘
+      if rowY < minY then rowY = minY end
+      -- 两张卡必须同时放进画布：每张最多半个画布减 40（左右各 20 边距 + 中缝 40）
+      local seatW = math.min(760, W / 2 - 40)
+      local seatX = seatW / 2 + 20
+      -- 窄画布（1280×720 这类设计基准）两张卡只有 600 宽，16 号估宽会顶格 ⇒ 降 14 号
+      local seatFs = (seatW >= 700) and 16 or 14
+      t.keyA = T('keyA', -seatX, rowY, seatW, rowH, seatFs)
+      t.keyB = T('keyB', seatX, rowY, seatW, rowH, seatFs)
+      t.keyC = T('keyC', 0, -4000, 40, 40, 16)     -- 准备期第三行空（main 隐藏）
+      -- 准备提示从"中缝挤一行"挪到**顶部标题下方**（中缝只有 172px，塞不下提示语）
+      t.hint = T('hint', 0, H / 2 - 108, 460, 40, 18)
     end
     local ti = {}
     for k, v in pairs(t) do ti[k] = v end
@@ -420,7 +443,7 @@ M.new = function(spec)
       -- 审计报 `over-text:right@topBanner` / `over-text:soft@topBanner`。
       -- 收窄到两簇净空（372..908）以内并居中：宽 500 ⇒ x∈[390,890]，左右各留 18px。
       t.topBanner = T('topBanner', 0, -((H / 2) - 34), math.min(500, W - 200), 40, 22)
-      t.botBanner = T('botBanner', 0, g5.topY, W - 360, 44, 20)
+      t.botBanner = T('botBanner', 0, g5.topY, W - 2 * navInset(), 44, 20)   -- v6.38：右上角两颗导航键 ⇒ 让出 navInset
       t.keyA = T('keyA', colR, -4000, tw, 34, 18)      -- 单盘无对家盘：挪出画布
       t.keyB = T('keyB', colR, -4000, tw, 34, 18)
       t.keyC = T('keyC', colR, -4000, tw, 34, 18)
@@ -462,6 +485,7 @@ M.new = function(spec)
       -- overlap:hard∩help），放右上角又会压常驻提示条 —— 左列在 sk2bar 与拇指簇之间有一条 130px 空带。
       local nw, nh = NUM.PHONE.NAV_W, NUM.PHONE.NAV_H
       nav[#nav + 1] = B('help', halfW - g5.pad - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+      nav[#nav + 1] = B('home', halfW - g5.pad - nw * 1.5 - NAV_GAP, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
       nav[#nav + 1] = B('roster', -halfW + g5.pad + nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
       -- 技能 HUD：**紧凑卡片**（lead 2026-10-29 复核：旧版横向铺满屏宽、条 500×8 看不出是能量条）
       -- 每卡 300×64：左侧 6px 主题色竖条 + 第一行「角色名 + 台前」+ 第二行「状态/倒计时」+ 底部 220×14 能量条
@@ -488,7 +512,7 @@ M.new = function(spec)
     -- 双盘：棋盘 ±280（x∈[-430,-130] / [130,430]），侧栏各 206px、中缝列 260px。
     -- 布局分区（自上而下，三个区互不重叠）：上带=战况一行 / 中缝列=横幅+技能行+技能HUD+导航 / 侧栏=标题+拇指簇
     local gutL, gutR = -(halfW - 103), halfW - 103
-    t.hud = T('hud', 0, g5.topY, W - 360, 44, 20)
+    t.hud = T('hud', 0, g5.topY, W - 2 * navInset(), 44, 20)     -- v6.38：右上角两颗导航键 ⇒ 让出 navInset
     -- v6.16（用户 2026-11-02 图三「PC 有、手机没有」的同一族问题）：手机双盘左栏
     -- y∈[285,575] 实测是空的（只有背景装饰），把「最高分」放回来。
     -- 判据：node qxqy/visible-text.mjs 的两端清单里都要出现 ibest。
@@ -565,7 +589,11 @@ M.new = function(spec)
     slots[#slots + 1] = B('skill2', 0, 80, sw, sh, KIT.FS)
     slots[#slots + 1] = B('switch', 0, 10, sw, sh, KIT.FS)
     local nw, nh = NUM.PHONE.NAV_W, NUM.PHONE.NAV_H
-    nav[#nav + 1] = B('help', halfW - g5.pad - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+    -- v6.38：双盘右上角要放两颗（说明 + 回主页）。右栏只有 240 宽、右板沿在 x=+386（1280 画布 px 1026）：
+    -- 照单盘的 pad 18 / 间距 10 放，「回主页」左缘 px 1018 会压进棋盘 8px（审计 over-board:home）⇒ 挤成 pad 12 / 间距 6。
+    local padX, gapX = 12, 6
+    nav[#nav + 1] = B('help', halfW - padX - nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
+    nav[#nav + 1] = B('home', halfW - padX - nw * 1.5 - gapX, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
     nav[#nav + 1] = B('roster', -halfW + g5.pad + nw / 2, halfH - g5.pad - nh / 2, nw, nh, KIT.FS)
     local sk = {}
     sk.skRole = T('skRole', 0, -50, 240, 32, 18)
@@ -639,16 +667,13 @@ M.new = function(spec)
     if screen == 'help' then
       p.slots = {}
       p.acts = {}
-      -- 帮助页自己的「合上」热区由 main 的 buildHelpLayer 建；这里只留移动端可点的
-      -- 合上 / 回标题 / 翻页 三颗（触屏没有 H / Q 物理键）
-      -- 帮助页 nav 放**顶部两角**：底部中间是标题展台的「H 游戏说明」热区（menuHelpZone
-      -- x∈[160,420]），叠上去 qa-shots 判 overlap 24.6%（点下去只有上层收得到）。
-      -- 帮助页 nav：**不放合一键**（帮助层自带「合上手册」热区 helpCloseHit，放重叠会被判
-      -- 点不动）；回标题/翻页放左下角，避开顶部右上合上键与底部中间的展台 H 热区。
-      p.nav = isMobile and {
-        B('page', -halfW + pad + nw / 2, -(halfH - pad - nh / 2), nw, nh, KIT.FS),
-        B('home', -halfW + pad + nw / 2, -(halfH - pad - nh / 2) + 70, nw, nh, KIT.FS),
-      } or navCorners(W, H)
+      -- v6.47（用户 2026-11-29 截图：「上面三个按钮都重叠了」）：说明页**不再出屏幕角上的导航键**。
+      -- 说明页是一张整页纸张（paper 几乎盖满画布），把 回主页/说明 摆在屏幕右上角必然压住纸张自己的
+      -- 「合上手册」按钮（实测三颗重叠：ptnhome/ptnhelp 在 y 826..882，helpCloseHit 在 788..868）。
+      -- 而且「说明」这颗在说明页上本身就是自我指向的冗余键。
+      -- 现在：关闭只走纸张自带的「合上手册」（PC 键盘 H/E 亦可）；回主页 = 先合上再回。
+      -- 手机端原本这两颗就被 parkGroup 停到画布外（y≈-3668），删掉等于把"看不见"变成"不存在"。
+      p.nav = {}
       p.text.topBanner = T('topBanner', 0, -4000, W, 64, 34)
       p.inst.topBanner = T('topBanner', 0, -4000, W, 64)
       p.text.botBanner = T('botBanner', 0, -4000, W - 180, 48, 20)
@@ -734,7 +759,7 @@ M.new = function(spec)
   local function makeBtn(def, w, h, fs, group)
     local id = def.id
     local gp = group or ''
-    local b = { id = id, act = def.act, w = w, h = h, rep = def.rep, fs = fs, label = def.label }
+    local b = { id = id, act = def.act, w = w, h = h, rep = def.rep, fs = fs, label = def.label, group = gp }
     -- 名字带分组前缀（pad/nav/act）：`home` 在帮助页与结算页各有一颗，重名会让按名锚定的
     -- 巡检抓到两个不同坐标（qa-shots 报 `phhome×2`）
     b.edge = pill('pe' .. gp .. id, w + (KIT.EDGE or 3) * 2, h + (KIT.EDGE or 3) * 2, COL.btnEdge)
@@ -920,7 +945,14 @@ M.new = function(spec)
     placePill(b.edge, x, y)
     placePill(b.bg, x, y)
     if b.txt then
-      tryCall(b.txt, 'SetSizeDelta', w, h)
+      -- 🔴 v6.50（用户 2026-11-29 试玩反馈⑤「这个按钮变长了」）：
+      -- 以前文字框按**计划矩形**（可能已被 phone 的 S 放大）SetSizeDelta，而胶囊是创建时的
+      -- 原尺寸（116×56 之类）⇒ 文字框比可见胶囊宽一档（2400×1080 实测 ptnhome=174×84 vs
+      -- 胶囊 116×56）。模拟器里文字框底色是透明的所以看不出来；真机/某些模板下 textbox 自带
+      -- 底色或描边，就会露出一颗比胶囊更大的形状（且它跟随 b.label 变化，看起来就是"按钮变长"）。
+      -- 规矩：**可见部分一律按胶囊自己的尺寸**（b.w/b.h，建键时定死），只有热区跟计划矩形走
+      -- （手机上触屏目标大一圈是好事，但不能影响画出来的东西）。
+      tryCall(b.txt, 'SetSizeDelta', b.w or w, b.h or h)
       tryCall(b.txt, 'SetAnchoredPosition', x, y)
       if b.label then pcall(function() b.txt.text = b.label end) end
     end
@@ -951,12 +983,21 @@ M.new = function(spec)
     -- v6.14：登记表 = **本次 apply 的快照**。旧实现只在 padBuildNow 里清 ⇒ 同一颗键被登记
     -- 两次，U.dump 打出 `overlap:phone.left∩phone.left`（10 条"自己压自己"的假重叠）。
     U.regScreen(U.screen or 'play')
-    local byId = {}
-    for _, list in ipairs({ p.slots or {}, p.nav or {}, p.acts or {} }) do
-      for _, r in ipairs(list) do byId[r.id] = r end
+    -- 🔴 v6.51（用户 2026-11-30「移动端回主页点一次之后变长，PC 正常」）：
+    -- 旧实现把 slots/nav/acts **三组合并进一张 byId**，同名 id 后写覆盖先写。对局屏 plan.acts 为空，
+    -- 于是 `av.home/act.home`（208×64 的遗留结算键）拿到了 `nav.home`（116×56）的矩形，
+    -- 被 placeBtn 置 onScreen=true 叠在导航键上 —— 看起来就是「按钮变长」。PC 不建 act 键所以正常。
+    -- 规矩：**按分组各查各的**（b.group 在建键时定死），不再跨组按 id 串位。
+    local maps = { p = {}, n = {}, a = {} }
+    local function addGroup(g, list)
+      for _, r in ipairs(list or {}) do maps[g][r.id] = r end
     end
+    addGroup('p', p.slots)
+    addGroup('n', p.nav)
+    addGroup('a', p.acts)
     for _, b in ipairs(U.allBtns or {}) do
-      local r = byId[b.id]
+      local gm = maps[b.group or 'p'] or maps.p
+      local r = gm[b.id]
       if not r and b.id == 'page' then
         -- 翻页键只在帮助页出现
         for _, rr in ipairs(p.nav or {}) do if rr.id == 'page' then r = rr end end
@@ -1108,6 +1149,10 @@ M.new = function(spec)
   -- 在模拟器不分层，唯一可靠做法=**销毁重建**这两颗键，再按最后一次 plan 摆回去。
   U.reapply = function()
     if U.lastPlan then pcall(applyButtons, U.lastPlan) end
+    -- v6.51：reapply 也必须带上「结算键只允许出现在 settle 屏」这条不变量。
+    -- 首按「回主页」只走 reapply（main.homeLabel），漏掉 parkActs 就会把 208×64 的遗留结算键
+    -- 摆回屏幕（分组修好后它也不会再串到导航位，但这条收口仍要保留）。
+    if U.parkActs then pcall(U.parkActs) end
   end
   U.navRecreate = function()
     if not U.mobile then return end
@@ -1342,11 +1387,13 @@ M.new = function(spec)
         if ov then note('overlap:' .. rects[i].name .. '∩' .. rects[j].name) end
       end
     end
-    -- 棋盘（按钮禁区）：单盘 300×600 居中；双盘 = 两块 ±280
+    -- 棋盘（按钮禁区）：单盘 300×600 居中；双盘 = 两块 ±BOARD_CX（236）。
+    -- v6.38：这里原来写死 ±280（v5.4 起盘心已改成 ±236，见上面的 BOARD_CX）⇒ 手机双盘每帧审计都误报
+    --   `over-board:right/rot/soft/hold` 四条（内列拇指键离真盘沿还有 17px），真问题反而被淹没。
     local boards = {}
     if #(p.slots or {}) > 0 then     -- 只有局内屏才有"棋盘"这回事（覆盖层棋盘被面板盖住）
-      boards = p.dual and { { cx = -280, cy = 0, w = 304, h = 604 },
-                            { cx = 280, cy = 0, w = 304, h = 604 } }
+      boards = p.dual and { { cx = -BOARD_CX, cy = 0, w = 304, h = 604 },
+                            { cx = BOARD_CX, cy = 0, w = 304, h = 604 } }
         or { { cx = 0, cy = 0, w = 304, h = 604 } }
     end
     for _, a in ipairs(rects) do
