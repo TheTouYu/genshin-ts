@@ -37,7 +37,7 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 | 按键不对 / 自己一直走 / 点不动 | `17-symptoms.md` → `03-input.md` → `14-diagnosis.md` |
 | 还是老板版 / 白屏 / 没反应 | `12-deploy.md` → `13-device.md` → `14-diagnosis.md` |
 | 容器/模板怎么进布局、布局里有容器但没画面、**模拟器 GIA 怎么一键落地** | `12-deploy.md` §9（`sim:import --apply` 一键 / `assets:ui container discover/instantiate/save-template` 分步）|
-| 太丑 / 没审美 | `08-art.md`（含三次打回史与正确做法） |
+| 太丑 / 没审美 / 半透明面板四角白团 / 大面板厚白边 | `08-art.md`（含三次打回史与正确做法；§4b 轻透面板） |
 | 新按钮只在某种模式 / 设备上压住了别的键；双人里一个人的技能 / 增益不对；玩家退出关卡怎么结算 | `06-layout.md` §7（位置由布局给）→ `02-gameplay.md` §11–§12（退出结算 / 席位建模） |
 | **Lua 要向服务器报事；服务端要按玩家分别处理；两台设备一起玩结果全落到一个人身上** | `23-client-server-bridge.md`（信号全表 → 信号不带身份 → 变量握手拿 `PlayerSelf`） |
 | AI 太蠢 / 不会打 / 卡 | `10-ai.md` / `11-performance.md` |

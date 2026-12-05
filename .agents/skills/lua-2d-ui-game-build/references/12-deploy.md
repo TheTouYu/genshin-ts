@@ -80,7 +80,8 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
 3. **判据：`registryEntries == 主脚本数 + 模块数`**（这是唯一可靠的数字判据）。
 4. 模块 external 文件落在 `<槽>/external_lua_file/default_import_file/lua/<proj>/`。
 5. **让用户重载地图**（重新打开该地图；不必关闭编辑器/游戏——回写只发生在保存时）。
-6. **注入点可能搬进模块**（例如模板 GUID 常量放在 `config.lua` 里）→ 检查时要扫**全部**脚本，不是只看 `main.lua`。
+6. **两条主脚本都要写成同一份**：`deploy.mjs --device` 只更新 discover 到的活跃脚本（通常 `main_2`）；先 `assets:scripts mounts` 看是否同时有 `main_1`/`main_2`，两条都在场时对另一条再跑 `assets:scripts update --name main_1 --source-file <同一注入版> --map-id <id> --write`，否则切到另一容器会跑旧版。
+7. **注入点可能搬进模块**（例如模板 GUID 常量放在 `config.lua` 里）→ 检查时要扫**全部**脚本，不是只看 `main.lua`。
 
 **日志验证**：真机启动日志出现 `module ok config` / `module ok widgets` / `module ok audio`（每个模块一行）。
 
@@ -136,6 +137,9 @@ grep -E '/cell = \{ [0-9]+/' <注入版.lua>
   系统执行策略为 Restricted 时 `.ps1` 一律被拦：`-ExecutionPolicy Bypass` **只对该子进程生效**，不改系统设置。
 - **`.gip` 验收升级为字节级**（别再用"大小变了"当注册成功）：写前备份玩家级与 Temp 两个 `.gip` → `maps:resync` → 把写后文件去掉「页签链接 `2A 09 08 C0 0C 10 <图ID varint>`（11 B）」与「新增条目 `12 <len> …`」后与写前逐字节比较，**只允许差 4 个长度字段**（文件总长 / payload 长 / field1 长 / 「未分类页签」容器长）；旧条目与 field 3「最近地图」必须原样。足球实测 153→194 B＝11＋30（条目＝2＋6 id＋2＋名字 UTF-8＋6 时间戳）。`maps:resync` 幂等，重跑只刷新该图条目的时间戳。
 - **编辑器开着时的竞争**：引擎进图/退图会重写 `.gip`（实测 21:07:22 / 21:26:40 / 21:41:46 三次）。CLI 注册后要复核条目仍在——足球实测条目扛过了后两次重写（194 B，逐字节含条目），但只证明这一种重写路径；列表看不到就重跑 resync，或退出千星编辑器再进。
+- **Win11 直接跑 qxqy 脚本（2026-12-05 修）**：`build.mjs` 的入口判据曾写成 `import.meta.url === file://${argv[1]}`，Windows 的 argv 是盘符路径 ⇒ 脚本静默不执行。已改为 `pathToFileURL(process.argv[1]).href`，并支持 `QXQY_SIMULATOR=<模拟器根>` 覆盖默认 `/home/h/miliastra-beyond-simulator`。整包部署一条命令：
+  `QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' GSTS_LOCALLOW_DIR='C:/Users/<user>/AppData/LocalLow/miHoYo/原神' node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759`；
+  部署后核对 Save/Temp 同 sha、`registryEntries`、新模块 guid、`gil-guard`。
 - **Win11 跑仓库的 Python 件**：PATH 里没有 `python3`/`python` ⇒ 一律 **`node scripts/py.mjs <脚本.py> [参数]`**（`GSTS_PYTHON` → PATH 里的 python3 / python / py -3 → DSH 运行时，逐个 `--version` 实测，子进程固定 `PYTHONUTF8=1`）。提交钩子已走同一条路——新机器先 `bash scripts/install-git-hooks.sh`，提交时无需任何设置；禁止 `--no-verify`。教训：只设 `PYTHONIOENCODING=utf-8` 会让门禁子进程读取线程抛 `UnicodeDecodeError`，旧实现下子检查 FAIL 时门禁自身崩溃（账本 F-20261125-96，门禁 `doc-health-utf8`）。
 - CLI 环境包装范例：`examples/football/gsts-win.mjs`（football 专用；别的工程照抄改路径）——免得每条命令重复两个环境变量。新 Win11 机器的首次就绪＝两条命令：`bash scripts/install-git-hooks.sh` ＋ `node scripts/setup-win-esbuild.mjs`。
 

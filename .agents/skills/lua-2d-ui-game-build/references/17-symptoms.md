@@ -25,6 +25,8 @@
 | 页面上出现不该有的玩家编号/键位 | 模式 × 文字矩阵没核；全文件扫关键词确认只剩合法分支 | `04-text` §4 |
 | 某个图形"意义不明" | 玩家看到的每个图形都要有语义（图例/标签）；不会解释就别放 | `08-art` §4 |
 | 颜色断言对不上 | `imageColor` 是**有符号 int32**；A 通道真机不可靠 → 用不透明预混色 | `08-art` §4 |
+| 半透明卡四角出现亮白团 / 接缝 | 拼块（2 矩形 + 4 角圆）各自带 alpha，重叠处叠加 → 改单张椭圆 + 内层同色近实心椭圆 | `08-art` §4b |
+| 半透明大面板边框是一圈厚白边 | `ring` 笔画随尺寸放大（1200 宽约 40px）→ 去边框，或换轨道微粒/角标 | `08-art` §4b |
 | 想隐藏一个运行时实例但真机还看得见 | `SetVisible(false)` 对运行时实例**真机不生效** → 挪出画布 / 懒创建+销毁 | `05-layer` §4b |
 | 模板 GUID 对不上（authoring vs 真机） | 客户端模板导入后**会重编号** → 候选表逐个试；服务端 textbox 按 name 寻址最稳 | `13-device` §3 |
 | 背景元素少了几件但没报错 | 背景池溢出**静默丢元素** → 看 `bg overflow !!` 日志；池容量 18 | `11-performance` §6 |
@@ -42,6 +44,7 @@
 | 某个字母键就是注册不上 | 模拟器键池里没有这个字母（**C 不在键池**，用 G=Key14） | `03-input` §1 |
 | 双人/合作模式下 P2 的键效果不对 | 事件回调第一行是否 `g = routePlayer(...)`；P2 键组/越权过滤 | `03-input` §5 |
 | 网页里按键没反应／一次按键多格 | 五重门（canvas 焦点 / 首个 view 快照 / epoch / 合成键 / 映射表） | `03-input` §5 |
+| 模拟器里按调试键（F9 等）没有日志/不触发 | `playRunCase` 只稳定送达部分 `CraftspersonKey`（本次实测 28/30 到，25–27/29 不到）；用例改用 T(debugFill)+Space 或 pointer 事件 | `14-diagnosis` |
 | 音效不响（网页） | 浏览器禁止自动播放：需要用户先点一下画面；视觉上补一个可感知反馈 | `13-device` §5 |
 | hover 音来回扫很吵 | 需要 Exit 静音 + 短音（84ms）+ 帧闸 | `03-input` §3 |
 
@@ -56,6 +59,8 @@
 | require 全失败 / 只有主脚本生效 / 模块改动无效果 | 每个模块都要 `register`；`registryEntries == 主脚本数 + 模块数` | `12-deploy` §3 |
 | CLI 说成功但真机没变 | 让用户**重载地图**（重新打开；不必关闭编辑器/游戏；保存才会覆盖写盘）；Temp 同步（`--map-id` 必带） | `12-deploy` §2 |
 | 游戏实际执行的是旧脚本 | `assets:scripts mounts` 查**活跃容器挂的是哪条**（deploy 写的可能不是它） | `12-deploy` §1 |
+| 改了 lua 但模拟器/runner 还是旧行为，日志没有 `module ok` | `createStudio(save)` 读的是 `tetris.save.json` 内嵌 Lua → 先 `node qxqy/build.mjs`（或 deploy）重建，再看 module ok | `12-deploy` §2/§7 |
+| `deploy.mjs --device` 后另一条 main_1 仍是旧版 | `deploy.mjs` 只更新 discover 到的活跃脚本（通常 main_2）；mounts 有 main_1/main_2 两条时，对另一条再跑 `assets:scripts update --name main_1` | `12-deploy` §3 |
 | `GSTS_LOCALLOW_DIR` 报错找不到 BeyondLocal | CLI 要 `…/AppData/LocalLow`；`deploy.mjs` 要 `…/LocalLow/miHoYo/原神`（两个口径不同） | `12-deploy` §6 |
 | 试玩服务僵死 / 页面打不开 | 重启服务，自证 pid + HTTP 200；旧页面会话失效需刷新 | `13-device` §6 |
 | **布局里有客户端容器，游戏里什么都没有 / `mounts=0`** | ①`assets:ui container discover` 看**布局实例**节点在不在（空容器节点会被编辑器保存时剪掉 → CLI 自动补 1×1 占位子控件）②`assets:scripts mounts` 看挂载在**布局实例节点**还是模板节点 | `12-deploy` §9 |

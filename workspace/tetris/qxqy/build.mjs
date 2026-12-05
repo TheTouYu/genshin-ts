@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // 从默认工程出发，用 patch op 组装 Tetris 工程，产出 tetris.save.json 与 device-package GIA。
-// 用法：node qxqy/build.mjs
+// 用法：node qxqy/build.mjs（Win11：QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node qxqy/build.mjs）
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { buildTag, moduleFingerprint } from './buildtag.mjs'
-import { fileURLToPath } from 'node:url'
-import { createStudio, importGia } from '/home/h/miliastra-beyond-simulator/studio/index.js'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+// 2026-12-05：模拟器根支持环境变量覆盖；默认仍是旧 Linux 路径，Win11 传 QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator。
+const SIM_ROOT = process.env.QXQY_SIMULATOR || '/home/h/miliastra-beyond-simulator'
+const SIM_INDEX = pathToFileURL(`${SIM_ROOT.replace(/\\/g, '/')}/studio/index.js`).href
+const { createStudio, importGia } = await import(SIM_INDEX)
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -261,7 +264,8 @@ export function buildStudio() {
   return { studio: s, controls, templates: templates.length, cellGuid, hitGuid, settleGuid, stextGuid }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Windows 的 argv[1] 是盘符路径（E:\...），旧判据 `file://${argv[1]}` 永不成立 ⇒ 脚本静默不执行。
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const built = buildStudio()
   const s = built.studio
   // 存档：官方 save 格式（importData('json') / createStudio(seed) 都能直接加载）

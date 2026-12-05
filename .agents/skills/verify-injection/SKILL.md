@@ -10,6 +10,8 @@ description: 游戏核验的最小自动注入通道。当用户说“去核验�
 ## 定位
 
 > 写回/注入的**通用安全门以 `genshin-ts-asset-operations` 的「通用安全写回流程」为准**；本技能专做「最小 case 的编译 → 注入 → wire 断言」。
+>
+> **适用范围（2026-12-05 补）**：整包 2D UI/Lua 游戏（俄罗斯方块等）的注入部署走 `lua-2d-ui-game-build` 的 `12-deploy` + `node qxqy/deploy.mjs --device`；本技能的 Linux/Wine 路径与 `bin/gsts.mjs` 命令只服务节点图最小 case，别套到整包部署上。
 
 今天（2026-08-06）首次跑通“自动创建地图 → 自动注入节点图 → 注入最小 case → 用户游戏核验”全链路。
 本技能固化这条成功路径：**不每次新建地图**，复用专用验证地图；**每个核验分支一个 placeholder 节点图**；
