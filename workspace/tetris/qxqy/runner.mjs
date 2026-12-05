@@ -4,8 +4,10 @@
 // 退出码：全绿 0，有失败 1。
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createStudio } from '/home/h/miliastra-beyond-simulator/studio/index.js'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+// 2026-12-05：模拟器根支持 QXQY_SIMULATOR 覆盖（Win11 默认 /home/h 不存在）。
+const SIM_ROOT = process.env.QXQY_SIMULATOR || '/home/h/miliastra-beyond-simulator'
+const { createStudio } = await import(pathToFileURL(`${SIM_ROOT.replace(/\\/g, '/')}/studio/index.js`).href)
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')

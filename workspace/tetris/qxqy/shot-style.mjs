@@ -5,10 +5,13 @@
 // 判据：每张 >20KB；每个 textbox 的 textLayout.fits 必须为 true（框高 h>=1.45*size+4 硬判据）
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createStudio } from '/home/h/miliastra-beyond-simulator/studio/index.js'
-import { flattenScenePaint, renderPaintPng } from '/home/h/miliastra-beyond-simulator/studio/host-png.js'
-import { sharedImageAssets } from '/home/h/miliastra-beyond-simulator/studio/host/image-assets.js'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+// 2026-12-05：同 runner，模拟器根支持 QXQY_SIMULATOR 覆盖。
+const SIM_ROOT = process.env.QXQY_SIMULATOR || '/home/h/miliastra-beyond-simulator'
+const simUrl = (p) => pathToFileURL(`${SIM_ROOT.replace(/\\/g, '/')}/${p}`).href
+const { createStudio } = await import(simUrl('studio/index.js'))
+const { flattenScenePaint, renderPaintPng } = await import(simUrl('studio/host-png.js'))
+const { sharedImageAssets } = await import(simUrl('studio/host/image-assets.js'))
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
