@@ -36,14 +36,14 @@ function buildStudio(scen) {
   if (!cellGuid || !textGuid) throw new Error('模板缺失：' + JSON.stringify(kids.map((k) => k.name)))
   patch({ op: 'selectAsset', assetType: 'server-control-template' })
   const merged = [
-    'local DUO = (function()',
+    'MP_DUO = (function()',
     duo.replace(/\r\n/g, '\n'),
     'end)()',
     sceneTpl
       .replaceAll('__SCEN__', scen)
       .replaceAll('__GUID_CELL__', String(cellGuid))
       .replaceAll('__GUID_STEXT__', String(textGuid))
-      .replaceAll('__DUO__', 'DUO'),
+      .replaceAll('__DUO__', 'MP_DUO'),
   ].join('\n')
   const residue = merged.match(/__GUID_[A-Z_]+__|__SCEN__|__DUO__/)
   if (residue) throw new Error('未替换占位符：' + residue[0])
