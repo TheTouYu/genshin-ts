@@ -100,7 +100,9 @@ M.NUM = {
   -- 放完清零 + 起 CD（CD 仍是 18 秒）。其它角色沿用 ENERGY_REGEN/COST，不受影响。
   -- 数字都可调；判据统一走 NUM.chargeOf / regenOf / costOf / gainOfClear。
   CHARGE = {
-    MAX   = 60,           -- v6.58：满格阈值下调到 60（也是施放代价：放完清零）
+    -- v6.66（用户 2026-12-05 校正）：纳西妲满充能是 40 点，不是 60。
+    -- 40 同时是满格阈值与施放代价；所有判据走 chargeOf / energyCapOf / costOf，别在别处写死。
+    MAX   = 40,
     FLASH = 0.45,         -- 每次获得能量时图标绿色高亮的时长（秒）
     GAIN  = {
       line     = 12,      -- 每消 1 行
@@ -292,14 +294,14 @@ do
   end
   -- 一次施放扣多少：充能型扣满（放完清零），其余沿用 COST
   M.NUM.costOf = function(role)
-    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 60) end
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 40) end
     return numOr(isTable(M.NUM.COST) and M.NUM.COST[role] or nil, 0)
   end
   -- v6.58（用户 2026-11-30）：能量上限按角色取——充能型封顶 CHARGE.MAX（60 就满），
   -- 其它角色仍是 ENERGY_MAX。addEnergy/tick 都必须走这一条，否则会出现
   -- 「UI 说满了、addEnergy.full 还是 false」或「放完还剩 40」这类双口径 bug。
   M.NUM.energyCapOf = function(role)
-    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 60) end
+    if M.NUM.chargeOf(role) then return numOr(isTable(M.NUM.CHARGE) and M.NUM.CHARGE.MAX, 40) end
     return numOr(M.NUM.ENERGY_MAX, 100)
   end
   -- 每消 n 行给多少能量（多种获取条件之一：连消比单消划算，四消另给奖励）

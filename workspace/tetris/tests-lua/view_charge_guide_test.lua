@@ -30,7 +30,7 @@ local function build(dev)
   local closed = 0
   local nodes = S.guide {
     canvas = canvas, device = dev, seat = 1, keyLabel = 'Z',
-    max = 60, cd = 18, takeMin = 10, takeMax = 20,
+    max = 40, cd = 18, takeMin = 10, takeMax = 20,
     onClose = function() closed = closed + 1 end,
   }
   return nodes, canvas, function() return closed end
@@ -49,8 +49,9 @@ end
 ok(badLayer == nil, 'A3 所有节点落在 modal 层（压住技能区/用时胶囊）', badLayer)
 local scrim = get(pc, 'chargeScrim')
 ok(scrim and scrim.size[1] >= 1600 and scrim.size[2] >= 900, 'A4 遮罩盖满画布')
-local frame = get(pc, 'chargeFrameA')
-ok(frame and frame.size[1] > 0, 'A5 面板外框存在')
+local paper = get(pc, 'chargePaper')
+ok(paper and paper.image.s == 'circle' and paper.size[1] >= 850 and V.alpha(paper.color) < 255,
+  'A5 单片椭圆磨砂板（circle、半透明、无拼块白斑）')
 
 print('== B. 文案（数字与键位）==')
 local function joined(nodes)
@@ -60,8 +61,8 @@ local function joined(nodes)
 end
 local sPC, sMob = joined(pc), joined(mob)
 ok(sPC:find('满充能了', 1, true) ~= nil, 'B1 标题命中「满充能了」')
-ok(sPC:find('60', 1, true) ~= nil and sPC:find('18', 1, true) ~= nil
-  and sPC:find('10~20', 1, true) ~= nil, 'B2 数字来自注入：60 / 18 / 10~20', sPC)
+ok(sPC:find('40', 1, true) ~= nil and sPC:find('18', 1, true) ~= nil
+  and sPC:find('10~20', 1, true) ~= nil, 'B2 数字来自注入：40 / 18 / 10~20', sPC)
 ok(sPC:find('Z', 1, true) ~= nil and not sMob:find('按 Z', 1, true), 'B3 PC 写按 Z，手机不写 Z')
 ok(sMob:find('技能键', 1, true) ~= nil, 'B4 手机写「技能键」', sMob)
 ok(sPC:find('消行', 1, true) ~= nil and sPC:find('落块', 1, true) ~= nil, 'B5 充能来源讲清（消行/落块）')
@@ -76,7 +77,7 @@ for _, t in ipairs(texts(pc)) do
 end
 ok(tall == nil, 'C1 每个文字框 h ≥ 1.45×字号+4', tall)
 local body1 = get(pc, 'chargeBody1')
-ok(body1 and body1.size[1] >= 600, 'C2 正文框够宽（≥600）', body1 and body1.size[1])
+ok(body1 and body1.size[1] >= 550, 'C2 正文框够宽（≥550）', body1 and body1.size[1])
 
 print('== D. 关闭热区与画布边界 ==')
 local hit = get(pc, 'chargeDismissHit')

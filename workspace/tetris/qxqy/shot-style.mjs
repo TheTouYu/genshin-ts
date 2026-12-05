@@ -140,4 +140,20 @@ if (want('charge')) {
   s.playStop()
 }
 
+// ── ⑧ 同一引导的手机画布（1280×720，看缩放后是否仍有留白/裁字）──────────────
+if (want('charge-mobile')) {
+  const { step, press, shot, s } = open('mobile-16-9')
+  press('KeyboardJumpKey')
+  step(20)
+  for (let i = 0; i < 2; i++) {
+    press('KeyboardCharacterSkill4Key')
+    step(6)
+    press('KeyboardJumpKey')
+    step(14)
+  }
+  step(10)
+  shot('charge-mobile')
+  s.playStop()
+}
+
 console.log(bad ? `\n✗ 文本判据失败 ${bad} 条` : '\n✓ 全部 textbox 通过框高/宽度判据')

@@ -95,7 +95,7 @@
    "kind": "control",
    "name": "chargeBody2",
    "field": "text",
-   "equals": "消行 +12/行（多消更多）、落块 +1，攒满 60 点。"
+   "equals": "消行 +12/行（多消更多）、落块 +1，攒满 40 点。"
   },
   {
    "at": 2.2,
@@ -126,5 +126,8 @@
    "source": "local n=0 for _,l in ipairs(query.logs()) do if l:find('guide charge on',1,true) then n=n+1 end end assert(n==1,'第一次之后又弹了：'..n) local off=0 for _,l in ipairs(query.logs()) do if l:find('guide charge off',1,true) then off=off+1 end end assert(off==1,'关闭次数不对：'..off) return 'once'"
   }
  ],
- "note": "v6.65：debugFill(T) 填满两行 + 硬降(Space) 每次双消；两次后攒满 60 触发引导。断言标题/充能文案/CTA、暂停后不再 fall、任意键关闭且该键不触发硬降。"
+ "note": "v6.67：debugFill(T) 填满两行 + 硬降(Space) 每次双消；两次后攒满 40 触发引导并播 50939。断言标题/充能文案/CTA、暂停后不再 fall、任意键关闭且该键不触发硬降、只弹一次。",
+ "audioExpect": [
+  50939
+ ]
 }

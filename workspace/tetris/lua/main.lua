@@ -662,7 +662,8 @@ CORE.hooks.onLock = function(s, piece)
     local r = skRole(sk)
     if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(r) then
       -- 落块这笔**只进账不高亮**：每块都闪会把图标闪成常亮，高亮留给「消行」这种值得看见的时刻
-      SKILLS.addEnergy(sk, r, SKILLS.NUM.CHARGE.GAIN.lock)
+      local got = SKILLS.addEnergy(sk, r, SKILLS.NUM.CHARGE.GAIN.lock)
+      if got.full and got.added > 0 and FN.chargeFullSfx then FN.chargeFullSfx(seatOfBoard(s)) end
       if FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, seatOfBoard(s)) end
     end
   end
@@ -723,6 +724,7 @@ CORE.onClearEvent = function(e)
     if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(rg) then
       local got = SKILLS.addEnergy(skEv, rg, SKILLS.NUM.gainOfClear(cleared))
       if got.added > 0 then FN.energyGainFx(seatEv, got) end
+      if got.full and FN.chargeFullSfx then FN.chargeFullSfx(seatEv) end
       if got.full and FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, seatEv) end
     end
   end
@@ -3581,6 +3583,25 @@ end
 
 -- v6.65（用户 2026-12-05）：第一次满充能引导。触发点 = 任何一笔 addEnergy 把纳西妲充到满格；
 -- 打开即暂停（OnUpdate 的 paused 判据读 CHGV.open），关闭恢复。每席位只讲一次。
+-- 满充能提示音：用「满格闩锁」去重——onLock 与 onClear 可能在同一帧各调一次，
+-- 直接播会听成两声；放完技能能量归零后闩锁自动解除，下次充满还会响。
+FN.chargeFullSfx = function(seat)
+  seat = tonumber(seat) or 1
+  local sk = seatSk(seat)
+  if not (sk and SKILLS and SKILLS.NUM) then return false end
+  local role = (skRole and skRole(sk)) or 'nahida'
+  local cap = tonumber(SKILLS.NUM.energyCapOf and SKILLS.NUM.energyCapOf(role)) or 40
+  local en = tonumber(sk.energy and sk.energy[role]) or 0
+  if en < cap - 1e-6 then
+    CHGV.fullLatch[seat] = false
+    return false
+  end
+  if CHGV.fullLatch[seat] then return false end
+  CHGV.fullLatch[seat] = true
+  if SFX and sfx then pcall(sfx, SFX.chargeFull or SFX.level, true) end
+  return true
+end
+
 FN.chargeGuideClose = function()
   if not (CHGV and CHGV.open) then return end
   CHGV.open = false
@@ -3623,7 +3644,6 @@ FN.chargeGuideCheck = function(seat)
   end
   CHGV.open, CHGV.seat, CHGV.n = true, seat, #nodes
   CHGV.done[seat] = true
-  if SFX and sfx then pcall(sfx, SFX.level, true) end
   print('guide charge on seat=' .. seat .. ' role=' .. role
     .. ' energy=' .. string.format('%.0f', en) .. '/' .. string.format('%.0f', cap)
     .. ' n=' .. #nodes)
@@ -4266,7 +4286,7 @@ SKV = { M = loadModule('view_skill'), list = {}, logged = 0, audited = false, fl
 -- v6.65 第一次满充能引导：纯描述 + 独立 render 实例。open 同时是「暂停」判据与「已开」判据；
 -- done[seat] 记住本会话已经讲过（每席位一次，双人两边各看一次；重开脚本/新会话会重来）。
 CHGV = { M = loadModule('view_charge_guide'), S = nil, KIT = nil, R = nil,
-  open = false, done = {}, seat = 1, n = 0 }
+  open = false, done = {}, seat = 1, n = 0, fullLatch = {} }
 
 -- 该席位的技能区放哪（view_skill.M.layout 的 place 参数）
 FN.skillZonePlace = function(seat)
@@ -6806,11 +6826,12 @@ function OnStart()
     if action == 'debugEnergy' then
       eachSeat(function(i, s)
         if not (s and s.sk and SKILLS and SKILLS.addEnergy) then return end
-        -- v6.58：F9 仍 +30（约一次双消的量），连按 2 次刚好充满 60——用来演示「多次获取 → 充满」的节奏。
+        -- v6.66：F9 仍 +30（约一次双消的量），连按 2 次充满 40——用来演示「多次获取 → 充满」的节奏。
         local got = SKILLS.addEnergy(s.sk, 'nahida', 30)
         print('debug energy seat=' .. i .. ' -> ' .. string.format('%.0f', got.energy)
           .. ' full=' .. tostring(got.full))
         FN.energyGainFx(i, got)
+        if got.full and FN.chargeFullSfx then FN.chargeFullSfx(i) end
         if got.full and FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, i) end
       end)
       return true
