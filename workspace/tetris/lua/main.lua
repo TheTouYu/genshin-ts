@@ -663,6 +663,7 @@ CORE.hooks.onLock = function(s, piece)
     if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(r) then
       -- 落块这笔**只进账不高亮**：每块都闪会把图标闪成常亮，高亮留给「消行」这种值得看见的时刻
       SKILLS.addEnergy(sk, r, SKILLS.NUM.CHARGE.GAIN.lock)
+      if FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, seatOfBoard(s)) end
     end
   end
   local okL, evL = pcall(SKILLS.onLock, sk, skRole(sk),
@@ -722,6 +723,7 @@ CORE.onClearEvent = function(e)
     if SKILLS.NUM.chargeOf and SKILLS.NUM.chargeOf(rg) then
       local got = SKILLS.addEnergy(skEv, rg, SKILLS.NUM.gainOfClear(cleared))
       if got.added > 0 then FN.energyGainFx(seatEv, got) end
+      if got.full and FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, seatEv) end
     end
   end
   if not g.autoDriving then
@@ -2412,6 +2414,7 @@ end
 FN.stageWanted = function()
   if guideStage ~= 0 then return false end          -- 非标题页：展台从不该在
   if helpOpen then return false end                 -- 说明层
+  if CHGV and CHGV.open then return false end       -- v6.65 满充能引导
   if ROSTER and ROSTER.on then return false end     -- 角色页
   if UI4 and UI4.noteOn then return false end       -- 手机双人提示浮层
   if MODE_OVER then return false end                -- 结算
@@ -3576,6 +3579,57 @@ FN.energyGainFx = function(seat, got)
   end
 end
 
+-- v6.65（用户 2026-12-05）：第一次满充能引导。触发点 = 任何一笔 addEnergy 把纳西妲充到满格；
+-- 打开即暂停（OnUpdate 的 paused 判据读 CHGV.open），关闭恢复。每席位只讲一次。
+FN.chargeGuideClose = function()
+  if not (CHGV and CHGV.open) then return end
+  CHGV.open = false
+  if APP and APP.closeOverlay then pcall(APP.closeOverlay) end
+  if SFX and sfx then pcall(sfx, SFX.press, true) end
+  print('guide charge off seat=' .. tostring(CHGV.seat))
+end
+
+FN.chargeGuideCheck = function(seat)
+  if not (CHGV and CHGV.S and CHGV.R and APP) then return false end
+  if CHGV.open then return false end
+  seat = tonumber(seat) or 1
+  if CHGV.done[seat] then return false end
+  if guideStage ~= 1 or MODE_OVER then return false end
+  if (g and g.gameOver) or helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn) then
+    return false
+  end
+  local sk = seatSk(seat)
+  if not sk then return false end
+  local role = (skRole and skRole(sk)) or 'nahida'
+  local N = SKILLS and SKILLS.NUM
+  if not (N and N.chargeOf and N.chargeOf(role)) then return false end
+  local cap = tonumber(N.energyCapOf and N.energyCapOf(role)) or 60
+  local en = tonumber(sk.energy and sk.energy[role]) or 0
+  if en < cap - 1e-6 then return false end
+  local W, H = CANVAS_W or 1280, CANVAS_H or 720
+  local dur = (N.NAHIDA and N.NAHIDA.TAKE_DUR) or { 10, 15, 20 }
+  local nodes = CHGV.S.guide {
+    canvas = { W, H }, device = IS_MOBILE and 'mobile' or 'pc', seat = seat,
+    keyLabel = (seat == 2) and '/' or 'Z',
+    max = cap, cd = tonumber(N.CD and N.CD.nahida) or 18,
+    takeMin = tonumber(dur[1]) or 10, takeMax = tonumber(dur[#dur]) or 20,
+    onClose = function() FN.chargeGuideClose() end,
+  }
+  if APP.provideOverlay then APP.provideOverlay('charge', CHGV.R) end
+  local ok = APP.openOverlay('charge', { name = 'charge', view = 'view_charge_guide', opaque = true }, nodes)
+  if not ok then
+    print('guide charge open FAILED seat=' .. seat)
+    return false
+  end
+  CHGV.open, CHGV.seat, CHGV.n = true, seat, #nodes
+  CHGV.done[seat] = true
+  if SFX and sfx then pcall(sfx, SFX.level, true) end
+  print('guide charge on seat=' .. seat .. ' role=' .. role
+    .. ' energy=' .. string.format('%.0f', en) .. '/' .. string.format('%.0f', cap)
+    .. ' n=' .. #nodes)
+  return true
+end
+
 -- 施放失败也要给足反馈（用户原话：技能按钮按下去必须有反应；不是四个字"能量不足"）
 FN.skillFail = function(role, why, n)
   local body
@@ -4209,6 +4263,10 @@ end
 --   PC 双盘里它落在右栏 = 对手那一侧。② 用例 90 只测了手机单盘，所以全绿。
 -- 现在：每个席位一个实例（独立 render 实例 = 独立 key 表），位置由「设备 × 单盘/双盘 × 席位」给。
 SKV = { M = loadModule('view_skill'), list = {}, logged = 0, audited = false, flash = {} }
+-- v6.65 第一次满充能引导：纯描述 + 独立 render 实例。open 同时是「暂停」判据与「已开」判据；
+-- done[seat] 记住本会话已经讲过（每席位一次，双人两边各看一次；重开脚本/新会话会重来）。
+CHGV = { M = loadModule('view_charge_guide'), S = nil, KIT = nil, R = nil,
+  open = false, done = {}, seat = 1, n = 0 }
 
 -- 该席位的技能区放哪（view_skill.M.layout 的 place 参数）
 FN.skillZonePlace = function(seat)
@@ -6036,6 +6094,17 @@ function OnStart()
   else
     print('v6 help view MISSING: view_help/view_kit')
   end
+  -- v6.65 第一次满充能引导：独立 kit 复用结算屏那套（纯函数），独立 render 实例（不与 HLV.R 混用）。
+  -- 先 provideOverlay 声明归属——APP.openOverlay 默认用 overlayRender(HLV.R)，不声明会清掉说明页那份。
+  if CHGV.M and SETTLEV.KIT and PT and APP and RENDER_M then
+    CHGV.KIT = SETTLEV.KIT
+    CHGV.S = CHGV.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = CHGV.KIT })
+    CHGV.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+    APP.provideOverlay('charge', CHGV.R)
+    print('v6.65 charge guide assembled')
+  else
+    print('v6.65 charge guide MISSING（满充能引导不出）')
+  end
   -- v6.13 手机「双人请回 PC」浮层装配（用户 2026-11-02：这个弹窗还没用框架重做）
   if NOTEV.M and HLV.KIT and PT then
     NOTEV.KIT = HLV.KIT
@@ -6270,6 +6339,11 @@ function OnStart()
   end
   local function act(keyName, fn)
     return function()
+      -- v6.65：满充能引导开着时任意键=关引导（不动作、不放技能、不开局）
+      if CHGV and CHGV.open then
+        if FN.chargeGuideClose then FN.chargeGuideClose() end
+        return
+      end
       -- v2.7：说明页开着时任意游戏键=先关页（不动作、不开局）——关页优先级高于一切玩法动作
       if helpOpen then closeHelp() return end
       -- v5.6：角色页 / 手机引导浮层开着时，游戏键一律吞掉（否则会在浮层后面操作棋盘）
@@ -6657,6 +6731,11 @@ function OnStart()
   -- 返回值 true = 已消费（栈式分发约定）；INPUT:dispatch 还会先问栈顶（说明页/结算等场景可压栈）。
   local INPUT
   local function dispatch(action, keyName, phase)
+    -- v6.65：引导是模态——任意键先关它，且这一下不落到玩法/技能上（Z 不会顺手把大招放掉）
+    if CHGV and CHGV.open then
+      if phase ~= 'up' and FN.chargeGuideClose then FN.chargeGuideClose() end
+      return true
+    end
     -- 手柄：先打 tests/48 的锚 `pad ev <键> act=<动作>`（未映射的探针键只有键名）
     if keyName:match('^Controller') then
       local shown = (action == 'confirm') and 'ok' or action   -- 保持既有日志词（PAD.KEYS 用的是 ok）
@@ -6732,6 +6811,7 @@ function OnStart()
         print('debug energy seat=' .. i .. ' -> ' .. string.format('%.0f', got.energy)
           .. ' full=' .. tostring(got.full))
         FN.energyGainFx(i, got)
+        if got.full and FN.chargeGuideCheck then pcall(FN.chargeGuideCheck, i) end
       end)
       return true
     end
@@ -6943,7 +7023,7 @@ function OnUpdate(dt)
   -- 角色页同样算时停。此前只有 helpOpen 一条判据 ⇒ 局内点「角色」把角色页盖上来，
   -- 而重力/AI/接管**照常推进**，玩家在翻档案时方块还在掉（比"没反应"更糟）。
   -- ⚠ 判据必须与 FN.stageWanted 的"浮层"口径一致（下面另加的浮层类型要同步加进来）。
-  local paused = helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn)
+  local paused = helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn) or (CHGV and CHGV.open)
   if paused and guideStage == 1 and not g.gameOver and not MODE_OVER then return end
   frameSeq = frameSeq + 1          -- 帧号：按键回调与本次 OnUpdate 同帧 ⇒ sfx 帧闸生效
   g = G[1]                         -- 主流程段（横幅/演出/自演）作用于主盘（v1 语义）

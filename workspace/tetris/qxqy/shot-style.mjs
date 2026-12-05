@@ -124,4 +124,20 @@ if (want('help')) {
   shot('help')
   s.playStop()
 }
+// ── ⑦ 第一次满充能引导（v6.65：双消攒满 → 模态）──────────────────────────────
+if (want('charge')) {
+  const { step, press, shot, s } = open('pc-16-9')
+  press('KeyboardJumpKey')                     // 开局
+  step(20)
+  for (let i = 0; i < 2; i++) {
+    press('KeyboardCharacterSkill4Key')        // T：填满两行
+    step(6)
+    press('KeyboardJumpKey')                   // 硬降 → 双消 +22
+    step(14)
+  }
+  step(10)
+  shot('charge')
+  s.playStop()
+}
+
 console.log(bad ? `\n✗ 文本判据失败 ${bad} 条` : '\n✓ 全部 textbox 通过框高/宽度判据')
