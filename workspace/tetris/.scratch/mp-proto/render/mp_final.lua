@@ -4011,17 +4011,31 @@ function build()
   local hudX = left - 160
   text(340, 24, hudX, topY + 22, '得分 1240　消行 9　等级 2　已填 37', 15, TXT)
   text(240, 24, hudX, topY + 54, '最高 4820', 15, TXT)
-  text(180, 20, bx0 + aiCols * PITCH / 2 + 60, topY + 22, '下一个', 13, SUB)
-  block(CELL, CELL, bx0 + aiCols * PITCH / 2 + 60, topY + 58, CFG.COL_YELLOW)
-  block(CELL, CELL, bx0 + aiCols * PITCH / 2 + 60 + CELL + 4, topY + 58, CFG.COL_BLUE)
+  -- 每对一个「下一个」：竖排在右侧（最多 4 对，8 人）
+  local pvX = W - 78
+  text(150, 18, pvX, 152, '下一个（每对）', 11, SUB)
+  for i = 1, np do
+    local py = 182 + (i - 1) * 74
+    text(70, 16, pvX - 52, py, 'P' .. (i * 2 - 1) .. (i * 2), 10, PAIRC[i])
+    local nm = ord[i % 4 + 1]
+    for _, cc in ipairs(SH[nm]) do
+      block(math.floor(CELL * 0.62), math.floor(CELL * 0.62),
+        pvX - 10 + (cc[2] - 1) * (CELL * 0.64), py + (cc[1] - 1) * (CELL * 0.64), PC[nm])
+    end
+  end
   text(200, 20, bx0, topY - 14, isPvp and '红队' or 'AI · 固定难度', 13, isPvp and TEAM_R or SUB)
   text(200, 20, ax0, topY - 14, isPvp and '蓝队' or ('玩家 · ' .. plCols .. ' 列'), 13, isPvp and TEAM_B or SUB)
 
+  -- AI 自己的得分面板（现网 dual 右侧那组）
+  text(200, 20, bx0, topY + bh + 26, isPvp and '红队战况' or 'AI 盘', 13, isPvp and TEAM_R or SUB)
+  text(240, 20, bx0, topY + bh + 52, '得分 0　消行 0', 12, SUB)
+  text(240, 20, bx0, topY + bh + 76, '等级 1　落块 1', 12, SUB)
+
   -- 顶部按钮（现网同款位置）
   text(110, 28, 80, 30, '角色', 14, TXT)
-  text(300, 24, W - 300, 30, '结算 · 剩 0:51', 13, TXT)
-  text(110, 28, W - 150, 30, '回主页', 14, TXT)
-  text(90, 28, W - 46, 30, '说明', 14, TXT)
+  text(260, 24, W - 400, 30, '结算 · 剩 0:51', 13, TXT)
+  text(110, 28, W - 240, 30, '回主页', 14, TXT)
+  text(90, 28, W - 110, 30, '说明', 14, TXT)
 
   -- ===== 技能区：自己那一对 → view_skill 原样画；别人 → 名字 + 小环 =====
   local KITI = KIT.new({ layers = LAY })     -- view_kit 要给**实例**（main.lua:6054 同口径）
@@ -4037,7 +4051,7 @@ function build()
     print('SKZONE FAILED :: ' .. tostring(zon))
   end
   -- 别人：小环 + 名字（用户裁决：简化、与名字牌合并）
-  local chipY, cx0 = H - 52, W - 210
+  local chipY, cx0 = H - 84, W - 250
   local k = 0
   for i = 1, np do
     local lab = 'P' .. (i * 2 - 1) .. (i * 2)
@@ -4046,8 +4060,11 @@ function build()
     if lab ~= mine then
       k = k + 1
       local cxx = cx0 + (k - 1) * 78
-      block(28, 28, cxx, chipY, CARD)
-      text(60, 18, cxx, chipY + 24, lab, 11, PAIRC[i])
+      -- 同款小圆盘：外环 + 深底 + 名字；不再用白方块（用户：太敷衍）
+      block(40, 40, cxx, chipY, C(255, 190, 214, 200))
+      block(32, 32, cxx, chipY, C(255, 34, 58, 38))
+      text(56, 16, cxx, chipY + 26, lab, 11, PAIRC[i])
+      text(46, 14, cxx, chipY + 40, 'Lv1', 9, SUB)
     end
   end
   text(1100, 20, W / 2, H - 14, '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能 · H 说明', 12, SUB)
