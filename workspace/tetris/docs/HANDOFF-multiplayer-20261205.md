@@ -105,7 +105,7 @@
 
 验证：L0 **45/45**；view_lobby_test 96、view_pair_test 81；t2-mp 全部 12 张图重出（fits=false 0）——投票屏/名字牌/特效图逐张看过。
 
-**真机前两件事**：① 编辑器**重新加载地图**（编辑器内存忽略磁盘写入，直接保存会覆盖 CLI 的改动）；② 重开试玩，看日志 lobby-boot / lobby-tick（图里的 print 在 .gia f23）。
+**真机前两件事**：① 编辑器**重新加载地图**（编辑器内存忽略磁盘写入，直接保存会覆盖 CLI 的改动）；② 重开试玩，看日志 lobby-boot / lobby-tick（**服务端图的 print 在 .gia f22**；f23 只收客户端 Lua 的 print——2026-12-07 真机实测纠正）。
 
 ### 1.6 2026-12-07 第五波（当前交接点）：真实地图已落地；标签改「仅文字 + 方块上方」
 
@@ -145,8 +145,11 @@
 
 #### 新会话从哪开始（按顺序）
 
-1. **让用户做一次真机验收**（只差用户操作）：编辑器重新加载地图 → 重新试玩 → 看 .gia 日志里的 `lobby-boot` / `lobby-tick`
-   （lua 打印在记录 f23），确认大厅图真的在跑、1 Hz 心跳正常。这一步不做，后面的客户端接线没有地基。
+1. ✅ **真机验收大厅图已通过**（2026-12-07 19:54 试玩，日志 `2026-12-07_19-54-22_3645_110170759.gia`）：
+   `_GSTS_lobby`(1073741827) 136 条记录；`lobby-boot` rec217@3s；`lobby-tick` **65 次覆盖第 3–63 秒**
+   （≈1.08 Hz，秒粒度抖动、无丢拍）；阶段机实际推进（`lobby->vote-timeout` 1 次 → `lobby->seat` 2 次）。
+   ⚠ **服务端图的 print 在 .gia f22**（f23 只收客户端 Lua 的 print）——原文写反，已纠正。
+   复查命令：`node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.py <log> text --channel f22 --contains lobby`（仓库根）。
 2. **T10 客户端大厅接线**（§4.3）：`main.lua` 或新 `scr_*` 模块读 4 个变量 → `sameFrame` → `decode` → `view_lobby.model/screen`；
    动作发 `tetris_lobby_action`；PLAY 切对局屏。
 3. **T11 对局屏接线**：`view_fx`/`core_fx_run`/`view_pair` 接进去（aura 底光层序见 §4.3 警告）。
@@ -157,11 +160,11 @@
 ```bash
 cd E:/h/genshin-ts/workspace/tetris
 node qxqy/run-l0.mjs                                  # L0 45/45（3.3s）
-node examples/tetris-lobby/tools/verify-graph.mjs     # 服务端图结构 27/27（先编译）
+node ../../examples/tetris-lobby/tools/verify-graph.mjs   # 服务端图结构 27/27（先编译；脚本按自身目录找 IR）
 QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/render/shot-lobby2.mjs   # 大厅四屏
 QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/render/shot-pair.mjs     # 名字牌/方块标签
-# 大厅图重新编译+注入（破坏性，需用户确认）：
-node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
+# 大厅图重新编译+注入（破坏性，需用户确认）：CLI 与配置都在**仓库根**，不在 workspace/tetris
+(cd E:/h/genshin-ts && node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts)
 ```
 
 #### 这一轮踩过、新会话别再踩的坑
@@ -180,8 +183,8 @@ node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
 
 ```json
 {
-  "stage": "real-map-landed-lobby-graph-injected; ui-round5-tag-above-landed; main.lua-not-wired; next=T10-client-lobby-wiring",
-  "round": "2026-12-07 第五波（交接点）：真实地图落地 / 复核修复 / 出图反馈三轮修正；等用户真机验收大厅图",
+  "stage": "t12-real-device-passed-single-client; ui-round5-tag-above-landed; main.lua-not-wired; next=T10-client-lobby-wiring",
+  "round": "2026-12-07 第五波后：T12 真机验收通过（lobby-boot + 65 次 lobby-tick，19:54 单客户端）；下一步 T10 客户端接线",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -191,7 +194,7 @@ node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
       "view_fx": "lua/tetris/view_fx.lua —— 消行闪白 / 碰撞闪白+轻抖 / 技能光环（56 断言）",
       "core_fx_run": "lua/tetris/core_fx_run.lua —— 描述贴片时间窗调度器（72 断言；pcall 护栏、跨窗 key 冲突守卫）",
       "view_pair": "lua/tetris/view_pair.lua —— 对单元 / 名字牌 / 观战 / 方块标签（84 断言；标签仅文字+方块上方 pieceTagAbove）",
-      "settle_mp": "lua/tetris/view_settle.lua 的 S.settleMP —— rank/winner 双版式 + ⑤ 操作带（93 断言）",
+      "settle_mp": "lua/tetris/view_settle.lua 的 S.settleMP —— rank/winner 双版式 + ⑤ 操作带（94 断言；单对合作主字点名该对，D4）",
       "seatwire": "lua/tetris/core_seatwire.lua —— 3 个 int 位打包 + 版本栅栏 + N1-N6 阶段机（35 断言）",
       "view_lobby": "lua/tetris/view_lobby.lua —— 大厅四屏 VOTE/SEAT/READY/COUNT（96 断言，含投票屏几何/对比度回归）"
     },
@@ -204,19 +207,20 @@ node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
   "evidence": {
     "duo_assertions": "44 pass / 0 fail",
     "l0_headless": "45/45 PASS in 3.2s (node qxqy/run-l0.mjs)",
-    "new_module_assertions": "view_fx 56 + core_fx_run 72 + view_pair 84 + settleMP 93 + core_seatwire 35 + view_lobby 96 = 436",
+    "new_module_assertions": "view_fx 56 + core_fx_run 72 + view_pair 84 + settleMP 94 + core_seatwire 35 + view_lobby 96 = 437",
     "shots_reproduced": "五个 shot 脚本可复跑；fits=false 全 0；fxrun 结束帧与 baseline 逐像素相同；lobby/pair 两跑 sha 一致",
     "server_graph_verify": "verify-graph 27/27；真实地图回读 _GSTS_lobby 433 节点 / 16 变量；旧 _GSTS_graph 124 节点未动",
     "real_map_signals": "tetris_lobby_action 1610612770-73 / tetris_lobby_push 1610612774-77（共 6 条）",
     "real_map_vars": "玩家模板 1086324737：tetris_seat + tetris_lobby_state/seats/seats_hi/me",
+    "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
     "main_lua_untouched": true,
     "map_injected": true,
     "real_map_written": true,
     "real_device_L3": false
   },
   "next": [
-    "⓪ 先问用户：方块标签在两块上下紧贴时（被托住）会落在队友块上——接受 / 对齐自己方块左缘 / 贴盘外侧 / 静止后再显示？",
-    "① 用户真机验收大厅图（只差用户操作）：编辑器重新加载地图 → 重新试玩 → 看日志 lobby-boot / lobby-tick（.gia f23）",
+    "① 多人补测（用户待做，两个客户端）：本机只能取 PC 日志——服务端图 print 只在**主机**日志，客机靠画面/口述",
+    "①b T12 单客户端已通过：lobby-boot + 65 次 lobby-tick（19:54 日志，f22 通道）",
     "② T10 客户端大厅接线：main.lua 或新 scr_* 读 4 个变量 → sameFrame → decode → view_lobby.model/screen；动作发 tetris_lobby_action；PLAY 切对局屏",
     "③ T11 对局屏接线：view_fx / core_fx_run / view_pair（触发处 D.add、主循环 D.update；aura 底光并入整屏 apply）",
     "④ 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
@@ -232,13 +236,14 @@ node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
     "【第四波】被托住不画常驻描边/光圈：接触那一帧轻抖 + 碰撞音效",
     "【第四波】回主页 = 回本局大厅投票屏（LOBBY_VOTE），不是单机标题屏",
     "【第四波】大厅/顶栏：线条不许溢出卡外、票数条前景/背景要分清、顶栏只留四个按钮",
-    "【第五波】方块标签：仅文字、无白底、放在方块上方、不与方块本身重叠"
+    "【第五波】方块标签：仅文字、无白底、放在方块上方、不与方块本身重叠",
+    "【第五波后】标签上下紧贴落在队友块上：接受（D1=A，不另做处置）",
+    "【第五波后】合作结算主字：单对点名该对（P12 胜！），多对仍「合作成功！」（D4；多对只点名一对会误读）",
+    "【第五波后】D5 数值项留到 L3 实测再定；D6 aura 底光在 T11 接线轮并入整屏 apply"
   ],
   "open_questions": [
-    "方块标签在上下紧贴时落在队友块上——是否接受（或选左缘对齐 / 盘外侧 / 静止后显示）",
     "大厅图 v1 三处偏差（逻辑号=引擎序号 / 不写 assign / 客户端随机挑槽）待真机确认",
-    "服务端图 v1 缺口：ACK 重推 / 服务端一人一槽 / 房主判定 / 掉线腾槽",
-    "合作模式结算主字「合作成功！」是否改成「P12 胜！」",
+    "服务端图 v1 缺口：ACK 重推 / 服务端一人一槽 / 房主判定 / 掉线腾槽（D3：先补 2、3）",
     "宽度公式 +2/对是否够；干燥垃圾阈值；每对独立袋 vs 共享袋；双掉线后胜负判定"
   ],
   "blockers": []
@@ -348,15 +353,16 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 ### 4.3 下一会话任务卡（2026-12-07 第五波之后，按序）
 
-**先问用户（1 个问题，10 秒）**：方块标签现在「仅文字 + 放在自己方块上方」；**两块上下紧贴时**（被托住），
-上方空间被队友块占用，标签会落在队友块上。要不要接受？备选：①标签对齐自己方块左缘；②贴到盘外侧空白带；
-③静止 0.5s 后才显示。**不要自己拍。**
+**D1 已裁决（2026-12-07）**：方块标签「仅文字 + 放在自己方块上方」；**两块上下紧贴时落在队友块上 = 接受**（用户选 A），
+不另做左缘对齐 / 盘外侧 / 静止后显示。
 
-**T12 · 真机验收大厅图**（只差用户操作；5 分钟）
-- 让用户：编辑器**重新加载地图**（否则保存会覆盖 CLI 写入）→ 重新试玩 → 取 .gia 日志。
-- 判据：日志出现 `lobby-boot`（进关 3s 后一次）与 `lobby-tick`（1Hz）；如能连两个客户端，看 `lobby-vote` / `lobby-claim`。
-- ⚠ Lua 的 print 在 .gia 记录 **f23**（`gia_log.py <log> lua`）。
-- 这一步不过，T10 没意义（客户端读数会是空/0）。
+**T12 · 真机验收大厅图** ✅ 2026-12-07 19:54 通过（单客户端）
+- 证据：`2026-12-07_19-54-22_3645_110170759.gia`（905 KB / 66 s）——`_GSTS_lobby` 136 条记录；
+  `lobby-boot` rec217@3s；`lobby-tick` **65 次覆盖 3–63 s**（≈1.08 Hz，无丢拍）；
+  `lobby->vote-timeout` → `lobby->seat` 实际推进（阶段机在工作）。
+- ⚠ 纠正：**服务端图 print 走 .gia f22**（f23 是客户端 Lua）——原判据写反。
+- **待补：多人（两个客户端）**——本机只能取 PC 端日志（千星限制），服务端图 print 只在**主机**日志里；
+  客机只能靠画面/口述，验收按「主机日志 + 客机画面」两条证据写，不要假装有全客户端日志。
 
 **T10 · 客户端大厅接线**（主任务，1 张卡）
 - 新 `scr_lobby.lua`（或 main.lua 内）读 4 个变量 → `core_seatwire.sameFrame` → `decode` → `view_lobby.model/screen`；
@@ -407,10 +413,11 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 > 旧 5 条（锁定含软降 / 双掉线 / 垃圾行交互 / 重连 / 技能图标位置）已在设计 v5–v7 收口，不再列。
 
-6. **方块标签与队友块相撞**（2026-12-07 第五波新增，待用户裁决）：两块上下紧贴时标签上方空间被占，
-   标签会落在队友块上。备选见 §4.3 开头。
+6. ✅ 已裁决（2026-12-07）：方块标签与队友块相撞 —— 用户选 **接受**（D1=A），标签落在队友块上不改。
 7. **编辑器覆盖风险**：真实地图已由 CLI 写入并注入，但编辑器内存不知道；进编辑器**先重新加载地图**再保存，
    否则会把 _GSTS_lobby 的注入覆盖掉。
+8. **多人取证边界**：千星只能取本机 PC 日志，别的客户端日志拿不到；服务端图 print 只在主机日志里
+   ⇒ 多人验收写成「主机日志 + 客机画面/口述」两条证据，不假装有全客户端日志。
 
 ---
 

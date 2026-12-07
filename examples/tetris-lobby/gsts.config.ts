@@ -2,16 +2,16 @@ import type { GstsConfig } from '../../src/compiler/gsts_config.js'
 
 // 俄罗斯方块「多人大厅」服务端节点图（地图 hl 1073741834）——2026-12-07 新增
 //
-// ⚠ nodeGraphId = 1073741827 是**沙箱地图副本**里创建的 _GSTS_lobby（服务端图，type 20000，
-//   挂在关卡实体 1094713345 上，2026-12-07 沙箱实测）。真实存档里**还没有这张图**：
-//   创建/挂载/注入都是写 .gil 的破坏性操作，必须先经用户确认，命令见
-//   workspace/tetris/docs/multiplayer-server-graph.md §4。
-//   沙箱里跑完整注入（不碰真实存档）：
+// nodeGraphId = 1073741827 == 真实地图里的 _GSTS_lobby（服务端图 type 20000，挂关卡实体 1094713345）。
+//   2026-12-07 已创建 / 挂载 / 注入真实存档：回读 433 节点 / 16 变量；同日 19:54 真机试玩日志里
+//   出现 lobby-boot + 65 次 lobby-tick（**服务端图 print 在 .gia f22**，f23 是客户端 Lua）。
+//   备份在 Save_Level/.gsts/backups/。**重新注入是写 .gil 的破坏性操作，先经用户确认**；
+//   落地记录与命令见 workspace/tetris/docs/multiplayer-server-graph.md §4/§6。
+// 想不碰真实存档地试跑：用沙箱地图副本（从真实存档拷一份）
 //     GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/lobby-graph/BeyondLocal \
 //       node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
-// 本文件在 --noinject 下只做编译 + 结构核验；注入/挂载都不在本轮范围。
-// 编译验证用的是**沙箱地图副本**（不碰真实存档）：
-//   GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/lobby-graph/BeyondLocal node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts --noinject
+// 日常只做编译 + 结构核验（不注入）：
+//   node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts --noinject
 const config: GstsConfig = {
   compileRoot: './src',
   entries: ['.'],
