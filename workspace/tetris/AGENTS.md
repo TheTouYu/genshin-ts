@@ -99,7 +99,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   - `view_pair.lua` 对单元/名字牌/观战/方块标签（**84 断言**；被托住不画常驻圈；标签=仅文字、放方块上方 `pieceTagAbove`，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
-  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**96 断言**，含投票屏几何/对比度回归；文案 `config.COPY.lobby` 44 键）
+  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**98 断言**，含投票屏几何/对比度回归；文案 `config.COPY.lobby` 44 键）
 - **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）。
   **2026-12-07 用户批准后已落地真实地图**：2 条信号 + 4 个玩家 int 变量 + `_GSTS_lobby`（挂关卡实体 1094713345）
   + 注入；回读 _GSTS_lobby 433 节点。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
@@ -107,7 +107,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
-- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11。
+- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11；**L1 全量 95/95**（2026-12-07 修完 19 条既有红灯，提交 380de6ef；唯一实现改动 = coop P1 键位文案）。
 - **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.7（T10 接线 + 新会话从哪开始 + 别踩的坑）、§4.3（T11 对局屏接线 → T13 服务端缺口）。
-- **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 40 断言、L1 `96-lobby-vote-to-play` 11/11。
+- **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 41 断言、L1 `96-lobby-vote-to-play` 11/11。
 - 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）；大厅图真机跑过（T12），多人两客户端**待测**。

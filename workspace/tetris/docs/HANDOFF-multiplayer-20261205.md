@@ -151,7 +151,7 @@
    ⚠ **服务端图的 print 在 .gia f22**（f23 只收客户端 Lua 的 print）——原文写反，已纠正。
    复查命令：`node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.py <log> text --channel f22 --contains lobby`（仓库根）。
 2. ✅ **T10 客户端大厅接线已完成**（§1.7）：`scr_lobby.lua` + `main.lua` 接线，≥2 人自动开屏、PLAY 切占位对局；
-   L0 40 断言 / L1 11 断言 / L2 四图。**下一步**：
+   L0 41 断言 / L1 11 断言 / L2 四图。**下一步**：
 3. **多人两客户端实测**（用户补；本机只能取主机日志）→ 真机 L3。
 4. **T11 对局屏接线**：`view_fx`/`core_fx_run`/`view_pair` 接进去（aura 底光层序见 §4.3 警告）。
 5. 回主页路由 = 回**大厅投票屏**（设计 v8 §14.5），不要接成单机标题页（≥2 人时自动开屏已经覆盖这条路）。
@@ -199,6 +199,9 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
   ⇒ **创建 0 个控件且不报错**（本轮实测：大厅卡不出现、日志全绿）。
 - 验收：L0 **46/46**（新增 scr_lobby_test）；L1 `96-lobby-vote-to-play` **11/11 PASS**；
   L2 `docs/shots/t2-mp/wired-lobby-{vote,seat,ready,count}.png`（从真实接线路径出图，含底座）。
+- **既有红灯清零**（同日）：L1 全量 **95/95**（提交 `380de6ef`）——19 条全是内容/数值漂移（标题改名、Z 技能提示、
+  满 40 才可放、结算闸 120→60、入口卡热区差 5px 等），唯一实现真错 = `config.READY_KEYS.coop.p1`
+  教旋转手按移动/软降/直落（无效键），已按设计 v8 §2 改成分工口径。
 - **仍待**：多人两客户端实测（用户补）+ 真机 L3；T11 对局屏接线；T13 服务端缺口。
 
 ---
@@ -209,7 +212,7 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 ```json
 {
   "stage": "t10-lobby-wired-into-main; lobby-auto-opens-at-2p; play-placeholder; next=T11-game-screen-wiring",
-  "round": "2026-12-07 第六波：T10 客户端大厅接线完成（scr_lobby 40 断言 / L1 11 断言 / 四张接线出图）；等多人两客户端实测",
+  "round": "2026-12-07 第六波：T10 客户端大厅接线完成（scr_lobby 41 断言 / L1 11 断言 / 四张接线出图；L1 全量 95/95 已清零）；等多人两客户端实测",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -238,7 +241,8 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "real_map_signals": "tetris_lobby_action 1610612770-73 / tetris_lobby_push 1610612774-77（共 6 条）",
     "real_map_vars": "玩家模板 1086324737：tetris_seat + tetris_lobby_state/seats/seats_hi/me",
     "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
-    "lobby_client_wiring": "scr_lobby 40 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
+    "l1_full": "95/95 PASS（2026-12-07，修完 19 条既有红灯；唯一实现改动 = config.READY_KEYS.coop.p1）",
+    "lobby_client_wiring": "scr_lobby 41 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
@@ -395,7 +399,7 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 **T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）
 - `scr_lobby.lua` + `main.lua` 接线：读 3 个 int → `sameFrame` → `decode` → `view_lobby.model/screen`；动作发
   `tetris_lobby_action`（kind/arg/seat）；PLAY 切对局屏。
-- 验收：L0 `scr_lobby_test` **40 断言**；L1 `96-lobby-vote-to-play` **11/11**（VOTE→SEAT→READY→COUNT→PLAY）；L2 四张接线图。
+- 验收：L0 `scr_lobby_test` **41 断言**；L1 `96-lobby-vote-to-play` **11/11**（VOTE→SEAT→READY→COUNT→PLAY）；L2 四张接线图。
 - 边界：PLAY 起的是**本地占位对局**（真联机在 T11/T3）；回主页在 ≥2 人时由自动开屏回到大厅。
 - 待真机：多人两客户端实测（只能取主机日志）。
 
