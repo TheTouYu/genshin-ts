@@ -39,6 +39,23 @@
 | E7 | 位打包常量断言漏 `1<<24` | 编译器把 `1<<24` 常量折叠成字面量 `16777216` | IR 里找不到 shift 24 | verify-graph 改查字面量；已修 |
 | E8 | `view_fx.aura` 底光经 `R.spawn` 落在 HUD 之上 | `R.spawn` 运行期追加，层序=创建序；底光声明的是 plate 层但晚建 | fx-wire 出图可见（淡绿罩在格子上） | 接线时把底光并入整屏 apply；已列 HANDOFF open item |
 
+## 3.5 独立复核（收口前）：2 阻断 + 6 重要，全部已修
+
+只读复核代理独立造反例（`.scratch/review/stage_machine_sim.lua` 等），抓到**我自己写 graph.ts 时漏掉的两条阻断级逻辑**：
+
+- **B1**：SEAT→READY 用"已占槽数"判齐（应为"两人齐的对数"）⇒ 两人各占不同对的旋转手槽就开局。
+  修法：新增图变量 `fullPairs`（每拍扫 8 槽数完整对），`verify-graph` 加回归守卫。
+- **B2**：`activePairs = ceil(n/2)` ⇒ 奇数人永远坐不满、SEAT 超时回 VOTE 死循环。修法：floor(n/2) + 客户端 assignFor 判观战。
+
+另有 I1–I6（认领座位三界、准备开关越界、强制开始阶段、观战误判、队伍空对计数）与 11 条建议中
+可低成本落实的部分（settleMP cardH 夹底、core_fx_run pcall/稀疏/跨窗 key 重叠守卫）已修。
+复核后：graph **433 节点 / 16 变量 / verify 27/27**；`view_lobby_test` **92**；`fx_run_test` **72**；
+L0 **45/45**；10 张出图重跑**逐字节不变**（修复只在逻辑层）。
+
+**教训**：结构断言全绿 ≠ 逻辑正确——`verify-graph` 只证明"节点/接线/常量在位"，证明不了
+"这个条件在该成立时才成立"。**能跑的逻辑必须有反例驱动的单测**；graph 是 DSL 跑不了，
+所以更该在写的时候就把判据写成"可手算的反例"（这次是 reviewer 替我补的）。
+
 ## 4 系统性迭代（知识落盘）
 
 - 新文档 `docs/multiplayer-server-graph.md`（实现状态 / 落地命令 / 三处 v1 偏差 / 工具链 5 坑）。

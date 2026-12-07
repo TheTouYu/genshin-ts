@@ -509,8 +509,25 @@ M.new = function(spec)
     if left < 0 then left = 0 end
     left = math.floor(left * 10 + 0.5) / 10     -- 0.1s 量化（只是去浮点噪声，不做显示取整）
 
+    -- 本局实际对数：调用方给了就用；否则按「两人齐」的对数推，空房按 4 对排（不缩成 1 对）。
+    -- ⚠ 必须在"队伍缺省"之前算：缺省队伍要按 active 分摊（2026-12-07 复核 I6：原来写死
+    -- 前两对蓝/后两对红，4 人 2v2 时会把空对 P56/P78 也算进蓝/红，屏上显示「蓝 2 对/红 2 对」）。
+    local active = tonumber(o.activePairs)
+    if not active then
+      local nfull = 0
+      for i = 1, 4 do
+        local p = (frame.pairs and frame.pairs[i]) or {}
+        local rot = tonumber(p.rotation) or tonumber(slots[i * 2 - 1]) or 0
+        local act = tonumber(p.action) or tonumber(slots[i * 2]) or 0
+        if rot > 0 and act > 0 then nfull = nfull + 1 end
+      end
+      active = (nfull > 0) and nfull or 4
+    end
+    active = math.floor(active + 0.5)
+    if active < 1 then active = 1 elseif active > 4 then active = 4 end
+
     -- 队伍归属：pairs[i].team 是**画版式用**的归属。
-    -- 对抗模式缺省（teamOfPair 没给或全 0）按设计 §14.2 ② 前两对蓝 / 后两对红。
+    -- 对抗模式缺省（teamOfPair 没给或全 0）把本局 active 对平分成蓝/红（前 ceil(active/2) 对蓝）。
     local teams = { 0, 0, 0, 0 }
     if mode == 1 then
       local tp = o.teamOfPair
@@ -520,7 +537,8 @@ M.new = function(spec)
         for i = 1, 4 do teams[i] = (tonumber(tp[i]) == 1) and 1 or 0 end
       end
       if not anyRed then
-        for i = 1, 4 do teams[i] = (i <= 2) and 0 or 1 end
+        local half = math.ceil(active / 2)
+        for i = 1, 4 do teams[i] = (i <= half) and 0 or 1 end
       end
     end
 
@@ -538,27 +556,21 @@ M.new = function(spec)
       }
     end
 
-    -- 本局实际对数：调用方给了就用；否则按「两人齐」的对数推，空房按 4 对排（不缩成 1 对）
-    local active = tonumber(o.activePairs)
-    if not active then
-      local n = 0
-      for i = 1, 4 do if pairsOut[i].filled then n = n + 1 end end
-      active = (n > 0) and n or 4
-    end
-    active = math.floor(active + 0.5)
-    if active < 1 then active = 1 elseif active > 4 then active = 4 end
-
     local readyCount, filledCount, bluePairs, redPairs = 0, 0, 0, 0
     for i = 1, 4 do
       if pairsOut[i].ready and i <= active then readyCount = readyCount + 1 end
       if pairsOut[i].filled and i <= active then filledCount = filledCount + 1 end
-      if pairsOut[i].team == 1 then redPairs = redPairs + 1 else bluePairs = bluePairs + 1 end
+      -- 队伍对数只统计本局真实对数（复核 I6：空对不算队伍人数）
+      if i <= active then
+        if pairsOut[i].team == 1 then redPairs = redPairs + 1 else bluePairs = bluePairs + 1 end
+      end
     end
 
     -- 座位分配（= core_seatwire.assignFor 的逐行同口径；测试对拍）
     local me = { stage = stage, version = tonumber(frame.version) or 0,
       pair = 0, role = 0, team = 0, mate = 0, spectator = 1 }
     local playerNo = tonumber(o.playerNo)
+    local seatFound = false
     if playerNo then
       for i = 1, 8 do
         if slots[i] == playerNo then
@@ -568,9 +580,25 @@ M.new = function(spec)
           me.mate = slots[(i % 2 == 1) and (i + 1) or (i - 1)] or 0
           me.team = (o.teamOfPair and o.teamOfPair[pairIdx + 1]) or 0
           me.spectator = 0
+          seatFound = true
           break
         end
       end
+    end
+    -- 观战者判定（2026-12-07 复核 I5 修）：不能"没找到槽位就算观战"——VOTE 第一拍座位表全 0，
+    -- 会把全员判成观战、藏掉投票/认领提示。规则：
+    --   ① 调用方显式给 o.spectator 时优先（服务端下发了 ASSIGN 就用它）；
+    --   ② 否则只有【stage ≥ SEAT（2）且座位表至少一人】时，没槽位才算观战（那才是真的落单者）；
+    --   ③ VOTE 阶段 / 座位表全 0 一律不判观战（空房或开局第一拍）。
+    local specOpt = o.spectator
+    if specOpt ~= nil then
+      me.spectator = (specOpt == true or tonumber(specOpt) == 1) and 1 or 0
+    elseif not seatFound then
+      local anySlot = false
+      for i = 1, 8 do
+        if (tonumber(slots[i]) or 0) > 0 then anySlot = true break end
+      end
+      me.spectator = (stage >= 2 and anySlot) and 1 or 0
     end
 
     local modeKey = (mode == 1) and 'pvp' or 'coop'

@@ -13,7 +13,7 @@
 | `src/graph.ts` | 图本体：boot/tick 定时器、阶段机、四类客户端动作、位打包、定向推送 |
 | `src/resources/signals.ts` | 地图里已注册的 6 条信号定义（由 CLI 从地图自动提取，含本图用的 2 条） |
 | `tools/sandbox-init.mjs` | 在**工程内地图副本**上准备全部前置条件（信号/变量/节点图），不碰真实存档 |
-| `tools/verify-graph.mjs` | 读 IR 的 26 条结构断言（变量表/定时器/写变量目标/信号接线/位打包常量/动作分支） |
+| `tools/verify-graph.mjs` | 读 IR 的 27 条结构断言（变量表/定时器/写变量目标/信号接线/位打包常量/动作分支） |
 
 ## 在真实地图上落地（**破坏性，需用户确认**）
 
@@ -56,7 +56,7 @@ node examples/tetris-lobby/tools/verify-graph.mjs
 ```
 
 2026-12-07 实测：从真实存档起一个**全新副本** → 注册信号（显式 id）→ 变量 changed=4 →
-建图 1073741827 并挂上关卡实体 → 注入 54 ms → 回读 `_GSTS_lobby` nodes=339 →`verify 26/26`。
+建图 1073741827 并挂上关卡实体 → 注入 54 ms → 回读 `_GSTS_lobby` nodes=433 →`verify 27/27`。
 
 ## 编译产物确定性（实测口径）
 

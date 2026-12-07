@@ -76,7 +76,7 @@
 | 多人结算操作带（§4.2 用户明确要） | `view_settle.S.settleMP` ⑤：两颗「再来一局/回主页」胶囊，卡底 8px 净距，热区 touch 层 ≥ 视觉 +12；文案进 `config.COPY.mp.settle`（3 键契约）；三张 settle 图重出 | L0；`view_settle_mp_test` 74→**93** 断言（零重叠/净距/热区/契约覆盖/改 config 即变/回调/手机档/画布边界/lint） | 5584da90 |
 | 特效接线层 `core_fx_run.lua` | 描述贴片的时间窗调度器（注入 spawn/despawn，不建池）；`mp_fxrun` 场景逐帧证明 | `fx_run_test` **65** 断言；6 张 `fxrun-*.png`；结束帧控件数回基线 144、与 baseline **0 像素差** | 4201c701 |
 | 大厅四屏 `view_lobby.lua` | VOTE/SEAT/READY/COUNT 纯描述（消费 `core_seatwire.decode`）；`config.COPY.lobby` 44 键单源 | `view_lobby_test` **86** 断言；4 张 `lobby-*.png`（fits=false 0，两跑 sha 一致） | ea7799e7 |
-| 服务端大厅图 v1 | `examples/tetris-lobby/`（339 节点 / 15 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）+ 结构断言脚本 + **沙箱地图副本**验证法 | `verify-graph` **26/26**；沙箱全新副本端到端：注册信号→变量→建图挂图→注入 54ms→回读 nodes=339 | 见 §1.5 |
+| 服务端大厅图 v1 | `examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）+ 结构断言脚本 + **沙箱地图副本**验证法 | `verify-graph` **27/27**；沙箱全新副本端到端：注册信号→变量→建图挂图→注入 54ms→回读 nodes=433 | 见 §1.5 |
 
 - **沙箱验证法（重要，可复用）**：把真实 `.gil` 拷到工程内副本树，用
   `GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本的注册表 ⇒ 新信号/新变量/新图都能在**不写真实存档**的
@@ -84,6 +84,10 @@
 - **待用户确认（破坏性）**：真实地图要落地大厅图，需注册 2 条信号、声明 4 个玩家变量、创建并挂载
   `_GSTS_lobby`、注入。命令清单在 `docs/multiplayer-server-graph.md` §6。
 - **v1 三处有意偏差**（逻辑号=引擎序号 / 不写 assign / 随机由客户端挑槽）待用户裁决，见同文 §7。
+- **独立复核（收口前）**：只读复核代理抓到 graph.ts 两条**阻断级逻辑错**（B1 SEAT→READY 把"已占槽数"
+  当"两人齐的对数"；B2 奇数人 activePairs=ceil 导致永远坐不满）＋ view_lobby 观战误判等 6 条重要项，
+  **全部已修并补回归**（graph 433 节点/16 变量/verify 27/27；view_lobby 92 断言；core_fx_run 72 断言；
+  10 张出图逐字节不变）。详见 `docs/multiplayer-server-graph.md` §10 与 `docs/retro-20261207-mp-round3.md` §3.5。
 
 ---
 
@@ -117,7 +121,7 @@
     "l0_headless": "45/45 PASS in 3.3s (node qxqy/run-l0.mjs)",
     "new_module_assertions": "view_fx 56 + core_fx_run 65 + view_pair 79 + settleMP 93 + core_seatwire 35 + view_lobby 86 = 414",
     "shots_reproduced": "五个 shot 脚本可复跑；fits=false 全 0；fxrun 结束帧与 baseline 逐像素相同、lobby 两跑 sha 一致",
-    "server_graph_verify": "verify-graph 26/26；沙箱全新副本端到端 注入54ms → 回读 _GSTS_lobby nodes=339",
+    "server_graph_verify": "verify-graph 27/27；沙箱全新副本端到端 注入54ms → 回读 _GSTS_lobby nodes=433",
     "game_code_changed": false,
     "main_lua_untouched": true,
     "map_injected": false,
@@ -256,8 +260,8 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 **T9 · 真实地图落地大厅图**（需用户确认；半小时）
 - 按 `docs/multiplayer-server-graph.md` §6 执行：注册 2 信号（显式 4 个 id）→ 声明 4 个玩家变量 →
-  创建 `_GSTS_lobby` 并挂关卡实体 1094713345 → 回填 config/graph.ts 的 id → 注入 → verify 26/26。
-- acceptance：`parse-gil-node-graph --list` 里出现 `_GSTS_lobby nodes=339`；`assets:mounts list` 挂载在 1094713345。
+  创建 `_GSTS_lobby` 并挂关卡实体 1094713345 → 回填 config/graph.ts 的 id → 注入 → verify 27/27。
+- acceptance：`parse-gil-node-graph --list` 里出现 `_GSTS_lobby nodes=433`；`assets:mounts list` 挂载在 1094713345。
 - ⚠ 破坏性：写 .gil；每步 CLI 自动备份。**必须先给用户看命令清单**。
 
 **T10 · 客户端大厅接线**（T9 之后；1 张卡）

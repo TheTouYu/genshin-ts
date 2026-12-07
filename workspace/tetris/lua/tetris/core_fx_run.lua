@@ -58,7 +58,16 @@ local function callable(f) return type(f) == 'function' end
 -- 失败返回 nil + 原因字符串；本模块只把它折算成 dropped，不向上抛。
 local function keyList(list)
   local keys, set = {}, {}
-  for i = 1, #list do
+  -- 稀疏表守卫（2026-12-07 复核建议 6）：#list 对带空洞的数组会给出错误长度（可能 0），
+  -- 那样会静默生成 0 个 key、控件永远删不掉。先数键再比长度，稀疏直接判无效。
+  local n = #list
+  local cnt = 0
+  for k in pairs(list) do
+    if type(k) ~= 'number' then return nil, nil, 'non-array-key' end
+    cnt = cnt + 1
+  end
+  if cnt ~= n then return nil, nil, 'sparse-list' end
+  for i = 1, n do
     local n = list[i]
     if type(n) ~= 'table' then return nil, nil, 'node-not-table:' .. i end
     local k = n.key
@@ -100,10 +109,29 @@ M.new = function(spec)
   local dropped = 0
 
   -- 收掉一个已登记窗口：有画过就把最后那批 key 交回 render；返回 despawn 次数（0/1）
+  -- pcall 护栏（2026-12-07 复核建议 6）：spawn/despawn 是调用方注入的回调，抛错不能穿透
+  -- 调度器（main.lua 一处抛错会中断整段更新）。抛错时记一次 dropped 并把窗口收掉。
   local function retire(w)
     if not w.keys then return 0 end
-    despawn(w.keys)
+    local ok, err = pcall(despawn, w.keys)
+    if not ok then dropped = dropped + 1 return 0 end
     return 1
+  end
+
+  -- 跨窗口 key 重叠守卫（2026-12-07 复核建议 5）：两个窗口若返回同一批 key（例如两对同时
+  -- 消行都用 view_fx 的缺省 keyPrefix），render.spawn 会互相改同一批控件、先结束的窗口
+  -- despawn 会把另一窗的控件删掉（下一帧重建 = 闪一帧）。新窗口一旦发现自己的 key 集合与
+  -- 任何在活窗口重叠，就拒绝新窗口（dropped+1），不污染已经在画的旧窗口。
+  local function overlapsOthers(w, set)
+    for i = 1, #wins do
+      local o = wins[i]
+      if o.id ~= w.id and o.set then
+        for k in pairs(set) do
+          if o.set[k] then return true end
+        end
+      end
+    end
+    return false
   end
 
   D.add = function(o)
@@ -149,17 +177,27 @@ M.new = function(spec)
         elseif #keys == 0 then
           -- 本帧无可画：不 spawn、不更新 keys（见头注释「空节点表不算漂移」）
           i = i + 1
+        elseif not w.set and overlapsOthers(w, set) then
+          -- 首帧就与别人的 key 撞车：拒绝本窗（还没画过，不用 despawn）
+          dropped = dropped + 1
+          table.remove(wins, i)
         elseif w.set and not sameSet(w.set, set) then
           -- key 漂移：同一批控件名跨帧变了，旧控件会漏；收掉整窗并记账
           res.despawned = res.despawned + retire(w)
           dropped = dropped + 1
           table.remove(wins, i)
         else
-          spawn(list)
-          res.spawned = res.spawned + 1
-          w.keys, w.set = keys, set
-          w.spawns = w.spawns + 1
-          i = i + 1
+          -- spawn 也走 pcall：回调抛错就收窗（不留半批控件）
+          local sok = pcall(spawn, list)
+          if not sok then
+            dropped = dropped + 1
+            table.remove(wins, i)
+          else
+            res.spawned = res.spawned + 1
+            w.keys, w.set = keys, set
+            w.spawns = w.spawns + 1
+            i = i + 1
+          end
         end
       end
     end

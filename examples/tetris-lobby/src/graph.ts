@@ -89,6 +89,9 @@ const graph = g
       seatsFilled: 0n,    // 已占槽数（避免每拍扫 8 个槽）
       players: 0n,
       activePairs: 1n,
+      // 每拍重算的"两人齐的对数"（2026-12-07 复核 B1 修：SEAT→READY 的判据必须是它，
+      // 不能拿 seatsFilled=已占槽数——两人各占不同对的旋转手槽也会让 seatsFilled 达标）。
+      fullPairs: 0n,
     },
   })
 
@@ -112,11 +115,40 @@ const graph = g
       if (f.equal(nPlayers, 0n)) {
         f.set('activePairs', 1n)
       } else {
-        const ap = f.division(f.addition(nPlayers, 1n), 2n)
-        if (f.greaterThan(ap, 4n)) {
+        // B2 修（2026-12-07 复核）：奇数人按 **floor(n/2)** 配对，落单者由客户端 assignFor
+        // 自动判观战（N5）。原来用 ceil(n/2) ⇒ need=2*ceil > n，奇数人永远坐不满，
+        // SEAT 30s 超时回 VOTE，大厅死循环（reviewer 用 200 拍模拟复现：无一次 READY）。
+        const ap = f.division(nPlayers, 2n)
+        if (f.lessThan(ap, 1n)) {
+          f.set('activePairs', 1n)
+        } else if (f.greaterThan(ap, 4n)) {
           f.set('activePairs', 4n)
         } else {
           f.set('activePairs', ap)
+        }
+      }
+      // ===== 每拍：重算"两人齐"的对数（B1 修）=====
+      // 槽序唯一口径（契约 §3.2）：slot1/2=对1（奇=旋转手、偶=行动手），slot3/4=对2，5/6=对3，7/8=对4。
+      // 对 k 齐 = 该对两个槽的 4 位玩家号都 > 0。先用 0 覆盖，再逐对 +1（不扫表、不用循环）。
+      f.set('fullPairs', 0n)
+      if (f.greaterThan(f.bitwiseAnd(f.get('seatLo'), 15n), 0n)) {
+        if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), 0n)) {
+          f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+        }
+      }
+      if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 8n), 15n), 0n)) {
+        if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 12n), 15n), 0n)) {
+          f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+        }
+      }
+      if (f.greaterThan(f.bitwiseAnd(f.get('seatHi'), 15n), 0n)) {
+        if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 4n), 15n), 0n)) {
+          f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+        }
+      }
+      if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 8n), 15n), 0n)) {
+        if (f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 12n), 15n), 0n)) {
+          f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
         }
       }
       // ===== 每拍：阶段机（先判"能不能进"，再看倒计时）=====
@@ -143,8 +175,8 @@ const graph = g
         }
       }
       if (f.equal(stage, S_SEAT)) {
-        const need = f.multiplication(f.get('activePairs'), 2n)
-        if (f.greaterThanOrEqualTo(f.get('seatsFilled'), need)) {
+        // B1 修：判据 = "两人齐的对数" ≥ 本局对数（不是已占槽数）。
+        if (f.greaterThanOrEqualTo(f.get('fullPairs'), f.get('activePairs'))) {
           f.set('stage', S_READY)
           f.set('secsLeft', T_READY)
           bumpVersion(f)
@@ -290,11 +322,44 @@ const graph = g
       }
       // ---- 认领座位：arg 1..8 = 槽序（奇数=旋转手，偶数=行动手；槽序唯一口径见契约 §3.2）----
       if (f.equal(kind, KIND_CLAIM)) {
+        // I1 修（2026-12-07 复核）：三重守卫
+        //   ① 槽号 ≤ activePairs*2（2 人局不能去坐对3/对4 的空槽）；
+        //   ② seat 掩到 4 位并拒绝 0（引擎序号 >15 时左移会串进相邻槽）；
+        //   ③ 同一玩家不能占第二个槽（否则 seatsFilled 虚高、tag 变 P11、队友判成自己）。
+        const seatMasked = f.bitwiseAnd(seat, 15n)
+        const dupAny = f.logicalOrOperation(
+          f.logicalOrOperation(
+            f.logicalOrOperation(
+              f.equal(f.bitwiseAnd(f.get('seatLo'), 15n), seatMasked),
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), seatMasked)
+            ),
+            f.logicalOrOperation(
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 8n), 15n), seatMasked),
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 12n), 15n), seatMasked)
+            )
+          ),
+          f.logicalOrOperation(
+            f.logicalOrOperation(
+              f.equal(f.bitwiseAnd(f.get('seatHi'), 15n), seatMasked),
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 4n), 15n), seatMasked)
+            ),
+            f.logicalOrOperation(
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 8n), 15n), seatMasked),
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), 12n), 15n), seatMasked)
+            )
+          )
+        )
         const inSeat = f.logicalAndOperation(
           f.equal(f.get('stage'), S_SEAT),
-          f.logicalAndOperation(f.greaterThanOrEqualTo(arg, 1n), f.lessThanOrEqualTo(arg, 8n))
+          f.logicalAndOperation(
+            f.greaterThanOrEqualTo(arg, 1n),
+            f.lessThanOrEqualTo(arg, f.multiplication(f.get('activePairs'), 2n))
+          )
         )
-        if (inSeat) {
+        if (f.logicalAndOperation(
+          inSeat,
+          f.logicalAndOperation(f.greaterThan(seatMasked, 0n), f.logicalNotOperation(dupAny))
+        )) {
           const idx = f.subtraction(arg, 1n)
           const off = f.multiplication(f.moduloOperation(idx, 4n), 4n)
           if (f.equal(f.division(idx, 4n), 0n)) {
@@ -304,7 +369,7 @@ const graph = g
                 'seatLo',
                 f.addition(
                   f.subtraction(f.get('seatLo'), f.leftShiftOperation(cur, off)),
-                  f.leftShiftOperation(seat, off)
+                  f.leftShiftOperation(seatMasked, off)
                 )
               )
               f.set('seatsFilled', f.addition(f.get('seatsFilled'), 1n))
@@ -320,7 +385,7 @@ const graph = g
                 'seatHi',
                 f.addition(
                   f.subtraction(f.get('seatHi'), f.leftShiftOperation(cur, off)),
-                  f.leftShiftOperation(seat, off)
+                  f.leftShiftOperation(seatMasked, off)
                 )
               )
               f.set('seatsFilled', f.addition(f.get('seatsFilled'), 1n))
@@ -336,9 +401,15 @@ const graph = g
       }
       // ---- 准备开关：arg 1..4 = 对号（每对一个就绪位；两人任一人可开关）----
       if (f.equal(kind, KIND_READY)) {
+        // I2 修（2026-12-07 复核）：arg 必须 ≤ activePairs。原来允许 1..4，4 人局（2 对）时
+        // 空对 bit 也进 readyCount ⇒ 真实对没人准备也进 COUNT，且客户端只统计 i≤activePairs
+        // ⇒ 服务端判全就绪、屏显 0/2。v1 不校验"seat 必须属于该对"（身份本就可自报，见 I4）。
         const inReady = f.logicalAndOperation(
           f.equal(f.get('stage'), S_READY),
-          f.logicalAndOperation(f.greaterThanOrEqualTo(arg, 1n), f.lessThanOrEqualTo(arg, 4n))
+          f.logicalAndOperation(
+            f.greaterThanOrEqualTo(arg, 1n),
+            f.lessThanOrEqualTo(arg, f.get('activePairs'))
+          )
         )
         if (inReady) {
           const bit = f.leftShiftOperation(1n, f.subtraction(arg, 1n))
@@ -357,14 +428,11 @@ const graph = g
           f.printString('lobby-ready-ignored')
         }
       }
-      // ---- 房主强制开始（N6）：SEAT/READY 阶段直接进 3 秒倒计时 ----
+      // ---- 房主强制开始（N6）：READY 阶段直接进 3 秒倒计时 ----
+      // I3 修（2026-12-07 复核）：只允许 READY（N6 语义是"一直不准备"）；SEAT 未坐满就强开
+      // 会进入没有有效对的 PLAY。房主判定（O3）仍缺 —— 这个通道身份可自报，v1 不做权限。
       if (f.equal(kind, KIND_FORCE)) {
-        if (
-          f.logicalOrOperation(
-            f.equal(f.get('stage'), S_SEAT),
-            f.equal(f.get('stage'), S_READY)
-          )
-        ) {
+        if (f.equal(f.get('stage'), S_READY)) {
           f.set('stage', S_COUNT)
           f.set('secsLeft', T_COUNT)
           bumpVersion(f)

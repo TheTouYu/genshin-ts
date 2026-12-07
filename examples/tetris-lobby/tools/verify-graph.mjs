@@ -55,10 +55,10 @@ ok(nodes.length >= 200 && nodes.length <= 1500,
 // ---- 2 图变量（15 个 int，名字与语义一一对应）----
 const EXPECT_VARS = ['stage', 'mode', 'coopVotes', 'pvpVotes', 'votedCount', 'readyMask',
   'readyCount', 'secsLeft', 'version', 'seatLo', 'seatHi', 'voteMap', 'seatsFilled',
-  'players', 'activePairs']
+  'players', 'activePairs', 'fullPairs']
 const varNames = variables.map((v) => v.name)
 const missingVar = EXPECT_VARS.filter((n) => !varNames.includes(n))
-ok(missingVar.length === 0, '图变量表齐全（15 个状态变量）', missingVar.join(','))
+ok(missingVar.length === 0, '图变量表齐全（16 个状态变量，含每拍重算的 fullPairs）', missingVar.join(','))
 ok(variables.every((v) => v.type === 'int'), '图变量全部是 int（位运算/计数口径）',
   variables.filter((v) => v.type !== 'int').map((v) => v.name + ':' + v.type).join(','))
 
@@ -128,6 +128,25 @@ ok(printTexts.includes('lobby-boot') && printTexts.includes('lobby-tick'),
 ok(printTexts.includes('lobby->seat') && printTexts.includes('lobby->ready') &&
   printTexts.includes('lobby->count') && printTexts.includes('lobby->play'),
   '阶段迁移有打点（->seat/->ready/->count/->play）')
+// 2026-12-07 复核 B1 回归守卫：SEAT→READY 必须比较 fullPairs（两人齐的对数），
+// 不能再拿 seatsFilled（已占槽数）——两人各占不同对的旋转手槽时会误判。
+const gteNodes = byType('greater_than_or_equal_to')
+let fullPairsCompared = false
+for (const n of gteNodes) {
+  const a0 = argsOf(n, 0)
+  const a1 = argsOf(n, 1)
+  if (a0.type === 'conn' && a1.type === 'conn') {
+    const names = [a0.value.node_id, a1.value.node_id].map((id) => (nodes.find((x) => x.id === id) || {}).type)
+    if (names.includes('get_node_graph_variable')) {
+      // 找到读取变量名 fullPairs 的 get 节点
+      for (const id of [a0.value.node_id, a1.value.node_id]) {
+        const g = nodes.find((x) => x.id === id)
+        if (g && g.type === 'get_node_graph_variable' && strArgs(g)[0] === 'fullPairs') fullPairsCompared = true
+      }
+    }
+  }
+}
+ok(fullPairsCompared, 'B1 回归：SEAT→READY 比较的是 fullPairs（两人齐的对数），不是 seatsFilled')
 const branchCount = byType('double_branch').length
 ok(branchCount >= 20, '分支数 ≥20（阶段机 + 四类动作的守卫都在）', branchCount)
 

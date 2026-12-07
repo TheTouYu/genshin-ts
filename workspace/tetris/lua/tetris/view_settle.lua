@@ -675,7 +675,10 @@ M.new = function(spec)
     local canvas = opts.canvas or { 1600, 900 }
     local W, H = canvas[1] or 1600, canvas[2] or 900
     local cw = math.min(W - M.CARD.PADX, M.CARD.W)      -- 与 S.settle 同一套卡宽
-    local ch = opts.cardH or M.CARD.H
+    -- 卡高：内容按 400 板排（六槽/排行榜/胶囊都是固定 y 偏移），**不允许比 400 更矮**——
+    -- 2026-12-07 复核实测 cardH=360 时内容溢出卡底 23px、与操作带热区相交 3960px²；
+    -- 320 时 16896px²。需要更矮的卡等于重新排版式，另一张卡的事，这里直接夹到底。
+    local ch = math.max(M.CARD.H, tonumber(opts.cardH) or M.CARD.H)
     local cdy = (ch - M.CARD.H) / 2
     local txtW = cw - M.TXT_INSET
     local rowW = cw - M.MP.ROW_INSET
@@ -779,6 +782,9 @@ M.new = function(spec)
       blameText = '无顶死 · 全员存活'
     end
 
+    -- ⚠ opts.alpha（多人结算）当前只接到**卡内标题/大字**的颜色（dk() 那几处），不是整层淡入：
+    -- 卡/行/带/胶囊仍是 alpha=255。2026-12-07 复核点名过这点；要整层淡入请在图外做（把
+    -- settleMP 的返回表统一乘 alpha 再交给 render），不要依赖这个参数。
     -- ===== ① 遮罩（panel：必须压在对局屏 hud 之上；wash 只有 10 罩不住）=====
     local _, scr, scg, scb = M.parts(wash)
     add { key = 'mpSettleScrim', name = 'mpSettleScrim', role = M.ROLE.scrim, layer = 'panel',
@@ -936,6 +942,8 @@ M.new = function(spec)
     -- ===== ⑤ 操作带（2026-12-07 用户裁决「要」，交接 §4.2）=====
     -- 结构约束 C2：行位置由卡矩形**反解**（rowY = 卡底 - ROW_GAP - 行内最高节点/2）⇒ 与卡重叠恒为 0，
     -- 不靠人记住"先建卡 / 别压 12px"。热区恒在 touch 层（高于 card/panel），尺寸 = 视觉 +12。
+    -- ⚠ 净距口径（2026-12-07 复核）：ROW_GAP=8 是到**卡面**（cw×ch）；卡外还有一层描边面板
+    -- （cw+8/ch+8），所以到描边外沿的实际净距是 8-4=4px。看"会不会压卡"看的是卡面，别拿描边量。
     -- 两设备都出胶囊（浮层下面还有盘，PC 也不能只给文字）——device 只决定尺寸档与键位前缀。
     local device = opts.device or 'pc'
     if device ~= 'pc' and device ~= 'mobile' then

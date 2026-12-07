@@ -288,5 +288,58 @@ ok(rece2.despawns[1][1] == 'e1' and rece2.despawns[1][2] == 'e2',
   'K14 结束 despawn 用最后一帧（第 4 帧）的 key')
 
 ----------------------------------------------------------------------------
+-- ⑧ 回调护栏 + 跨窗口 key 重叠守卫（2026-12-07 复核建议 5/6 的回归）
+----------------------------------------------------------------------------
+-- ⑧-1 spawn 抛错：调度器不穿透、记 dropped、收窗不留半批
+local boomSpawn, boomDespawnN = 0, 0
+local Db = fxrun.new {
+  spawn = function() boomSpawn = boomSpawn + 1 error('boom-spawn') end,
+  despawn = function() boomDespawnN = boomDespawnN + 1 end,
+}
+Db.add { dur = 1, make = maker { 'b1' } }
+local rb = Db.update(0.1)
+ok(rb.spawned == 0 and Db.active() == 0 and Db.dropped() == 1,
+  'L1 spawn 回调抛错：窗口被拒、dropped+1、不向上抛', rb.spawned .. '/' .. Db.dropped())
+ok(pcall(function() Db.update(0.1) end), 'L2 spawn 抛错后调度器仍可继续 update（不污染状态）')
+-- ⑧-2 despawn 抛错：收窗时不穿透
+local Dd = fxrun.new {
+  spawn = function() end,
+  despawn = function() error('boom-despawn') end,
+}
+Dd.add { dur = 0.1, make = maker { 'd1' } }
+Dd.update(0.05)
+local okD = pcall(function() return Dd.update(0.1) end)
+ok(okD and Dd.active() == 0, 'L3 despawn 回调抛错：不穿透，窗口照样移除')
+-- ⑧-3 稀疏节点表：不能静默 0 key
+local Ds, recs = recorder()
+Ds.add { dur = 1, make = function()
+  local list = {}
+  list[1] = { key = 's1' }
+  list[3] = { key = 's3' }        -- 空洞
+  return list
+end }
+local rs = Ds.update(0.1)
+ok(rs.spawned == 0 and Ds.active() == 0 and Ds.dropped() == 1,
+  'L4 稀疏节点表（#list 失真）被拒绝，不静默生成 0 个 key', rs.spawned .. '/' .. Ds.dropped())
+-- ⑧-4 跨窗口 key 重叠：新窗口被拒，旧窗口不被污染
+local Do, reco = recorder()
+local idOld = Do.add { dur = 1, make = maker { 'same_a', 'same_b' } }
+Do.update(0.1)                                    -- 旧窗口先画上
+local idNew = Do.add { dur = 1, make = maker { 'same_a', 'same_b' } }
+local ro = Do.update(0.1)
+-- 注意：旧窗口每帧都会 spawn 一次（增量重画），所以 spawned=1 是正常的；关键是**新窗口**被拒
+ok(ro.dropped == 1 and Do.active() == 1 and Do.peek(idOld) ~= nil and ro.despawned == 0,
+  'L5 两个窗口返回同一批 key：新窗口被拒、旧窗口保持且未被误删（否则 render 会互删）',
+  ro.spawned .. '/' .. Do.active() .. '/' .. ro.dropped .. '/' .. ro.despawned)
+ok(reco.despawnN == 0, 'L6 被拒的新窗口没有 despawn 过（还没画过，不能误删旧窗口的 key）')
+-- ⑧-5 不重叠的并发窗口照常共存
+local Dn, recn = recorder()
+Dn.add { dur = 1, make = maker { 'n1', 'n2' } }
+Dn.add { dur = 1, make = maker { 'm1', 'm2' } }
+local rn = Dn.update(0.1)
+ok(rn.spawned == 2 and Dn.active() == 2 and Dn.dropped() == 0,
+  'L7 不重叠的两窗并排 spawn（守卫只拦同 key，不误杀正常并发）', rn.spawned .. '/' .. Dn.active())
+
+----------------------------------------------------------------------------
 print(string.format('\n== fx_run_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -94,15 +94,15 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
 - **多人 UI/接线层（纯模块 + L0 断言 + 出图，仍未接 main.lua）**：
-  - `view_fx.lua` 表现层特效（56 断言）+ `core_fx_run.lua` 描述贴片时间窗调度器（65 断言，spawn/despawn 注入式）+ `fxrun-*.png`
+  - `view_fx.lua` 表现层特效（56 断言）+ `core_fx_run.lua` 描述贴片时间窗调度器（**72 断言**，spawn/despawn 注入式）+ `fxrun-*.png`
   - `view_pair.lua` 对单元/名字牌/观战（80 断言，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
-  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**86 断言**，文案 `config.COPY.lobby` 44 键）
-- **服务端大厅图 v1**：`examples/tetris-lobby/`（339 节点 / 15 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）；
+  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**92 断言**，文案 `config.COPY.lobby` 44 键）
+- **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）；
   状态与落地命令：`docs/multiplayer-server-graph.md`。**只在沙箱地图副本验证过，真实地图未写。**
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
-- 验证：`node qxqy/run-l0.mjs` → **45/45 PASS**（3.3s）；`verify-graph` 26/26。
+- 验证：`node qxqy/run-l0.mjs` → **45/45 PASS**（3.3s）；`verify-graph` 27/27。
 - 未接：`lua/main.lua` **一行未改**；真实地图未注入（需用户确认）；联机未开工；真机（L3）未跑。

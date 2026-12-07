@@ -73,10 +73,10 @@
 
 | 层 | 证据 | 数字 |
 |---|---|---|
-| L0 结构（IR） | `node examples/tetris-lobby/tools/verify-graph.mjs` | **26/26 PASS**（15 个变量、2 个定时器、4 条写变量都指向循环里的玩家、1 条定向推送、1 个监听、9 个位打包常量、5 类动作分支） |
-| 编译 | `--noinject` 对沙箱地图注册表编译 | 339 节点 / 15 变量（真机单图上限 2000） |
-| 注入（沙箱副本） | 注入耗时 54–65 ms；`parse-gil-node-graph` 回读 | `_GSTS_lobby` id=1073741827 **nodes=339**；复合节点 `发送客户端脚本信号 generic=1610612777` / `监听信号 generic=1610612771` 指向本图信号 |
-| 可复现 | `tools/sandbox-init.mjs` 从真实存档起全新副本 | 信号注册（显式 id）→ 变量 changed=4 → 建图挂图 → 注入 54ms → verify 26/26 |
+| L0 结构（IR） | `node examples/tetris-lobby/tools/verify-graph.mjs` | **27/27 PASS**（16 个变量、2 个定时器、4 条写变量都指向循环里的玩家、1 条定向推送、1 个监听、9 个位打包常量、5 类动作分支） |
+| 编译 | `--noinject` 对沙箱地图注册表编译 | 433 节点 / 15 变量（真机单图上限 2000） |
+| 注入（沙箱副本） | 注入耗时 54–65 ms；`parse-gil-node-graph` 回读 | `_GSTS_lobby` id=1073741827 **nodes=433**；复合节点 `发送客户端脚本信号 generic=1610612777` / `监听信号 generic=1610612771` 指向本图信号 |
+| 可复现 | `tools/sandbox-init.mjs` 从真实存档起全新副本 | 信号注册（显式 id）→ 变量 changed=4 → 建图挂图 → 注入 54ms → verify 27/27 |
 
 **没验证**：真机行为（1 Hz 下变量读写时序、8 人写变量延迟、信号是否有序/丢帧）、多人真实网络、
 ACK 重推、阶段机在真机时间源下的边界（1s 定时器抖动）。
@@ -133,3 +133,29 @@ node examples/tetris-lobby/tools/verify-graph.mjs
 2. 客户端接线：`main.lua` 读 4 个变量 → `sameFrame` → `decode` → `view_lobby.model/screen` 渲染；
    进 PLAY 后切对局屏（T3）。
 3. 真机 L3：1 Hz 时序、8 人写变量、信号有序性（契约 O1/O2/O5）。
+
+---
+
+## 10 独立复核与修复（2026-12-07 收口前）
+
+一个**只读复核代理**（独立上下文）用 `.scratch/review/*.lua` 逐条造反例，结论：**graph.ts 2 条阻断级**、
+view_lobby 1 条重要语义错、settle 操作带与 core_fx_run 无阻断问题。已全部修复并补回归断言：
+
+| # | 问题（复核发现） | 修复 |
+|---|---|---|
+| **B1** | SEAT→READY 判据用了 `seatsFilled >= activePairs*2`（**已占槽数**），两人各占**不同对**的旋转手槽也会达标 ⇒ 没有完整对就进 COUNT/PLAY | 新增图变量 `fullPairs`：每拍扫 8 槽数"两个槽都>0"的对数；SEAT 分支改为 `fullPairs >= activePairs`。`verify-graph` 加 B1 回归守卫（断言比较的是 fullPairs） |
+| **B2** | `activePairs = ceil(n/2)`：奇数人时 need=2·ceil(n/2)>n，永远坐不满 ⇒ SEAT 30s 超时回 VOTE 死循环（200 拍模拟无一次 READY） | 改 `activePairs = clamp(floor(n/2), 1, 4)`；落单者由客户端 `assignFor` 自动判观战（N5） |
+| I1 | 认领座位无三界：同人连点两槽 / 引擎序号≥16 左移串槽 / 2 人局能坐对3对4 的空槽 | 加三重守卫：`arg ≤ activePairs*2`、`seat & 15` 且拒绝 0、扫 8 槽拒绝"该玩家已占别的槽" |
+| I2 | 准备开关 arg 允许 1..4：4 人局（2 对）空对 bit 也进 readyCount ⇒ 真实对无人准备也进 COUNT（且与客户端显示不一致） | arg 上限改 `activePairs`（v1 不校验"seat 属于该对"——身份本可自报，见 I4） |
+| I3 | 强制开始 SEAT 阶段也能发、未坐满就进 PLAY | 只允许 `stage == READY`（N6 语义）；房主判定 O3 仍是未决 |
+| I4 | 动作身份=客户端自报 seat，可伪造多票 | 引擎拿不到发送者实体是固有限制（v6.40 已证）；v1 只按 voteMap 去重（同 seat 改票净零），不做限速/防伪 —— 列 open item |
+| I5 | view_lobby 观战判定="不在座位表里" ⇒ **VOTE 第一拍座位表全 0，全员被判观战**、投票提示整块消失 | 规则改为：显式 `o.spectator` 优先；否则只有 `stage ≥ SEAT 且座位表至少一人` 才判落单观战。补 ⑤-6..⑨ 四条回归 |
+| I6 | view_lobby 队伍对数算进空对（4 人 2v2 显示"蓝 2 对/红 2 对"）；缺省队伍写死前两对蓝 | 只统计 `i ≤ activePairs`；缺省队伍按 active 平分（前 ceil(active/2) 对蓝）。补 ⑥-9/⑩ |
+| 建议 | settleMP `cardH<400` 内容溢出卡底/压操作带 | `ch` 夹到 ≥400（更矮等于重新排版，另一张卡的事） |
+| 建议 | settleMP `opts.alpha` 只淡标题、不是整层淡入 | 头注释写明；要整层淡入请在 view 层外做 |
+| 建议 | 操作带"净距 8px"相对卡面、相对描边只有 4px | 注释写清口径 |
+| 建议 | core_fx_run 的 spawn/despawn 回调没 pcall；稀疏节点表静默 0 key；两窗口同 key 会互删 | spawn/despawn 加 pcall（抛错记 dropped 不穿透）；keyList 加稀疏守卫；新增**跨窗口 key 重叠守卫**（新窗拒收，旧窗不受污染）。补 7 条回归 |
+| 建议 | aura 底光 plate 层经 R.spawn 落在 HUD 之上 | 不改 view_fx：这是 `R.spawn` 运行期追加的固有层序限制；接线时把底光并入整屏 apply（已列 HANDOFF open item） |
+
+复核后的数字：graph **433 节点 / 16 变量**，`verify-graph` **27/27**；`view_lobby_test` **92 断言**；
+`fx_run_test` **72 断言**；L0 **45/45**；10 张相关出图重跑**逐字节不变**（证明修复只在逻辑层、没动视觉）。

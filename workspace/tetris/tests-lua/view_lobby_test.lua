@@ -509,7 +509,10 @@ ok(textOf(SD.screen(SD.model(fVote, oBase), { canvas = { 1600, 900 } }), 'mpLobb
 ----------------------------------------------------------------------------
 -- ⑤ 观战者：隐藏操作提示，显示「观战中 · 只能看，不能操作」
 ----------------------------------------------------------------------------
-local oSpec = { playerNo = 9, teamOfPair = { 0, 0, 1, 1 }, activePairs = 4 }
+-- ⑤ 观战夹具：显式 spectator=true（2026-12-07 复核 I5 之后，模型不再"没槽位就算观战"——
+-- VOTE 第一拍座位表全 0 时那样会把全员判成观战。真实观战者在运行时由服务端 ASSIGN 或
+-- 座位表落后判定，这里用显式覆盖走同一条 UI 分支）。
+local oSpec = { playerNo = 9, teamOfPair = { 0, 0, 1, 1 }, activePairs = 4, spectator = true }
 local specScreens = {}
 for _, sc in ipairs({ { fVote, oSpec }, { fSeat, oSpec }, { fReady, oSpec }, { fCount, oSpec } }) do
   local m = S.model(sc[1], sc[2])
@@ -533,6 +536,33 @@ ok(mSpecSeat.me.seatLabel == '观战席' and #byPrefix(nSpecSeat, 'mpSeatOwn') =
   '⑤-4 观战者座位标签 = 观战席，且没有「自己那一槽」高亮框（不占对槽）',
   tostring(mSpecSeat.me.seatLabel))
 ok(LOBBY.SPECTATOR.hideHints == true, '⑤-5 M.SPECTATOR.hideHints = true（调用方据此可整行不画键位提示）')
+
+-- ⑤-6/7 观战判定的两个回归（2026-12-07 复核 I5）：VOTE 第一拍座位表全 0 不能把全员判观战
+local fEmptyVote = mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 4, left = 15, version = 1 }
+local mEmptyVote = S.model(fEmptyVote, { playerNo = 3, activePairs = 2 })
+ok(mEmptyVote.spectator == false and mEmptyVote.me.spectator == 0,
+  '⑤-6 VOTE 第一拍（座位表全 0）不判观战 —— 否则投票提示整块消失（复核 I5）',
+  tostring(mEmptyVote.spectator))
+ok(countText(S.screen(mEmptyVote, { canvas = { 1600, 900 } }), CFG.COPY.lobby.vote.hint) == 1,
+  '⑤-7 空座位表 VOTE：投票操作提示照常显示')
+-- ⑤-8 SEAT 阶段座位表有人但自己不在表里 → 判观战（真落单者）
+local mSeatLone = S.model(fSeat, { playerNo = 9, activePairs = 4 })
+ok(mSeatLone.spectator == true, '⑤-8 SEAT 阶段座位表已有人、自己不在表内 = 观战（N5）')
+-- ⑤-9 显式 o.spectator 覆盖自动判定（服务端 ASSIGN 通道）
+ok(S.model(fVote, { playerNo = 3, activePairs = 4, spectator = true }).spectator == true
+  and S.model(fSeat, { playerNo = 9, activePairs = 4, spectator = false }).spectator == false,
+  '⑤-9 显式 o.spectator 优先于自动判定（true/false 双向）')
+
+-- ⑥-9 4 人 2v2：队伍对数只算本局真实对数、缺省按 active 平摊（复核 I6）
+local fPvp4 = mkFrame { stage = 4, mode = 1, slots = { 1, 2, 3, 4, 0, 0, 0, 0 }, players = 4,
+  left = 3, version = 12, coop = 1, pvp = 3 }
+local mPvp4 = S.model(fPvp4, { playerNo = 3, activePairs = 2 })
+ok(mPvp4.bluePairs == 1 and mPvp4.redPairs == 1,
+  '⑥-9 4 人对抗：蓝/红各 1 对（不再把空对 P56/P78 算进队伍）',
+  mPvp4.bluePairs .. '/' .. mPvp4.redPairs)
+ok(mPvp4.pairs[3].team == 1 and mPvp4.pairs[4].team == 1,
+  '⑥-10 缺省队伍按 active 平摊：前 ceil(active/2) 对蓝、其余红（4 人=1 蓝 1 红）',
+  tostring(mPvp4.pairs[1].team) .. tostring(mPvp4.pairs[2].team) .. tostring(mPvp4.pairs[3].team))
 -- ⑤-6 观战不改变版面结构数量（只换文案，不换布局）
 ok(#nSpecSeat == #nodesSeat - #byPrefix(nodesSeat, 'mpSeatOwn'),
   '⑤-6 观战屏只少了「自己那一槽」的高亮框节点（其余布局完全一致）',
