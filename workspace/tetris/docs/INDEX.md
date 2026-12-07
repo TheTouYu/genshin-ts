@@ -11,6 +11,7 @@
 | `HANDOFF-multiplayer-20261205.md` | 13KB | 2026-12-05 |
 | `README.md` | 51KB | 2026-11-28 |
 | `multiplayer-rules-v1.md` | 24KB | 2026-12-07 |
+| `multiplayer-server-data.md` | 8KB | 2026-12-07 |
 | `数值策划.md` | 46KB | 2026-10-25 |
 
 - 设计真源：`multiplayer-rules-v1.md`（v7）
@@ -75,5 +76,6 @@
 |---|---|---|
 | `docs/cur-game.png` / `cur-dual.png` | **现场生成的现网基准图** | ✅ 唯一合法基准 |
 | `docs/shots/t1-mp/` | 多人设计出图（版面矩阵/开局流程/正式运行态草案） | 风格草案，非真机 |
+| `docs/shots/t2-mp/` | 本轮（12-07）出图：表现层特效 fx-* / 名字牌观战 pair-* spectator / 多人结算 settle-* | 风格草案，非真机；**由真模块拼装生成**（见 `.scratch/mp-proto/render/README.md`） |
 | `docs/shots/_archive-20261201/dual-audit/` | 2026-12-01 旧截图（已归档） | ❌ 历史，禁止当基准（见 `docs/shots/BASELINE.md`） |
 | 其余 `docs/shots/**` | 历次出图留档 | 历史 |
