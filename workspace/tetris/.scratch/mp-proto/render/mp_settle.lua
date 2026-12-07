@@ -129,6 +129,11 @@ local function build()
       },
     }
   end
+  -- 操作带（2026-12-07 用户裁决「要」）：出图要看到两颗按钮在位。
+  -- 回调是空函数——出图只验证几何/文案/热区，点下去不会真重开（避免场景副作用）。
+  opts.device = 'pc'
+  opts.onRestart = function() end
+  opts.onHome = function() end
   C.push(ST.settleMP(opts))
 
   return C.commit()

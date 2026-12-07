@@ -80,6 +80,16 @@
    两套版式（交用户二选一）：layout='rank'（A 四行排行榜，含蓝/红队分段）/ 'winner'（B 胜方大字
    + 胶囊）。常量与判据见下方 M.MP；逐条断言见 tests-lua/view_settle_mp_test.lua。
 
+ 操作带（2026-12-07 用户裁决「要」，交接 §4.2）：S.settleMP 自带两颗「再来一局 / 回主页」。
+   为什么放在卡底之下而不是卡内：单机结算当年真机踩过「按键顶边 12px 连热区被卡吃掉」，
+   修法是选项带整体落在卡下、行位置由卡矩形**反解**（结构约束 C2）；多人沿用同一条几何，
+   不重新发明。两点不同：① 只两颗（多人没有「结算明细」）；② 文案走 config.COPY.mp.settle
+   （M.MP.COPY_KEY 是唯一契约，测试逐条断言 config 里有这 3 个键 + 改 config 出图跟着变）。
+   多人是浮层（下面盘还在），PC 也需要**看得见的按钮**（用户原话「没地方点 = 卡死」）⇒
+   两设备都出胶囊；device 只决定尺寸档与键位前缀（pc: 252×64/[R] 前缀；mobile: 208×64 无前缀）。
+   主键填充色取 MODE_THEME[mode].frame，不取 accent：accents 是浅色（合作 D_ICE 亮度 202），
+   白字压上去看不见；frame 是模式深色（合作 78,157,190），白字才立得住。
+
  契约：Lua 5.3；不 require 任何 tetris 模块（config/layers/kit 由 spec 注入）；不 print；
        不调用引擎 API；chunk 顶层只有表与函数。
  验证：cd /home/h/genshin-ts/workspace/tetris && lua5.3 tests-lua/view_settle_test.lua
@@ -222,7 +232,29 @@ M.MP = {
   -- 底栏两行：A 的补充行在 -130、背锅行在 -168；B 反过来（大字更靠下）
   FOOT = { rankInfoY = -130, rankBlameY = -168, winBlameY = -132, winInfoY = -172,
     bandH = 30, th = 30, font = 17 },
+  -- ===== 操作带（2026-12-07 用户裁决「要」；做法照单机 S.settle 的三条结构约束）=====
+  -- 只两颗：ID 顺序= 排名顺序（1 主 2 次）；键位照 config.SETTLE_OPT 同一套（R / V）。
+  -- 几何档：pc = MS.opts variant P 的 252×64 / 174×52；mobile = NUM.PHONE.ACT_*（主键 ×1.15）。
+  -- HITPAD 与单机同源（12）：热区 ≥ 视觉 +12，鼠标/触摸都留余量。
+  OPT = {
+    IDS = { 'restart', 'home' },
+    KEYS = { restart = 'R', home = 'V' },
+    ROW_GAP = 8,                     -- 与卡底净距（结构约束 C2；= M.ROW_GAP）
+    W = { 252, 174 }, H = { 64, 52 }, FONT = { 25, 20 },
+    GAP = 50,                        -- 两组水平净距（= M.OPT_GAP，手机三键实测）
+    PHONE_PRIMARY = 1.15, PHONE_FONT = 22, PHONE_ACT_W = 208, PHONE_ACT_H = 64,
+    HITPAD = 12,                     -- 热区 = 视觉 +12（= M.HITPAD）
+  },
 }
+
+-- 操作带文案的**唯一契约**：这三条点路径必须能在 config.COPY 里解析到（测试 ⑫-6 逐条断言）。
+-- 改文案只改 config.COPY.mp.settle；下面 FALLBACK 只在 config 缺键时兜底（保证缺键也出得了图）。
+M.MP.COPY_KEY = {
+  opt = { restart = 'mp.settle.restart', home = 'mp.settle.home' },
+  hintFmt = 'mp.settle.hintFmt',
+}
+M.MP.OPT_FALLBACK = { restart = '再来一局', home = '回主页', hintFmt = '[%s] %s' }
+M.MP.CB = { restart = 'onRestart', home = 'onHome' }
 
 -- 分数降序；并列按 P 编号升序（P12 < P34）；再并列按输入顺序（稳定，不依赖 table.sort 的稳定性）。
 -- 返回**新表**，不改输入数组——出图场景与测试都拿原表做对照。
@@ -250,6 +282,7 @@ M.SIG_KEYS = {
   'mpRankScore', 'mpRankLines', 'mpRankHeadBand', 'mpRankHeadBar', 'mpRankHead',
   'mpWinTitle', 'mpWinBig', 'mpWinSub', 'mpWinCap', 'mpWinTag',
   'mpDead', 'mpInfoBand', 'mpInfo', 'mpBlame',
+  'mpOptRim', 'mpOptCap', 'mpOptLabel', 'mpOptHit',
 }
 
 M.signature = function(nodes)
@@ -899,6 +932,124 @@ M.new = function(spec)
     rect('mpInfoBand', 0, infoY + cdy, rowW, M.MP.FOOT.bandH, bandCol)
     txt('mpInfo', infoText, 0, infoY + cdy, rowW - 20, M.MP.FOOT.th, M.MP.FOOT.font, inkC)
     txt('mpBlame', blameText, 0, blameY + cdy, txtW, M.MP.FOOT.th, M.MP.FOOT.font, subC)
+
+    -- ===== ⑤ 操作带（2026-12-07 用户裁决「要」，交接 §4.2）=====
+    -- 结构约束 C2：行位置由卡矩形**反解**（rowY = 卡底 - ROW_GAP - 行内最高节点/2）⇒ 与卡重叠恒为 0，
+    -- 不靠人记住"先建卡 / 别压 12px"。热区恒在 touch 层（高于 card/panel），尺寸 = 视觉 +12。
+    -- 两设备都出胶囊（浮层下面还有盘，PC 也不能只给文字）——device 只决定尺寸档与键位前缀。
+    local device = opts.device or 'pc'
+    if device ~= 'pc' and device ~= 'mobile' then
+      error("view_settle.settleMP: opts.device 只认 'pc' / 'mobile'，收到 " .. tostring(device))
+    end
+    local hs = M.MP.OPT
+    local function copyAt(path)
+      local cur = COPY
+      for seg in tostring(path):gmatch('[^.]+') do
+        if type(cur) ~= 'table' then return nil end
+        cur = cur[seg]
+      end
+      return cur
+    end
+    local hintFmt = copyAt(M.MP.COPY_KEY.hintFmt)
+    if type(hintFmt) ~= 'string' then hintFmt = M.MP.OPT_FALLBACK.hintFmt end
+    local optNodes = {}
+    local function pushOpt(n, group)
+      n.opt, n.optGroup = true, group
+      optNodes[#optNodes + 1] = n
+    end
+    for i = 1, #hs.IDS do
+      local id, rank = hs.IDS[i], i
+      local label = copyAt(M.MP.COPY_KEY.opt[id])
+      if type(label) ~= 'string' then label = M.MP.OPT_FALLBACK[id] or '' end
+      local key = hs.KEYS[id] or 'R'
+      local w, h, font
+      if device == 'mobile' then
+        -- 触摸屏没有键盘 ⇒ 手机胶囊标签不带键位前缀（同 NUM.PHONE.actions 口径）
+        w = (rank == 1) and ((PHONE.ACT_W or hs.PHONE_ACT_W) * hs.PHONE_PRIMARY)
+          or (PHONE.ACT_W or hs.PHONE_ACT_W)
+        h = PHONE.ACT_H or hs.PHONE_ACT_H
+        font = hs.PHONE_FONT
+      else
+        w = hs.W[rank] or hs.W[#hs.W]
+        h = hs.H[rank] or hs.H[#hs.H]
+        font = hs.FONT[rank] or hs.FONT[#hs.FONT]
+        label = string.format(hintFmt, key, label)      -- MS.opts: '['..key..'] '..label
+      end
+      local pad = 7
+      local fill, ink, kind
+      if rank == 1 then
+        -- 主键 = 模式**深色**（MODE_THEME[mode].frame）实心 + 白字。
+        -- 不用 accent：合作 accent=D_ICE 亮度 202，白字压上去看不见（单机结算的主键是深色模式色）。
+        fill, ink, kind = frame, K.C(255, 255, 255, 255), 'fill'
+      else
+        fill, ink, kind = THEME.card, THEME.textMain, 'line'
+      end
+      local rimCol, fillCol = opaque(wash, THEME.gold), opaque(wash, fill)
+      local pill = K.pill { key = 'mpOptRim' .. i, x = 0, y = 0, w = w + pad, h = h + pad,
+        color = rimCol, layer = 'touch', capShape = 'circle' }
+      for k = 1, #pill do
+        pill[k].role = M.ROLE.capRim
+        pushOpt(pill[k], i)
+      end
+      pill = K.pill { key = 'mpOptCap' .. i, x = 0, y = 0, w = w, h = h, color = fillCol,
+        layer = 'touch', capShape = 'circle' }
+      for k = 1, #pill do
+        local n = pill[k]
+        n.role = M.ROLE.capFill
+        -- 三态色板与单机 MS.opts paint() 同系数（接线方可用；render.lua 目前不读）
+        n.state = {
+          kind = kind,
+          hoverK = (kind == 'fill') and -0.13 or 0.78,
+          pressK = (kind == 'fill') and -0.26 or 0.60,
+          rimHoverK = 0.10, rimPressK = -0.34, dy = -3,
+        }
+        pushOpt(n, i)
+      end
+      local lb = K.text { key = 'mpOptLabel' .. i, name = 'mpOptLabel' .. i, x = 0, y = -1,
+        w = w - 8, h = textH(font), text = label, font = font, color = ink, layer = 'touch' }
+      lb.role = M.ROLE.capLabel
+      pushOpt(lb, i)
+      local cb = opts[M.MP.CB[id]]
+      local hit = K.hit { key = 'mpOptHit' .. i, name = 'hotMPSettle' .. key, x = 0, y = 0,
+        w = w + hs.HITPAD, h = h + hs.HITPAD, layer = 'touch',
+        on = cb and { CursorClick = cb } or nil }
+      hit.role = M.ROLE.hit
+      hit.hitKey = key
+      pushOpt(hit, i)
+    end
+    -- 水平：按 optGroup 聚合（组宽 = 该组最宽节点 = 热区），居中排一行，净距 OPT.GAP
+    local groups, groupW = {}, {}
+    for i = 1, #optNodes do
+      local n = optNodes[i]
+      local g = n.optGroup
+      if groupW[g] == nil then groups[#groups + 1] = g groupW[g] = 0 end
+      local w = (n.size and n.size[1]) or 0
+      if w > groupW[g] then groupW[g] = w end
+    end
+    local totalW = 0
+    for g = 1, #groups do totalW = totalW + groupW[groups[g]] end
+    totalW = totalW + hs.GAP * (#groups - 1)
+    local cursor = -totalW / 2
+    local cx = {}
+    for g = 1, #groups do
+      local gw = groupW[groups[g]]
+      cx[groups[g]] = cursor + gw / 2
+      cursor = cursor + gw + hs.GAP
+    end
+    -- 垂直：行内最高节点（含热区）的顶边贴到「卡底 - ROW_GAP」
+    local rowTop = 0
+    for i = 1, #optNodes do
+      local n = optNodes[i]
+      local top = (n.pos[2] or 0) + ((n.size and n.size[2]) or 0) / 2
+      if top > rowTop then rowTop = top end
+    end
+    local rowY = (-ch / 2) - hs.ROW_GAP - rowTop
+    for i = 1, #optNodes do
+      local n = optNodes[i]
+      n.pos[1] = (n.pos[1] or 0) + (cx[n.optGroup] or 0)
+      n.pos[2] = (n.pos[2] or 0) + rowY
+      add(n)
+    end
 
     return out
   end

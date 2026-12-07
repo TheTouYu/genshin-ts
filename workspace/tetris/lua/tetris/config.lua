@@ -717,6 +717,15 @@ local COPY = {
       },
       spectate = { fmt = '观战中 · %d 人', hint = '观战中 · 只能看，不能操作（1/2/3 发快捷文案）' },
     },
+    -- ⑦.6 多人结算页操作带（2026-12-07 用户裁决「要」：真机打到结算没地方点 = 卡死；交接 §4.2）
+    -- 只有两颗：多人没有「结算明细」。热区缺省名 hotMPSettleR / hotMPSettleV，
+    -- 键位照 SETTLE_OPT 同一套（R 再来一局 / V 回主页），键由 view_settle.M.MP.OPT.KEYS 提供。
+    -- 判据：tests-lua/view_settle_mp_test.lua 的 ⑫ 段逐条断言这 3 个键存在且出图逐字一致。
+    settle = {
+      restart = '再来一局',
+      home = '回主页',
+      hintFmt = '[%s] %s',        -- PC 胶囊标签 = 键位前缀 + 文案（手机端不加前缀）
+    },
   },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。

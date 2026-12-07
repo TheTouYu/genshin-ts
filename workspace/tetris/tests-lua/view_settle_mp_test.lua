@@ -290,12 +290,15 @@ for _, set in ipairs({ RANK4, WIN4, RANK8, WIN8 }) do
     local n = set[i]
     if n.color and isRed(n.color) then
       shapeRed = shapeRed + 1
-      -- 白名单（三处，都是"身份色"而不是"警报色"）：
+      -- 白名单（四处，都是"身份色/模式色"而不是"警报色"）：
       --   ① 队伍标识 mpRankHead*（小标题底色 + 色条）
       --   ② 卡顶"模式色强调条" mpSettleBar1（与单机结算同一条装饰带，配色 MODE_THEME[mode].frame）
       --   ③ 对色条 mpRankBar*（config 四色 青/橙/紫/绿 之一；橙 (245,160,60) 会被红区判据扫到，但它是橙色）
+      --   ④ 操作带主键填充 mpOptCap*：同样取 MODE_THEME[mode].frame——对抗模式的樱粉 (222,115,151)
+      --      在"红多绿少"的粗判据下会落进红区，它是模式色按钮（与 ② 同源），不是用户否掉的"红框"。
       local k = tostring(n.key)
-      if not (k:match('^mpRankHead') or k:match('^mpRankBar') or k == 'mpSettleBar1') then
+      if not (k:match('^mpRankHead') or k:match('^mpRankBar') or k == 'mpSettleBar1'
+        or k:match('^mpOptCap')) then
         shapeBad = shapeBad + 1
         badKey = k
       end
@@ -458,6 +461,180 @@ ok(textOf(off, 'mpRankWho1'):find('离线', 1, true) ~= nil,
   'X7 掉线的那一对在行内标「（离线）」（设计 §7）', textOf(off, 'mpRankWho1'))
 local plain = build { layout = 'rank', mode = 'coop', pairs = match4() }
 ok(#nodesWith(plain, 'mpDead') == 1, 'X8 不传 winner/blame 也能出图（背锅信息从 pairs 推）')
+
+----------------------------------------------------------------------------
+-- ⑫ 操作带（2026-12-07 用户裁决「要」；交接 §4.2）—— 两颗热区 + 零重叠 + 文案单源
+----------------------------------------------------------------------------
+local OPT = MP.OPT
+local STRIP_PRE = { 'mpOptRim', 'mpOptCap', 'mpOptLabel', 'mpOptHit' }
+local function stripOf(nodes)
+  local out = {}
+  for i = 1, #nodes do
+    local k = tostring(nodes[i].key)
+    for j = 1, #STRIP_PRE do
+      if k:sub(1, #STRIP_PRE[j]) == STRIP_PRE[j] then out[#out + 1] = nodes[i] break end
+    end
+  end
+  return out
+end
+local function resolveIn(t, path)
+  local cur = t
+  for seg in tostring(path):gmatch('[^.]+') do
+    if type(cur) ~= 'table' then return nil end
+    cur = cur[seg]
+  end
+  return cur
+end
+local function stripTop(nodes)
+  local top = -1e9
+  for _, n in ipairs(stripOf(nodes)) do
+    local _, _, _, y1 = V.rect(n)
+    if y1 > top then top = y1 end
+  end
+  return top
+end
+
+ok(#stripOf(RANK4) > 0 and #stripOf(WIN4) > 0,
+  'O1 两版式都有操作带（不是只给 A 做）', #stripOf(RANK4) .. '/' .. #stripOf(WIN4))
+ok(#nodesWith(RANK4, 'mpOptHit') == 2 and #nodesWith(WIN4, 'mpOptHit') == 2
+  and #nodesWith(RANK8, 'mpOptHit') == 2,
+  'O2 操作带恰好两颗热区（再来一局 / 回主页）', #nodesWith(RANK4, 'mpOptHit'))
+ok(allText(RANK4):find('明细', 1, true) == nil and allText(WIN8):find('明细', 1, true) == nil,
+  'O3 不出「结算明细」（多人版第三颗不做）')
+
+-- 结构约束 C2：与卡零重叠（不是"看起来没压"）
+local ovBad, ovKey = 0, nil
+for _, set in ipairs({ RANK4, WIN4, RANK8, WIN8 }) do
+  local c = get(set, 'mpSettleCard')
+  for _, n in ipairs(stripOf(set)) do
+    local _, ratio = V.overlap(n, c)
+    if ratio > 0 then ovBad = ovBad + 1 ovKey = tostring(n.key) end
+  end
+end
+ok(ovBad == 0, 'O4 操作带与卡零重叠（V.overlap == 0；单机当年真机踩过的 12px 不再出现）', ovKey)
+
+local cardBottomY = select(2, V.rect(get(RANK4, 'mpSettleCard')))
+local g4 = cardBottomY - stripTop(RANK4)
+local g8 = select(2, V.rect(get(RANK8, 'mpSettleCard'))) - stripTop(RANK8)
+ok(g4 >= OPT.ROW_GAP and g8 >= OPT.ROW_GAP,
+  'O5 操作带顶边在卡底之下，净距 ≥ ROW_GAP(8)', string.format('%.1f/%.1f', g4, g8))
+
+-- 热区：touch 层 + 尺寸 ≥ 视觉 +12。视觉 = 胶囊一族（B 中段 + L/R 半圆）的外接盒，
+-- 不能拿单个节点比尺寸：胶囊被拆成三块（中段 w-h、两端 h×h），没有任何一块等于整体宽。
+local function unionRect(nodes)
+  local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9
+  for _, n in ipairs(nodes) do
+    local a, b, c, d = V.rect(n)
+    if a < x0 then x0 = a end
+    if b < y0 then y0 = b end
+    if c > x1 then x1 = c end
+    if d > y1 then y1 = d end
+  end
+  return x0, y0, x1, y1
+end
+local function capBox(nodes, i)
+  return unionRect(nodesWith(nodes, 'mpOptCap' .. i))
+end
+local hb, hbKey = 0, nil
+for _, set in ipairs({ RANK4, WIN4, RANK8, WIN8 }) do
+  for i = 1, #OPT.IDS do
+    local hit = get(set, 'mpOptHit' .. i)
+    local vx0, vy0, vx1, vy1 = capBox(set, i)
+    local visW, visH = vx1 - vx0, vy1 - vy0
+    if not hit or hit.layer ~= 'touch'
+      or hit.size[1] < visW + OPT.HITPAD - 0.01
+      or hit.size[2] < visH + OPT.HITPAD - 0.01 then
+      hb = hb + 1
+      hbKey = 'mpOptHit' .. i
+    end
+  end
+end
+ok(hb == 0, 'O6 两颗热区都在 touch 层且 ≥ 视觉 +12（M.HITPAD）', hbKey)
+
+local h1, h2 = get(RANK4, 'mpOptHit1'), get(RANK4, 'mpOptHit2')
+local _, _, x1a = V.rect(h1)
+local x0b = V.rect(h2)
+ok(x0b - x1a >= OPT.GAP - 0.01, 'O7 两组水平净距 ≥ OPT.GAP(50)（视觉上不连成一条）',
+  string.format('%.1f', x0b - x1a))
+
+ok(textOf(RANK4, 'mpOptLabel1') == '[R] 再来一局' and textOf(RANK4, 'mpOptLabel2') == '[V] 回主页',
+  'O8 PC 胶囊标签 = 键位前缀 + 文案（[R] 再来一局 / [V] 回主页）',
+  tostring(textOf(RANK4, 'mpOptLabel1')) .. ' / ' .. tostring(textOf(RANK4, 'mpOptLabel2')))
+
+-- 文案单一来源契约：M.MP.COPY_KEY 的每条路径都必须在真 config.COPY 里解析得到
+-- （缺一条就静默回落到模块兜底，两份文案从此分叉且没人报错 —— 同 view_pair 的 ③-5b 口径）
+local copyBad, copyKey = 0, nil
+for _, path in pairs({ MP.COPY_KEY.opt.restart, MP.COPY_KEY.opt.home, MP.COPY_KEY.hintFmt }) do
+  if resolveIn(cfg.COPY, path) == nil then copyBad = copyBad + 1 copyKey = path end
+end
+ok(copyBad == 0, 'O9 文案契约：config.COPY 里 3 条点路径全部可解析（改文案只改 config 一处）', copyKey)
+
+-- 通道验证：换一份 config（改 3 条文案）→ 输出逐字跟着变，模块零改动
+local function deepCopy(v)
+  if type(v) ~= 'table' then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  return t
+end
+local cfg2 = deepCopy(cfg)
+cfg2.COPY.mp.settle.restart = '再战一局'
+cfg2.COPY.mp.settle.home = '回首页'
+cfg2.COPY.mp.settle.hintFmt = '(%s) %s'
+local S2 = viewSettle.new { config = cfg2, layers = layers, kit = K }
+local n2 = S2.settleMP { pairs = match4(), layout = 'rank', mode = 'coop' }
+ok(textOf(n2, 'mpOptLabel1') == '(R) 再战一局' and textOf(n2, 'mpOptLabel2') == '(V) 回首页',
+  'O10 改 config.COPY.mp.settle → 出图跟着变（文案单一来源通道成立）',
+  tostring(textOf(n2, 'mpOptLabel1')) .. ' / ' .. tostring(textOf(n2, 'mpOptLabel2')))
+
+-- 回调绑定：opts.onRestart / opts.onHome（多人没有明细回调）
+local got = {}
+local cbSet = S.settleMP { pairs = match4(), layout = 'rank', mode = 'coop',
+  onRestart = function() got[#got + 1] = 'restart' end,
+  onHome = function() got[#got + 1] = 'home' end }
+local ch1, ch2 = get(cbSet, 'mpOptHit1'), get(cbSet, 'mpOptHit2')
+ok(ch1 and ch1.on and ch1.on.CursorClick and ch2 and ch2.on and ch2.on.CursorClick,
+  'O11 传了回调 ⇒ 两颗热区都挂 CursorClick')
+if ch1 and ch1.on and ch1.on.CursorClick and ch2 and ch2.on and ch2.on.CursorClick then
+  ch1.on.CursorClick()
+  ch2.on.CursorClick()
+end
+ok(got[1] == 'restart' and got[2] == 'home',
+  'O12 回调按语义位绑定（热区1 = 再来一局 / 热区2 = 回主页）', table.concat(got, ','))
+local noCb = S.settleMP { pairs = match4(), layout = 'rank', mode = 'coop' }
+ok(not get(noCb, 'mpOptHit1').on and not get(noCb, 'mpOptHit2').on,
+  'O13 不传回调时热区不挂 on（出图/离线场景不会误触发）')
+
+-- 手机档：标签不带键位前缀、主键更宽、热区仍在 touch
+local mob = S.settleMP { pairs = match4(), layout = 'rank', mode = 'coop', device = 'mobile' }
+ok(textOf(mob, 'mpOptLabel1') == '再来一局' and textOf(mob, 'mpOptLabel2') == '回主页',
+  'O14 手机胶囊标签不带键位前缀（触摸屏没有键盘）',
+  tostring(textOf(mob, 'mpOptLabel1')) .. ' / ' .. tostring(textOf(mob, 'mpOptLabel2')))
+local mx0, _, mx1 = capBox(mob, 1)
+local nx0, _, nx1 = capBox(mob, 2)
+ok((mx1 - mx0) > (nx1 - nx0), 'O15 手机主键比次键宽（×1.15 档）',
+  string.format('%.1f vs %.1f', mx1 - mx0, nx1 - nx0))
+ok(#nodesWith(mob, 'mpOptHit') == 2 and get(mob, 'mpOptHit1').layer == 'touch',
+  'O16 手机端热区仍在 touch 层')
+ok(not pcall(function() S.settleMP { pairs = match4(), device = 'tablet' } end),
+  'O17 非法 device 报错（不静默按 pc 出图）')
+
+-- 画布边界：三张画布上操作带都在画布内
+local CAN_MP = { { 1600, 900 }, { 1280, 720 }, { 2100, 900 } }
+local outBad = 0
+for ci = 1, #CAN_MP do
+  local cv = CAN_MP[ci]
+  local nodes = build { layout = 'rank', mode = 'coop', pairs = match4(), canvas = cv }
+  for _, n in ipairs(stripOf(nodes)) do
+    local x0, y0, x1, y1 = V.rect(n)
+    if x0 < -cv[1] / 2 or x1 > cv[1] / 2 or y0 < -cv[2] / 2 or y1 > cv[2] / 2 then
+      outBad = outBad + 1
+    end
+  end
+end
+ok(outBad == 0, 'O18 三张画布上操作带都在画布内（不出屏）', outBad)
+local stripIssues = V.lint(stripOf(RANK4))
+ok(#stripIssues == 0, 'O19 操作带自身 V.lint 0 issue',
+  #stripIssues > 0 and (stripIssues[1].code .. ' ' .. tostring(stripIssues[1].key)) or nil)
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_settle_mp_test: %d passed, %d failed ==', pass, fail))
