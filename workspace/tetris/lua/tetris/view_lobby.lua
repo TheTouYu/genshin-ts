@@ -440,6 +440,7 @@ M.new = function(spec)
       local h = math.ceil(font * 1.45 + 6)
       node = { key = key, name = key, layer = layer or M.LAYER.text, tpl = 'stext',
         pos = { x, y }, size = { w, h }, text = str, font = font, fcolor = color,
+        bg = 0,   -- 透明（模板 stext 缺省白底会挡住背后内容）
         align = align or 'Middle', valign = 'Middle', role = role, layout = layout }
     end
     return node
@@ -731,7 +732,10 @@ M.new = function(spec)
       for i = 1, 2 do
         local d = list[i]
         local x = V.cardX[i]
-        push(rrect('mpVoteCard' .. i, x, V.cardY, V.cardW, V.cardH, V.cardR,
+        -- ⚠ 2026-12-07 用户出图反馈修复：这张模式卡原来**漏了 px()**（其余节点都过 px ⇒ 卡是
+        -- 1×、内容是 1.25×），于是卡顶强调条/票数条/文字全部溢出卡外，读作"多余线条"。
+        -- 判据已补进测试（⑥-11/⑫-5：卡内节点必须落在卡矩形里、内容中线 = 卡中线）。
+        push(rrect('mpVoteCard' .. i, px(x), px(V.cardY), px(V.cardW), px(V.cardH), px(V.cardR),
           M.mix(COL.card, d.accent, 0.30), M.LAYER.shape, M.ROLE.modeCard, 'voteCard' .. i, true))
         out[#out + 1] = sh('mpVoteAccent' .. i, x, V.accentY, V.accentW, V.accentH,
           d.accent, nil, M.ROLE.modeCard, 'voteAccent' .. i)
@@ -745,8 +749,10 @@ M.new = function(spec)
           string.format(S.copy(M.COPY_KEY.vote.countFmt) or '%d/%d', d.vote or 0, m.players or 0),
           M.FONT.votes, COL.ink, M.ROLE.votes, 'voteCount' .. i)
         -- 票数条：轨道 + 按比例填充（同一 layout —— 填充压在轨道上是本意）
+        -- 对比度（用户 2026-12-07）：轨道原来是"卡色混对色 0.22"，和填充同一个色相、只差明度，
+        -- 远看像一条；改成中性灰蓝轨道（卡色混 dim 0.30），对色/樱粉填充压上去边界清楚。
         out[#out + 1] = sh('mpVoteTrack' .. i, x, V.barY, V.barW, V.barH,
-          M.mix(COL.card, d.accent, 0.22), nil, M.ROLE.voteBar, 'voteBar' .. i)
+          M.mix(COL.card, COL.dim, 0.30), nil, M.ROLE.voteBar, 'voteBar' .. i)
         local pl = math.max(1, tonumber(m.players) or 0)
         local r = clamp01((tonumber(d.vote) or 0) / pl)
         local fw = V.barW * r

@@ -144,20 +144,22 @@ M.new = function(spec)
     return nodes
   end
 
-  -- ===== 顶部条（角色 / 盘名 / 结算胶囊 / 两个角按钮）=====
+  -- ===== 顶部条（四个**按钮**：角色 / 结算倒计时 / 回主页 / 说明）=====
+  -- 2026-12-07 用户反馈：中间那两条盘名标签「玩家·12列 / AI·固定难度」可以不要；
+  -- 剩下四个是按钮、可点击、**不许重叠**。布局改成一个以右缘为基准的按钮组：
+  --   结算胶囊 [W/2-435 .. W/2-205] · 回主页 [..-185..-95] · 说明 [-75..-5]
+  -- 真机接线时这四个位置各挂一个 touch 热区（名字沿用 main.lua 的按钮族），这里只画视觉。
   function C.topBar(L, o)
     o = o or {}
     local y = H / 2 - top * 0.42
     local ex = -W / 2 + 100
     C.pill('topRoleBd', ex, y, 120, 34, Cc(255, 255, 255, 255), 'hud')
     C.txt('topRole', '角色', ex, y, 110, 14, C.TXT)
-    C.txt('topNameA', o.nameA or ('玩家 · ' .. L.plCols .. ' 列'), L.ax0, y, 320, 13, C.SUB)
-    C.txt('topNameB', o.nameB or 'AI · 固定难度', L.bx0, y, 320, 13, C.SUB)
-    local sx = W / 2 - 310
+    local sx = W / 2 - 320
     C.pill('topSettleBd', sx, y, 230, 34, Cc(228, 120, 176, 96), 'hud')
     C.txt('topSettle', o.clock or '结算 · 剩 0:51', sx, y, 220, 13, Cc(255, 255, 255, 255))
-    C.txt('topHome', '回主页', W / 2 - 150, y, 110, 14, C.TXT)
-    C.txt('topHelp', '说明', W / 2 - 50, y, 90, 14, C.TXT)
+    C.txt('topHome', '回主页', W / 2 - 140, y, 90, 14, C.TXT)
+    C.txt('topHelp', '说明', W / 2 - 40, y, 60, 14, C.TXT)
   end
 
   -- ===== 左下 HUD：得分/消行/等级/已填 + 最高 =====

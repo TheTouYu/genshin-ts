@@ -432,16 +432,21 @@ ok(keyLeak == 0 and PAIR.SPECTATOR.hideKeys == true,
   '⑥-6 观战界面不含任何键位提示（§5.4：不显示操作键位）', keyLeak)
 
 ----------------------------------------------------------------------------
--- ⑤b 方块上的同色小字（§5.1 同一套编码）+ 被托住的半透明描边
+-- ⑤b 方块上的同色小字（§5.1 同一套编码）
+-- 2026-12-07 用户裁决：**不要"拖住时的常驻圆圈"**（原话「这个圆圈设计感觉好土好丑，不用常驻特效，
+-- 给碰到的方块轻抖 + 碰撞音效就可以了」）⇒ pieceTag 恒 1 个文字节点；接触反馈归 view_fx.collide。
 ----------------------------------------------------------------------------
 local pt = PR.pieceTag { x = 10, y = 20, k = 1, pair = 2, tag = 'P34' }
 ok(#pt == 1 and textOf(pt, 'pcTagT') == 'P34' and V.get(pt, 'pcTagT').fcolor == PC[2],
   '⑤b-1 方块上的 P34 小字用该对的对色（与面板同一套编码）')
+-- 旧接口的 halo 参数即使被传进来也不得再产生描边节点（防回流）
 local ph = PR.pieceTag { x = 10, y = 20, k = 1, pair = 2, tag = 'P34', halo = { 120, 60 } }
-ok(#ph == 2 and V.get(ph, 'pcTagHalo').image.s == 'ring',
-  '⑤b-2 被托住 ⇒ 多一圈描边（v7 §5.3）', #ph)
-local ha = chans(V.get(ph, 'pcTagHalo').color)
-ok(ha == 255, '⑤b-3 描边是**预混的不透明色**（真机 A 通道不可靠，见 config v5.42）', ha)
+ok(#ph == 1 and V.get(ph, 'pcTagT') ~= nil,
+  '⑤b-2 被托住**不再画常驻描边**（用户 2026-12-07 否决；halo 参数保留兼容但被忽略）', #ph)
+ok(V.get(ph, 'pcTagHalo') == nil, '⑤b-3 旧 key pcTagHalo 不再出现（不留死节点）')
+local ptNode = V.get(pt, 'pcTagT')
+ok(ptNode.bg == 0, '⑤b-4 方块小字**背景透明**（模板 stext 缺省白底会挡住背后方块；bg=0）',
+  tostring(ptNode and ptNode.bg))
 
 ----------------------------------------------------------------------------
 -- ⑦ 结构：层名 / role / 文字框 / lint / 无 require·print

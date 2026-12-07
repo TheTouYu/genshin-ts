@@ -696,5 +696,102 @@ end
 ok(fringeBad == 0, '⑧-12 config.COPY.lobby 里没有游离键（每条键都被 M.COPY_KEY 引用）', fringeBad)
 
 ----------------------------------------------------------------------------
+-- ⑨ VOTE 屏几何与对比度回归（2026-12-07 用户出图反馈的 bug）
+--   症状：两张模式卡的 rrect 漏了 px()（卡是 1×、内容是 1.25×）⇒ 卡顶强调条/票数条/文字
+--         全部溢出卡外，用户看到"多余线条"。这里钉三件事：卡内内容不出卡、内容与卡同中线、
+--         票数条"轨道 vs 填充"要有可辨差异。
+----------------------------------------------------------------------------
+local function unionRect(list)
+  local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9
+  for i = 1, #list do
+    local a, b, c, d = V.rect(list[i])
+    if a < x0 then x0 = a end
+    if b < y0 then y0 = b end
+    if c > x1 then x1 = c end
+    if d > y1 then y1 = d end
+  end
+  return x0, y0, x1, y1
+end
+local function chans3(c)
+  local _, r, g, b = V.unpack(c)
+  return r, g, b
+end
+local function sat(c)
+  local r, g, b = chans3(c)
+  return math.max(r, g, b) - math.min(r, g, b)
+end
+local function dist(c1, c2)
+  local r1, g1, b1 = chans3(c1)
+  local r2, g2, b2 = chans3(c2)
+  return math.sqrt((r1 - r2) ^ 2 + (g1 - g2) ^ 2 + (b1 - b2) ^ 2)
+end
+
+local voteBad, voteBadKey = 0, nil
+local offCenter, offCenterKey = 0, nil
+for i = 1, 2 do
+  local cardNodes = byPrefix(nodesVote, 'mpVoteCard' .. i)
+  local x0, y0, x1, y1 = unionRect(cardNodes)
+  local cx = (x0 + x1) / 2
+  -- 卡内每一块内容都必须在卡矩形之内（允许 0.5 的描边/取整容差）
+  local contentPre = { 'mpVoteAccent' .. i, 'mpVoteName' .. i, 'mpVoteDesc' .. i,
+    'mpVoteCount' .. i, 'mpVoteTrack' .. i, 'mpVoteFill' .. i, 'mpVoteMine' .. i }
+  for _, pre in ipairs(contentPre) do
+    for _, n in ipairs(byPrefix(nodesVote, pre)) do
+      local n0, nb0, n1, nb1 = V.rect(n)
+      if n0 < x0 - 0.5 or n1 > x1 + 0.5 or nb0 < y0 - 0.5 or nb1 > y1 + 0.5 then
+        voteBad = voteBad + 1
+        if voteBadKey == nil then voteBadKey = tostring(n.key) end
+      end
+    end
+  end
+  -- 强调条 / 票数条必须与卡同中线（漏 px 的典型症状就是整体左移/右移）
+  for _, key in ipairs({ 'mpVoteAccent' .. i, 'mpVoteTrack' .. i }) do
+    local n = V.get(nodesVote, key)
+    if n and math.abs(n.pos[1] - cx) > 0.5 then
+      offCenter = offCenter + 1
+      if offCenterKey == nil then offCenterKey = key .. ' ' .. tostring(n.pos[1]) .. '~=' .. tostring(cx) end
+    end
+  end
+  -- 票数条：填充不超过轨道、左沿对齐
+  local tr, fl = V.get(nodesVote, 'mpVoteTrack' .. i), V.get(nodesVote, 'mpVoteFill' .. i)
+  if tr and fl then
+    local tx0 = V.rect(tr)
+    local fx0, _, fx1 = V.rect(fl)
+    local tw = tr.size[1]
+    if math.abs(fx0 - tx0) > 0.5 or (fx1 - fx0) > tw + 0.5 then
+      voteBad = voteBad + 1
+      if voteBadKey == nil then voteBadKey = 'fill' .. i end
+    end
+    -- 对比度：轨道近中性（低饱和）、填充高饱和、两者色距 ≥ 40
+    if sat(tr.color) > 16 or sat(fl.color) < 30 or dist(tr.color, fl.color) < 40 then
+      voteBad = voteBad + 1
+      if voteBadKey == nil then
+        voteBadKey = 'contrast' .. i .. ' sat=' .. sat(tr.color) .. '/' .. sat(fl.color)
+          .. ' d=' .. string.format('%.0f', dist(tr.color, fl.color))
+      end
+    end
+  end
+end
+ok(voteBad == 0, '⑨-1 VOTE 屏：卡内内容不溢出卡、票数条填充不超轨道、轨道/填充对比可辨', voteBadKey)
+ok(offCenter == 0, '⑨-2 VOTE 屏：强调条/票数条与模式卡同中线（漏 px 的卡会整块偏移）', offCenterKey)
+-- 卡必须随画布缩放（漏 px 时卡高仍是 248 而不是 248×1.25=310）
+local cv0x, cy0, cx1, cy1 = unionRect(byPrefix(nodesVote, 'mpVoteCard1'))
+ok((cy1 - cy0) > 280 and (cx1 - cv0x) > 440,
+  '⑨-3 VOTE 模式卡随画布缩放（1600×900 ⇒ 约 495×310；漏 px 时会停在 396×248）',
+  string.format('%.0fx%.0f', cx1 - cv0x, cy1 - cy0))
+-- 文字默认透明底（模板 stext 缺省白底会挡住背后的方块/卡片）
+local opaqueText, opaqueKey = 0, nil
+for _, set in ipairs({ nodesVote, nodesSeat, nodesReady, nodesCount }) do
+  for i = 1, #set do
+    local n = set[i]
+    if n.text and n.bg ~= 0 then
+      opaqueText = opaqueText + 1
+      if opaqueKey == nil then opaqueKey = tostring(n.key) .. ' bg=' .. tostring(n.bg) end
+    end
+  end
+end
+ok(opaqueText == 0, '⑨-4 四屏所有文字节点 bg=0（透明底；避免白底挡背后内容）', opaqueKey)
+
+----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

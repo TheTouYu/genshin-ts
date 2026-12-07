@@ -163,6 +163,7 @@ M.new = function(spec)
     return { key = key, layer = M.LAYER, tpl = 'stext', name = key,
       pos = park and { G.parkX, G.parkY } or { x, y }, size = { w, G.labelH },
       text = text, font = G.labelFont, fcolor = ink,
+      bg = 0,                                        -- 透明：模板 stext 缺省白底会挡背后内容
       align = 'Middle', valign = 'Middle',          -- valign=Middle 是硬要求（main.lua:615）
       role = 'label', parked = park or nil }
   end

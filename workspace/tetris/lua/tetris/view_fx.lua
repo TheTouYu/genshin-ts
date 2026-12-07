@@ -42,6 +42,10 @@
    S.isRed(color)             红区判据（红线守卫）
    board = { cx, cy, cols, rows, pitch, cell }（画布中心原点、y 向上）
 
+ 接触反馈口径（2026-12-07 用户裁决）：**被托住/被挡不画常驻描边或光圈**（「这个圆圈好土好丑」）。
+   接触那一帧调 S.collide{o}（方块格闪白 + 白环 + 冲击星）+ S.shake{o}（3px 轻抖），
+   音效取 S.sfxFor('collide')（audio 表注入；0.151s 轻击）。静态帧不保留任何环。
+
  接线配方（下一轮接 main.lua 时照这条走，不要再给 fx.lua 加一套池）：
    触发（消行 / 碰撞 / 技能）→ S.xxx{o} 拿到节点表 → R.spawn(nodes)
    每帧：t = t + dt；env 还 >0 就再 spawn 一次（render 按 key 增量改位置/颜色）；

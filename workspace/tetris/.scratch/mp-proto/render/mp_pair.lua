@@ -88,8 +88,9 @@ local function build()
   local _, _, sW, sH = pieceBox(L.ax0, bA.cols, 14, 4, SH.S.cells)  -- 只要包围盒尺寸（描边用）
   C.pill(key('tagBg'), cellCenterX(L.ax0, bA.cols, 5), cellCenterY(14), tagW, tagH,
     C.C(255, 255, 255, 255), 'hud')
+  -- 方块标签只有小字（用户 2026-12-07 否决常驻光圈；接触反馈走 collide 闪白+轻抖+音效）
   C.push(PR.pieceTag { x = cellCenterX(L.ax0, bA.cols, 5), y = cellCenterY(14), k = SC,
-    key = 'pcTagB', pair = 2, tag = 'P34', halo = { sW, sH } })
+    key = 'pcTagB', pair = 2, tag = 'P34' })
 
   -- ===== 盘下对单元行（2 对）：P12 自己（高亮圈 + 充能 32/40）/ P34（被托住 + 充能 18/40）=====
   C.push(PR.row {

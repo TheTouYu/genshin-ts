@@ -13,7 +13,7 @@
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7251 行 / 390KB；`lua/tetris/` **47 模块**；`tests-lua/` **45 个用例文件**（2026-12-07 第三波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run） |
 | 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.67**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
-| 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v7，多人玩法 + 开局流程） |
+| 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
 
@@ -72,7 +72,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 | 要看什么 | 读哪份 |
 |---|---|
 | 文档总目录（现役 vs 历史） | `docs/INDEX.md` |
-| 多人玩法/开局流程（现役设计真源） | `docs/multiplayer-rules-v1.md`（v7） |
+| 多人玩法/开局流程（现役设计真源） | `docs/multiplayer-rules-v1.md`（v8） |
 | 交接与下一步 | `docs/HANDOFF-multiplayer-20261205.md` |
 | 模块契约与分层判据 | `docs/ARCH.md` |
 | 数值（计分/速度/难度） | `docs/数值策划.md` |
@@ -88,21 +88,23 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
 7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 **v6.67**；此后每次交付前确认它等于最新语义版本）。
 
-## 7. 当前进度快照（2026-12-07 第三波）
+## 7. 当前进度快照（2026-12-07 第四波）
 
 - 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
 - **多人 UI/接线层（纯模块 + L0 断言 + 出图，仍未接 main.lua）**：
   - `view_fx.lua` 表现层特效（56 断言）+ `core_fx_run.lua` 描述贴片时间窗调度器（**72 断言**，spawn/despawn 注入式）+ `fxrun-*.png`
-  - `view_pair.lua` 对单元/名字牌/观战（80 断言，文案 `config.COPY.mp.pair`）
+  - `view_pair.lua` 对单元/名字牌/观战（**81 断言**；被托住不画常驻圈，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
-  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**92 断言**，文案 `config.COPY.lobby` 44 键）
-- **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）；
-  状态与落地命令：`docs/multiplayer-server-graph.md`。**只在沙箱地图副本验证过，真实地图未写。**
+  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**96 断言**，含投票屏几何/对比度回归；文案 `config.COPY.lobby` 44 键）
+- **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）。
+  **2026-12-07 用户批准后已落地真实地图**：2 条信号 + 4 个玩家 int 变量 + `_GSTS_lobby`（挂关卡实体 1094713345）
+  + 注入；回读 _GSTS_lobby 433 节点。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
+  ⚠ 编辑器会忽略磁盘写入：进编辑器先重新加载地图，否则保存会覆盖 CLI 改动。
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
 - 验证：`node qxqy/run-l0.mjs` → **45/45 PASS**（3.3s）；`verify-graph` 27/27。
-- 未接：`lua/main.lua` **一行未改**；真实地图未注入（需用户确认）；联机未开工；真机（L3）未跑。
+- 未接：`lua/main.lua` **一行未改**（多人 play 屏/大厅还没接进主链路）；真实地图已注入但**真机（L3）未跑**；联机未开工。

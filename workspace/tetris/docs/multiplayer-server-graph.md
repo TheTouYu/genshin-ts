@@ -1,7 +1,9 @@
 # 多人大厅服务端节点图 v1（2026-12-07）
 
-> 状态：**源码 + 结构验证完成，真实地图未落地**（信号未注册、玩家变量未声明、图未创建/未注入——都是写
-> `.gil` 的破坏性操作，需用户确认）。
+> 状态：**已落地真实地图（2026-12-07 18:0x，用户明确批准写地图）**：2 条信号已注册、4 个玩家 int 变量已声明、
+> `_GSTS_lobby`（433 节点）已创建并挂到关卡实体 1094713345、GIA 已注入；回读全部通过。
+> ⚠ **编辑器内存会忽略磁盘写入**：在编辑器里打开/保存这张图之前先「重新加载地图」，否则编辑器会用旧内存覆盖 CLI 的改动；
+> 试玩也要重开一局才会加载新图。每次 CLI 写盘都在 `.gsts/backups/` 留了备份。
 > 实现：`examples/tetris-lobby/`（主仓库内）。契约真源：本文 §2 + `docs/multiplayer-server-data.md` §3。
 > 客户端 UI：`lua/tetris/view_lobby.lua`（已交付）；客户端解码：`lua/tetris/core_seatwire.lua`。
 
@@ -81,7 +83,7 @@
 **没验证**：真机行为（1 Hz 下变量读写时序、8 人写变量延迟、信号是否有序/丢帧）、多人真实网络、
 ACK 重推、阶段机在真机时间源下的边界（1s 定时器抖动）。
 
-## 6 真实地图落地（待用户确认；每步 CLI 都会自动备份）
+## 6 真实地图落地（✅ 2026-12-07 已执行 → 留档为命令清单）
 
 ```bash
 cd E:/h/genshin-ts
@@ -99,6 +101,20 @@ node dist/src/cli/gsts.js assets:mounts attach 1094713345 --graph <graphId> --en
 node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
 node examples/tetris-lobby/tools/verify-graph.mjs
 ```
+
+### 6.1 实际执行记录（2026-12-07）
+
+| 步骤 | 结果 |
+|---|---|
+| 注册 tetris_lobby_action(kind,arg,seat) | send/monitor/server/clientScript = 1610612770/1/2/3 |
+| 注册 tetris_lobby_push(version,stage) | 1610612774/5/6/7 |
+| 玩家模板 1086324737 声明 4 个 int 变量 | changed=4（tetris_lobby_state/seats/seats_hi/me，读回已确认） |
+| 创建节点图 _GSTS_lobby | graphId=1073741827（type 20000 服务端图） |
+| 挂到关卡实体 1094713345 | graphs=1073741825(_GSTS_graph),1073741827(_GSTS_lobby) |
+| 编译+注入 | 55ms；回读 _GSTS_lobby **433 节点 / 16 变量**；旧图 _GSTS_graph 124 节点未受影响 |
+| 备份 | Save_Level/.gsts/backups/1073741834.gil.2026-12-07T10-05-*.bak（4 份） |
+
+**真机前还剩**：① 编辑器重新加载地图（否则保存会覆盖 CLI 写入）；② 重开试玩加载新图；③ 看真机日志 `lobby-boot` / `lobby-tick`（图里的 print 走 .gia f23）；④ 1 Hz 写变量/信号时序实测。
 
 ## 7 v1 的三处有意偏差（要用户/后续轮次确认）
 

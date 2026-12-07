@@ -85,7 +85,6 @@ M.ROLE = {
   spectator = 'spectator',        -- 观战徽章
   spectatorHint = 'spectatorHint', -- 观战提示（替代键位行）
   pieceTag = 'pieceTag', -- 方块上的同色 P12 小字（§5.1 同一套编码）
-  pieceHalo = 'pieceHalo',        -- 被托住时的半透明描边
 }
 
 -- ===== 几何（**设计单位**，全部乘 k；改版面只改这三张表）=====
@@ -120,7 +119,10 @@ M.SPEC = {
 }
 
 -- pieceTag：方块上的同色 P12 小字 + 可选半透明描边（被托住时）
-M.PIECE = { w = 64, font = 10, haloPad = 5, haloW = 2 }
+-- pieceTag 只有一行同色小字：**不画常驻光环/白底**（用户 2026-12-07：「拖住时这个圆圈好土，
+-- 不用常驻特效，给碰到的方块轻抖 + 碰撞音效就行」）。接触反馈走 view_fx.collide（闪白+轻抖）
+-- + view_fx.sfxFor('hit')，本模块不承担。)
+M.PIECE = { w = 64, font = 10 }
 
 -- ===== 文案键名契约（语义位 → config.COPY 的点路径）=====
 M.COPY_KEY = {
@@ -304,6 +306,7 @@ M.new = function(spec)
       local h = math.ceil(font * 1.45 + 6)
       node = { key = key, name = key, layer = layer or M.LAYER.text, tpl = 'stext',
         pos = { x, y }, size = { w, h }, text = str, font = font, fcolor = color,
+        bg = 0,   -- 透明：模板 stext 缺省白底会挡住背后内容（与 K.text 缺省一致）
         align = align or 'Middle', valign = 'Middle', role = role }
     end
     return node
@@ -628,23 +631,16 @@ M.new = function(spec)
   end
 
   -- ===== ⑤ 方块上的同色小字（§5.1 的同一套编码）=====
-  -- o = { x, y, k, key, tag='P12', pair=1..4, color=, halo={w,h} }
-  -- 只 1 个文字节点；halo 给矩形时加一圈半透明描边（§5.3 被托住），共 2 个。
+  -- o = { x, y, k, key, tag='P12', pair=1..4, color= }
+  -- **恒 1 个文字节点**：不再有可选的 halo 描边（2026-12-07 用户否决常驻圆圈）。
+  -- 文字 bg 由 view_kit.text 缺省成透明（模板 stext 缺省白底会挡住背后的方块）。
   S.pieceTag = function(o)
     o = o or {}
     local k = tonumber(o.k) or 1
     local x, y = o.x or 0, o.y or 0
     local kp = o.key or 'pcTag'
-    local COL = S.COLOR
     local out = {}
     local pc = o.color or S.pairColor(o.pair or 1)
-    if o.halo then
-      local hw, hh = o.halo[1] or 0, o.halo[2] or 0
-      -- 半透明描边：预混成不透明（真机 A 通道不可靠），读起来仍是"虚的一圈"
-      out[#out + 1] = shape(kp .. 'Halo', x, y, hw + M.PIECE.haloPad * 2 * k,
-        hh + M.PIECE.haloPad * 2 * k, mix(COL.bg, pc, 0.55), 'ring',
-        M.LAYER.shape, M.ROLE.pieceHalo)
-    end
     out[#out + 1] = label(kp .. 'T', x, y, M.PIECE.w * k, o.tag or 'P12',
       fontOf(M.PIECE.font, k), pc, M.LAYER.text, M.ROLE.pieceTag)
     return out

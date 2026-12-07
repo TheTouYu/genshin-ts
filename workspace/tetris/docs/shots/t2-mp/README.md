@@ -83,3 +83,23 @@ collide 只变 y∈[653,688] / x∈[484,552]（= 两接触格）；aura 是半�
 复跑两次 PNG sha256 完全一致（出图链路确定性）。
 
 未证：真机 L3 的帧率/实例上限；`main.lua` 尚未接线（本卡只交调度层 + 出图证明）。
+
+## 附二：2026-12-07 第四波（用户看图反馈后的修正，全部图重出）
+
+命令（同一套 assemble + shot-lib，逐张可复跑；均 1600×900 pc-16-9）：
+```bash
+QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-lobby2.mjs
+QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-pair.mjs
+QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-fxrun.mjs
+```
+
+| 反馈 | 修法 | 重出的图 |
+|---|---|---|
+| 图一「多余线条」 | 模式卡 rrect 漏了 px()（卡 1×、内容 1.25×）⇒ 卡片内容溢出。已补齐缩放 | lobby-1-vote |
+| 「票数条前景/背景对比要清晰」 | 轨道改中性灰蓝（卡色混 textDim 0.30），填充保持模式对色 | lobby-1-vote |
+| 「拖住时那个圆圈好土好丑，不要常驻特效」 | view_pair.pieceTag 删除 halo 描边；接触改 view_fx.collide + shake + 音效 | pair-names / spectator |
+| 「不要用白色背景挡住背后方块」 | 文字节点统一 bg=0（模板 stext 缺省白底） | 全部 t2-mp 图 |
+| 顶栏盘名标签不要、四个按钮不许重叠 | mp_common.topBar 去掉两条盘名，四个按钮重排 | pair-names / spectator / fx-* / fxrun-* / settle-* |
+
+回归判据：`view_lobby_test` 96 断言（新增 ⑨ 组：卡内内容不出卡 / 内容与卡同中线 / 卡随画布缩放 / 文字 bg=0）、
+`view_pair_test` 81 断言（⑤b：被托住不再画常驻描边、小字透明底）。

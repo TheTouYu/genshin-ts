@@ -89,14 +89,32 @@
   **全部已修并补回归**（graph 433 节点/16 变量/verify 27/27；view_lobby 92 断言；core_fx_run 72 断言；
   10 张出图逐字节不变）。详见 `docs/multiplayer-server-graph.md` §10 与 `docs/retro-20261207-mp-round3.md` §3.5。
 
+### 1.5 2026-12-07 第四波：写真实地图 + 用户看图的四条修正
+
+用户回话：**①批准直接写地图；②图一的"多余线条"是 bug，修；风格要一致、可爱、灵动；用线条比玩法时前景/背景对比要清晰；③"拖住时那个圆圈好土好丑"，不要常驻特效，改成碰到方块轻抖 + 碰撞音效；④回主页要回多人投票屏，不是单机页。**
+
+| 动作 | 结果 |
+|---|---|
+| **真实地图落地**（用户批准） | 2 条信号（1610612770-73 / 1610612774-77）+ 4 个玩家 int 变量 + _GSTS_lobby（433 节点/16 变量）已建并挂关卡实体 1094713345 + 注入 55ms；回读全部通过；备份 4 份 |
+| ① 投票屏"多余线条" | 根因：**模式卡 rrect 漏了 px()**（卡 1×、内容 1.25×）⇒ 强调条/票数条/文字全溢出卡外。已修 + 4 条几何回归断言（卡内内容不出卡 / 与卡同中线 / 卡随画布缩放 / 四屏文字透明底） |
+| ② 票数条对比 | 轨道由"卡色混对色"改**中性灰蓝**（卡色混 textDim 0.30），填充保持模式对色；断言「轨道低饱和 / 填充高饱和 / 色距 ≥ 40」 |
+| ③ 被托住不再画常驻圈 | view_pair.pieceTag 删掉 halo 描边（旧 halo 参数保留但被忽略），接触反馈改 view_fx.collide（闪白+白环+冲击星）+ shake(3px) + sfxFor(collide)；判据回归 ⑤b-2/3/4 |
+| ④ 文字白底挡方块 | **模板 stext 的 bgColor 缺省是不透明白**（main.lua 注释实证）⇒ K.text 与各 view 的手搓文字节点统一 bg = 0（透明）；四屏断言"所有文字 bg=0" |
+| ⑤ 顶栏 | mp_common.topBar 去掉「玩家·12列 / AI·固定难度」两条标签，只留四个按钮（角色 / 结算倒计时 / 回主页 / 说明）且互不重叠；真机接线时各挂 touch 热区 |
+| ⑥ 规则 | 设计文档升 **v8**：§5.3 被托住改"轻抖+音效"、§14.5 回主页 = 多人投票屏、§14.6 大厅/顶栏视觉口径 |
+
+验证：L0 **45/45**；view_lobby_test 96、view_pair_test 81；t2-mp 全部 12 张图重出（fits=false 0）——投票屏/名字牌/特效图逐张看过。
+
+**真机前两件事**：① 编辑器**重新加载地图**（编辑器内存忽略磁盘写入，直接保存会覆盖 CLI 的改动）；② 重开试玩，看日志 lobby-boot / lobby-tick（图里的 print 在 .gia f23）。
+
 ---
 
 ## 2 状态快照（机器可读）
 
 ```json
 {
-  "stage": "lobby-ui+fx-wiring-layer+server-lobby-graph-done-in-sandbox-real-map-writes-pending-user-approval",
-  "round": "2026-12-07 第三波：结算操作带 / 特效接线层 / 大厅四屏 / 服务端大厅图 v1（仍未接 main.lua、未写真实地图）",
+  "stage": "real-map-landed-lobby-graph+signals+vars-injected; ui-review-fixes-round4-done",
+  "round": "2026-12-07 第四波：真实地图落地（用户批准）+ 出图反馈四条修正",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v7: §1-§12 设计, §13 缺口+矩阵, §14 开局流程)",
@@ -124,8 +142,9 @@
     "server_graph_verify": "verify-graph 27/27；沙箱全新副本端到端 注入54ms → 回读 _GSTS_lobby nodes=433",
     "game_code_changed": false,
     "main_lua_untouched": true,
-    "map_injected": false,
-    "real_map_written": false
+    "map_injected": true,
+    "real_map_written": true,
+    "real_map_evidence": "signals 6 / _GSTS_lobby 433 nodes 16 vars mounted on 1094713345 / inject 55ms / backups x4"
   },
   "next": [
     "① 用户确认后把大厅图落到真实地图（注册 2 信号 + 声明 4 玩家变量 + 建图挂图 + 注入；命令见 docs/multiplayer-server-graph.md §6）",
