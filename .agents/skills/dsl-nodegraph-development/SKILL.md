@@ -263,9 +263,16 @@ print**；需要完整数据请用户按图开详情日志（Beyond_Debug_Log �
      任一地图里已有 ≥2 个同类型参数的信号，找法：遍历 Save_Level 的 .gil 跑
      `assets:signals inspect --gil <文件>`，grep `params=.*int.*int`（足球轮找到
      rubik3x3_solve[1073741899.gil]）；加 `--template-gil <donor地图> --template-signal <名>`。
-3. **模型侧不碰真实地图的验证通道**：`GSTS_LOCALLOW_DIR=<工作区副本目录>` 指向一个
-   复制的目录树（…/BeyondLocal/<playerId>/Beyond_Local_Save_Level/<mapId>.gil），
-   在副本上 register+编译+decode 核验，全部通过后再向用户申请正式注册+注入（一次确认打包）。
+3. **模型侧不碰真实地图的验证通道**：把真实 `.gil` 拷进工程内副本树，用
+   `GSTS_BEYOND_LOCAL_ROOT=<沙箱根>/BeyondLocal` 让 CLI 读副本注册表；在副本上注册信号 /
+   声明自定义变量 / 建图挂图 / 编译注入 / 回读核验，全部通过后再向用户申请正式注册+注入（一次确认打包）。
+   完整配方（副本目录结构、显式 id、批量注入忽略 nodeGraphId、注入改名、IR/GIA 确定性分层）见
+   `references/sandbox-map-verification.md`。
+   - **批量注入两个隐式行为**（踩过）：① 忽略 `config.inject.nodeGraphId`，按 GIA 内 `g.server({id})` 找图
+     ⇒ 源码 id 必须是地图里真实 id；② 注入会把目标图**改名**成 IR 的 graph.name（不给 name 会变成入口默认名，
+     可能与既有图同名）⇒ 显式 `g.server({ id, name })`。
+   - **产物确定性分层**：IR 逐字节确定；GIA 连续两次编译 sha 不同但 decode 差异**只有画布坐标 x/y**
+     ⇒ 结构断言读 IR，不比 GIA 字节。
 4. **命名小坑**：同文件多个 build 函数里的局部 const 共享作用域检查——`sc/cg/cc` 这类
    通用缩写会与既有变量 TS2451 重名（足球轮 sc 撞 scored 写入，改名 sCommit 解）。
 
