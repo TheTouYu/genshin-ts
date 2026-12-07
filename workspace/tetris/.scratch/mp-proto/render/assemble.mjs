@@ -33,6 +33,8 @@ export const MODULES = {
   PAIR: 'lua/tetris/view_pair.lua',
   SETTLE: 'lua/tetris/view_settle.lua',
   SEAT: 'lua/tetris/core_seatwire.lua',
+  LOBBY: 'lua/tetris/view_lobby.lua',          // 大厅四屏（2026-12-07 task-A）
+  FXRUN: 'lua/tetris/core_fx_run.lua',         // 描述贴片时间窗调度器（2026-12-07 task-B）
   PLT: 'lua/tetris/platform.lua',
   RND: 'lua/tetris/render.lua',
   COMMON: '.scratch/mp-proto/render/mp_common.lua',
