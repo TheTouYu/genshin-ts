@@ -45,3 +45,30 @@
 - 手机画布（mobile-16-9 / 2400×1080）本轮没出；对单元面板的窄屏压缩（v7 §5.5）也没出。
 - pair-names / spectator 整屏 443 / 449 节点，略高于「真机约 430 实例」的经验线，
   大头在 `view_skill.zone()` 的官方 Q 图标拟合约 100 个节点，不在 view_pair 本身（它只占 38）。
+
+## 附：task-B「描述贴片时间窗调度器」逐帧证明（`fxrun-*.png`，2026-12-07）
+
+| 图 | 画布 | 生成命令 | 生成者 |
+|---|---|---|---|
+| `fxrun-{baseline,clear-peak,clear-fade,clear-end,collide,aura}.png` | 1600×900（pc-16-9） | `QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-fxrun.mjs` | fx-wire（task-B） |
+
+这一组证明的不是"画得对不对"，而是 **view_fx → core_fx_run → render 的接线**：
+`core_fx_run`（真模块）每帧调 `view_fx` 产描述、由 `render.spawn/despawn` 落控件；
+矩阵项用 steps 控帧（1/30 s 一帧）。场景 `mp_fxrun.lua`（SPEC=base|run）每帧打印
+`FX_RUN t=… active=… spawned=… despawned=… nodes=… base=…`，probe 断言「结束帧 nodes==base」= 无泄漏。
+
+| 图 | 帧 / 窗口内部时间 | 要验的东西 |
+|---|---|---|
+| fxrun-baseline | steps=2（t=0.067，触发前） | 同屏静态基线：RD.live()=144（场景 nodes=151） |
+| fxrun-clear-peak | steps=5（t=0.167，窗口 t≈0.067） | 消 2 行闪白：控件 144→150（+6 = 2 行 × 3 节点），包络在峰值 |
+| fxrun-clear-fade | steps=9（t=0.300，窗口 t≈0.200） | 同一窗口衰减中：控件仍 150（key 集恒定、**不重建**），只有颜色变淡 |
+| fxrun-clear-end | steps=12（t=0.400，窗口 t≈0.300 ≥ DUR 0.28） | 本帧 despawn=1、active=0、控件回 144；**与 baseline PNG 逐像素相同** |
+| fxrun-collide | steps=15（t=0.500，collide 窗口 t≈0.033） | 接触两格闪白 + 环 + 冲击星：144→149（+5） |
+| fxrun-aura | steps=30（t=1.000，aura 窗口 t≈0.133） | 技能光环：144→150（+6），环随 t 外扩 |
+
+逐像素核对（对比 baseline，通道差阈值 8）：clear-peak 只变 y∈[721,790]（第 18/19 行 + 描金边）、
+x∈[377,795]；clear-fade 同区域、最大通道差 156→111（**数值**证明"衰减中"）；clear-end **0 像素差**；
+collide 只变 y∈[653,688] / x∈[484,552]（= 两接触格）；aura 是半径约 178px 的圆域。
+复跑两次 PNG sha256 完全一致（出图链路确定性）。
+
+未证：真机 L3 的帧率/实例上限；`main.lua` 尚未接线（本卡只交调度层 + 出图证明）。
