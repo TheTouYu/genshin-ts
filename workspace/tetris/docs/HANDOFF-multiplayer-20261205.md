@@ -34,39 +34,48 @@
   3. **垃圾行翻案**：原推荐"合作模式不做垃圾行"被证伪（现版垃圾双向活：玩家 2/3/4 消送 1/2/4 行、AI 消行推回玩家、机制A 干燥垃圾 14/10/7），v5 §3 R6 补全"多活动块被顶起 / 嵌入即锁 / 干燥计数按盘共享"。
 - 下一步：**T1 本地渲染原型**（独立场景，出图 ≥4 张）。
 
+### 1.2 2026-12-07 进展（T0/T1 之后）
+
+- **设计升 v7**：§13 补「2–8 人 × 合作/对抗」15 条缺口 + 11 张出图矩阵；§14 补开局四步流程（投票→分配位置→准备→3 秒倒计时）；N1–N6 全部定案。
+- **出图**：版面矩阵 10 张（合作 2/3/4/6/8 人、对抗 1v1/2v2/4v4、手机 4/8 人）+ 开局三屏 + 正式运行态 3 张（合作 P1/P3 双视角 + 对抗 4v4）+ 规则场景 7 张。全部为**风格草案**，非真机。
+- **技能区接真实现**：对局屏/开局屏不再手绘，直接拼装 `config + view_layers + view_kit + view_board + platform + render + view_skill`，自己那颗 Q 按钮调用 `view_skill.zone()`（官方图标拟合 + 三态 + 20 点进度环）。
+- **工程治理**：新增本目录 `AGENTS.md`（现役路径 / 干扰源红名单 / 验证分级 / 模块边界 / 迭代闭环）；`docs/INDEX.md`（现役 5 / 参考 8 / 历史 32）；`docs/shots/BASELINE.md`（唯一合法基准 = 现场生成 cur-*.png）；新增 `qxqy/run-l0.mjs`（Win11 可跑的 L0 入口，修掉 tpl_contract_test 的 `ls` 依赖）。
+- **验证**：L0 **39/39 全绿（3.7s）**；`duo.lua` 44/44。
+- **未做**：`lua/` 主链路仍未改（遵循「先设计后接代码」），地图未注入，联机未开工。
+
 ---
 
 ## 2 状态快照（机器可读）
 
 ```json
 {
-  "stage": "t0-closed-design-v5-next-t1-render",
-  "round": "2026-12-05 设计轮",
-  "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）",
+  "stage": "design-v7-locked-lobby-flow-done-next-effects-and-names",
+  "round": "2026-12-07 设计+出图轮",
+  "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
-    "design_doc": "workspace/tetris/docs/multiplayer-rules-v1.md (v4)",
-    "prototype": "workspace/tetris/.scratch/mp-proto/duo.lua",
-    "prototype_test": "workspace/tetris/.scratch/mp-proto/test_duo.lua",
+    "design_doc": "docs/multiplayer-rules-v1.md (v7: §1-§12 设计, §13 缺口+矩阵, §14 开局流程)",
+    "prototype": ".scratch/mp-proto/duo.lua (44 断言全过)",
+    "render_scripts": ".scratch/mp-proto/render/{mp_layout,mp_final,mp_lobby}.lua + shot{,-layout,-final,-lobby}.mjs",
+    "shots": "docs/shots/t1-mp/ (版面矩阵 10 + 开局 3 + 正式运行态 3 + 规则场景 7)",
     "lua": "E:/tools/lua53/lua53.exe"
   },
   "evidence": {
-    "prototype_assertions": "44 pass / 0 fail",
+    "duo_assertions": "44 pass / 0 fail",
+    "l0_headless": "39/39 PASS in 3.7s (node qxqy/run-l0.mjs)",
     "game_code_changed": false,
     "map_injected": false
   },
   "next": [
-    "T1 本地渲染原型：1 盘 2 活动块（独立场景，不接 lua/main.lua）",
-    "T2 对单元（P12 + 技能图标）+ 名字牌密度出图（手机也要看）",
-    "T3 联机最小闭环：2 人 1 对 vs AI",
-    "T4 信号有序 / 8 人负载实验"
+    "对局屏表现层：消行闪白 / 碰撞闪白+抖屏 / 技能释放光环（各一帧）",
+    "名字牌（昵称/头像/角色）+ 观战者徽章",
+    "多人结算面板",
+    "服务端数据结构任务书：人数/票数/座位/准备位掩码打包成 int（让客户端与节点图并行开工）"
   ],
   "open_questions": [
-    "宽度公式 +2/对是否够（T2 出图后裁决）",
-    "干燥垃圾阈值 × 对数是否合适（待真机校准）",
-    "垃圾行升起手感参数（待 T1）",
-    "手机端对单元面板最小尺寸（待 T2）",
-    "18 秒 CD 是否够短（待试玩）",
-    "【待用户复核】v5 §3 R6 把『合作模式不做垃圾行』翻案为『补全多活动块升起规则』"
+    "宽度公式 +2/对是否够（已按 23px 最小格宽接受，仍待真机可读性确认）",
+    "干燥垃圾阈值 × 对数（待真机校准）",
+    "每对独立袋 vs 共享袋（PvP 公平性）",
+    "双掉线抹去后，剩余对数的胜负判定"
   ],
   "blockers": []
 }
@@ -112,11 +121,11 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 - 给用户列「§2 分工 / §4 技能 / §5.2 技能图标 / §10 待定」四节，逐条收结论；改动写回文档，**不要*只改聊天**。
 - acceptance：§10 每项有结论（定/暂缓），文档 v5 落盘。
 
-**T1 · 本地渲染原型（1 盘 2 活动块）**（Lead/渲染）
+**T1 · 本地渲染原型（1 盘 2 活动块）**（Lead/渲染）✅ 2026-12-06 完成
 - 把 `.scratch/mp-proto/duo.lua` 的规则接进一个可出图的本地场景（模拟器），验证：两块互撞、垫脚石、被托住不能锁、消行下移、技能清 2 行的观感。
 - acceptance：模拟器出图 ≥4 张（互撞/垫脚石/清行/技能图标），人眼看过；不改 `lua/main.lua` 主链路（先做独立场景）。
 
-**T2 · 多技能图标 + 名字牌密度图**（Lead/UI）
+**T2 · 多技能图标 + 名字牌密度图**（Lead/UI）🟡 版面矩阵已出，名字牌仍缺
 - 4 个技能图标（26–30 逻辑像素、对色+编号、充能环）+ 4 个名字牌同屏出图；手机尺寸也要看。
 - acceptance：不溢出、字不裁、图标能看出属于哪块；图落 `docs/`。
 

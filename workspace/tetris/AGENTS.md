@@ -1,0 +1,97 @@
+# AGENTS.md — workspace/tetris（方块大战 · 2D UI 俄罗斯方块）
+
+> 进入本目录的代理先读本文。它回答三件事：**这是哪个工程 / 什么能信 / 什么不能碰**。
+> 30 秒读完即可开工；细节走下方「文档路由」。
+
+## 0. 唯一现役工程（ground truth）
+
+| 项 | 值 |
+|---|---|
+| 路径 | `E:\h\genshin-ts\workspace\tetris` |
+| git | 主仓库 `E:\h\genshin-ts` 的子目录（分支 master），**不是独立仓库** |
+| 地图 | `1073741834`「方块大战」，uid `110170759` |
+| 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
+| 规模 | `lua/main.lua` 7252 行 / 390KB；`lua/tetris/` **42 模块**；`tests-lua/` **45 个用例文件** |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v7，多人玩法 + 开局流程） |
+
+## 1. 干扰源红名单（**不是本工程，禁止当基准**）
+
+这些目录名里都有 tetris/方块大战，但用途完全不同。**读之前先确认路径是否等于 §0**。
+
+| 路径 | 是什么 | 危害 |
+|---|---|---|
+| `H:\@home\h\genshin-ts` | 旧仓库只读镜像（v6.36 / v6.49） | 版本更旧，改它无效 |
+| `H:\@home\h\gts-mirror-v651` | 另一份旧仓库快照 | 同上 |
+| `H:\@home\h\tetris-rebuild` | **重建版 v7.0**（19 模块，无 git）——给"没见过原项目"的重建者做的实验产物，用户逐屏对比后用来找技能文档缺口 | **不是现网**，风格/实现都不同 |
+| `H:\@home\h\tetris-rebuild-kit` | 上述重建的**规格包**（00–08 + CHECKLIST） | 规格≠实现 |
+| `E:\h\genshin-ts\.scratch\tetris-gap-20261202\**` | 重建版的差距分析快照（含 v7.0 副本） | 历史取证用 |
+| `E:\h\genshin-ts\examples\tetris-{authority,production,settle}` | **另一个系统**：服务端节点图示例（地图 1073741845/1835/1836/1838/1996） | 与本 2D UI 工程无关 |
+| `workspace\tetris\docs\shots\dual-audit\*` | **2026-12-01 的旧截图**（紫主题、无技能区） | ⚠️ 我 2026-12-06 曾误当基准图，导致整轮返工 |
+| `workspace\tetris\.scratch\old-ui-check\` | 41 个模块的旧副本 | 只读考古 |
+| `workspace\tetris\workspace\tetris\` | 误建的嵌套空目录 | 可忽略 |
+
+## 2. 视觉基准规则（血泪）
+
+- **唯一合法基准 = 现场生成**：`node qxqy/shot-style.mjs game cur` / `dual cur` → `docs/cur-game.png` / `docs/cur-dual.png`。
+- **禁止**用 `docs/shots/**` 下的历史截图当基准（它们没有版本标记，会漂）。
+- 出图时必须写清：**哪个画布 / 哪一版 / 谁生成的命令**。
+- 当前风格：草绿浅底 + 白棋面 + 浅蓝网格 + 青色外框；左下真实 Q 技能区（`view_skill` 的 `纳西妲 Lv1 · 就绪`）；右上 `结算·剩 m:ss / 回主页 / 说明`；左上 `角色`。
+
+## 3. 验证分级（改完必须说清跑到第几级）
+
+| 级 | 命令（Win11 实测） | 耗时 | 抓什么 |
+|---|---|---|---|
+| **L0** headless | `node qxqy/run-l0.mjs` | **3.7s / 39 文件全绿** | 纯逻辑/几何/层序/文案/契约 |
+| **L1** 模拟器用例 | `set QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量 ~390s | 真实引擎行为（输入/模式/结算/双盘） |
+| **L2** 出图 | `node qxqy/shot-style.mjs all` | ~16s | 视觉与裁字（`textLayout.fits`） |
+| **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
+
+- **L0 是默认闸门**：任何改动先过 L0；改渲染/布局/技能区再加 L2 出图；动到引擎调用才需 L3。
+- 真机日志里 Lua 的 print 在 `.gia` 记录的 **f23**（不是 f22）——取日志用 `gia_log.py <log> lua`。
+- 部署/注入是**破坏性操作**，必须用户明确确认；一次性授权只对当轮有效。
+
+## 4. 模块边界（动代码前先看这里）
+
+```
+lua/main.lua          主链路（7252 行，200-local 硬限 + 单文件共享面）——临时接线都在这里，改动最危险
+lua/tetris/platform.lua   ★ 唯一允许直接碰 game.* 的层（真机/假后端可切换）
+lua/tetris/render.lua     描述 → 控件的唯一转换器（层序靠创建顺序实现）
+lua/tetris/view_*.lua     纯描述视图（返回 node 数组，不碰引擎）：棋盘/预览/HUD/技能/结算/标题/说明…
+lua/tetris/core_*.lua     零引擎纯逻辑（board/pieces/rng/state/effects/skills/progress/roster/takeover/ai）
+lua/tetris/config.lua     数值与配色的唯一来源（COLS/CELL/PITCH、COL_*、MODE_THEME、TPL_GUIDS）
+lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三态 ready/take/cd + 20 点进度环）
+```
+
+- **新逻辑先进 `core_*` 或 `view_*`，不要继续堆 `main.lua`**（200 local 已是硬限）。
+- 改配色/尺寸只改 `config.lua`；改技能数值只改 `skills.lua`（`CHARGE.MAX` / `TAKE_DUR` / `DUR_LV`）。
+- 多人设计稿里的模块（如 `duo.lua` 规则原型）在 `.scratch/mp-proto/`，**未接主链路**。
+
+## 5. 文档路由
+
+| 要看什么 | 读哪份 |
+|---|---|
+| 文档总目录（现役 vs 历史） | `docs/INDEX.md` |
+| 多人玩法/开局流程（现役设计真源） | `docs/multiplayer-rules-v1.md`（v7） |
+| 交接与下一步 | `docs/HANDOFF-multiplayer-20261205.md` |
+| 模块契约与分层判据 | `docs/ARCH.md` |
+| 数值（计分/速度/难度） | `docs/数值策划.md` |
+| 历史交付说明/复盘 | `docs/release-v6*.md` / `docs/retro-v6*.md`（**历史，不是现状**） |
+
+## 6. 迭代闭环（每轮照做，别省）
+
+1. **读** §0/§5 与相关模块头注释（模块头注释里常有"为什么这么写"的教训）。
+2. **改** 最小面：先 `core_*`/`view_*`，最后才 `main.lua`。
+3. **验** `node qxqy/run-l0.mjs`（必须全绿）→ 涉及画面再 L2 出图 → 涉及引擎再 L3。
+4. **提交** 精确 `git add <文件>` + 裸 `git commit`；⚠️ **禁用 `git commit -- <paths>`**（2026-12-06 实证：会误删索引里的 `docs/ARCH.md`）；提交后核对 `git diff --name-status HEAD~1 HEAD`。
+5. **落盘** 关键决策/教训写 `memo_write`（Tag 用内容词），跨会话知识不留在聊天里。
+6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
+7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（当前漂移：文件里是 v6.49，文档已写到 v6.6x —— 属已知债，下次交付前统一）。
+
+## 7. 当前进度快照（2026-12-07）
+
+- 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
+- 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
+- 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
+- 出图：`docs/shots/t1-mp/`（风格草案，非真机）。
+- 未接：`lua/` 主链路未改；地图未注入；联机未开工。

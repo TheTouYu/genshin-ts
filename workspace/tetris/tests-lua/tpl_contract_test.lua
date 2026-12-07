@@ -30,15 +30,28 @@ end
 
 -- 扫描所有视图/渲染代码里的 tpl = '<ident>' / tpl = "<ident>"
 local files = { 'lua/tetris/render.lua' }
-local p = io.popen('ls ' .. ROOT .. '/lua/tetris/view_*.lua 2>/dev/null')
-if p then
-  for line in p:lines() do
-    local base = line:match('([^/]+)$')
-    if base then files[#files + 1] = 'lua/tetris/' .. base end
+-- Win11 没有 ls：优先读 qxqy/run-l0.mjs 写的清单（QXQY_LUA_MANIFEST），退回旧 popen。
+-- 2026-12-07 治理修复：旧写法在 Windows 上只扫到 1 个文件 ⇒ T2 防空转断言假红。
+local manifest = os.getenv('QXQY_LUA_MANIFEST')
+if manifest then
+  local mh = io.open(manifest, 'r')
+  if mh then
+    for line in mh:lines() do
+      local f = line:gsub('%s+$', '')
+      if f ~= '' then files[#files + 1] = f end
+    end
+    mh:close()
   end
-  p:close()
+else
+  local p = io.popen('ls ' .. ROOT .. '/lua/tetris/view_*.lua 2>/dev/null')
+  if p then
+    for line in p:lines() do
+      local base = line:match('([^/]+)$')
+      if base then files[#files + 1] = 'lua/tetris/' .. base end
+    end
+    p:close()
+  end
 end
-
 local used, missing, scanned = {}, {}, 0
 for _, f in ipairs(files) do
   local fh = io.open(ROOT .. '/' .. f)
