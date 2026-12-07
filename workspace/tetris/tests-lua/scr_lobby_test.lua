@@ -1,0 +1,203 @@
+--[[==========================================================================
+ tests-lua/scr_lobby_test.lua —— 多人大厅客户端控制器（scr_lobby.lua）的 headless 验收
+ 跑法：cd E:/h/genshin-ts/workspace/tetris && node qxqy/run-l0.mjs scr_lobby
+ 判据：输出全 PASS、退出码 0。
+
+ 钉住的判据（对应 T10 验收「解码 + 栅栏 + 动作编码 + 路由」）：
+   ① 同帧快照被接受、解出 stage/mode；**每个 version 只 ACK 一次**
+   ② 三份 int 版本不一致（服务端正在写中间态）⇒ 丢弃这一拍，旧帧保留
+   ③ 同一 sint 重复读不重建；新快照刷新 recvAt，本地倒计时按 now-recvAt 走
+   ④ 阶段切换重置本地投票与选择态
+   ⑤ 动作编码：VOTE=1/CLAIM=2/READY=3/ACK=9，且只在对应阶段发
+   ⑥ 越界守卫：槽号 ≤ activePairs*2、对号 ≤ activePairs，越界不发信号
+   ⑦ 输入路由：left/right 选择、confirm 执行、back 回调、抬起吞掉
+   ⑧ 与 view_lobby 合流：VOTE 出卡、PLAY 返回空表
+ ========================================================================]]
+
+local ROOT = os.getenv('TETRIS_ROOT') or '.'
+local function load(path) return assert(loadfile(ROOT .. '/' .. path))() end
+
+local CFG = load('lua/tetris/config.lua')
+local LAY = load('lua/tetris/view_layers.lua')
+local VKIT = load('lua/tetris/view_kit.lua')
+local SEAT = load('lua/tetris/core_seatwire.lua')
+local LOBBY = load('lua/tetris/view_lobby.lua')
+local SCR = load('lua/tetris/scr_lobby.lua')
+
+local pass, fail = 0, 0
+local function ok(cond, name, extra)
+  if cond then
+    pass = pass + 1
+  else
+    fail = fail + 1
+    print('FAIL ' .. name .. (extra and (' :: ' .. tostring(extra)) or ''))
+  end
+end
+
+-- 真 view_lobby 实例（控制器与视图的真实合流；控制器本身不 require 任何东西）
+local KITI = VKIT.new { layers = LAY }
+local VIEW = LOBBY.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY }
+
+local nowT = 0
+local state = { sint = 0, lo = 0, hi = 0 }
+local sent = {}
+local logs = {}
+local exited = 0
+
+local function send(kind, arg)
+  sent[#sent + 1] = { kind = kind, arg = arg }
+  return true
+end
+local function lastSent()
+  return sent[#sent]
+end
+
+local C = SCR.new {
+  seatwire = SEAT, view = VIEW,
+  read = function() return state.sint, state.lo, state.hi end,
+  send = send,
+  now = function() return nowT end,
+  selfNo = function() return 5 end,
+  onExit = function() exited = exited + 1 end,
+  log = function(m) logs[#logs + 1] = m end,
+}
+
+-- 一帧 2 人局：P5(对1旋转手) + P7(对1行动手)，stage/version 三份一致
+local function frame(stage, version, o)
+  o = o or {}
+  local sint = SEAT.packState {
+    stage = stage, mode = o.mode or 0,
+    coopVotes = o.coop or 0, pvpVotes = o.pvp or 0,
+    players = o.players or 2, readyMask = o.ready or 0,
+    secondsLeft = (o.left ~= nil) and o.left or 15, version = version,
+  }
+  local lo = SEAT.packSeat {
+    slot0 = o.s0 or 5, slot1 = o.s1 or 7, slot2 = o.s2 or 0, slot3 = o.s3 or 0,
+    stage = stage, version = version, half = 0,
+  }
+  local hi = SEAT.packSeat { stage = stage, version = version, half = 1 }
+  return sint, lo, hi
+end
+
+local function setFrame(stage, version, o)
+  state.sint, state.lo, state.hi = frame(stage, version, o)
+end
+
+----------------------------------------------------------------------------
+-- ① 接受 + 解码 + ACK 一次
+----------------------------------------------------------------------------
+setFrame(1, 3)
+ok(C.tick() == true, '① 同帧快照被接受')
+ok(C.stage() == 1, '① 解出 stage=VOTE', C.stage())
+local ack = lastSent()
+ok(ack and ack.kind == 9 and ack.arg == 3, '① 收到新版本即回 ACK(9, version=3)', ack and (ack.kind .. '/' .. ack.arg))
+local nAck = #sent
+ok(C.tick() == false, '① 同一 sint 重复读不重建')
+ok(#sent == nAck, '① 同一版本不重复 ACK', #sent)
+
+----------------------------------------------------------------------------
+-- ② 版本栅栏：SINT 已到 v4、SEAT 还是 v3 ⇒ 丢弃
+----------------------------------------------------------------------------
+state.sint = select(1, frame(2, 4))
+ok(C.tick() == false, '② 三份版本不一致时丢弃这一拍')
+ok(C.stage() == 1, '② 丢弃后保留旧帧 stage=VOTE', C.stage())
+ok(C.stats().rejects >= 1, '② 计数 rejects 增加', C.stats().rejects)
+ok(#logs >= 1 and logs[#logs]:find('rejected', 1, true) ~= nil, '② 打一条 rejected 日志', logs[#logs])
+
+----------------------------------------------------------------------------
+-- ③ 补齐 SEAT 后接受；新快照刷新 recvAt，本地倒计时按 now-recvAt 走
+----------------------------------------------------------------------------
+setFrame(2, 4, { left = 30 })
+nowT = 10
+ok(C.tick() == true, '③ 三份一致后接受新帧')
+nowT = 12.5
+local m = C.model()
+ok(m and math.abs((m.left or 0) - 27.5) < 0.11, '③ 本地倒计时 = 快照 - (now-recvAt)', m and m.left)
+ok(m and m.activePairs == 1, '③ 2 人局 activePairs=1（= floor(players/2)，与 graph.ts 同式）', m and m.activePairs)
+ack = lastSent()
+ok(ack.kind == 9 and ack.arg == 4, '③ 新版本再 ACK(4)', ack.kind .. '/' .. ack.arg)
+
+----------------------------------------------------------------------------
+-- ④ 阶段切换重置投票/选择
+----------------------------------------------------------------------------
+C.setSelection(3)
+ok(C.selection() == 3, '④ 选择态可设置')
+setFrame(2, 5, { left = 30 })
+C.tick()
+ok(C.stage() == 2, '④ 进入 SEAT')
+local st2 = C.defaultSel()
+ok(st2 == 1, '④ 已占槽（P5=slot1）时默认选择指向自己的槽', st2)
+
+----------------------------------------------------------------------------
+-- ⑤ 动作编码 + 阶段守卫
+----------------------------------------------------------------------------
+sent = {}
+setFrame(1, 6, { left = 15 })
+C.tick()
+ok(C.stage() == 1, '⑤ 回到 VOTE')
+ok(C.claim(1) == false, '⑤ VOTE 阶段不发 CLAIM')
+ok(C.ready(1) == false, '⑤ VOTE 阶段不发 READY')
+ok(C.vote(0) == true, '⑤ VOTE 阶段可投票')
+local v = lastSent()
+ok(v.kind == SCR.KIND.VOTE and v.arg == 0, '⑤ 投票编码 kind=1 arg=0', v.kind .. '/' .. v.arg)
+ok(C.myVote() == 0, '⑤ 本地记住投给合作')
+
+----------------------------------------------------------------------------
+-- ⑥ 越界守卫（2 人局 activePairs=1 ⇒ 槽 1..2、对 1..1）
+----------------------------------------------------------------------------
+setFrame(2, 7, { left = 30 })
+C.tick()
+sent = {}   -- 丢掉这一拍的 ACK，只数动作
+ok(C.claim(3) == false, '⑥ 槽号 > activePairs*2 被拒')
+ok(#sent == 0, '⑥ 越界不发信号', #sent)
+ok(C.claim(2) == true, '⑥ 合法槽号可认领')
+ok(lastSent().kind == SCR.KIND.CLAIM and lastSent().arg == 2, '⑥ 认领编码 kind=2 arg=2')
+
+setFrame(3, 8, { left = 60, ready = 0 })
+C.tick()
+ok(C.stage() == 3, '⑥ 进入 READY')
+sent = {}
+ok(C.ready(2) == false, '⑥ 对号 > activePairs 被拒')
+ok(C.ready(1) == true, '⑥ 合法对号可准备')
+ok(lastSent().kind == SCR.KIND.READY and lastSent().arg == 1, '⑥ 准备编码 kind=3 arg=1')
+
+----------------------------------------------------------------------------
+-- ⑦ 输入路由
+----------------------------------------------------------------------------
+sent = {}
+C.live = true
+setFrame(1, 9, { left = 15 })
+C.tick()
+ok(C.onAction('left') == true and C.selection() == 1, '⑦ ← 选合作卡')
+ok(C.onAction('right') == true and C.selection() == 2, '⑦ → 选对抗卡')
+ok(C.onAction('confirm') == true, '⑦ confirm 执行投票')
+ok(lastSent().kind == 1 and lastSent().arg == 1, '⑦ confirm 发出对抗票（sel=2 → arg=1）')
+ok(C.onAction('left', nil, 'up') == true, '⑦ 抬起被吞掉（不漏到底层盘）')
+ok(C.onAction('back') == true and exited == 1, '⑦ back 触发 onExit')
+C.live = false
+ok(C.onAction('left') == false, '⑦ 未 live 时不吃输入')
+
+----------------------------------------------------------------------------
+-- ⑧ 与 view_lobby 合流
+----------------------------------------------------------------------------
+C.live = true
+setFrame(1, 10, { left = 15 })
+C.tick()
+local nodes = C.nodes()
+ok(#nodes > 0, '⑧ VOTE 出节点', #nodes)
+local hasCard = false
+for i = 1, #nodes do
+  if nodes[i].key == 'mpLobbyCard' or nodes[i].key == 'mpLobbyCardB' then hasCard = true break end
+end
+ok(hasCard, '⑧ 节点里有奶油卡')
+local countNodes
+setFrame(4, 11, { left = 3 })
+C.tick()
+countNodes = C.nodes()
+ok(#countNodes > 0, '⑧ COUNT 出节点', #countNodes)
+setFrame(5, 12, { left = 0 })
+C.tick()
+ok(#C.nodes() == 0, '⑧ PLAY 阶段大厅不出节点（切对局屏）')
+
+print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
+if fail > 0 then os.exit(1) end

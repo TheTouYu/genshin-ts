@@ -888,9 +888,14 @@ M.new = function(spec)
     local function readyScreen()
       local RD = M.READY
       local n = math.max(1, math.min(4, m.activePairs or 4))
+      -- 行组按**本局对数**垂直居中（2026-12-07 补）：
+      --   4 对时与旧 rowY 逐值一致（104/28/-48/-124 = 中心 -10、步距 76），2 人局不再只有顶部一行、
+      --   卡身空一大块（T10 真机前出图看到「0/1 对已准备 + 一行 + 大片空白」）。
+      local pitch = RD.rowY[1] - RD.rowY[2]        -- 76（由常量表反解，改表即跟着改）
+      local centerY = RD.rowY[1] - (4 - 1) / 2 * pitch   -- -10（4 对时的组中心）
       for i = 1, n do
         local p = m.pairs[i] or {}
-        local y = RD.rowY[i]
+        local y = centerY + ((n + 1) / 2 - i) * pitch
         out[#out + 1] = sh('mpReadyRow' .. i, 0, y, RD.rowW, RD.rowH,
           (not spec and (me.pair or -1) == (i - 1)) and M.mix(COL.band, S.pairColor(i), 0.16) or COL.band,
           nil, M.ROLE.readyRow, 'readyRow' .. i, true)

@@ -169,6 +169,19 @@ ok(emptyPair.tag == nil and emptyPair.rot == 0 and emptyPair.act == 0 and emptyP
 ok(mReady.readyCount == 3 and mReady.activePairs == 4,
   '①-9 准备数只算本局真实对数（readyMask 7 + activePairs 4 ⇒ 3/4）',
   tostring(mReady.readyCount) .. '/' .. tostring(mReady.activePairs))
+-- ①-9b/9c（2026-12-07 补）：准备行组按本局对数垂直居中——4 对逐值不变，单对居中
+local function yOf(nodes, key)
+  for i = 1, #nodes do
+    if nodes[i].key == key then return nodes[i].pos and nodes[i].pos[2] end
+  end
+end
+ok(math.abs((yOf(nodesReady, 'mpReadyRow1') or 0) - 130) < 0.51,
+  '①-9b 4 对时准备首行仍是原 rowY（104×1.25=130）', tostring(yOf(nodesReady, 'mpReadyRow1')))
+local mR1 = S.model(mkFrame { stage = 3, slots = { 5, 7 }, players = 2, ready = 0, left = 40, version = 20 },
+  { playerNo = 5, activePairs = 1 })
+local nR1 = S.screen(mR1, { canvas = { 1600, 900 } })
+ok(math.abs((yOf(nR1, 'mpReadyRow1') or 0) - (-12.5)) < 0.51,
+  '①-9c 单对局准备行垂直居中（-10×1.25=-12.5）', tostring(yOf(nR1, 'mpReadyRow1')))
 
 -- ①-10 本局对数：调用方给了就用；不给按「两人齐」推；空房按 4 对排
 local mAuto = S.model(fSeat, { playerNo = 3 })
