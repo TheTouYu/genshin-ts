@@ -727,6 +727,49 @@ local COPY = {
       hintFmt = '[%s] %s',        -- PC 胶囊标签 = 键位前缀 + 文案（手机端不加前缀）
     },
   },
+  -- ⑦.7 多人开局大厅四屏（2026-12-07 task-A：投票 → 分配位置 → 准备 → 倒计时）
+  -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
+  -- 由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
+  -- 设计出处 = docs/multiplayer-rules-v1.md §14（四步流程与每屏要素）。
+  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 44 条键在 config.COPY 里全部存在」，
+  -- 少一条就报红；改文案只改这一段，模块零改动。
+  lobby = {
+    title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
+    eyebrow = {
+      vote = '大厅 · 第 1 步 / 4', seat = '大厅 · 第 2 步 / 4',
+      ready = '大厅 · 第 3 步 / 4', count = '大厅 · 第 4 步 / 4',
+    },
+    mode = {
+      coop = '合作 vs AI', coopDesc = '玩家共守一塔 · 落单者观战',
+      pvp = '分组对抗', pvpDesc = '蓝红两队各一块盘 · 队伍人数须为偶数',
+    },
+    vote = {
+      countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
+      hint = '点模式卡投票 · 15 秒后按多数决开局', mine = '你的选择',
+    },
+    seat = {
+      hint = '点空格认领 · 支持随机分配兜底',
+      specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
+      rotFmt = '★ %d号', actFmt = '▲ %d号',
+      emptyRot = '★ 空', emptyAct = '▲ 空',
+      fillFmt = '已就位 %d/%d 对',
+      roleRot = '旋转手', roleAct = '行动手',
+      pairFull = '两人齐', pairWait = '待补位',
+    },
+    ready = {
+      allFmt = '%d/%d 对已准备', hint = '按准备键就位 · 全员就绪后 3 秒开局',
+      rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
+      empty = '等待补位', yes = '已准备', no = '未准备',
+    },
+    count = {
+      subFmt = '%d 秒后开局', hint = '倒计时结束 · 自动进入对局',
+      summaryCoop = '合作 vs AI · %d 对 %d 人', summaryPvp = '分组对抗 · 蓝队 %d 对 / 红队 %d 对',
+    },
+    team = { blue = '蓝队', red = '红队' },
+    spectator = '观战中 · 只能看，不能操作',   -- 观战者替代操作提示的那一行（§5.4）
+    meFmt = '你的位置：%s',                    -- 座位屏/准备屏眉标里追加的一段
+    seatFmt = '对 %d · %s',                    -- me.seatLabel：对号 + 角色
+  },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。
   pending = {
