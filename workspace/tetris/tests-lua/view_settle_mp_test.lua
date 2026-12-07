@@ -337,8 +337,14 @@ ok(infoA and infoA:find('AI 盘', 1, true) and infoA:find('1240', 1, true),
   'E9 合作模式有 AI 盘一行（得分/消行/等级）', infoA)
 ok(infoB and not infoB:find('AI 盘', 1, true) and infoB:find('总分', 1, true),
   'E10 对抗模式的补充行是两队总分（没有 AI 盘）', infoB)
-ok(textOf(WIN4, 'mpWinBig') == '合作成功！', 'E11 合作 B 版式大字「合作成功！」',
+ok(textOf(WIN4, 'mpWinBig') == '合作成功！', 'E11 合作 B 版式大字「合作成功！」（多对保持团队口径）',
   textOf(WIN4, 'mpWinBig'))
+-- D4（2026-12-07 用户裁决）：单对合作 —— 主字点名该对
+local WIN1 = build { layout = 'winner', mode = 'coop', pairs = {
+  { tag = 'P12', color = PAIRC.blue, players = { 'P1', 'P2' }, score = 320, lines = 9 },
+}, winner = { tag = 'P12' } }
+ok(textOf(WIN1, 'mpWinBig') == 'P12 胜！', 'E11b 单对合作 B 版式大字点名该对（D4）',
+  textOf(WIN1, 'mpWinBig'))
 local winTag = 'P12'
 local WINP = build { layout = 'winner', mode = 'pvp', pairs = {
   { tag = 'P12', players = { 'P1', 'P2' }, score = 320, lines = 9, team = 'blue' },

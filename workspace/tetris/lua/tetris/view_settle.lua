@@ -203,7 +203,7 @@ M.MP = {
   ROW_INSET = 80,                -- 行宽 = cw - 80（1600 画布 = 700）
   BARH = 14,                     -- 对色条比行高少 14
   TITLE = { coop = '合作结算', pvp = '对抗结算' },
-  WIN_BIG = { coop = '合作成功！' },   -- 对抗用 WIN_FMT
+  WIN_BIG = { coop = '合作成功！' },   -- 多对合作的主字；单对点名（D4）；对抗用 WIN_FMT
   WIN_FMT = '%s 胜！',
   REASON = { topped = '顶死结束', clear = '清屏结束', time = '时间到' },
   REASON_DEFAULT = '结算',
@@ -886,7 +886,11 @@ M.new = function(spec)
         K.C(dk(1), 185, 138, 60))
       local bigText, bigColor
       if mode == 'coop' then
-        bigText, bigColor = M.MP.WIN_BIG.coop, goldDeep
+        -- 用户 2026-12-07 裁决（D4）：单对合作时主字点名该对（P12 胜！）；
+        -- 多对合作仍用团队口径「合作成功！」——只点名一对会读成「别人输了」。
+        local one = (nShow == 1) and (winName or (shown[1] and shown[1].tag)) or nil
+        bigText = one and string.format(M.MP.WIN_FMT, one) or M.MP.WIN_BIG.coop
+        bigColor = goldDeep
       else
         bigText = winName and string.format(M.MP.WIN_FMT, winName) or '平局'
         bigColor = goldDeep                          -- 统一描金（队伍色留给底栏信息带）
