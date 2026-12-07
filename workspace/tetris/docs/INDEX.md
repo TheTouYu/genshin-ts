@@ -12,11 +12,13 @@
 | `README.md` | 51KB | 2026-11-28 |
 | `multiplayer-rules-v1.md` | 24KB | 2026-12-07 |
 | `multiplayer-server-data.md` | 8KB | 2026-12-07 |
+| `multiplayer-server-graph.md` | 12KB | 2026-12-07 |
 | `数值策划.md` | 46KB | 2026-10-25 |
 
 - 设计真源：`multiplayer-rules-v1.md`（v7）
 - 交接/下一步：`HANDOFF-multiplayer-20261205.md`
 - 模块契约：`ARCH.md`
+- 服务端大厅图（实现状态/落地命令/偏差/工具链坑）：`multiplayer-server-graph.md`
 - 数值唯一来源：`数值策划.md`
 - 工程入口规则：上级目录 `AGENTS.md`
 

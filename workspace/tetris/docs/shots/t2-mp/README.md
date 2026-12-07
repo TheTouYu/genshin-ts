@@ -2,8 +2,8 @@
 
 > **风格草案，不是真机。** 全部由 `lua/tetris/` 的**真模块**拼装后在模拟器里渲染出来
 > （不是手搓的近似图）：拼装器 `.scratch/mp-proto/render/assemble.mjs`，
-> 场景 `mp_{fx,pair,settle}.lua`，出图脚本 `shot-{fx,pair,settle}.mjs`。
-> 生成源 = 仓库工作树（提交 `14f8715d` 附近），**不是** `tetris.save.json` 里的 main.lua 运行态。
+> 场景 `mp_{fx,pair,settle,fxrun,lobby2}.lua`，出图脚本 `shot-{fx,pair,settle,fxrun,lobby2}.mjs`。
+> 生成源 = 仓库工作树，**不是** `tetris.save.json` 里的 main.lua 运行态。
 
 ## 画布与命令（三件事：画布 / 版本 / 谁生成）
 
@@ -11,7 +11,9 @@
 |---|---|---|---|
 | `fx-{clear,collide,skill}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-fx.mjs` | lead（task-1） |
 | `pair-names.png` / `spectator.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-pair.mjs` | pair-ui（task-2） |
-| `settle-{a-rank,b-winner,c-pvp}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-settle.mjs` | settle-ui（task-3） |
+| `settle-{a-rank,b-winner,c-pvp}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-settle.mjs` | settle-ui（task-3）；2026-12-07 操作带轮重出 |
+| `lobby-{1-vote,2-seat,3-ready,4-count}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-lobby2.mjs` | lobby-view（task-A） |
+| `fxrun-{baseline,clear-peak,clear-fade,clear-end,collide,aura}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-fxrun.mjs` | fx-wire（task-B） |
 
 ## 每张图看什么
 
@@ -25,6 +27,15 @@
 | settle-a-rank | 合作 2 对，P34 顶死 | A 版式：四行排行榜（对色条 + P12 + 两名玩家 + 分值 + 消行），第 1 名**描金边**，顶死红字，AI 盘一行 + 背锅行 | `view_settle.settleMP{layout='rank'}` |
 | settle-b-winner | 同一局 | B 版式：胜方大字（44 号、描金，= 单机结算标题字号）+ 副标 + 各对**奶油淡底胶囊** + 顶死备注 | `...{layout='winner'}` |
 | settle-c-pvp | 8 人 4v4 | A 版式对抗形态：蓝队/红队分段（各 2 对）+ 胜方 + 总分对比；**行内无队伍色描边**（用户 12-07 裁决：不要红框） | 同上 |
+
+**结算操作带（2026-12-07 用户裁决「要」）**：三张 settle 图在卡底之下多两颗胶囊
+「[R] 再来一局 / [V] 回主页」——卡底 8px 净距、热区在 touch 层（视觉 +12）、主键填充取
+`MODE_THEME[mode].frame`（不用 accent：合作 accent 亮度 202，白字看不见）。判据见
+`tests-lua/view_settle_mp_test.lua` ⑫ 段 O1–O19。
+
+**大厅四屏（task-A，`view_lobby.lua`）**：VOTE 两张模式卡+票数条+15s / SEAT 4 对×2 槽（★旋转手
+▲行动手）+空位+自己高亮 / READY 每对就绪徽章+计数 / COUNT 3 秒大字；四屏共用 960×560 奶油卡，
+模块节点 46/74·80/60/21（≤130 预算）；文案 `config.COPY.lobby` 44 键单源。
 
 结算页风格口径（用户 2026-12-07 裁决）：**与全局一致 + 灵动可爱简洁** —— 奶油卡面 / 描金线 / 墨字，
 不出现满色块"贴纸感"；队伍色只用于小标题底色与 8px 色条；**顶死行不再有红框**（红字保留）。

@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// verify-graph.mjs —— 多人大厅服务端图的**结构断言**（读编译产物 IR，不跑引擎）
+//
+// 为什么要有它：服务端图的正确性证据链是「源码 → .gs.ts → IR → GIA → 注入后的 .gil」。
+// L3（真机）之前能自动化的那一层就是这里：IR 的结构、变量表、信号接线、位打包常量。
+// 判据一旦被破坏（改错移位量/漏写一个变量/信号指向别的名字），本脚本当场报红。
+//
+// 用法：node examples/tetris-lobby/tools/verify-graph.mjs
+//   前置：先编译出 examples/tetris-lobby/dist/graph.json（--noinject 即可）。
+// 退出码：0 = 全过；1 = 有 FAIL。
+import { readFileSync, existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const irPath = join(here, '..', 'dist', 'graph.json')
+if (!existsSync(irPath)) {
+  console.error('缺少 ' + irPath + '：先编译，例如')
+  console.error("  GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/lobby-graph/BeyondLocal " +
+    "node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts --noinject")
+  process.exit(1)
+}
+const raw = JSON.parse(readFileSync(irPath, 'utf8'))
+const entry = raw['0']
+if (!entry) { console.error('IR 结构不认识：缺少 "0" 键'); process.exit(1) }
+const nodes = entry.nodes || []
+const variables = entry.variables || []
+const graphMeta = entry.graph || {}
+
+let pass = 0
+let fail = 0
+const failures = []
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log('PASS  ' + name) }
+  else { fail++; failures.push(name); console.log('FAIL  ' + name + (extra !== undefined ? '  :: ' + extra : '')) }
+}
+const byType = (t) => nodes.filter((n) => n.type === t)
+const argsOf = (n, i) => (n.args && n.args[i]) || {}
+const strArgs = (n) => (n.args || []).filter((a) => a.type === 'str').map((a) => a.value)
+const intArgs = (n) => (n.args || []).filter((a) => a.type === 'int').map((a) => a.value)
+const connArg = (n, i) => {
+  const a = argsOf(n, i)
+  return a.type === 'conn' ? a.value : null
+}
+const allStrings = new Set()
+for (const n of nodes) for (const s of strArgs(n)) allStrings.add(s)
+
+// ---- 1 图身份与预算 ----
+ok(graphMeta.type === 'server', '图类型 = 服务端图（server）', graphMeta.type)
+ok(graphMeta.id === 1073741827, '图 id = 沙箱里 _GSTS_lobby 的真实 id 1073741827（批量注入按 IR id 找图）', graphMeta.id)
+ok(graphMeta.name === '_GSTS_lobby', '图名 = _GSTS_lobby（注入会把目标图改成这个名字）', graphMeta.name)
+ok(nodes.length >= 200 && nodes.length <= 1500,
+  '节点数在 [200,1500] 预算区间（真机单图上限 2000）', nodes.length)
+
+// ---- 2 图变量（15 个 int，名字与语义一一对应）----
+const EXPECT_VARS = ['stage', 'mode', 'coopVotes', 'pvpVotes', 'votedCount', 'readyMask',
+  'readyCount', 'secsLeft', 'version', 'seatLo', 'seatHi', 'voteMap', 'seatsFilled',
+  'players', 'activePairs']
+const varNames = variables.map((v) => v.name)
+const missingVar = EXPECT_VARS.filter((n) => !varNames.includes(n))
+ok(missingVar.length === 0, '图变量表齐全（15 个状态变量）', missingVar.join(','))
+ok(variables.every((v) => v.type === 'int'), '图变量全部是 int（位运算/计数口径）',
+  variables.filter((v) => v.type !== 'int').map((v) => v.name + ':' + v.type).join(','))
+
+// ---- 3 入口与定时器 ----
+ok(byType('when_entity_is_created').length === 1, '入口：whenEntityIsCreated ×1')
+ok(byType('when_timer_is_triggered').length === 1, '入口：whenTimerIsTriggered ×1（boot/tick 二分支）')
+const timers = byType('start_timer')
+ok(timers.length === 2, '两个 startTimer（boot 一次性 + tick 循环）', timers.length)
+const timerCalls = timers.map((n) => ({ name: strArgs(n)[0], loop: (n.args || []).find((a) => a.type === 'bool')?.value }))
+ok(timerCalls.some((t) => t.name === 'tetris_lobby_boot' && t.loop === false),
+  'boot 定时器一次性（loop=false，3s 后起轮询）', JSON.stringify(timerCalls))
+ok(timerCalls.some((t) => t.name === 'tetris_lobby_tick' && t.loop === true),
+  'tick 定时器循环（loop=true，1Hz 心跳）', JSON.stringify(timerCalls))
+
+// ---- 4 写玩家变量：4 条，且都挂在「列表迭代循环」的迭代值上 ----
+const loops = byType('list_iteration_loop')
+ok(loops.length === 1, '1 个 list_iteration_loop（遍历在场玩家写状态）', loops.length)
+const loopNode = loops[0]
+const sets = byType('set_custom_variable')
+ok(sets.length === 4, '4 条 setCustomVariable（me / state / seats / seats_hi）', sets.length)
+const expectCustomNames = ['tetris_lobby_me', 'tetris_lobby_state', 'tetris_lobby_seats', 'tetris_lobby_seats_hi']
+const gotCustomNames = sets.map((n) => strArgs(n)[0]).sort()
+ok(JSON.stringify(gotCustomNames) === JSON.stringify([...expectCustomNames].sort()),
+  '写出的自定义变量名与契约一致', gotCustomNames.join(','))
+const allFromLoop = loopNode ? sets.every((n) => {
+  const e = connArg(n, 0)
+  return e && e.node_id === loopNode.id
+}) : false
+ok(allFromLoop, '4 条写变量都作用在循环里的「玩家实体」（不是房间级/自身）',
+  sets.map((n) => (connArg(n, 0) || {}).node_id).join(','))
+
+// ---- 5 定向推送：发客户端脚本信号，目标 = 循环里的玩家，参数 = version/stage ----
+const pushes = byType('send_signal_to_client_script')
+ok(pushes.length === 1, '1 条 sendSignalToClientScript（定向推送）', pushes.length)
+if (pushes[0]) {
+  const push = pushes[0]
+  ok(strArgs(push)[0] === 'tetris_lobby_push', '推送信号名 = tetris_lobby_push', strArgs(push)[0])
+  const target = connArg(push, 1)
+  ok(target && loopNode && target.node_id === loopNode.id, '推送目标 = 循环里的玩家实体（按人定向）',
+    JSON.stringify(target))
+  const p1 = connArg(push, 2)
+  const p2 = connArg(push, 3)
+  ok(p1 && p2 && p1.type === 'int' && p2.type === 'int', '推送两个 int 参数（version/stage）',
+    JSON.stringify([p1 && p1.type, p2 && p2.type]))
+}
+// ---- 6 收客户端动作：监听 tetris_lobby_action ----
+const monitors = byType('monitor_signal')
+ok(monitors.length === 1 && strArgs(monitors[0])[0] === 'tetris_lobby_action',
+  '监听信号 = tetris_lobby_action', monitors.map((n) => strArgs(n)[0]).join(','))
+
+// ---- 7 位打包常量（与 core_seatwire.M.BITS 的 off 一一对应）----
+const shifts = new Set()
+const intConsts = new Set()
+for (const n of nodes) for (const v of intArgs(n)) intConsts.add(v)
+for (const n of byType('left_shift_operation')) for (const v of intArgs(n)) shifts.add(v)
+// state: mode<<3 coop<<4 pvp<<8 players<<12 ready<<16 secs<<20 version<<26；seats: stage<<16 version<<19
+const EXPECT_SHIFTS = [3, 4, 8, 12, 16, 19, 20, 26]
+const missingShift = EXPECT_SHIFTS.filter((s2) => !shifts.has(s2))
+ok(missingShift.length === 0, '位打包移位常量齐全（3/4/8/12/16/19/20/26）', missingShift.join(','))
+// seats_hi 的 half 标记是常量 1<<24 —— 编译器常量折叠后以字面量 16777216 出现（不是移位节点）
+ok(intConsts.has(16777216), 'seats_hi 的 half 标记在位（1<<24 折叠为 16777216）')
+
+// ---- 8 阶段/时限字面量与动作编码 ----
+const printTexts = byType('print_string').map((n) => strArgs(n)[0])
+ok(printTexts.includes('lobby-boot') && printTexts.includes('lobby-tick'),
+  '关键状态有 print 打点（lobby-boot / lobby-tick）', printTexts.slice(0, 4).join(','))
+ok(printTexts.includes('lobby->seat') && printTexts.includes('lobby->ready') &&
+  printTexts.includes('lobby->count') && printTexts.includes('lobby->play'),
+  '阶段迁移有打点（->seat/->ready/->count/->play）')
+const branchCount = byType('double_branch').length
+ok(branchCount >= 20, '分支数 ≥20（阶段机 + 四类动作的守卫都在）', branchCount)
+
+// ---- 9 客户端动作编码齐全（投票/认领/准备/强制开始/ACK 的打印点）----
+const actionPrints = ['lobby-vote', 'lobby-claim', 'lobby-ready-on', 'lobby-ready-off',
+  'lobby-force-start', 'lobby-ack', 'lobby-action-nobody']
+const missingAction = actionPrints.filter((s) => !printTexts.includes(s))
+ok(missingAction.length === 0, '五类客户端动作都有处理分支（vote/claim/ready/force/ack）', missingAction.join(','))
+
+// ---- 汇总 ----
+console.log('\n' + (fail === 0 ? 'VERIFY PASS' : 'VERIFY FAIL') + '  ' + pass + ' passed, ' + fail + ' failed'
+  + (fail > 0 ? '  :: ' + failures.join(' | ') : ''))
+process.exit(fail === 0 ? 0 : 1)
