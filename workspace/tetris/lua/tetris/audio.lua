@@ -59,4 +59,9 @@ M.new = function(spec)
   return { play = play, ids = SFX, clear = SFX_CLEAR, count = function() return sfxCount end }
 end
 
+-- 音效 id 表对外导出（2026-12-07）：多人表现层（view_fx）只"选哪一条"，id 必须只有这一份。
+-- 以前这张表是 file-local，任何新消费方都得抄一遍 id——抄一次漂一次是必然的。
+M.SFX = SFX
+M.SFX_CLEAR = SFX_CLEAR
+
 return M

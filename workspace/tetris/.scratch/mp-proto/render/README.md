@@ -81,3 +81,36 @@ QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/re
 
 **技能按钮**：自己那一对 = 大圆盘（46px，绿环 + 名字 + Lv · 充能% + Z 键帽），别人的 = 小圆环（28px，只有名字），按用户 2026-12-06 裁决简化并与名字牌合并。
 **仍是占位**：圆盘本体还没接 `view_skill`（它是 `M.new{...}:zone(opts)` 出节点，正式版直接替换 `btn()`）。
+
+---
+
+## 附二：真模块拼装出图（2026-12-07 新建，多人三轮共用）
+
+`mp_final.lua` 是把 config / view_layers / view_kit / view_skill / platform / render **整份手抄**进一个
+4071 行文件再手画一屏。复制一次还行，本轮三张任务卡（表现层特效 / 名字牌 / 结算）各要一套就必然漂。
+
+现在改成**拼装**：
+
+| 文件 | 作用 |
+|---|---|
+| `assemble.mjs` | 把 `lua/tetris/*.lua` 的真模块包成 `local NAME = (function() … end)()` 拼进一个可注入脚本；带 A1–A4 守卫（依赖存在 / 以 `return X` 结尾 / 无 `require` / 场景不重复声明依赖名） |
+| `shot-lib.mjs` | studio 装配 → `playStart` → 步进 N 帧 → 快照 → PNG；打印 nodes 数与 `fits=false` 清单 |
+| `mp_common.lua` | 对局屏共享件（背景/两盘/网格/方块/HUD/胶囊/键位行），**中心原点 y 向上**（与 view_* 同口径） |
+
+用法（照 `shot-fx.mjs` 抄）：
+
+```js
+await runShots({
+  scriptName: 'mp_fx',
+  deps: ['CFG', 'LAY', 'KIT', 'FX', 'COMMON', 'PLT', 'RND'],   // 内联顺序即 upvalue 顺序
+  sceneFile: 'mp_fx.lua',
+  outDir: 'docs/shots/t2-mp',
+  matrix: [['clear', 'pc-16-9', 'fx-clear'], …],
+})
+```
+
+场景文件（`mp_*.lua`）里直接用这些名字，**不要再 `local` 同名变量**（会遮蔽成 nil，见坑 #6）。
+坐标：画布中心 (0,0)、y 向上；棋盘几何走 `mp_common.layout()` + `view_fx.cellCenter()`。
+
+**并行约定**（多张卡同时出图时）：各自新建 `mp_xxx.lua` + `shot-xxx.mjs`，
+不改 `mp_common.lua` / `shot-lib.mjs` / `assemble.mjs`；需要额外 helper 就写在自己的场景文件里。
