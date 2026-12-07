@@ -150,10 +150,11 @@
    （≈1.08 Hz，秒粒度抖动、无丢拍）；阶段机实际推进（`lobby->vote-timeout` 1 次 → `lobby->seat` 2 次）。
    ⚠ **服务端图的 print 在 .gia f22**（f23 只收客户端 Lua 的 print）——原文写反，已纠正。
    复查命令：`node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log_query.py <log> text --channel f22 --contains lobby`（仓库根）。
-2. **T10 客户端大厅接线**（§4.3）：`main.lua` 或新 `scr_*` 模块读 4 个变量 → `sameFrame` → `decode` → `view_lobby.model/screen`；
-   动作发 `tetris_lobby_action`；PLAY 切对局屏。
-3. **T11 对局屏接线**：`view_fx`/`core_fx_run`/`view_pair` 接进去（aura 底光层序见 §4.3 警告）。
-4. 回主页路由 = 回**大厅投票屏**（设计 v8 §14.5），不要接成单机标题页。
+2. ✅ **T10 客户端大厅接线已完成**（§1.7）：`scr_lobby.lua` + `main.lua` 接线，≥2 人自动开屏、PLAY 切占位对局；
+   L0 40 断言 / L1 11 断言 / L2 四图。**下一步**：
+3. **多人两客户端实测**（用户补；本机只能取主机日志）→ 真机 L3。
+4. **T11 对局屏接线**：`view_fx`/`core_fx_run`/`view_pair` 接进去（aura 底光层序见 §4.3 警告）。
+5. 回主页路由 = 回**大厅投票屏**（设计 v8 §14.5），不要接成单机标题页（≥2 人时自动开屏已经覆盖这条路）。
 
 #### 常用命令（Win11）
 
@@ -176,6 +177,30 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 - **信号自动 id 在这张地图会失败**，注册时显式给 4 个 id（见 `docs/multiplayer-server-graph.md` §8）。
 - `view_fx.aura` 的 plate 底光经 `R.spawn` 会落在 HUD 之上（运行期追加按创建序）；接线时并入整屏 apply。
 
+### 1.7 2026-12-07 第六波：T10 客户端大厅接线（`main.lua` 首次接多人）
+
+**一句话**：大厅真的接进主链路了——进关 3 秒后，只要场上有 **≥2 名玩家**，客户端自动收掉标题屏、拉起大厅四屏
+（VOTE→SEAT→READY→COUNT），PLAY 时切对局屏；动作按契约发 `tetris_lobby_action`。
+
+| 文件 | 改动 |
+|---|---|
+| `lua/tetris/scr_lobby.lua`（新，约 340 行） | 客户端控制器：读 3 个 int → `sameFrame` 版本栅栏 → `decode` → `view_lobby.model/screen`；本地倒计时（快照 + now−recvAt）；动作编码 VOTE=1/CLAIM=2/READY=3/FORCE=5/ACK=9（每版本只 ACK 一次）；阶段切换重置投票/选择；越界守卫（槽 ≤ activePairs×2、对 ≤ activePairs）。纯逻辑：不 require、不 print |
+| `lua/main.lua` | 新增 `FN.LOBBY`（挂表，不占 chunk local）+ 装配（view_lobby + **独立** render 实例）+ `FN.lobby*` 接线（读变量/发信号/开屏/切屏/每帧推进）+ dispatch **模态**拦截（大厅开着时所有动作先给大厅且全吃，防 anyKey 开局）+ `stageWanted`/`overlayLive` 认它（标题展台不重建、文字层收起）+ OnUpdate 每帧推进 |
+| `tests-lua/scr_lobby_test.lua`（新） | **41 断言**：接受/栅栏/ACK 一次/本地倒计时/阶段重置/动作编码/越界/输入路由/与 view_lobby 合流 |
+| `tests/96-lobby-vote-to-play.json`（新） | L1：用 `serverSet` 注入 3 个 int（位打包与 core_seatwire 一致）走完 VOTE→SEAT→READY→COUNT→PLAY，**11 断言** |
+
+- **开屏判据**：`players ≥ 2` 且 stage 1..4 且玩家还没进局（guideStage==0）。**单机（1 人）不弹大厅**——
+  否则 1 人局会卡在 SEAT（要两人才坐得满），现网单机流程原样保留。
+- **PLAY = 切到现有 coop/pvp 本地对局（占位）**：日志明确打 `placeholder: T11 才接真联机对局`。
+  两屏/同盘多块/双人分工还没接，别把这一步当成"联机已通"。
+- **底色**：大厅是整屏菜单，main 侧补一块不透明 `mpLobbyScrim`（panel 层，`THEME.scrim` 强制 alpha 255），
+  否则棋盘格与「结算·剩」会从卡四周透出来（出图实测）。
+- **踩坑**：`render.apply` 是点号单参（`R.apply(list)`），写成 `pcall(R.apply, R, nodes)` 会把 R 当 list
+  ⇒ **创建 0 个控件且不报错**（本轮实测：大厅卡不出现、日志全绿）。
+- 验收：L0 **46/46**（新增 scr_lobby_test）；L1 `96-lobby-vote-to-play` **11/11 PASS**；
+  L2 `docs/shots/t2-mp/wired-lobby-{vote,seat,ready,count}.png`（从真实接线路径出图，含底座）。
+- **仍待**：多人两客户端实测（用户补）+ 真机 L3；T11 对局屏接线；T13 服务端缺口。
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -183,8 +208,8 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 
 ```json
 {
-  "stage": "t12-real-device-passed-single-client; ui-round5-tag-above-landed; main.lua-not-wired; next=T10-client-lobby-wiring",
-  "round": "2026-12-07 第五波后：T12 真机验收通过（lobby-boot + 65 次 lobby-tick，19:54 单客户端）；下一步 T10 客户端接线",
+  "stage": "t10-lobby-wired-into-main; lobby-auto-opens-at-2p; play-placeholder; next=T11-game-screen-wiring",
+  "round": "2026-12-07 第六波：T10 客户端大厅接线完成（scr_lobby 40 断言 / L1 11 断言 / 四张接线出图）；等多人两客户端实测",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -196,7 +221,7 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
       "view_pair": "lua/tetris/view_pair.lua —— 对单元 / 名字牌 / 观战 / 方块标签（84 断言；标签仅文字+方块上方 pieceTagAbove）",
       "settle_mp": "lua/tetris/view_settle.lua 的 S.settleMP —— rank/winner 双版式 + ⑤ 操作带（94 断言；单对合作主字点名该对，D4）",
       "seatwire": "lua/tetris/core_seatwire.lua —— 3 个 int 位打包 + 版本栅栏 + N1-N6 阶段机（35 断言）",
-      "view_lobby": "lua/tetris/view_lobby.lua —— 大厅四屏 VOTE/SEAT/READY/COUNT（96 断言，含投票屏几何/对比度回归）"
+      "view_lobby": "lua/tetris/view_lobby.lua —— 大厅四屏 VOTE/SEAT/READY/COUNT（98 断言，含投票屏几何/对比度回归）"
     },
     "prototype": ".scratch/mp-proto/duo.lua (44 断言全过)",
     "render_scripts": ".scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua + shot-{fx,fxrun,pair,settle,lobby2}.mjs",
@@ -206,23 +231,24 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
   },
   "evidence": {
     "duo_assertions": "44 pass / 0 fail",
-    "l0_headless": "45/45 PASS in 3.2s (node qxqy/run-l0.mjs)",
-    "new_module_assertions": "view_fx 56 + core_fx_run 72 + view_pair 84 + settleMP 94 + core_seatwire 35 + view_lobby 96 = 437",
+    "l0_headless": "46/46 PASS in 3.3s (node qxqy/run-l0.mjs)",
+    "new_module_assertions": "view_fx 56 + core_fx_run 72 + view_pair 84 + settleMP 94 + core_seatwire 35 + view_lobby 98 + scr_lobby 41 = 480",
     "shots_reproduced": "五个 shot 脚本可复跑；fits=false 全 0；fxrun 结束帧与 baseline 逐像素相同；lobby/pair 两跑 sha 一致",
     "server_graph_verify": "verify-graph 27/27；真实地图回读 _GSTS_lobby 433 节点 / 16 变量；旧 _GSTS_graph 124 节点未动",
     "real_map_signals": "tetris_lobby_action 1610612770-73 / tetris_lobby_push 1610612774-77（共 6 条）",
     "real_map_vars": "玩家模板 1086324737：tetris_seat + tetris_lobby_state/seats/seats_hi/me",
     "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
-    "main_lua_untouched": true,
+    "lobby_client_wiring": "scr_lobby 40 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
+    "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
     "real_device_L3": false
   },
   "next": [
-    "① 多人补测（用户待做，两个客户端）：本机只能取 PC 日志——服务端图 print 只在**主机**日志，客机靠画面/口述",
-    "①b T12 单客户端已通过：lobby-boot + 65 次 lobby-tick（19:54 日志，f22 通道）",
-    "② T10 客户端大厅接线：main.lua 或新 scr_* 读 4 个变量 → sameFrame → decode → view_lobby.model/screen；动作发 tetris_lobby_action；PLAY 切对局屏",
-    "③ T11 对局屏接线：view_fx / core_fx_run / view_pair（触发处 D.add、主循环 D.update；aura 底光并入整屏 apply）",
+    "① 多人两客户端实测（用户待做）：本机只能取 PC 日志——服务端图 print 只在**主机**日志，客机靠画面/口述",
+    "①b T12 单客户端已通过（lobby-boot + 65 次 lobby-tick）；T10 接线已过 L0/L1/L2，等真机",
+    "② T11 对局屏接线：view_fx / core_fx_run / view_pair 接进 coop/pvp 对局（触发处 FXR.add、主循环 FXR.update；aura 底光并入整屏 apply）",
+    "②b PLAY 之后的「真联机对局」还没做：现在起的是本地占位对局（日志明标 placeholder）",
     "④ 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
     "⑤ T3 联机最小闭环（2 人 1 对 vs AI）",
     "⑥ 真机 L3：1Hz 时序、8 人写变量延迟、信号有序性、430 实例预算、半透明遮罩观感"
@@ -239,7 +265,9 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "【第五波】方块标签：仅文字、无白底、放在方块上方、不与方块本身重叠",
     "【第五波后】标签上下紧贴落在队友块上：接受（D1=A，不另做处置）",
     "【第五波后】合作结算主字：单对点名该对（P12 胜！），多对仍「合作成功！」（D4；多对只点名一对会误读）",
-    "【第五波后】D5 数值项留到 L3 实测再定；D6 aura 底光在 T11 接线轮并入整屏 apply"
+    "【第五波后】D5 数值项留到 L3 实测再定；D6 aura 底光在 T11 接线轮并入整屏 apply",
+    "【第六波】大厅自动开屏只对 ≥2 人（单机不弹，避免 1 人卡 SEAT）",
+    "【第六波】PLAY 先接现有 coop/pvp 本地对局（占位，日志明标）；真联机对局留 T11/T3"
   ],
   "open_questions": [
     "大厅图 v1 三处偏差（逻辑号=引擎序号 / 不写 assign / 客户端随机挑槽）待真机确认",
@@ -364,11 +392,12 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 - **待补：多人（两个客户端）**——本机只能取 PC 端日志（千星限制），服务端图 print 只在**主机**日志里；
   客机只能靠画面/口述，验收按「主机日志 + 客机画面」两条证据写，不要假装有全客户端日志。
 
-**T10 · 客户端大厅接线**（主任务，1 张卡）
-- 新 `scr_lobby.lua`（或 main.lua 内）读 4 个变量 → `core_seatwire.sameFrame` → `decode` → `view_lobby.model/screen`；
-  PLAY 阶段切对局屏；动作发 `Signal.tetris_lobby_action`（kind/arg/seat 见 `docs/multiplayer-server-data.md` §3 与 graph.ts 顶部 ACTION 表）。
-- 回主页/结算 onHome = 回**大厅投票屏**（设计 v8 §14.5）。
-- acceptance：模拟器 L1 用例走完 VOTE→PLAY（可用假后端注入变量）；L0 覆盖解码+栅栏+动作编码+路由。
+**T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）
+- `scr_lobby.lua` + `main.lua` 接线：读 3 个 int → `sameFrame` → `decode` → `view_lobby.model/screen`；动作发
+  `tetris_lobby_action`（kind/arg/seat）；PLAY 切对局屏。
+- 验收：L0 `scr_lobby_test` **40 断言**；L1 `96-lobby-vote-to-play` **11/11**（VOTE→SEAT→READY→COUNT→PLAY）；L2 四张接线图。
+- 边界：PLAY 起的是**本地占位对局**（真联机在 T11/T3）；回主页在 ≥2 人时由自动开屏回到大厅。
+- 待真机：多人两客户端实测（只能取主机日志）。
 
 **T11 · 对局屏接线（view_fx + core_fx_run + view_pair）**（依赖 T10）
 - 触发处 `FXR.add`、主循环 `FXR.update(dt)`；`view_pair` 盘下面板 + `pieceTagAbove` 接进去；

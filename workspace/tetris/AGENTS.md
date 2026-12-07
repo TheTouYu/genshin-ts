@@ -11,8 +11,8 @@
 | git | 主仓库 `E:\h\genshin-ts` 的子目录（分支 master），**不是独立仓库** |
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
-| 规模 | `lua/main.lua` 7251 行 / 390KB；`lua/tetris/` **47 模块**；`tests-lua/` **45 个用例文件**（2026-12-07 第三波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.67**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.68**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -42,19 +42,20 @@
 
 | 级 | 命令（Win11 实测） | 耗时 | 抓什么 |
 |---|---|---|---|
-| **L0** headless | `node qxqy/run-l0.mjs` | **3.3s / 45 文件全绿**（2026-12-07 第三波实测） | 纯逻辑/几何/层序/文案/契约 |
+| **L0** headless | `node qxqy/run-l0.mjs` | **3.3s / 46 文件全绿**（2026-12-07 第六波实测） | 纯逻辑/几何/层序/文案/契约 |
 | **L1** 模拟器用例 | `set QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量 ~390s | 真实引擎行为（输入/模式/结算/双盘） |
 | **L2** 出图 | `node qxqy/shot-style.mjs all` | ~16s | 视觉与裁字（`textLayout.fits`） |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
 
 - **L0 是默认闸门**：任何改动先过 L0；改渲染/布局/技能区再加 L2 出图；动到引擎调用才需 L3。
-- 真机日志里 Lua 的 print 在 `.gia` 记录的 **f23**（不是 f22）——取日志用 `gia_log.py <log> lua`。
+- 真机日志里 Lua 的 print 在 `.gia` 记录的 **f23**（不是 f22）——取日志用 `gia_log.py <log> lua`；
+  **服务端节点图的 print 走 f22**（2026-12-07 实测：大厅图的 lobby-tick 在 f22，去 f23 查会一无所获）。
 - 部署/注入是**破坏性操作**，必须用户明确确认；一次性授权只对当轮有效。
 
 ## 4. 模块边界（动代码前先看这里）
 
 ```
-lua/main.lua          主链路（7252 行，200-local 硬限 + 单文件共享面）——临时接线都在这里，改动最危险
+lua/main.lua          主链路（7442 行，200-local 硬限 + 单文件共享面）——临时接线都在这里，改动最危险
 lua/tetris/platform.lua   ★ 唯一允许直接碰 game.* 的层（真机/假后端可切换）
 lua/tetris/render.lua     描述 → 控件的唯一转换器（层序靠创建顺序实现）
 lua/tetris/view_*.lua     纯描述视图（返回 node 数组，不碰引擎）：棋盘/预览/HUD/技能/结算/标题/说明…
@@ -65,7 +66,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 
 - **新逻辑先进 `core_*` 或 `view_*`，不要继续堆 `main.lua`**（200 local 已是硬限）。
 - 改配色/尺寸只改 `config.lua`；改技能数值只改 `skills.lua`（`CHARGE.MAX` / `TAKE_DUR` / `DUR_LV`）。
-- 多人设计稿里的模块（如 `duo.lua` 规则原型）在 `.scratch/mp-proto/`，**未接主链路**。
+- `duo.lua` 规则原型仍在 `.scratch/mp-proto/`（未接主链路）；**大厅屏已接主链路**（`scr_lobby.lua` → `main.lua`，T10）。
 
 ## 5. 文档路由
 
@@ -86,14 +87,14 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 4. **提交** 精确 `git add <文件>` + 裸 `git commit`；⚠️ **禁用 `git commit -- <paths>`**（2026-12-06 实证：会误删索引里的 `docs/ARCH.md`）；提交后核对 `git diff --name-status HEAD~1 HEAD`。
 5. **落盘** 关键决策/教训写 `memo_write`（Tag 用内容词），跨会话知识不留在聊天里。
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
-7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 **v6.67**；此后每次交付前确认它等于最新语义版本）。
+7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 v6.67，T10 接线后 bump 到 **v6.68**；此后每次交付前确认它等于最新语义版本）。
 
-## 7. 当前进度快照（2026-12-07 第四波）
+## 7. 当前进度快照（2026-12-07 第六波）
 
 - 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
-- **多人 UI/接线层（纯模块 + L0 断言 + 出图，仍未接 main.lua）**：
+- **多人 UI/接线层（纯模块 + L0 断言 + 出图；大厅屏已于 T10 接进 main.lua）**：
   - `view_fx.lua` 表现层特效（56 断言）+ `core_fx_run.lua` 描述贴片时间窗调度器（**72 断言**，spawn/despawn 注入式）+ `fxrun-*.png`
   - `view_pair.lua` 对单元/名字牌/观战/方块标签（**84 断言**；被托住不画常驻圈；标签=仅文字、放方块上方 `pieceTagAbove`，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
@@ -106,6 +107,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
-- 验证：`node qxqy/run-l0.mjs` → **45/45 PASS**（3.3s）；`verify-graph` 27/27。
-- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.6（当前状态 + 新会话从哪开始 + 别踩的坑）、§4.3（T12 真机验收 → T10 客户端大厅接线 → T11 对局屏接线）。
-- 未接：`lua/main.lua` **一行未改**（多人 play 屏/大厅还没接进主链路）；真实地图已注入但**真机（L3）未跑**；联机未开工。
+- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11。
+- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.7（T10 接线 + 新会话从哪开始 + 别踩的坑）、§4.3（T11 对局屏接线 → T13 服务端缺口）。
+- **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 40 断言、L1 `96-lobby-vote-to-play` 11/11。
+- 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）；大厅图真机跑过（T12），多人两客户端**待测**。
