@@ -42,6 +42,14 @@
    S.isRed(color)             红区判据（红线守卫）
    board = { cx, cy, cols, rows, pitch, cell }（画布中心原点、y 向上）
 
+ 接线配方（下一轮接 main.lua 时照这条走，不要再给 fx.lua 加一套池）：
+   触发（消行 / 碰撞 / 技能）→ S.xxx{o} 拿到节点表 → R.spawn(nodes)
+   每帧：t = t + dt；env 还 >0 就再 spawn 一次（render 按 key 增量改位置/颜色）；
+        env 归零 → R.despawn(keys)。
+   为什么不走 fx.lua 的对象池：fx.lua 是**单机**的全局池（59+4 个控件），多人盘要按盘各一套，
+   而 render.spawn/despawn 本来就是为"临时贴片"设计的（见 render.lua 里那段注释）——
+   两套池并存只会让人不知道该用哪套。**也不要**用 R.apply 整屏重排：那会把棋盘 200 格颜色重置。
+
  契约：Lua 5.3；不 print；不调用引擎 API；chunk 顶层只有表与函数。
  ========================================================================]]
 

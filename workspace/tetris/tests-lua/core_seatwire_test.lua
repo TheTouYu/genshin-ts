@@ -141,6 +141,12 @@ local seatTimeout = W.next({ stage = W.STAGE.SEAT, seatsFilled = 2, t = 29 }, { 
 ok(seatTimeout.stage == W.STAGE.VOTE, '座位 30s 未齐 → 回投票阶段', seatTimeout.why)
 local allReady = W.next({ stage = W.STAGE.READY, ready = { true, true, true, true }, t = 2 }, { dt = 1 })
 ok(allReady.stage == W.STAGE.COUNT, '全员就绪 → 进 3 秒倒计时', allReady.why)
+-- 4 人局（2 对）：写死"4 对都齐"会让这一局永远进不了准备阶段
+local twoPairs = W.next({ stage = W.STAGE.READY, activePairs = 2,
+  ready = { true, true, false, false }, t = 2 }, { dt = 1 })
+ok(twoPairs.stage == W.STAGE.COUNT, '4 人局（activePairs=2）两对就绪 → 开倒计时（不要求空的第 3/4 对）', twoPairs.why)
+local twoSeats = W.next({ stage = W.STAGE.SEAT, activePairs = 2, seatsFilled = 2, t = 2 }, { dt = 1 })
+ok(twoSeats.stage == W.STAGE.READY, '4 人局 2 对坐满 → 进准备（不是等 4 对）', twoSeats.why)
 local force = W.next({ stage = W.STAGE.READY, ready = { true, false, false, false }, t = 2 }, { dt = 1, forceStart = true })
 ok(force.stage == W.STAGE.COUNT and force.why == 'force-start', 'N6 房主强制开始（不必全员就绪）', force.why)
 local readyTimeout = W.next({ stage = W.STAGE.READY, ready = { true, false, false, false }, t = 59 }, { dt = 1 })

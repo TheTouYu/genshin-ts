@@ -221,9 +221,11 @@ M.next = function(st, ev)
   local stage = st.stage or S.VOTE
   local votes = st.votes or { coop = 0, pvp = 0 }
   local t = (st.t or 0) + (ev.dt or 0)
+  local active = tonumber(st.activePairs) or 4      -- 本局实际有几对（2 人=1 对 … 8 人=4 对）
+  if active < 1 then active = 1 elseif active > 4 then active = 4 end
   local out = { stage = stage, mode = st.mode or 0, votes = votes,
     players = st.players or 0, ready = st.ready or { false, false, false, false },
-    t = t, why = '' }
+    activePairs = active, t = t, why = '' }
 
   local function decideMode()
     if votes.pvp > votes.coop then return 1, 'majority-pvp' end
@@ -240,9 +242,10 @@ M.next = function(st, ev)
       out.stage, out.t = S.SEAT, 0
     end
   elseif stage == S.SEAT then
-    -- seatsFilled = 已经"两人齐"的对数（0..4）。4 对都齐 → 进准备；超时 → 回投票。
+    -- seatsFilled = 已经"两人齐"的对数（0..activePairs）。**不能写死 4**：
+    -- 4 人局只有 2 对，写死 4 会让这一局永远进不了准备阶段（等于卡在大厅）。
     local filled = st.seatsFilled or 0
-    if ev.seatsComplete or filled >= 4 then
+    if ev.seatsComplete or filled >= active then
       out.stage, out.t = S.READY, 0
       out.why = 'seats-complete'
     elseif t >= M.TIME.SEAT then
@@ -251,7 +254,7 @@ M.next = function(st, ev)
     end
   elseif stage == S.READY then
     local allReady, any = true, false
-    for i = 1, 4 do
+    for i = 1, active do                       -- 只看**本局真实存在**的对
       local r = out.ready[i]
       if r then any = true else allReady = false end
     end

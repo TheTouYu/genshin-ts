@@ -19,8 +19,10 @@ local function build()
 
   local L = C.layout { playerCols = 12 }
   local PITCH, CELL = C.PITCH, C.CELL
-  local PAIRC = { C.C(255, 88, 100, 224), C.C(255, 226, 108, 60),
-                  C.C(255, 150, 96, 220), C.C(255, 72, 186, 130) }
+  -- 对色 4 套：直接用 config 的方块色板（青/橙/紫/绿），不要自造色。
+  -- 理由（task-2 查出的一致性问题）：自造色会让"方块上的 P12 小字"与"面板上的 P12 标签"
+  -- 漂成两种青 —— 同一个事实两处表达，正是本项目反复踩的"同一条规则两份实现"。
+  local PAIRC = { CFG.COL_CYAN, CFG.COL_ORANGE, CFG.COL_PURPLE, CFG.COL_GREEN }
   local function fillRow(board, row, cols, fn)
     for col = 0, cols - 1 do
       local color = fn(col)

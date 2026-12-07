@@ -46,7 +46,9 @@ local function chans(c)
   return v // 16777216 % 256, v // 65536 % 256, v // 256 % 256, v % 256
 end
 
--- 12 列玩家盘（4 对）；pitch/cell 取现网 pc-16-9 夹紧后的值（viewScale=1.25 → 36/33）
+-- 12 列玩家盘（4 对）。pitch/cell 这里是**示例值**：几何全部由调用方注入，断言只验证"同源公式"。
+-- 出图场景（mp_common）在 1600×900 实测是 PITCH=34 / CELL=31（top/band 也按 viewScale 缩放），
+-- 与上一轮 mp_final 的 36/33 差 2px/列 —— 差异已在 docs/shots/t2-mp/README.md 里写清来源。
 local BOARD = { cx = 0, cy = 0, cols = 12, rows = 20, pitch = 36, cell = 33 }
 
 ----------------------------------------------------------------------------
