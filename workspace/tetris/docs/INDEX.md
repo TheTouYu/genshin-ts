@@ -75,5 +75,5 @@
 |---|---|---|
 | `docs/cur-game.png` / `cur-dual.png` | **现场生成的现网基准图** | ✅ 唯一合法基准 |
 | `docs/shots/t1-mp/` | 多人设计出图（版面矩阵/开局流程/正式运行态草案） | 风格草案，非真机 |
-| `docs/shots/dual-audit/` | 2026-12-01 旧截图 | ❌ 历史，禁止当基准（见 `docs/shots/BASELINE.md`） |
+| `docs/shots/_archive-20261201/dual-audit/` | 2026-12-01 旧截图（已归档） | ❌ 历史，禁止当基准（见 `docs/shots/BASELINE.md`） |
 | 其余 `docs/shots/**` | 历次出图留档 | 历史 |

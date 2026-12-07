@@ -12,7 +12,7 @@
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7252 行 / 390KB；`lua/tetris/` **42 模块**；`tests-lua/` **45 个用例文件** |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.67**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v7，多人玩法 + 开局流程） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -27,9 +27,9 @@
 | `H:\@home\h\tetris-rebuild-kit` | 上述重建的**规格包**（00–08 + CHECKLIST） | 规格≠实现 |
 | `E:\h\genshin-ts\.scratch\tetris-gap-20261202\**` | 重建版的差距分析快照（含 v7.0 副本） | 历史取证用 |
 | `E:\h\genshin-ts\examples\tetris-{authority,production,settle}` | **另一个系统**：服务端节点图示例（地图 1073741845/1835/1836/1838/1996） | 与本 2D UI 工程无关 |
-| `workspace\tetris\docs\shots\dual-audit\*` | **2026-12-01 的旧截图**（紫主题、无技能区） | ⚠️ 我 2026-12-06 曾误当基准图，导致整轮返工 |
-| `workspace\tetris\.scratch\old-ui-check\` | 41 个模块的旧副本 | 只读考古 |
-| `workspace\tetris\workspace\tetris\` | 误建的嵌套空目录 | 可忽略 |
+| `workspace\tetris\docs\shots\_archive-20261201\` | **2026-12-01 的旧截图**（紫主题、无技能区），2026-12-07 已归档 | ⚠️ 我 2026-12-06 曾误当基准图，导致整轮返工 |
+| `workspace\tetris\.scratch\_archive\old-ui-check\` | 41 个模块的旧副本（已归档） | 只读考古 |
+| `workspace\tetris\.scratch\_archive\workspace-stray\` | 误建嵌套路径下的 `v647m` 截图/日志副本（134 文件，已归档） | 只读考古 |
 
 ## 2. 视觉基准规则（血泪）
 
@@ -86,7 +86,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 4. **提交** 精确 `git add <文件>` + 裸 `git commit`；⚠️ **禁用 `git commit -- <paths>`**（2026-12-06 实证：会误删索引里的 `docs/ARCH.md`）；提交后核对 `git diff --name-status HEAD~1 HEAD`。
 5. **落盘** 关键决策/教训写 `memo_write`（Tag 用内容词），跨会话知识不留在聊天里。
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
-7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（当前漂移：文件里是 v6.49，文档已写到 v6.6x —— 属已知债，下次交付前统一）。
+7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 **v6.67**；此后每次交付前确认它等于最新语义版本）。
 
 ## 7. 当前进度快照（2026-12-07）
 
