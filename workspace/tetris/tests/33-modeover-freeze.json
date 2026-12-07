@@ -28,28 +28,29 @@
       "kind": "control",
       "name": "keyA",
       "field": "text",
-      "equals": "P1：W 旋转 · G 暂存"
+      "equals": "P1：W 旋转 · G 暂存 · Z 技能"
     },
     {
       "at": 1.6,
       "kind": "control",
       "name": "keyA",
       "field": "anchoredPositionX",
-      "equals": -280
+      "equals": -400
     },
     {
       "at": 1.6,
       "kind": "control",
       "name": "keyB",
       "field": "text",
-      "equals": "P2：← → 移动 · ↓ 软降 · 右Shift 直落"
+      "equals": "P2：← → 移动 · ↓ 软降 · 右Shift 直落 · / 技能"
     },
     {
       "at": 1.6,
       "kind": "control",
       "name": "keyB",
       "field": "anchoredPositionX",
-      "equals": 280
+      "equals": 400
     }
-  ]
+  ],
+  "note": "v6.69（L1 修复）：coop = 共盘分工。main.lua coopAllowed 把 P1 限成旋转手（只 rot/hold）、P2 限成行动手（只 left/right/soft/hard），config.READY_KEYS.coop.p1 旧串却写着 A D 移动/S 软降/空格 直落 —— 那是按了无效的键（实现真错，已按 docs/multiplayer-rules-v1.md v8 §2 改成 W 旋转/G 暂存/Z 技能）。P2 的「/ 技能」保留：skillP2 在 coop 也派给席位 1。位置 ±280 → ±400 是 v6.64 的座位卡宽度改版（main.lua seatW = min(760, W/2-40) ⇒ 1600 画布上 seatX=400，ui_plan_test S5 守这一版几何），旧值是被放弃的 540 宽时代。"
 }

@@ -5,6 +5,10 @@
  "dt": 0.016666666666666666,
  "canvasId": "pc-16-9",
  "events": [
+  { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 1.02, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+  { "t": 1.2, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 1.22, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
   {
    "t": 0.8,
    "kind": "key",
@@ -56,5 +60,5 @@
    "source": "client"
   }
  ],
- "note": "时序实测：Key2@0.8 → Key5(未映射键=anyKeyStart)@1.4 → 倒计时 → guide stage=1 @5.33 → Z@6.2 → ai start mode=ai-battle；demo act 在 ai-battle 里对手盘也会打（单看它不排他），skill ai end 才是接管被逐帧消费的硬证据 | v6.37（2026-11-27）：接管 Lv1 约 10.5 秒（原 7 秒）⇒ ai end 的断言窗口 13.2 → 18.2"
+ "note": "时序实测：Key2@0.8 → Key5(未映射键=anyKeyStart)@1.4 → 倒计时 → guide stage=1 @5.33 → Z@6.2 → ai start mode=ai-battle；demo act 在 ai-battle 里对手盘也会打（单看它不排他），skill ai end 才是接管被逐帧消费的硬证据 | v6.37（2026-11-27）：接管 Lv1 约 10.5 秒（原 7 秒）⇒ ai end 的断言窗口 13.2 → 18.2 | v6.69（L1 修复）：v6.50 起技能「满 40 才可放」（skills.lua CHARGE.MAX=40、costOf=MAX），旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0（n=缺口）。这里先按 F9（Key27=debugEnergy，每次 +30）灌满：在标题/准备期（guideStage≠1）灌满不会弹满充能引导，等真正开局后 Z 才能 cast ok。"
 }

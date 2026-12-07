@@ -5,6 +5,12 @@
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
+    { "t": 1.9, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 1.92, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 2.04, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 2.06, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 2.1, "kind": "key", "typeName": "KeyboardJumpKeyDown" },
+    { "t": 2.12, "kind": "key", "typeName": "KeyboardJumpKeyUp" },
     { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
     { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
     { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
@@ -15,5 +21,5 @@
     { "at": 2.7, "kind": "log", "contains": "skill cast slot=1 role=nahida ok=true effect=ai-takeover", "source": "client" },
     { "at": 2.7, "kind": "lua", "source": "assert(not query.logContains('role=columbina'),'出现了少女的技能日志') assert(not query.logContains('gravity-clear'),'出现了引力涟漪') assert(not query.logContains('skill clear_bottom'),'出现了清盘底') return 'nahida only'" }
   ],
-  "note": "v6.37（用户 2026-11-27）：少女（哥伦比娅）敬请期待、本版不可上场（用户实测她的技能与换人有 bug）。v6.36 版此用例断言少女单人降级清底 1 行。"
+  "note": "v6.37（用户 2026-11-27）：少女（哥伦比娅）敬请期待、本版不可上场（用户实测她的技能与换人有 bug）。v6.36 版此用例断言少女单人降级清底 1 行。 | v6.69（L1 修复）：v6.50 起「满 40 才可放」（skills.lua CHARGE.MAX=40），旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0。F9（Key27=debugEnergy）灌满后必弹满充能引导，按一下 Jump 关掉（被吞），之后 Z 才真的施放。"
 }

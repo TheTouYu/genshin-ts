@@ -215,7 +215,8 @@
    "kind": "control",
    "name": "botBanner",
    "field": "text",
-   "equals": "← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · H 说明"
+   "equals": "← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能 · H 说明"
   }
- ]
+ ],
+ "note": "v6.60：常驻键位串补了「Z 技能」（main.lua showPersistTip）⇒ 断言跟现网串。"
 }

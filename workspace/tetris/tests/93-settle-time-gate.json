@@ -60,17 +60,17 @@
   {
    "at": 1.2,
    "kind": "lua",
-   "source": "assert(query.logContains('guide stage=1') or query.logContains('newgame'),'没进对局') assert(query.logContains('v6 time zone assembled'),'用时区没装配') assert(query.logContains('ctl time.settleHit px='),'用时区热区没登记') local t=query.control('tmBtnT') assert(t and t.text and t.text:match('^用时 %d:%d%d · 满 2:00 可结算$'),'用时区文案不对：'..tostring(t and t.text)) for _,l in ipairs(query.logs()) do assert(not l:find('overlap:time',1,true) and not l:find('oob:time',1,true) and not l:find('over-text:phone.home',1,true) and not l:find('overlap:phone.home',1,true),'用时区/回主页键与别的控件相交：'..l) end return t.text"
+   "source": "assert(query.logContains('guide stage=1') or query.logContains('newgame'),'没进对局') assert(query.logContains('settleBtn anchor='),'全局结算键（SBZ）没装配') local t=query.control('sbBtnT') assert(t and t.text and t.text:match('^结算 · 剩 %d:%d%d$'),'结算键文案不对（应为「结算 · 剩 m:ss」）：'..tostring(t and t.text)) for _,l in ipairs(query.logs()) do assert(not l:find('oob:settleZone',1,true) and not l:find('overlap:settleZone',1,true),'结算键出界/与别的可点区相交：'..l) end return t.text"
   },
   {
    "at": 2.3,
    "kind": "lua",
-   "source": "assert(query.logContains('settle early via=Q'),'不满 2 分钟按 Q 没有被拦') assert(not query.logContains('settle signal sent'),'不满 2 分钟竟然发了结算信号') assert(not query.logContains('settle arm'),'不满 2 分钟不该进入二段确认') local t=query.control('tmBtnT') assert(t and t.text and t.text:find('还不够',1,true),'用时区没有提示「还不够」：'..tostring(t and t.text)) return t.text"
+   "source": "assert(query.logContains('settle early via=Q'),'不满闸门按 Q 没有被拦') assert(not query.logContains('settle signal sent'),'不满闸门竟然发了结算信号') assert(not query.logContains('settle arm'),'不满闸门不该进入二段确认') local t=query.control('sbBtnT') assert(t and t.text and t.text:match('^还剩 %d:%d%d$'),'结算键没提示还剩多少（应为「还剩 m:ss」）：'..tostring(t and t.text)) return t.text"
   },
   {
    "at": 3.3,
    "kind": "lua",
-   "source": "assert(query.logContains('debug playt'),'F10 调试键没生效') assert(query.logContains('settle arm via=Q'),'满 2 分钟后第一次 Q 没进入二段确认') assert(not query.logContains('settle signal sent'),'二段确认的第一下就发了信号') local t=query.control('tmBtnT') assert(t and t.text == '再按一次 Q 结算胜利','二段确认的文案不对：'..tostring(t and t.text)) return t.text"
+   "source": "assert(query.logContains('debug playt'),'F10 调试键没生效') assert(query.logContains('settle arm via=Q'),'满闸门后第一次 Q 没进入二段确认') assert(not query.logContains('settle signal sent'),'二段确认的第一下就发了信号') local t=query.control('sbBtnT') assert(t and t.text=='再点一次 · 结算','二段确认的文案不对：'..tostring(t and t.text)) return t.text"
   },
   {
    "at": 4.3,
@@ -78,5 +78,5 @@
    "source": "assert(query.logContains('settle confirm via=Q'),'第二次 Q 没有确认') assert(query.logContains('settle signal sent'),'确认后没发结算信号') local hit=nil for _,l in ipairs(query.logs()) do if l:find('settle reported score=',1,true) then hit=l end end assert(hit and hit:find('via=Q',1,true),'上报行不对：'..tostring(hit)) return hit"
   }
  ],
- "note": "v6.38（用户 2026-11-28 试玩反馈⑦⑧）：对局屏左栏（战况行与「角色」键之间）出一行用时胶囊；游玩不满 NUM.SETTLE_MIN_T=120 秒时按 Q 只提示「还不够 · 再玩 m:ss 可结算」；满 2 分钟后 Q = 二段确认（第一次「再按一次 Q 结算胜利」，2.5 秒内再按才发 tetris_settle）。F10（工匠槽 28）是调试键：对局用时 +300 秒，用例靠它跳过真实等待。"
+ "note": "v6.38（用户 2026-11-28 试玩反馈⑦⑧）：对局屏左栏（战况行与「角色」键之间）出一行用时胶囊；游玩不满 NUM.SETTLE_MIN_T 秒时按 Q 只提示「还不够 · 再玩 m:ss 可结算」；满了之后 Q = 二段确认（第一次「再按一次 Q 结算胜利」，2.5 秒内再按才发 tetris_settle）。F10（工匠槽 28）是调试键：对局用时 +300 秒，用例靠它跳过真实等待。 | v6.69（L1 修复）：①v6.45 把闸门 SETTLE_MIN_T 120→60（config.lua 单一真源），文案一律直接报剩余秒数；②v6.48 把**用时区整块删掉**（view_skill.S.time / FN.timeZoneRender / 'v6 time zone assembled' 全没了，用户原话「这个不是多出来的吗？之前做的结算删除呀」），全局只剩右上角 SBZ 一颗「结算 · 剩 m:ss」。所以本条改成断言 SBZ：锚点日志 settleBtn anchor= / 控件 sbBtnT 的三段文案（剩 m:ss → 还剩 m:ss → 再点一次 · 结算）+ 拦截与二段确认的日志链。"
 }

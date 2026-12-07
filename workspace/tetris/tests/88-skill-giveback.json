@@ -5,6 +5,10 @@
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
+    { "t": 0.2, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 0.22, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 0.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 0.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
     {
       "t": 0.8,
       "kind": "key",
@@ -46,5 +50,5 @@
       "source": "assert(not query.logContains('skill ai end'),'交还之后不该再出 skill ai end（take 已清）') local n=0 for _,l in ipairs(query.logs()) do if l:find('skill giveback',1,true) then n=n+1 end end assert(n==1,'giveback 应只打一次，实得 '..n) return 'no ai end after giveback'"
     }
   ],
-  "note": "v6.37（用户 2026-11-27：交还时名条和倒计时一起清掉）。v6.36 的 playerTouched 只把 TK.state 置回 play，FN.SK.take 继续计时 ⇒ 状态行残留「接管中」、到点还会打 skill ai end。"
+ "note": "v6.37（用户 2026-11-27：交还时名条和倒计时一起清掉）。v6.36 的 playerTouched 只把 TK.state 置回 play，FN.SK.take 继续计时 ⇒ 状态行残留「接管中」、到点还会打 skill ai end。 | v6.69（L1 修复）：v6.50 起技能「满 40 才可放」（skills.lua CHARGE.MAX=40、costOf=MAX），旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0（n=缺口）。这里先按 F9（Key27=debugEnergy，每次 +30）灌满：在标题/准备期（guideStage≠1）灌满不会弹满充能引导，等真正开局后 Z 才能 cast ok。"
 }

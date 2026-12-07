@@ -5,6 +5,10 @@
  "dt": 0.016666666666666666,
  "canvasId": "pc-16-9",
  "events": [
+  { "t": 0.2, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 0.22, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+  { "t": 0.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 0.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
   {
    "t": 0.8,
    "kind": "key",
@@ -37,5 +41,5 @@
  "audioExpect": [
   40441
  ],
- "note": "v5：文案通道实证（ibotBanner / 名卡）。v6.38（用户 2026-11-28 试玩反馈③）：施放与结束不再出任何弹出文案与名卡，只留一声轻响 + 棋盘淡绿滤镜 + 技能区状态行；本条改成「音效在 + fx=on + 技能区进代打态 + 底栏没有被弹文案」。滤镜本身由 88 / 91 / 92 的 `take tint` 日志与出图核对。"
+ "note": "v5：文案通道实证（ibotBanner / 名卡）。v6.38（用户 2026-11-28 试玩反馈③）：施放与结束不再出任何弹出文案与名卡，只留一声轻响 + 棋盘淡绿滤镜 + 技能区状态行；本条改成「音效在 + fx=on + 技能区进代打态 + 底栏没有被弹文案」。滤镜本身由 88 / 91 / 92 的 `take tint` 日志与出图核对。 | v6.69（L1 修复）：v6.50 起技能「满 40 才可放」（skills.lua CHARGE.MAX=40、costOf=MAX），旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0（n=缺口）。这里先按 F9（Key27=debugEnergy，每次 +30）灌满：在标题/准备期（guideStage≠1）灌满不会弹满充能引导，等真正开局后 Z 才能 cast ok。"
 }

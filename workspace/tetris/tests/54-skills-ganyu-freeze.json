@@ -5,6 +5,12 @@
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
+    { "t": 1.2, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 1.22, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 1.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 1.6, "kind": "key", "typeName": "KeyboardJumpKeyDown" },
+    { "t": 1.62, "kind": "key", "typeName": "KeyboardJumpKeyUp" },
     { "t": 0.6, "kind": "key", "typeName": "KeyboardCraftspersonKey30Down" },
     { "t": 1.0, "kind": "key", "typeName": "KeyboardCraftspersonKey13Down" },
     { "t": 1.8, "kind": "key", "typeName": "KeyboardCraftspersonKey12Down" }
@@ -13,5 +19,5 @@
     { "at": 2.3, "kind": "log", "contains": "skill cast slot=1 role=nahida ok=true effect=ai-takeover", "source": "client" },
     { "at": 2.3, "kind": "lua", "source": "assert(not query.logContains('role=ganyu'),'出现了甘雨的技能日志') assert(not query.logContains('effect=freeze'),'出现了冰封') return 'nahida only'" }
   ],
-  "note": "v6.37（用户 2026-11-27）：甘雨敬请期待、本版不可上场。v6.36 版此用例断言调试解锁后施放甘雨冰封。"
+  "note": "v6.37（用户 2026-11-27）：甘雨敬请期待、本版不可上场。v6.36 版此用例断言调试解锁后施放甘雨冰封。 | v6.69（L1 修复）：v6.50 起「满 40 才可放」（skills.lua CHARGE.MAX=40），旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0。F9（Key27=debugEnergy）灌满后必弹满充能引导，按一下 Jump 关掉（被吞），之后 Z 才真的施放。"
 }

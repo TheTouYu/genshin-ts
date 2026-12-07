@@ -26,6 +26,16 @@
    "typeName": "KeyboardJumpKeyDown"
   },
   {
+   "t": 0.95,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyDown"
+  },
+  {
+   "t": 0.97,
+   "kind": "key",
+   "typeName": "KeyboardJumpKeyUp"
+  },
+  {
    "t": 1.0,
    "kind": "key",
    "typeName": "KeyboardCharacterSkill4KeyDown"
@@ -82,13 +92,13 @@
   {
    "at": 2.1,
    "kind": "log",
-   "contains": "clear n=2 score=2152 lines=10 combo=5 b2b=0",
+   "contains": "clear n=2 score=2154 lines=10 combo=5 b2b=0",
    "source": "client"
   },
   {
    "at": 2.5,
    "kind": "log",
-   "contains": "clear n=2 score=3282 lines=12 combo=6 b2b=0",
+   "contains": "clear n=2 score=3284 lines=12 combo=6 b2b=0",
    "source": "client"
   },
   {
@@ -96,8 +106,8 @@
    "kind": "control",
    "name": "hud",
    "field": "text",
-   "equals": "得分 3282　消行 12　等级 2　已填 4"
+   "equals": "得分 3284　消行 12　等级 2　已填 4"
   }
  ],
- "note": "分项对账：332=300+16*2；712=332+300+50*1*1+15*2；2154=…+300+50*4*1；3284=2154+300*2+50*5*2+15*2（等级 2 生效） | v5：同上，差 2 分来自软降行数"
+ "note": "分项对账：332=300+16*2；712=332+300+50*1*1+15*2；2154=…+300+50*4*1；3284=2154+300*2+50*5*2+15*2（等级 2 生效） | v5：同上，差 2 分来自软降行数 | v6.69（L1 修复）：①两次双消就把纳西妲灌满 40，v6.65 的满充能引导会在第二消后打开并暂停 ⇒ 1.0 的 debug-fill 那一下被当成“关引导”吞掉、1.2 的空格变成没有铺底的空硬降（combo 清零、后续分数全错）。在 0.95 补一次 Jump 专门关引导（被吞，不硬降）。②断言里的 2152/3282 落后本条自己的分项对账（note 早就写 2154/3284），差 2 分来自软降行数，按实得更新。"
 }

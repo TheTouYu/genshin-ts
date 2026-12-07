@@ -52,7 +52,7 @@
    "kind": "control",
    "name": "topBanner",
    "field": "text",
-   "equals": "俄罗斯方块"
+   "equals": "方块大战"
   },
   {
    "at": 0.2,
@@ -136,5 +136,5 @@
    "equals": "得分 364　消行 2　等级 1　已填 4"
   }
  ],
- "note": "v5：AI 节奏（obsMin/queueK）变化后 demo 期间软降累积少 1 行 ⇒ 分数 366→364；非计分逻辑变更"
+ "note": "v5：AI 节奏（obsMin/queueK）变化后 demo 期间软降累积少 1 行 ⇒ 分数 366→364；非计分逻辑变更 | v6.69（L1 修复）：地图/标题在更早一轮改名，topBanner = 「方块大战」（main.lua 2224/6457 setText + view_title.bigDefault）⇒ 期望跟现网名，不再写旧名「俄罗斯方块」"
 }

@@ -5,6 +5,10 @@
   "dt": 0.016666666666666666,
   "canvasId": "mobile-16-9",
   "events": [
+   { "t": 0.1, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+   { "t": 0.12, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+   { "t": 0.3, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+   { "t": 0.32, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
    {
     "t": 0.5,
     "kind": "key",
@@ -43,5 +47,5 @@
     "source": "assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text:find('代打',1,true),'状态行没有进入代打：'..tostring(s and s.text)) return s.text"
    }
   ],
-  "note": "v6.37（用户 2026-11-27）：手机技能键心逻辑 (520,-250) ⌀100，pointer 坐标左下原点 → (1160,110)。拇指簇外列 x∈[328,400]、热区左缘 456 ⇒ 净距 56px。"
+ "note": "v6.37（用户 2026-11-27）：手机技能键心逻辑 (520,-250) ⌀100，pointer 坐标左下原点 → (1160,110)。拇指簇外列 x∈[328,400]、热区左缘 456 ⇒ 净距 56px。 | v6.69（L1 修复）：v6.50 起「满 40 才可放」（skills.lua CHARGE.MAX=40），旧用例点技能键时 energy=0 ⇒ ok=false why=energy n=40.0。按 F9（Key27=debugEnergy）在标题页灌满 40（guideStage=0 不弹满充能引导），0.5 开局后点技能键即可 cast ok。"
 }

@@ -5,6 +5,10 @@
  "dt": 0.016666666666666666,
  "canvasId": "mobile-16-9",
  "events": [
+  { "t": 4.0, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 4.02, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+  { "t": 4.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 4.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
   {
    "t": 0.8,
    "kind": "click",
@@ -52,5 +56,5 @@
    "source": "assert(query.logContains('skill ai start tier='),'点技能键没有施放') assert(query.logContains('mode=ai-battle seat=1'),'施放不在席位 1') assert(query.logContains('take tint seat=1 on'),'淡绿滤镜没开') assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text and s.text:find('代打',1,true),'状态行没有进入代打：'..tostring(s and s.text)) return s.text"
   }
  ],
- "note": "v6.38（用户 2026-11-28 试玩反馈①「移动端的技能图标把原本右边的操作按键遮挡了」）：根因是技能键位置是常量 (520,-250)xS，手机双盘布局里右下角是拇指簇——旧热区 [1096..1224]x[46..174] 压住 phone.hard 与 phone.rot2。现在双盘放两盘中缝底部（键 ⌀88，热区 116），用例 90 只测单盘所以没抓到。pointer 坐标左下原点 → 键心 (640,128)。"
+ "note": "v6.38（用户 2026-11-28 试玩反馈①「移动端的技能图标把原本右边的操作按键遮挡了」）：根因是技能键位置是常量 (520,-250)xS，手机双盘布局里右下角是拇指簇——旧热区 [1096..1224]x[46..174] 压住 phone.hard 与 phone.rot2。现在双盘放两盘中缝底部（键 ⌀88，热区 116），用例 90 只测单盘所以没抓到。pointer 坐标左下原点 → 键心 (640,128)。 | v6.69（L1 修复）：v6.50 起「满 40 才可放」，旧用例点技能键时 energy=0 ⇒ ok=false why=energy n=40.0。准备期（guideStage=3）按两次 F9（Key27=debugEnergy）灌满 40 —— 单席为此模式 seatCount=1，AI 盘不吃充能。"
 }

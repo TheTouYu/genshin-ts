@@ -5,6 +5,10 @@
  "dt": 0.016666666666666666,
  "canvasId": "pc-16-9",
  "events": [
+  { "t": 4.0, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 4.02, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+  { "t": 4.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+  { "t": 4.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
   {
    "t": 0.3,
    "kind": "key",
@@ -62,7 +66,7 @@
   {
    "at": 6.0,
    "kind": "lua",
-   "source": "assert(query.logContains('ctl skill.skBtnHit px=82 py=150 w=116 h=116'),'P1 技能键没登记在左栏底部（期望 px=82 py=150）') assert(query.logContains('ctl skill.skBtnHit2 px=1518 py=150 w=116 h=116'),'P2 的技能键热区没登记在右栏底部（期望 px=1518 py=150）') assert(query.logContains('skill zone state=ready lv=1 nodes=35 live=') and query.logContains(' left'),'P1 技能区没进就绪态（左栏）') assert(query.logContains('seat=2 right'),'P2 技能区没进就绪态（右栏）') for _,l in ipairs(query.logs()) do assert(not l:find('overlap:skill',1,true) and not l:find('oob:skill',1,true),'技能键与别的可点区相交/出界：'..l) end local z=query.control('skKeyKT') assert(z==nil,'双盘不该有键位徽标（键位写在胶囊里）') return 'two zones ok'"
+   "source": "assert(query.logContains('ctl skill.skBtnHit px=82 py=150 w=116 h=116'),'P1 技能键没登记在左栏底部（期望 px=82 py=150）') assert(query.logContains('ctl skill.skBtnHit2 px=1518 py=150 w=116 h=116'),'P2 的技能键热区没登记在右栏底部（期望 px=1518 py=150）') local z1=nil for _,l in ipairs(query.logs()) do if l:find('skill zone state=ready',1,true) and l:find(' left',1,true) then z1=l end end assert(z1,'P1 技能区没进就绪态（左栏）') assert(query.logContains('seat=2 right'),'P2 技能区没进就绪态（右栏）') for _,l in ipairs(query.logs()) do assert(not l:find('overlap:skill',1,true) and not l:find('oob:skill',1,true),'技能键与别的可点区相交/出界：'..l) end local z=query.control('skKeyKT') assert(z==nil,'双盘不该有键位徽标（键位写在胶囊里）') return 'two zones ok'"
   },
   {
    "at": 7.0,
@@ -75,5 +79,5 @@
    "source": "local idx=nil local logs=query.logs() for i,l in ipairs(logs) do if l:find('skill ai start',1,true) then idx=i end end assert(idx,'无 ai start') local n=0 for i=idx+1,#logs do if logs[i]:find('demo act',1,true) then n=n+1 end end assert(n>=3,'P2 盘接管后没有落子动作 n='..n) return 'p2 takeover drives G2'"
   }
  ],
- "note": "v6.38（用户 2026-11-28 试玩反馈⑤「双人对战的小草神释放技能按钮只设计了单人模式」）：技能状态按席位拆开，席位 2 = G[2]。P2 技能键 = /（工匠槽 35）；P1 仍为 Z。两侧技能区在侧栏底部（左席位贴左外沿、右席位镜像），徽标取消、键位写进展示行的胶囊。"
+ "note": "v6.38（用户 2026-11-28 试玩反馈⑤「双人对战的小草神释放技能按钮只设计了单人模式」）：技能状态按席位拆开，席位 2 = G[2]。P2 技能键 = /（工匠槽 35）；P1 仍为 Z。两侧技能区在侧栏底部（左席位贴左外沿、右席位镜像），徽标取消、键位写进展示行的胶囊。 | v6.69（L1 修复）：①v6.50 起「满 40 才可放」，旧用例按 / 时两席位 energy=0 ⇒ ok=false why=energy；现在在准备期（guideStage=3）按两次 F9（Key27=debugEnergy）给**两席位**灌满（eachSeat 走 SEATS，双席要在 MODE 已切到 pvp 之后按）。②`nodes=35` 是技能区早期节点数，现为 246 —— 断言改成按状态+侧别找日志行，不再钉节点数。"
 }

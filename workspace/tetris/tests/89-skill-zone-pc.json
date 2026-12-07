@@ -5,6 +5,10 @@
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
+   { "t": 0.1, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+   { "t": 0.12, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+   { "t": 0.3, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+   { "t": 0.32, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
    {
     "t": 0.5,
     "kind": "key",
@@ -41,7 +45,7 @@
    {
     "at": 1.0,
     "kind": "lua",
-    "source": "local n=query.control('skName') assert(n and n.text=='纳西妲','展示行名字不对：'..tostring(n and n.text)) local s=query.control('skStatus') assert(s and s.text=='所闻遍计 · 就绪','状态行不对：'..tostring(s and s.text)) local z=query.control('skKeyKT') assert(z and z.text=='Z','键位徽标不对') local h=query.control('hint') assert(h and not (h.text or ''):find('CD',1,true),'左栏 hint 不该再被技能 HUD 抢写：'..tostring(h and h.text)) return 'row ok'"
+    "source": "local n=query.control('skName') assert(n and n.text=='纳西妲','展示行名字不对：'..tostring(n and n.text)) local s=query.control('skStatus') assert(s and s.text=='能量已满 · 按 Z 释放','满充能态的状态行应为「能量已满 · 按 Z 释放」（view_skill.lua v6.50 充能型就绪态口径），实得：'..tostring(s and s.text)) local z=query.control('skKeyKT') assert(z and z.text=='Z','键位徽标不对') local h=query.control('hint') assert(h and not (h.text or ''):find('CD',1,true),'左栏 hint 不该再被技能 HUD 抢写：'..tostring(h and h.text)) return 'row ok'"
    },
    {
     "at": 1.4,
@@ -52,10 +56,17 @@
    },
    {
     "at": 1.4,
+    "name": "skDisc",
+    "kind": "control",
+    "field": "imageColor",
+    "equals": -9973189
+   },
+   {
+    "at": 1.4,
     "kind": "control",
     "name": "skBtnB",
     "field": "imageColor",
-    "equals": -5443462
+    "equals": 0
    },
    {
     "at": 1.7,
@@ -66,10 +77,17 @@
    },
    {
     "at": 1.7,
+    "name": "skDisc",
+    "kind": "control",
+    "field": "imageColor",
+    "equals": -9973189
+   },
+   {
+    "at": 1.7,
     "kind": "control",
     "name": "skBtnB",
     "field": "imageColor",
-    "equals": -8995248
+    "equals": 0
    },
    {
     "at": 2.3,
@@ -83,5 +101,5 @@
     "source": "assert(query.logContains('skill zone state=take'),'技能区没进代打态') local s=query.control('skStatus') assert(s and s.text:find('代打',1,true) and s.text:find('还剩',1,true),'状态行没有进入代打：'..tostring(s and s.text)) local b=query.control('skBtnT') assert(b and tonumber(b.text),'键上没有倒计时：'..tostring(b and b.text)) return s.text"
    }
   ],
-  "note": "v6.37（用户 2026-11-27）：对局屏右下角照官方 E/Q 样式出纳西妲技能区（lua/tetris/view_skill.lua）。pointer 坐标是左下原点（y 向上）：键心逻辑 (612,-272) → pointer (1412,178)。三态读数：normal y=-272 色 0xFF96E268 / hover y=-268 色 0xFFACF07A(-5443462) / press y=-274 色 0xFF76BE50(-8995248)。imageColor 读回是有符号 int32。"
+ "note": "v6.37（用户 2026-11-27）：对局屏右下角照官方 E/Q 样式出纳西妲技能区（lua/tetris/view_skill.lua）。pointer 坐标是左下原点（y 向上）：键心逻辑 (612,-272) → pointer (1412,178)。三态读数：normal y=-272 色 0xFF96E268 / hover y=-268 色 0xFFACF07A(-5443462) / press y=-274 色 0xFF76BE50(-8995248)。imageColor 读回是有符号 int32。 | v6.69（L1 修复）：①v6.50 起「满 40 才可放」+ 就绪态状态行改报充能（满格 =「能量已满 · 按 Z 释放」，view_skill.lua 1022），旧断言「所闻遍计 · 就绪」是 v6.37 口径；②施放前先按 F9（Key27=debugEnergy）灌满 40 —— 在标题页（guideStage=0）灌满不会弹满充能引导，0.5 开局后点技能键即可 cast ok。 | ③三态**颜色**断言改了口径（v6.69）：纳西妲是充能型，v6.50 起 `discOn=true` ⇒ 胶囊体 fill 恒为全透明（0），盘面颜色由**能量**决定（满格 = skDisc 0xFF67D23B = -9973189，view_skill.lua 1067-1081），hover/press 只体现为键心升降 4k/-2k（下两条 anchoredPositionY 断言）。所以这里改成「体透明 + 盘面满格色」两条不变量 + 位置三态。"
 }

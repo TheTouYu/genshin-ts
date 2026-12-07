@@ -1069,8 +1069,14 @@ M.READY_KEYS = {
     p1 = 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能',
     p2 = 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能',
   },
+  -- v6.69（L1 修复 33）：合作模式是**共盘分工**，不是"各管一块盘"——
+  -- main.lua 的 coopAllowed 把 P1 限成旋转手（只 rot/hold）、P2 限成行动手（只 left/right/soft/hard），
+  -- 所以旧 P1 行里那串「A D 移动 · S 软降 · 空格 直落」是**按了无效的键**（文案与实现打架，
+  -- 而 ui_plan_test S5 只判宽度，抓不到这类错）。按 docs/multiplayer-rules-v1.md v8 §2 改成分工口径：
+  -- 旋转手 = 旋转 + 技能 + 收纳；行动手 = 移动 + 下落/锁定。
+  -- P2 的「/ 技能」保留：main 里 skillP2 在 coop 也派给席位 1（两人共盘，谁按都能放）。
   coop = {
-    p1 = 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能',
+    p1 = 'P1：W 旋转 · G 暂存 · Z 技能',
     p2 = 'P2：← → 移动 · ↓ 软降 · 右Shift 直落 · / 技能',
   },
   ['ai-battle'] = {

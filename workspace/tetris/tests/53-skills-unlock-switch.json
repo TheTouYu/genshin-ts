@@ -5,6 +5,12 @@
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
+    { "t": 1.2, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 1.22, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 1.4, "kind": "key", "typeName": "KeyboardCraftspersonKey27Down" },
+    { "t": 1.42, "kind": "key", "typeName": "KeyboardCraftspersonKey27Up" },
+    { "t": 1.6, "kind": "key", "typeName": "KeyboardJumpKeyDown" },
+    { "t": 1.62, "kind": "key", "typeName": "KeyboardJumpKeyUp" },
     {
       "t": 0.6,
       "kind": "key",
@@ -56,5 +62,5 @@
       "source": "for _,l in ipairs(query.logs()) do assert(not l:find('role=keqing',1,true) and not l:find('role=ganyu',1,true) and not l:find('role=columbina',1,true),'出现了未上线角色的技能日志：'..l) end return 'only nahida cast'"
     }
   ],
-  "note": "v6.37（用户 2026-11-27）：刻晴/甘雨/少女标「敬请期待」，本版不可解锁上场——skills.NUM.COMING_SOON 在 tryUnlock 最前面拦成 coming-soon，调试键 Key30 走同一条路所以也解不开。v6.36 版此用例断言 Key30 解锁全部并施放刻晴雷楔。"
+  "note": "v6.37（用户 2026-11-27）：刻晴/甘雨/少女标「敬请期待」，本版不可解锁上场——skills.NUM.COMING_SOON 在 tryUnlock 最前面拦成 coming-soon，调试键 Key30 走同一条路所以也解不开。v6.36 版此用例断言 Key30 解锁全部并施放刻晴雷楔。 | v6.69（L1 修复）：v6.50 起技能「满 40 才可放」，旧用例按 Z 时 energy=0 ⇒ ok=false why=energy n=40.0（n 是缺口）。Key30 那一按会开局（skillKey 里先 startIfWaiting），所以 F9（Key27=debugEnergy，+30/次）灌能放在 1.2/1.4；满格必弹满充能引导并暂停，1.6 按一下 Jump 关掉（这一下被 dispatch 顶部吞掉，不会硬降），1.9 的 Z 才真的施放。"
 }
