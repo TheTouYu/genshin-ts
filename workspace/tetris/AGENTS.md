@@ -11,7 +11,7 @@
 | git | 主仓库 `E:\h\genshin-ts` 的子目录（分支 master），**不是独立仓库** |
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
-| 规模 | `lua/main.lua` 7252 行 / 390KB；`lua/tetris/` **42 模块**；`tests-lua/` **45 个用例文件** |
+| 规模 | `lua/main.lua` 7251 行 / 390KB；`lua/tetris/` **45 模块**；`tests-lua/` **43 个用例文件**（2026-12-07 计：42 模块→45，含 view_fx / view_pair / core_seatwire） |
 | 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.67**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v7，多人玩法 + 开局流程） |
 
@@ -42,7 +42,7 @@
 
 | 级 | 命令（Win11 实测） | 耗时 | 抓什么 |
 |---|---|---|---|
-| **L0** headless | `node qxqy/run-l0.mjs` | **3.7s / 39 文件全绿** | 纯逻辑/几何/层序/文案/契约 |
+| **L0** headless | `node qxqy/run-l0.mjs` | **3.4s / 43 文件全绿**（2026-12-07 实测） | 纯逻辑/几何/层序/文案/契约 |
 | **L1** 模拟器用例 | `set QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量 ~390s | 真实引擎行为（输入/模式/结算/双盘） |
 | **L2** 出图 | `node qxqy/shot-style.mjs all` | ~16s | 视觉与裁字（`textLayout.fits`） |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
@@ -88,10 +88,16 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
 7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 **v6.67**；此后每次交付前确认它等于最新语义版本）。
 
-## 7. 当前进度快照（2026-12-07）
+## 7. 当前进度快照（2026-12-07，四条工作流已出成果）
 
 - 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
-- 出图：`docs/shots/t1-mp/`（风格草案，非真机）。
-- 未接：`lua/` 主链路未改；地图未注入；联机未开工。
+- **本轮（12-07）四张卡全部落地为「纯模块 + L0 断言 + 出图」（仍未接 main.lua）**：
+  - task-1 表现层特效：`lua/tetris/view_fx.lua`（56 断言）+ `docs/shots/t2-mp/fx-*.png`
+  - task-2 对单元/名字牌/观战：`lua/tetris/view_pair.lua`（79 断言）+ `pair-names / spectator.png`
+  - task-3 多人结算双版式：`view_settle.lua` 的 `S.settleMP`（69 断言）+ `settle-*.png`
+  - task-4 服务端数据契约：`lua/tetris/core_seatwire.lua`（35 断言）+ `docs/multiplayer-server-data.md`
+- 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**，不再复制 4071 行 mp_final。
+- 验证：`node qxqy/run-l0.mjs` → **43/43 PASS**（3.4s）。
+- 未接：`lua/main.lua` **一行未改**；地图未注入；联机未开工；真机（L3）未跑。

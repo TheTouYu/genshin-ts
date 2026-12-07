@@ -1,0 +1,44 @@
+# docs/shots/t2-mp —— 多人三轮出图（2026-12-07）
+
+> **风格草案，不是真机。** 全部由 `lua/tetris/` 的**真模块**拼装后在模拟器里渲染出来
+> （不是手搓的近似图）：拼装器 `.scratch/mp-proto/render/assemble.mjs`，
+> 场景 `mp_{fx,pair,settle}.lua`，出图脚本 `shot-{fx,pair,settle}.mjs`。
+> 生成源 = 仓库工作树（提交 `14f8715d` 附近），**不是** `tetris.save.json` 里的 main.lua 运行态。
+
+## 画布与命令（三件事：画布 / 版本 / 谁生成）
+
+| 图 | 画布 | 生成命令 | 生成者 |
+|---|---|---|---|
+| `fx-{clear,collide,skill}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-fx.mjs` | lead（task-1） |
+| `pair-names.png` / `spectator.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-pair.mjs` | pair-ui（task-2） |
+| `settle-{a-rank,b-winner,c-pvp}.png` | 1600×900（pc-16-9） | `node .scratch/mp-proto/render/shot-settle.mjs` | settle-ui（task-3） |
+
+## 每张图看什么
+
+| 图 | 场景 | 要验的东西 | 真源模块 |
+|---|---|---|---|
+| fx-clear | 底部两整行被消 | 整行**闪白**（白带 alpha 0.80）+ 上下**描金亮边**（THEME.gold）；上面残堆不跟着亮 | `view_fx.clear` |
+| fx-collide | P12 的 T 与 P34 的 S 贴在一起 | 接触的两格闪白 + 白环 + 接触面**冲击星**（不许红）；轻抖是运动效果，静态图看不出来 | `view_fx.collide / shake` |
+| fx-skill | 小草神释放瞬间 | 主题绿**光环外扩** + 四片叶子 + 压在格子下的淡底光；顶部播报条 | `view_fx.aura` |
+| pair-names | 4 人 2 对 | 左侧竖排**名字牌**（P12/P34 + ★旋转手/▲行动手）、盘下缘**对单元**（充能中 / 托住）、方块上同色 P12/P34 小字 | `view_pair.*` |
+| spectator | 3 人，1 人观战 | 右上**观战中·1 人**徽章；底部只写「只能看，不能操作」，**没有键位提示** | `view_pair.spectator` |
+| settle-a-rank | 合作 2 对，P34 顶死 | A 版式：四行排行榜（对色条 + P12 + 两名玩家 + 分值 + 消行），第 1 名描金，顶死红字，AI 盘一行 + 背锅行 | `view_settle.settleMP{layout='rank'}` |
+| settle-b-winner | 同一局 | B 版式：胜方大字 + 副标 + 各对胶囊 + 顶死备注 | `...{layout='winner'}` |
+| settle-c-pvp | 8 人 4v4 | A 版式对抗形态：蓝队/红队分段（各 2 对）+ 胜方 + 总分对比 | 同上 |
+
+## 几何口径（三张图共用）
+
+- 画布中心 = (0,0)，**y 向上**（与 view_* 同口径）；棋盘格心 = `(col+0.5−cols/2)·pitch`，
+  `(rows/2−row−0.5)·pitch`。
+- **PITCH = 34 / CELL = 31**（1600×900：viewScale=1.25，top/band 按 S 缩放后
+  `maxPitch = (900−55−165)/20 = 34`）。
+  ⚠ 与上一轮 `mp_final.lua` 的 **36/33 差 2px/列**：那份没有把 top/band 乘 S。
+  本轮三张卡统一走 `mp_common.lua`（top/band 也缩放，更接近 main.lua 的真实布局），
+  所以**跨轮比图时先看这条**，别把 24px 的盘宽差当成 bug。
+
+## 已知未证
+
+- 真机（L3）都没跑；半透明遮罩 / ring 弧 / fourstar 图元在小尺寸上的观感只有模拟器证据。
+- 手机画布（mobile-16-9 / 2400×1080）本轮没出；对单元面板的窄屏压缩（v7 §5.5）也没出。
+- pair-names / spectator 整屏 443 / 449 节点，略高于「真机约 430 实例」的经验线，
+  大头在 `view_skill.zone()` 的官方 Q 图标拟合约 100 个节点，不在 view_pair 本身（它只占 38）。

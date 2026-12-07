@@ -43,35 +43,72 @@
 - **验证**：L0 **39/39 全绿（3.7s）**；`duo.lua` 44/44。
 - **未做**：`lua/` 主链路仍未改（遵循「先设计后接代码」），地图未注入，联机未开工。
 
+### 1.3 2026-12-07 第二波：四张工作流卡（本轮）
+
+用户令「四条工作流全部开工」。四张卡的产物**全部是纯模块 + L0 断言 + 出图**，`lua/main.lua` 一行未改：
+
+| 卡 | 产物 | 断言 | 图 |
+|---|---|---|---|
+| task-1 表现层特效 | `lua/tetris/view_fx.lua` | 56 | `t2-mp/fx-{clear,collide,skill}.png` |
+| task-2 对单元/名字牌/观战 | `lua/tetris/view_pair.lua` | 79 | `t2-mp/{pair-names,spectator}.png` |
+| task-3 多人结算双版式 | `view_settle.lua` 增 `S.settleMP` | 69 | `t2-mp/settle-{a-rank,b-winner,c-pvp}.png` |
+| task-4 服务端数据契约 | `core_seatwire.lua` + `docs/multiplayer-server-data.md` | 35 | —（文档+模块） |
+
+- **出图基建换了路子**：新增 `.scratch/mp-proto/render/{assemble.mjs, shot-lib.mjs, mp_common.lua}`，
+  出图脚本拼**真模块**（A1–A4 守卫：依赖存在 / 以 `return X` 结尾 / 无 require / 场景不重名），
+  不再复制 4071 行的 `mp_final.lua`。三张卡各用自己的 `mp_*.lua` + `shot-*.mjs`，共享件零冲突。
+- **验证**：L0 **43/43 全绿（3.4s）**；本轮新增断言 56+79+69+35 = **239**；三条出图脚本复跑一致，
+  文字 `fits=false` 全 0。真机（L3）未跑。
+- **待用户裁决**（阻塞接线）：结算 A/B 二选一；`view_pair` 的 17 条文案是否搬进 `config.COPY.mp`；
+  名字牌放左侧空带的版面取舍；顶死红框是否保留。详见 §2 state JSON 的 `open_questions`。
+- **下一步**：接线（`view_fx` 走 `R.spawn/despawn`、大厅消费 `core_seatwire.decode`）→
+  服务端节点图按 `multiplayer-server-data.md §7` 落图 → 真机 L3。
+
 ---
 
 ## 2 状态快照（机器可读）
 
 ```json
 {
-  "stage": "design-v7-locked-lobby-flow-done-next-effects-and-names",
-  "round": "2026-12-07 设计+出图轮",
+  "stage": "four-task-cards-delivered-as-pure-modules-next-wiring-and-user-decisions",
+  "round": "2026-12-07 设计+出图轮 → 同日「四张工作流卡」轮（模块化 + 出图，仍未接 main.lua）",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v7: §1-§12 设计, §13 缺口+矩阵, §14 开局流程)",
+    "server_contract": "docs/multiplayer-server-data.md + lua/tetris/core_seatwire.lua (task-4)",
+    "modules": {
+      "view_fx": "lua/tetris/view_fx.lua —— 消行闪白 / 碰撞闪白+轻抖 / 技能光环（task-1, 56 断言）",
+      "view_pair": "lua/tetris/view_pair.lua —— 对单元 / 名字牌 / 观战徽章（task-2, 79 断言）",
+      "settle_mp": "lua/tetris/view_settle.lua 的 S.settleMP —— rank/winner 双版式（task-3, 69 断言）",
+      "seatwire": "lua/tetris/core_seatwire.lua —— 3 个 int 位打包 + 版本栅栏 + N1-N6 阶段机（task-4, 35 断言）"
+    },
     "prototype": ".scratch/mp-proto/duo.lua (44 断言全过)",
-    "render_scripts": ".scratch/mp-proto/render/{mp_layout,mp_final,mp_lobby}.lua + shot{,-layout,-final,-lobby}.mjs",
-    "shots": "docs/shots/t1-mp/ (版面矩阵 10 + 开局 3 + 正式运行态 3 + 规则场景 7)",
+    "render_scripts": ".scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua（拼真模块）+ shot-{fx,pair,settle}.mjs + 旧的 mp_layout/mp_final/mp_lobby",
+    "shots": "docs/shots/t1-mp/ (上一轮 23 张) + docs/shots/t2-mp/ (本轮 8 张：fx-*3 / pair-names / spectator / settle-*3)",
     "lua": "E:/tools/lua53/lua53.exe"
   },
   "evidence": {
     "duo_assertions": "44 pass / 0 fail",
-    "l0_headless": "39/39 PASS in 3.7s (node qxqy/run-l0.mjs)",
+    "l0_headless": "43/43 PASS in 3.4s (node qxqy/run-l0.mjs)",
+    "new_module_assertions": "view_fx 56 + view_pair 79 + settleMP 69 + core_seatwire 35 = 239",
+    "shots_reproduced": "三条 shot-*.mjs 各自复跑通过；fits=false 全 0",
     "game_code_changed": false,
+    "main_lua_untouched": true,
     "map_injected": false
   },
   "next": [
-    "对局屏表现层：消行闪白 / 碰撞闪白+抖屏 / 技能释放光环（各一帧）",
-    "名字牌（昵称/头像/角色）+ 观战者徽章",
-    "多人结算面板",
-    "服务端数据结构任务书：人数/票数/座位/准备位掩码打包成 int（让客户端与节点图并行开工）"
+    "① 用户裁决（阻塞项）：结算面板 A 四行排行榜 vs B 胜方大字 二选一；多人结算要不要「再来一局/回主页」操作带",
+    "② 用户裁决：view_pair 的 17 条状态文案搬进 config.COPY.mp（模块零改动）还是保持模块缺省",
+    "③ 接线：view_fx 按「触发 → R.spawn → env 归零 R.despawn」接 main.lua（不要给 fx.lua 再加池）",
+    "④ 接线：大厅四屏（投票/座位/准备/倒计时）消费 core_seatwire.decode + 服务端 1Hz 轮询",
+    "⑤ 服务端节点图：按 docs/multiplayer-server-data.md §7 清单落图（1Hz 轮询 + 3 变量 + 定向 ASSIGN）",
+    "⑥ 真机（L3）：半透明遮罩/ring 弧/fourstar 小尺寸观感 + 430 实例预算实测"
   ],
   "open_questions": [
+    "结算版式 A/B 二选一（两版图在 docs/shots/t2-mp/settle-*.png）",
+    "顶死红字口径：现在只有「顶死」二字 + 该行红框，是否保留红框",
+    "合作模式结算主字写「合作成功！」还是「P12 胜！」（现为前者，P12 胜在副标）",
+    "盘下只有 110px ⇒ 名字牌放左侧空带竖排（v7 G5 未决点），是否需要改口径",
     "宽度公式 +2/对是否够（已按 23px 最小格宽接受，仍待真机可读性确认）",
     "干燥垃圾阈值 × 对数（待真机校准）",
     "每对独立袋 vs 共享袋（PvP 公平性）",
