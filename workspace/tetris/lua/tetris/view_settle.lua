@@ -149,6 +149,12 @@ M.FALLBACK_NOTE = {
 -- （opts.blame 优先，其次 pair.lastPlayer）；没有顶死时写「无顶死 · 全员存活」，不编造。
 --
 -- 卡几何**复用** M.CARD / M.Y.title / M.BARS（780×400）——不另造第二张卡。
+--
+-- 2026-12-07 用户裁决（风格口径，改版式前先读）：
+--   ① 结算页风格**与全局保持一致 + 灵动可爱简洁**：卡面奶油底/描金线/墨字，不出现满色块贴纸感；
+--      所以 B 的大字收到 44 号（= 单机结算标题字号）、统一描金，胶囊改**奶油淡底 + 对色墨字**。
+--   ② **不要红框**：队伍色只留"小标题底色 + 8px 色条"，行内不再用队伍色描边
+--      （红队描边在浅底上读作警报，与"可爱简洁"相反）。顶死的**红字**保留（用户已批准）。
 -- 层号：遮罩与卡骨架走 panel(50)，卡内内容走 card(60)。
 --   ⚠ 遮罩**不能**用 S.settle 的 wash(10)：wash 在 hud(40) 之下，罩不住对局屏，
 --     出图会看到「结算卡浮在最上面、盘和 HUD 还亮着」。这是本模块最容易被抄错的一处。
@@ -207,7 +213,9 @@ M.MP = {
   COL = { bar = -338, tag = -290, who = -186, score = 55, lines = 190, dead = 300 },
   COLW = { bar = 8, tag = 90, who = 190, score = 150, lines = 110, dead = 90 },
   -- B 胜方大字
-  WIN = { bigY = 58, bigFont = 50, bigH = 88, subY = 6, subFont = 18, subH = 34,
+  -- 2026-12-07 用户裁决「结算页风格保持一致、可爱简洁」：B 的大字从 50 号收到 **44 号**
+  -- （= 单机结算标题字号 M.FONT.title），字色统一描金（不用队伍色当大字色）。
+  WIN = { bigY = 58, bigFont = 44, bigH = 80, subY = 6, subFont = 18, subH = 34,
     pillY = -50, pillW = 166, pillH = 34, pillGap = 12, pillFont = 16, pillTextH = 30,
     deadY = -81, deadH = 24, deadFont = 13 },
   EYEBROW_H = 40,                -- B 的小标题（22 号）框高
@@ -683,12 +691,8 @@ M.new = function(spec)
     local function pscore(p) return tostring(tonumber(p.score) or 0) end
     local function plines(p) return tostring(tonumber(p.lines) or 0) end
     local function poff(p) return (p.online == false) and '（离线）' or '' end
-    -- 胶囊里的字色：亮对色（青/橙/绿）用墨字、暗对色（紫/蓝）用白字——白字压浅青会读不清
-    local function pluma(c)
-      local _, r, g, b = M.parts(c)
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    end
-    local function pillInk(p) return (pluma(pcol(p)) > 150) and inkC or K.C(255, 255, 255, 255) end
+    -- （胶囊字色自 2026-12-07 起不用"亮色判白/墨字"那套：底改成奶油淡底后，字统一用
+    --  「对色往墨里混 45%」，深浅对色在奶油底上都够对比度，也不必再按亮度分支。）
 
     -- 队伍：pvp 用 pair.team；缺省按顺序对半分（服务端该下发 team，这只是出图兜底）
     local function teamOf(p, idx)
@@ -767,7 +771,7 @@ M.new = function(spec)
     -- 一行（对色条 + P12 + 两名玩家 + 分值 + 消行 + 顶死标注）；emph = { rim=, bg= }
     local function rankRow(idx, p, y, hh, fonts, ths, emph)
       local yc = y + cdy
-      if emph then rect('mpRankRim' .. idx, 0, yc, rowW + 8, hh + 8, emph.rim) end
+      if emph and emph.rim then rect('mpRankRim' .. idx, 0, yc, rowW + 8, hh + 8, emph.rim) end
       rect('mpRankRow' .. idx, 0, yc, rowW, hh, emph and emph.bg or cardBg)
       rect('mpRankBar' .. idx, COL.bar, yc, COLW.bar, hh - M.MP.BARH, pcol(p))
       local tagInk = (p.online == false) and dimC or ptagInk(p)
@@ -828,8 +832,9 @@ M.new = function(spec)
             idx = idx + 1
             local ry = sec.rows[i]
             if not ry then ry = sec.rows[#sec.rows] - (i - #sec.rows) * (PVP.rowH + 4) end
-            local emph = (i == 1) and { rim = opaque(wash, tc), bg = M.blend(tc, THEME.card, 0.86) }
-              or nil
+            -- 用户 2026-12-07 裁决：**不要红框**。队伍色只留"小标题底色 + 8px 色条"，行内只给一层
+            -- 极淡底色——红队的描边在浅底上读作"警报/报错"，与结算页要的灵动可爱简洁相反。
+            local emph = (i == 1) and { bg = M.blend(tc, THEME.card, 0.86) } or nil
             rankRow(idx, sec.list[i], ry, PVP.rowH, PVP.font, PVP.th, emph)
           end
         end
@@ -843,7 +848,7 @@ M.new = function(spec)
         bigText, bigColor = M.MP.WIN_BIG.coop, goldDeep
       else
         bigText = winName and string.format(M.MP.WIN_FMT, winName) or '平局'
-        bigColor = winTeam and opaque(wash, M.MP.TEAM[winTeam].color) or goldDeep
+        bigColor = goldDeep                          -- 统一描金（队伍色留给底栏信息带）
       end
       local subText
       if mode == 'coop' then
@@ -858,11 +863,14 @@ M.new = function(spec)
       for i = 1, nShow do
         local p = shown[i]
         local x = (i - (nShow + 1) / 2) * (W2.pillW + W2.pillGap)
+        -- 胶囊：奶油底 + 对色墨字（原来是实心对色 + 白/墨字）。用户 2026-12-07「可爱简洁」：
+        -- 满色块在奶油卡上像标签贴纸，浅底 + 同色系的字才是这套 UI 的语汇（单机结算的按钮也是这么做的）。
         local pill = K.pill { key = 'mpWinCap' .. i, x = x, y = W2.pillY + cdy,
-          w = W2.pillW, h = W2.pillH, color = pcol(p), layer = 'card', capShape = 'circle' }
+          w = W2.pillW, h = W2.pillH, color = M.blend(pcol(p), THEME.card, 0.70),
+          layer = 'card', capShape = 'circle' }
         for j = 1, #pill do add(pill[j]) end
         txt('mpWinTag' .. i, ptag(p) .. ' ' .. pscore(p), x, W2.pillY + cdy,
-          W2.pillW - 10, W2.pillTextH, W2.pillFont, pillInk(p))
+          W2.pillW - 10, W2.pillTextH, W2.pillFont, M.blend(pcol(p), inkC, 0.45))
         if p.toppedOut then
           txt('mpDead' .. i, '顶死', x, W2.deadY + cdy, M.MP.DEAD_W, W2.deadH, W2.deadFont, DEAD)
         end

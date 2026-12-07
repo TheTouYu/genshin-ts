@@ -220,6 +220,14 @@ ok(#nodesWith(RANK4, 'mpRankWho') == #rows4 and #nodesWith(RANK8, 'mpRankWho') =
 ok(textOf(RANK4, 'mpRankWho1') == 'P1 · P2' and textOf(RANK4, 'mpRankWho2') == 'P3 · P4',
   'C4 行内玩家文本 = 两名玩家的 P 编号（P1 · P2）',
   textOf(RANK4, 'mpRankWho1') .. ' / ' .. tostring(textOf(RANK4, 'mpRankWho2')))
+-- 2026-12-07 用户裁决「风格与全局一致、可爱简洁」
+local big4 = get(WIN4, 'mpWinBig')
+ok(big4 and big4.font == 44, 'W1 胜方大字 44 号 = 单机结算标题字号（原来 50 号太抢）', big4 and big4.font)
+local cap1 = nodesWith(WIN4, 'mpWinCap')[1]
+local pairColor = match4()[1].color
+local function luma(c) local _, r, g, b = viewSettle.parts(c) return 0.2126 * r + 0.7152 * g + 0.0722 * b end
+ok(cap1 and luma(cap1.color) > luma(pairColor) + 40,
+  'W2 胶囊是奶油淡底（比对色亮 ≥40），不是满色贴纸', cap1 and math.floor(luma(cap1.color)))
 ok(#nodesWith(WIN4, 'mpWinTag') == 2 and #nodesWith(WIN8, 'mpWinTag') == 4,
   'C5 winner 版式胶囊数 = 对数（2 对 2 个、4 对 4 个）',
   #nodesWith(WIN4, 'mpWinTag') .. '/' .. #nodesWith(WIN8, 'mpWinTag'))
@@ -273,6 +281,34 @@ end
 ok(redBad == 0, 'R1 红字只出现在顶死标注上（用户口径：只有文字允许红，其余仍不许红）', redBad)
 ok(isRed(MP.TEAM.red.color) and not isRed(MP.TEAM.blue.color),
   'R2 红队色本身是红的（设计 §13 Q4 允许），蓝队色不是 —— 判据对照')
+
+-- 2026-12-07 用户裁决「不要红框」：红**形状**只允许出现在队伍标识（小标题底色/色条）上。
+-- 这条是 R1 的补洞：R1 只扫 text/fcolor，实心矩形的红描边能漏过去（用户看出的正是这个）。
+local shapeRed, shapeBad, badKey = 0, 0, nil
+for _, set in ipairs({ RANK4, WIN4, RANK8, WIN8 }) do
+  for i = 1, #set do
+    local n = set[i]
+    if n.color and isRed(n.color) then
+      shapeRed = shapeRed + 1
+      -- 白名单（三处，都是"身份色"而不是"警报色"）：
+      --   ① 队伍标识 mpRankHead*（小标题底色 + 色条）
+      --   ② 卡顶"模式色强调条" mpSettleBar1（与单机结算同一条装饰带，配色 MODE_THEME[mode].frame）
+      --   ③ 对色条 mpRankBar*（config 四色 青/橙/紫/绿 之一；橙 (245,160,60) 会被红区判据扫到，但它是橙色）
+      local k = tostring(n.key)
+      if not (k:match('^mpRankHead') or k:match('^mpRankBar') or k == 'mpSettleBar1') then
+        shapeBad = shapeBad + 1
+        badKey = k
+      end
+    end
+  end
+end
+ok(shapeBad == 0, 'R3 红**形状**只允许出现在队伍标识（mpRankHead*）上 —— 顶死行不再有红框', badKey)
+ok(#nodesWith(RANK8, 'mpRankRim') == 0,
+  'R4 对抗版式里一行描边都没有（红队描边在浅底上读作警报；开发期实为空）',
+  #nodesWith(RANK8, 'mpRankRim'))
+ok(#nodesWith(RANK4, 'mpRankRim') == 1 and not isRed(get(RANK4, 'mpRankRim1').color),
+  'R5 合作版式只给第一名一条**描金**边（与卡面同一套描金语汇，不是红框）',
+  get(RANK4, 'mpRankRim1') and get(RANK4, 'mpRankRim1').color)
 
 ----------------------------------------------------------------------------
 -- ⑧ 两种模式文案不同
