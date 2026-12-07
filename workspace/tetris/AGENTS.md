@@ -95,7 +95,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
 - **多人 UI/接线层（纯模块 + L0 断言 + 出图，仍未接 main.lua）**：
   - `view_fx.lua` 表现层特效（56 断言）+ `core_fx_run.lua` 描述贴片时间窗调度器（**72 断言**，spawn/despawn 注入式）+ `fxrun-*.png`
-  - `view_pair.lua` 对单元/名字牌/观战（**81 断言**；被托住不画常驻圈，文案 `config.COPY.mp.pair`）
+  - `view_pair.lua` 对单元/名字牌/观战/方块标签（**84 断言**；被托住不画常驻圈；标签=仅文字、放方块上方 `pieceTagAbove`，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
   - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**96 断言**，含投票屏几何/对比度回归；文案 `config.COPY.lobby` 44 键）
@@ -107,4 +107,5 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
 - 验证：`node qxqy/run-l0.mjs` → **45/45 PASS**（3.3s）；`verify-graph` 27/27。
+- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.6（当前状态 + 新会话从哪开始 + 别踩的坑）、§4.3（T12 真机验收 → T10 客户端大厅接线 → T11 对局屏接线）。
 - 未接：`lua/main.lua` **一行未改**（多人 play 屏/大厅还没接进主链路）；真实地图已注入但**真机（L3）未跑**；联机未开工。

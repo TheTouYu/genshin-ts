@@ -445,8 +445,22 @@ ok(#ph == 1 and V.get(ph, 'pcTagT') ~= nil,
   '⑤b-2 被托住**不再画常驻描边**（用户 2026-12-07 否决；halo 参数保留兼容但被忽略）', #ph)
 ok(V.get(ph, 'pcTagHalo') == nil, '⑤b-3 旧 key pcTagHalo 不再出现（不留死节点）')
 local ptNode = V.get(pt, 'pcTagT')
-ok(ptNode.bg == 0, '⑤b-4 方块小字**背景透明**（模板 stext 缺省白底会挡住背后方块；bg=0）',
-  tostring(ptNode and ptNode.bg))
+ok(ptNode.bg == 0, '⑤b-4 方块小字**背景透明**（模板 stext 缺省白底会挡住背后方块；bg=0）')
+
+-- ⑤b-5 标签放在**方块上方**且不重叠（2026-12-07 用户：不要压在方块里面、不要叠住方块）
+local boxA = { x = 120, y = 300, w = 90, h = 60 }
+local above = PR.pieceTagAbove { box = boxA, k = 1, pair = 1, tag = 'P12', key = 'pa' }
+local boxNode = { pos = { boxA.x, boxA.y }, size = { boxA.w, boxA.h } }
+local ovArea, ovRatio = V.overlap(V.get(above, 'paT'), boxNode)
+ok(#above == 1 and V.get(above, 'paT') ~= nil,
+  '⑤b-5 方块标签向上方只出一个文字节点（无白底胶囊、无描边）', #above)
+ok(ovArea == 0 and ovRatio == 0,
+  '⑤b-6 标签与方块包围盒零重叠（底边 = 盒顶 + gap）',
+  string.format('area=%.1f ratio=%.3f', ovArea, ovRatio))
+local _, tb, _, tt = V.rect(V.get(above, 'paT'))
+ok(tb >= boxA.y + boxA.h / 2 and tt <= boxA.y + boxA.h / 2 + 60,
+  '⑤b-7 标签底边在盒顶之上、且离开盒顶不超过 60px（贴着方块上方，不飘走）',
+  string.format('tagBottom=%.1f boxTop=%.1f', tb, boxA.y + boxA.h / 2))
 
 ----------------------------------------------------------------------------
 -- ⑦ 结构：层名 / role / 文字框 / lint / 无 require·print

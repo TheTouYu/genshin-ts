@@ -122,7 +122,7 @@ M.SPEC = {
 -- pieceTag 只有一行同色小字：**不画常驻光环/白底**（用户 2026-12-07：「拖住时这个圆圈好土，
 -- 不用常驻特效，给碰到的方块轻抖 + 碰撞音效就行」）。接触反馈走 view_fx.collide（闪白+轻抖）
 -- + view_fx.sfxFor('hit')，本模块不承担。)
-M.PIECE = { w = 64, font = 10 }
+M.PIECE = { w = 64, font = 10, gap = 2 }   -- gap = 标签底边与方块顶边的净距（设计单位）
 
 -- ===== 文案键名契约（语义位 → config.COPY 的点路径）=====
 M.COPY_KEY = {
@@ -644,6 +644,29 @@ M.new = function(spec)
     out[#out + 1] = label(kp .. 'T', x, y, M.PIECE.w * k, o.tag or 'P12',
       fontOf(M.PIECE.font, k), pc, M.LAYER.text, M.ROLE.pieceTag)
     return out
+  end
+
+  -- ===== ⑤b 把方块标签放在**方块上方**（2026-12-07 用户裁决）=====
+  -- 用户原话：「这两个应该仅文字，不要有这个白色背景，会挡住方块，而且不应该在方块里面，
+  -- 位置放在方块上面，不要和方块重叠了。」
+  -- ⇒ 只出 1 个文字节点（无底、无环），y 由**方块包围盒**反解：
+  --    标签底边 = 盒顶 + gap，绝不与方块重叠。
+  -- o.box = { x, y, w, h }（画布中心原点、y 向上，与 view_board 同口径）
+  -- 其余参数同 pieceTag。
+  S.pieceTagAbove = function(o)
+    o = o or {}
+    local box = o.box
+    if type(box) ~= 'table' then
+      error('view_pair.pieceTagAbove: 需要 o.box = { x, y, w, h }（方块包围盒）')
+    end
+    local k = tonumber(o.k) or 1
+    local font = fontOf(M.PIECE.font, k)
+    local tagH = math.ceil(font * 1.45 + 6)
+    local bx, by = tonumber(box.x) or 0, tonumber(box.y) or 0
+    local bh = tonumber(box.h) or 0
+    local y = by + bh / 2 + M.PIECE.gap * k + tagH / 2
+    return S.pieceTag { x = (tonumber(box.x) or 0), y = y, k = o.k, key = o.key,
+      tag = o.tag, pair = o.pair, color = o.color }
   end
 
   -- 自检：本模块产出的节点是否都带 role / 合法层名（lint 之外的一道结构断言）

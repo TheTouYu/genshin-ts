@@ -75,21 +75,15 @@ local function build()
     return (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
   end
 
-  -- §5.1：方块上的同色 P12 小字（与对单元面板同一套编码）。
-  -- 位置 = **自己那一块的最上面一行格心**（不是包围盒边沿）：两块上下相邻时（被托住），
-  -- 边沿小字会落到队友的块上；放进自己顶上那一格才既"在方块上"又不糊别人的块。
-  local function cellCenterX(cx, cols, col) return cx - (cols * PITCH) / 2 + (col + 0.5) * PITCH end
-  local function cellCenterY(row) return L.topY - (row + 0.5) * PITCH end
-  local tagW, tagH = 40 * SC, 20 * SC
-  C.pill(key('tagBg'), cellCenterX(L.ax0, bA.cols, 5), cellCenterY(16), tagW, tagH,
-    C.C(255, 255, 255, 255), 'hud')
-  C.push(PR.pieceTag { x = cellCenterX(L.ax0, bA.cols, 5), y = cellCenterY(16), k = SC,
+  -- §5.1：方块的同色 P12 小字（与对单元面板同一套编码）。
+  -- 2026-12-07 用户裁决（附图标红）：**仅文字、不要白色背景、不要压在方块里面，放在方块上方、
+  -- 不与方块重叠**。⇒ 用 view_pair.pieceTagAbove（y 由方块包围盒反解：标签底 = 盒顶 + gap）。
+  -- 不要再用 C.pill 画 tagBg（上一版的白底就是它，会挡住方块）。
+  local bxA, byA, bwA, bhA = pieceBox(L.ax0, bA.cols, 16, 4, SH.T.cells)
+  C.push(PR.pieceTagAbove { box = { x = bxA, y = byA, w = bwA, h = bhA }, k = SC,
     key = 'pcTagA', pair = 1, tag = 'P12' })
-  local _, _, sW, sH = pieceBox(L.ax0, bA.cols, 14, 4, SH.S.cells)  -- 只要包围盒尺寸（描边用）
-  C.pill(key('tagBg'), cellCenterX(L.ax0, bA.cols, 5), cellCenterY(14), tagW, tagH,
-    C.C(255, 255, 255, 255), 'hud')
-  -- 方块标签只有小字（用户 2026-12-07 否决常驻光圈；接触反馈走 collide 闪白+轻抖+音效）
-  C.push(PR.pieceTag { x = cellCenterX(L.ax0, bA.cols, 5), y = cellCenterY(14), k = SC,
+  local bxB, byB, bwB, bhB = pieceBox(L.ax0, bA.cols, 14, 4, SH.S.cells)
+  C.push(PR.pieceTagAbove { box = { x = bxB, y = byB, w = bwB, h = bhB }, k = SC,
     key = 'pcTagB', pair = 2, tag = 'P34' })
 
   -- ===== 盘下对单元行（2 对）：P12 自己（高亮圈 + 充能 32/40）/ P34（被托住 + 充能 18/40）=====
