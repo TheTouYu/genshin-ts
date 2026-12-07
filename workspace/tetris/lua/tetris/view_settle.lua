@@ -72,6 +72,14 @@
  几何照 MS.opts variant P 三档 252×64/174×52/176×44、字号 25/20/18，行位置同样按卡底反解）。
  device='mobile' 恒走胶囊（触摸屏没有键盘）。两种形态共用同一套零重叠几何与热区命名。
 
+ 多人结算增量（task-3，2026-12-07）：本文件另有入口 S.settleMP(opts)，**单机 S.settle 一字节不动**。
+   设计出处：multiplayer-rules-v1.md v7 §5.2 / §5.3 / §7 / §13 G6 G7 G13。
+   为什么另开入口：S.settle 是「单机换屏」（不透明 wash 铺满、卡居中、选项带在卡下）；多人结算是
+   「叠在对局屏上的浮层」（下面两队的盘还在），遮罩半透明、且必须压在对局屏 hud(40) 之上 ⇒ 层号与
+   遮罩口径都不同。两者只共用卡几何（M.CARD / M.Y.title / M.BARS）。
+   两套版式（交用户二选一）：layout='rank'（A 四行排行榜，含蓝/红队分段）/ 'winner'（B 胜方大字
+   + 胶囊）。常量与判据见下方 M.MP；逐条断言见 tests-lua/view_settle_mp_test.lua。
+
  契约：Lua 5.3；不 require 任何 tetris 模块（config/layers/kit 由 spec 注入）；不 print；
        不调用引擎 API；chunk 顶层只有表与函数。
  验证：cd /home/h/genshin-ts/workspace/tetris && lua5.3 tests-lua/view_settle_test.lua
@@ -125,6 +133,132 @@ M.FALLBACK_NOTE = {
   { text = '凯瑟琳记下了这一程：消行 {lines} 行。' },
   { text = '派蒙：再来一局吧，这次一定行！' },
 }
+
+-- ===== 多人结算（task-3）：同一份数据、两套版式 =====
+-- 设计出处：v7 §5.2（一对 = 一个单元）/ §5.3（顶死要显示最后落块的一对，避免背锅争议）/
+--           §7（掉线）/ §13 G6（每对独立计分）G7（顶死提示）G13（多人结算版式）。
+--
+-- 两套版式（交用户二选一）：
+--   rank   A 四行排行榜：对色条 + P12 + 两名玩家 + 分值 + 消行数；分数降序（并列按 P 编号升序），
+--         第 1 名描金；顶死那一行末尾红字「顶死」（用户口径：**只有文字允许红**，碰撞表现仍不许红）。
+--         合作 = 标题「合作结算」+ 底栏 AI 盘一行；对抗 = 蓝队/红队两段小标题（各 2 对）+ 胜方。
+--   winner B 胜方大字：50 号大字（合作「合作成功！」/ 对抗「P12 胜！」「蓝队 胜！」）+ 一行副标
+--         （胜方/总分/消行/结束原因）+ 下方小胶囊平铺各对成绩 + 顶死备注。
+--
+-- 两版式都必须有的「顶死背锅」信息（§5.3）：顶死的是哪一对 + 最后落块是谁
+-- （opts.blame 优先，其次 pair.lastPlayer）；没有顶死时写「无顶死 · 全员存活」，不编造。
+--
+-- 卡几何**复用** M.CARD / M.Y.title / M.BARS（780×400）——不另造第二张卡。
+-- 层号：遮罩与卡骨架走 panel(50)，卡内内容走 card(60)。
+--   ⚠ 遮罩**不能**用 S.settle 的 wash(10)：wash 在 hud(40) 之下，罩不住对局屏，
+--     出图会看到「结算卡浮在最上面、盘和 HUD 还亮着」。这是本模块最容易被抄错的一处。
+--   遮罩色仍取 THEME.scrim，但注入的主题 scrim 是不透明的（STYLE_D 234,246,251,255）
+--   ⇒ 显式降到 M.MP.SCRIM_ALPHA（0.84）才透得出下面的对局屏。
+
+local function MC(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
+
+-- 颜色通道（ARGB 有符号 32 位 → a/r/g/b；与 view_node.unpack 同口径）
+M.parts = function(c)
+  local v = c or 0
+  if v < 0 then v = v + 4294967296 end
+  return (v // 16777216) % 256, (v // 65536) % 256, (v // 256) % 256, v % 256
+end
+
+-- 两色混合：k=0 → c1，k=1 → c2；产物 alpha 恒 255（真机半透明不可靠，一律预混再上）
+M.blend = function(c1, c2, k)
+  k = k or 0.5
+  local _, r1, g1, b1 = M.parts(c1)
+  local _, r2, g2, b2 = M.parts(c2)
+  local function ch(a, b)
+    local v = math.floor(a + (b - a) * k + 0.5)
+    if v < 0 then return 0 elseif v > 255 then return 255 end
+    return v
+  end
+  return MC(255, ch(r1, r2), ch(g1, g2), ch(b1, b2))
+end
+
+M.MP = {
+  version = 'v1.0-mpsettle',
+  LAYOUTS = { rank = true, winner = true },
+  MAX_PAIRS = 4,                 -- 设计 §1：最多 4 对 = 8 人；超出按分数截断
+  SCRIM_ALPHA = 200,             -- 0.78：看得出下面还在一局里（单机换屏口径见 S.settle）
+  ROW_INSET = 80,                -- 行宽 = cw - 80（1600 画布 = 700）
+  BARH = 14,                     -- 对色条比行高少 14
+  TITLE = { coop = '合作结算', pvp = '对抗结算' },
+  WIN_BIG = { coop = '合作成功！' },   -- 对抗用 WIN_FMT
+  WIN_FMT = '%s 胜！',
+  REASON = { topped = '顶死结束', clear = '清屏结束', time = '时间到' },
+  REASON_DEFAULT = '结算',
+  TEAM = {
+    blue = { name = '蓝队', color = MC(255, 74, 128, 214) },
+    red = { name = '红队', color = MC(255, 214, 84, 84) },
+  },
+  DEAD_RGB = { 211, 62, 62 },    -- 顶死红字（用户允许的唯一红：文字标注）
+  DEAD_W = 90,
+  -- A 排行榜（合作）：4 行，y0 由卡内正文上界 104 往下排
+  RANK = { h = 44, gap = 6, y0 = 70,
+    font = { tag = 22, who = 15, score = 22, lines = 17, dead = 17 },
+    th = { tag = 36, who = 30, score = 36, lines = 30, dead = 30 } },
+  -- A 排行榜（对抗）：两个队伍小标题 + 每队 2 行（行高压到 32 才塞得下）
+  PVP = { headH = 26, headY = { 88, -9 }, rowH = 32, rowY = { { 57, 23 }, { -41, -75 } },
+    font = { tag = 18, who = 13, score = 18, lines = 15, dead = 15, head = 14 },
+    th = { tag = 32, who = 26, score = 32, lines = 26, dead = 26, head = 26 } },
+  -- 行内分栏（x 为行内坐标，行以 0 为心；行宽 700 ⇒ ±350）
+  COL = { bar = -338, tag = -290, who = -186, score = 55, lines = 190, dead = 300 },
+  COLW = { bar = 8, tag = 90, who = 190, score = 150, lines = 110, dead = 90 },
+  -- B 胜方大字
+  WIN = { bigY = 58, bigFont = 50, bigH = 88, subY = 6, subFont = 18, subH = 34,
+    pillY = -50, pillW = 166, pillH = 34, pillGap = 12, pillFont = 16, pillTextH = 30,
+    deadY = -81, deadH = 24, deadFont = 13 },
+  EYEBROW_H = 40,                -- B 的小标题（22 号）框高
+  -- 底栏两行：A 的补充行在 -130、背锅行在 -168；B 反过来（大字更靠下）
+  FOOT = { rankInfoY = -130, rankBlameY = -168, winBlameY = -132, winInfoY = -172,
+    bandH = 30, th = 30, font = 17 },
+}
+
+-- 分数降序；并列按 P 编号升序（P12 < P34）；再并列按输入顺序（稳定，不依赖 table.sort 的稳定性）。
+-- 返回**新表**，不改输入数组——出图场景与测试都拿原表做对照。
+M.sortPairs = function(list)
+  local items = {}
+  for i = 1, #(list or {}) do items[#items + 1] = { p = list[i], i = i } end
+  table.sort(items, function(a, b)
+    local sa = tonumber(a.p.score) or 0
+    local sb = tonumber(b.p.score) or 0
+    if sa ~= sb then return sa > sb end
+    local ta, tb = tostring(a.p.tag or ''), tostring(b.p.tag or '')
+    if ta ~= tb then return ta < tb end
+    return a.i < b.i
+  end)
+  local out = {}
+  for i = 1, #items do out[i] = items[i].p end
+  return out
+end
+
+-- 版式签名：把节点 key 归到「结构前缀」，用来断言 A/B 两版式的**节点集合**不同（不是文案不同）。
+-- 匹配规则：命中最长的声明前缀；都不命中时去掉尾部序号（mpFoo3 → mpFoo）。
+M.SIG_KEYS = {
+  'mpSettleScrim', 'mpSettleBorder', 'mpSettleCard', 'mpSettleBar',
+  'mpRankTitle', 'mpRankRim', 'mpRankRow', 'mpRankBar', 'mpRankTag', 'mpRankWho',
+  'mpRankScore', 'mpRankLines', 'mpRankHeadBand', 'mpRankHeadBar', 'mpRankHead',
+  'mpWinTitle', 'mpWinBig', 'mpWinSub', 'mpWinCap', 'mpWinTag',
+  'mpDead', 'mpInfoBand', 'mpInfo', 'mpBlame',
+}
+
+M.signature = function(nodes)
+  local seen, list = {}, {}
+  for i = 1, #(nodes or {}) do
+    local k = tostring(nodes[i].key or '')
+    local hit
+    for j = 1, #M.SIG_KEYS do
+      local pre = M.SIG_KEYS[j]
+      if k:sub(1, #pre) == pre and (hit == nil or #pre > #hit) then hit = pre end
+    end
+    if hit == nil then hit = (k:gsub('%d+$', '')) end
+    if not seen[hit] then seen[hit] = true list[#list + 1] = hit end
+  end
+  table.sort(list)
+  return list
+end
 
 M.new = function(spec)
   spec = spec or {}
@@ -471,6 +605,292 @@ M.new = function(spec)
       n.pos[2] = (n.pos[2] or 0) + rowY
       add(n)
     end
+
+    return out
+  end
+
+  -- ===== 多人结算（task-3）：opts → node 数组（两套版式共用一张卡）=====
+  -- opts = { layout='rank'|'winner', mode='coop'|'pvp', pairs={…}, winner={tag,team},
+  --          reason='topped'|'clear'|'time', ai={score,lines,level}, blame={tag,player,note},
+  --          canvas={W,H}, cardH=, alpha=0..255 }
+  -- pairs 每项 = { tag='P12', color=对色, players={'P1','P2'}, score=320, lines=9, level=2,
+  --               toppedOut=false, online=true, team='blue'|'red', lastPlayer='P4' }
+  -- 返回 node 数组（与 S.settle 同契约：纯描述，不建控件）。
+  S.settleMP = function(opts)
+    opts = opts or {}
+    local layout = opts.layout or 'rank'
+    if not M.MP.LAYOUTS[layout] then
+      error("view_settle.settleMP: opts.layout 只认 'rank' / 'winner'，收到 " .. tostring(layout))
+    end
+    local mode = opts.mode or 'coop'
+    if mode ~= 'coop' and mode ~= 'pvp' then
+      error("view_settle.settleMP: opts.mode 只认 'coop' / 'pvp'，收到 " .. tostring(mode))
+    end
+    local src = opts.pairs
+    if type(src) ~= 'table' or #src < 1 then
+      error('view_settle.settleMP: 需要 opts.pairs（至少一对）')
+    end
+
+    local canvas = opts.canvas or { 1600, 900 }
+    local W, H = canvas[1] or 1600, canvas[2] or 900
+    local cw = math.min(W - M.CARD.PADX, M.CARD.W)      -- 与 S.settle 同一套卡宽
+    local ch = opts.cardH or M.CARD.H
+    local cdy = (ch - M.CARD.H) / 2
+    local txtW = cw - M.TXT_INSET
+    local rowW = cw - M.MP.ROW_INSET
+    local a = opts.alpha or 255
+    a = math.max(0, math.min(255, math.floor(a)))
+    local function dk(k) return math.floor(a * k) end
+
+    local wash = THEME.scrim or THEME.wall
+    local cardBg = opaque(wash, THEME.panel)
+    local ruleGold = opaque(wash, THEME.gold)
+    local goldDeep = opaque(wash, THEME.goldDeep or THEME.gold)
+    local inkC = THEME.textMain
+    local subC = THEME.textSub or THEME.textMain
+    local dimC = THEME.textDim or THEME.textSub or THEME.textMain
+    local mt = MODE_THEME[mode] or {}
+    local frame = mt.frame or THEME.gold
+    local DEAD = K.C(255, M.MP.DEAD_RGB[1], M.MP.DEAD_RGB[2], M.MP.DEAD_RGB[3])
+
+    local out = {}
+    local function add(n) out[#out + 1] = n return n end
+    local function rect(key, x, y, w, h, color, layer)
+      return add { key = key, name = key, tpl = 'cell', layer = layer or 'card',
+        pos = { x, y }, size = { w, h }, color = color }
+    end
+    local function txt(key, s, x, y, w, h, font, color, layer)
+      return add(K.text { key = key, name = key, x = x, y = y, w = w, h = h,
+        text = s, font = font, color = color, layer = layer or 'card' })
+    end
+
+    -- ===== 数据：排序 → 截到 4 对 =====
+    local sorted = M.sortPairs(src)
+    local nShow = math.min(#sorted, M.MP.MAX_PAIRS)
+    local shown = {}
+    for i = 1, nShow do shown[i] = sorted[i] end
+
+    local function ptag(p) return tostring(p.tag or 'P??') end
+    local function pwho(p)
+      local ps = p.players
+      if type(ps) ~= 'table' then return '' end
+      local list = {}
+      for i = 1, #ps do list[#list + 1] = tostring(ps[i]) end
+      return table.concat(list, ' · ')
+    end
+    local function pcol(p) return opaque(wash, p.color or THEME.tick or goldDeep) end
+    local function ptagInk(p) return M.blend(pcol(p), inkC, 0.35) end
+    local function pscore(p) return tostring(tonumber(p.score) or 0) end
+    local function plines(p) return tostring(tonumber(p.lines) or 0) end
+    local function poff(p) return (p.online == false) and '（离线）' or '' end
+    -- 胶囊里的字色：亮对色（青/橙/绿）用墨字、暗对色（紫/蓝）用白字——白字压浅青会读不清
+    local function pluma(c)
+      local _, r, g, b = M.parts(c)
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    end
+    local function pillInk(p) return (pluma(pcol(p)) > 150) and inkC or K.C(255, 255, 255, 255) end
+
+    -- 队伍：pvp 用 pair.team；缺省按顺序对半分（服务端该下发 team，这只是出图兜底）
+    local function teamOf(p, idx)
+      if p.team and M.MP.TEAM[p.team] then return p.team end
+      if mode ~= 'pvp' then return nil end
+      return (idx <= math.ceil(nShow / 2)) and 'blue' or 'red'
+    end
+    local teamScore = { blue = 0, red = 0 }
+    local totalScore, totalLines = 0, 0
+    for i = 1, nShow do
+      local p = shown[i]
+      totalScore = totalScore + (tonumber(p.score) or 0)
+      totalLines = totalLines + (tonumber(p.lines) or 0)
+      local t = teamOf(p, i)
+      if t then teamScore[t] = teamScore[t] + (tonumber(p.score) or 0) end
+    end
+
+    -- ===== 胜方 / 结束原因 =====
+    local win = (type(opts.winner) == 'table') and opts.winner or {}
+    local winTeam = (win.team and M.MP.TEAM[win.team]) and win.team or nil
+    if mode == 'pvp' and not winTeam then
+      if teamScore.blue > teamScore.red then winTeam = 'blue'
+      elseif teamScore.red > teamScore.blue then winTeam = 'red' end
+    end
+    local winName
+    if win.tag ~= nil then
+      winName = tostring(win.tag)
+    elseif mode == 'pvp' and winTeam then
+      winName = M.MP.TEAM[winTeam].name
+    end
+    local reasonText = M.MP.REASON[opts.reason or ''] or M.MP.REASON_DEFAULT
+
+    -- ===== 顶死背锅（§5.3）：哪一对顶死 + 最后落块是谁 =====
+    local blame = (type(opts.blame) == 'table' and opts.blame.tag ~= nil) and opts.blame or nil
+    if not blame then
+      for i = 1, nShow do
+        local p = shown[i]
+        if p.toppedOut then
+          blame = { tag = ptag(p), player = p.lastPlayer }
+          break
+        end
+      end
+    end
+    local blameText
+    if blame then
+      local who = blame.player and tostring(blame.player) or nil
+      blameText = '顶死：' .. tostring(blame.tag) .. ' —— '
+        .. (who and ('最后一手由 ' .. who .. ' 落下') or '最后一手未记录')
+      if blame.note ~= nil then blameText = blameText .. '（' .. tostring(blame.note) .. '）' end
+    else
+      blameText = '无顶死 · 全员存活'
+    end
+
+    -- ===== ① 遮罩（panel：必须压在对局屏 hud 之上；wash 只有 10 罩不住）=====
+    local _, scr, scg, scb = M.parts(wash)
+    add { key = 'mpSettleScrim', name = 'mpSettleScrim', role = M.ROLE.scrim, layer = 'panel',
+      tpl = 'cell', pos = { 0, 0 }, size = { W + 60, H + 60 },
+      color = K.C(M.MP.SCRIM_ALPHA, scr, scg, scb) }
+
+    -- ===== ② 卡骨架（与 S.settle 同一套几何：780×400 + 三条装饰带）=====
+    add { key = 'mpSettleBorder', name = 'mpSettleBorder', role = M.ROLE.shell, layer = 'panel',
+      tpl = 'cell', pos = { 0, 0 }, size = { cw + 8, ch + 8 },
+      color = opaque(wash, THEME.bezel) }
+    add { key = 'mpSettleCard', name = 'mpSettleCard', role = M.ROLE.card, layer = 'panel',
+      tpl = 'cell', pos = { 0, 0 }, size = { cw, ch }, color = cardBg }
+    for i = 1, #M.BARS do
+      local b = M.BARS[i]
+      local col = (b.color == 'frame') and frame or THEME.gold
+      local by = (i == 1) and (ch / 2 - 3) or (b.y + cdy)
+      rect('mpSettleBar' .. i, 0, by, cw - b.inset, b.h, opaque(wash, col), 'panel')
+    end
+
+    -- ===== ③ 版式 =====
+    local RANK, PVP, COL, COLW, W2 = M.MP.RANK, M.MP.PVP, M.MP.COL, M.MP.COLW, M.MP.WIN
+
+    -- 一行（对色条 + P12 + 两名玩家 + 分值 + 消行 + 顶死标注）；emph = { rim=, bg= }
+    local function rankRow(idx, p, y, hh, fonts, ths, emph)
+      local yc = y + cdy
+      if emph then rect('mpRankRim' .. idx, 0, yc, rowW + 8, hh + 8, emph.rim) end
+      rect('mpRankRow' .. idx, 0, yc, rowW, hh, emph and emph.bg or cardBg)
+      rect('mpRankBar' .. idx, COL.bar, yc, COLW.bar, hh - M.MP.BARH, pcol(p))
+      local tagInk = (p.online == false) and dimC or ptagInk(p)
+      txt('mpRankTag' .. idx, ptag(p), COL.tag, yc, COLW.tag, ths.tag, fonts.tag, tagInk)
+      txt('mpRankWho' .. idx, pwho(p) .. poff(p), COL.who, yc, COLW.who, ths.who,
+        fonts.who, dimC)
+      txt('mpRankScore' .. idx, pscore(p) .. ' 分', COL.score, yc, COLW.score, ths.score,
+        fonts.score, inkC)
+      txt('mpRankLines' .. idx, plines(p) .. ' 行', COL.lines, yc, COLW.lines, ths.lines,
+        fonts.lines, subC)
+      if p.toppedOut then
+        txt('mpDead' .. idx, '顶死', COL.dead, yc, COLW.dead, ths.dead, fonts.dead, DEAD)
+      end
+    end
+
+    if layout == 'rank' then
+      -- 标题（A 用 44 号大字，落在 M.Y.title 槽 = 与单机结算同一条基线）
+      txt('mpRankTitle', M.MP.TITLE[mode], 0, M.Y.title + cdy, txtW, M.H.title, M.FONT.title,
+        K.C(dk(1), 185, 138, 60))
+      if mode == 'coop' then
+        -- 行组在正文区（两条金线之间）垂直居中：4 对时 y0=75（几乎贴顶，仍是排行榜），
+        -- 2 对时 y0=25（居中，不留"卡中间空一大块"）。y0 有常量兜底，改动先看 RANK.y0。
+        local bodyTop, bodyBottom = M.BARS[2].y, M.BARS[3].y
+        local groupH = nShow * RANK.h + math.max(0, nShow - 1) * RANK.gap
+        local y0 = (bodyTop + bodyBottom) / 2 + (groupH - RANK.h) / 2
+        if nShow >= M.MP.MAX_PAIRS then y0 = RANK.y0 end
+        for i = 1, nShow do
+          local y = y0 - (i - 1) * (RANK.h + RANK.gap)
+          local emph = (i == 1)
+            and { rim = ruleGold, bg = M.blend(THEME.gold, THEME.card, 0.70) } or nil
+          rankRow(i, shown[i], y, RANK.h, RANK.font, RANK.th, emph)
+        end
+      else
+        -- 对抗：蓝队 / 红队两段（每队最多 2 对），段内同样按分数降序
+        local secs = {
+          { key = 'blue', list = {}, headY = PVP.headY[1], rows = PVP.rowY[1] },
+          { key = 'red', list = {}, headY = PVP.headY[2], rows = PVP.rowY[2] },
+        }
+        for i = 1, nShow do
+          local t = teamOf(shown[i], i)
+          local sec = (t == 'red') and secs[2] or secs[1]
+          sec.list[#sec.list + 1] = shown[i]
+        end
+        local idx = 0
+        for s = 1, #secs do
+          local sec = secs[s]
+          local TEAM = M.MP.TEAM[sec.key]
+          local tc = TEAM.color
+          local head = TEAM.name .. ((winTeam == sec.key) and ' · 胜' or '')
+            .. ' · 总分 ' .. teamScore[sec.key]
+          rect('mpRankHeadBand' .. s, 0, sec.headY + cdy, rowW, PVP.headH,
+            M.blend(tc, THEME.card, 0.82))
+          rect('mpRankHeadBar' .. s, COL.bar, sec.headY + cdy, COLW.bar, PVP.headH - 8,
+            opaque(wash, tc))
+          txt('mpRankHead' .. s, head, 0, sec.headY + cdy, rowW - 30, PVP.th.head,
+            PVP.font.head, M.blend(tc, inkC, 0.45))
+          for i = 1, #sec.list do
+            idx = idx + 1
+            local ry = sec.rows[i]
+            if not ry then ry = sec.rows[#sec.rows] - (i - #sec.rows) * (PVP.rowH + 4) end
+            local emph = (i == 1) and { rim = opaque(wash, tc), bg = M.blend(tc, THEME.card, 0.86) }
+              or nil
+            rankRow(idx, sec.list[i], ry, PVP.rowH, PVP.font, PVP.th, emph)
+          end
+        end
+      end
+    else
+      -- B：胜方大字 + 一行副标 + 小胶囊平铺 + 顶死标注
+      txt('mpWinTitle', M.MP.TITLE[mode], 0, M.Y.title + cdy, txtW, M.MP.EYEBROW_H, 22,
+        K.C(dk(1), 185, 138, 60))
+      local bigText, bigColor
+      if mode == 'coop' then
+        bigText, bigColor = M.MP.WIN_BIG.coop, goldDeep
+      else
+        bigText = winName and string.format(M.MP.WIN_FMT, winName) or '平局'
+        bigColor = winTeam and opaque(wash, M.MP.TEAM[winTeam].color) or goldDeep
+      end
+      local subText
+      if mode == 'coop' then
+        subText = (winName and (winName .. ' 胜 · ') or '') .. '总分 ' .. totalScore
+          .. ' · 消行 ' .. totalLines .. ' · ' .. reasonText
+      else
+        subText = (winName and (winName .. ' 胜') or '平局') .. ' · 总分 '
+          .. teamScore.blue .. ' : ' .. teamScore.red .. ' · ' .. reasonText
+      end
+      txt('mpWinBig', bigText, 0, W2.bigY + cdy, txtW, W2.bigH, W2.bigFont, bigColor)
+      txt('mpWinSub', subText, 0, W2.subY + cdy, txtW, W2.subH, W2.subFont, subC)
+      for i = 1, nShow do
+        local p = shown[i]
+        local x = (i - (nShow + 1) / 2) * (W2.pillW + W2.pillGap)
+        local pill = K.pill { key = 'mpWinCap' .. i, x = x, y = W2.pillY + cdy,
+          w = W2.pillW, h = W2.pillH, color = pcol(p), layer = 'card', capShape = 'circle' }
+        for j = 1, #pill do add(pill[j]) end
+        txt('mpWinTag' .. i, ptag(p) .. ' ' .. pscore(p), x, W2.pillY + cdy,
+          W2.pillW - 10, W2.pillTextH, W2.pillFont, pillInk(p))
+        if p.toppedOut then
+          txt('mpDead' .. i, '顶死', x, W2.deadY + cdy, M.MP.DEAD_W, W2.deadH, W2.deadFont, DEAD)
+        end
+      end
+    end
+
+    -- ===== ④ 底栏：模式补充行 + 顶死背锅行（两版式都有，位置按版式错开）=====
+    local infoY = (layout == 'rank') and M.MP.FOOT.rankInfoY or M.MP.FOOT.winInfoY
+    local blameY = (layout == 'rank') and M.MP.FOOT.rankBlameY or M.MP.FOOT.winBlameY
+    local infoText, bandCol
+    if mode == 'coop' then
+      local ai = (type(opts.ai) == 'table') and opts.ai or {}
+      infoText = 'AI 盘 · 得分 ' .. tostring(ai.score or 0) .. ' · 消行 '
+        .. tostring(ai.lines or 0) .. ' · 等级 ' .. tostring(ai.level or 1)
+      bandCol = M.blend(THEME.gold, THEME.card, 0.62)
+    else
+      if layout == 'rank' then
+        infoText = (winName and (winName .. ' 胜 · ') or '') .. '总分 '
+          .. teamScore.blue .. ' : ' .. teamScore.red
+      else
+        infoText = '蓝队 总分 ' .. teamScore.blue .. ' · 红队 总分 ' .. teamScore.red
+      end
+      bandCol = winTeam and M.blend(M.MP.TEAM[winTeam].color, THEME.card, 0.82)
+        or M.blend(THEME.gold, THEME.card, 0.62)
+    end
+    rect('mpInfoBand', 0, infoY + cdy, rowW, M.MP.FOOT.bandH, bandCol)
+    txt('mpInfo', infoText, 0, infoY + cdy, rowW - 20, M.MP.FOOT.th, M.MP.FOOT.font, inkC)
+    txt('mpBlame', blameText, 0, blameY + cdy, txtW, M.MP.FOOT.th, M.MP.FOOT.font, subC)
 
     return out
   end
