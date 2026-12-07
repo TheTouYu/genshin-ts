@@ -95,8 +95,8 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
 - **本轮（12-07）四张卡全部落地为「纯模块 + L0 断言 + 出图」（仍未接 main.lua）**：
   - task-1 表现层特效：`lua/tetris/view_fx.lua`（56 断言）+ `docs/shots/t2-mp/fx-*.png`
-  - task-2 对单元/名字牌/观战：`lua/tetris/view_pair.lua`（79 断言）+ `pair-names / spectator.png`
-  - task-3 多人结算双版式：`view_settle.lua` 的 `S.settleMP`（69 断言）+ `settle-*.png`
+  - task-2 对单元/名字牌/观战：`lua/tetris/view_pair.lua`（80 断言，文案已迁 `config.COPY.mp`）+ `pair-names / spectator.png`
+  - task-3 多人结算双版式：`view_settle.lua` 的 `S.settleMP`（74 断言）+ `settle-*.png`
   - task-4 服务端数据契约：`lua/tetris/core_seatwire.lua`（35 断言）+ `docs/multiplayer-server-data.md`
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**，不再复制 4071 行 mp_final。
 - 验证：`node qxqy/run-l0.mjs` → **43/43 PASS**（3.4s）。

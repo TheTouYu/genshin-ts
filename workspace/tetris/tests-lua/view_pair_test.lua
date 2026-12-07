@@ -219,7 +219,17 @@ ok(nKeys == nTexts and #missing == 0,
   '③-5 M.COPY_KEY 的每条点路径在 M.TEXT 里都有且只有一条缺省（契约不漂）',
   nKeys .. '/' .. nTexts .. ' missing=' .. table.concat(missing, ','))
 
--- ③-6 把 mp.pair 段补进**真的 config.COPY**（Lead 迁移 config.lua 后就是这个状态）：
+-- ③-5b 迁移落地（用户 2026-12-07 裁决 A「文案要走单一来源」）：真的 config.COPY.mp.pair
+--      必须把 17 条键全覆盖 —— 少一条就会在运行期静默回落到模块缺省（两份文案重新分叉）。
+local notInCfg = {}
+for _, path in pairs(keyLeaves) do
+  if PAIR.resolve(CFG.COPY, path) == nil then notInCfg[#notInCfg + 1] = path end
+end
+ok(#notInCfg == 0,
+  '③-5b config.COPY.mp.pair 已覆盖全部 17 条键（用户裁决 A：文案单一来源，模块零改动即切换）',
+  table.concat(notInCfg, ','))
+
+-- ③-6 把 mp.pair 段换成探针文案（保存/还原真的那段）：
 --      输出逐字换成它 ⇒ 证明文案确实来自 config.COPY，而不是模块自己那套
 local promised = CFG.COPY.mp
 CFG.COPY.mp = { pair = {

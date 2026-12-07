@@ -697,6 +697,27 @@ local COPY = {
     back = { id = 'H3', text = '旅行者归位！', color = D_LEAF, kind = '提示',
       anim = '静态 0.8s→落回常驻键位提示', cond = '接管中按任一游戏键（takeover back）', live = true },
   },
+  -- ⑦.5 多人对局：对单元 / 名字牌 / 观战（2026-12-07 用户裁决「文案要走单一来源」后搬进来）
+  -- 形态说明：本段是**键值词典**（不是上面那种 id/text/kind 旁白行），因为它是 UI 词汇表，
+  -- 由 view_pair.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
+  -- 判据：tests-lua/view_pair_test.lua 会逐条断言「config.COPY 里有这 17 个键」，
+  -- 少一个就报红 —— 这样"改文案"只改这里一处，模块零改动。
+  -- 短形（status.*）用于盘下 40px 宽的对单元；全称（badge.*）挂在名字牌徽章上（设计 v7 §5.2/§5.3）。
+  mp = {
+    pair = {
+      tagFmt = 'P%d%d',
+      line = { rot = '★ %d号 · %s · 旋转手', act = '▲ %d号 · %s · 行动手' },
+      cdFmt = '%.0f',
+      status = {
+        charge = '充能中', ready = '可释放', take = '释放中',
+        wait = '等待', held = '托住', allctl = '全控', offline = '离线',
+      },
+      badge = {
+        wait = '等待出块', held = '等队友让位', allctl = '全控中', offline = '已离线',
+      },
+      spectate = { fmt = '观战中 · %d 人', hint = '观战中 · 只能看，不能操作（1/2/3 发快捷文案）' },
+    },
+  },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。
   pending = {
