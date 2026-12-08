@@ -206,6 +206,9 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 
 ### 1.8 2026-12-08 多人实测（PC + 移动端）：仍是单人界面 —— 客户端「读变量」通道不通
 
+> ⚠ **本条判定已被 §1.9 推翻（2026-12-08 18:xx 复核）**：不是「读通道不通」，而是那 4 个变量在真实地图上
+> **没有声明**。补声明后客户端读取正常。保留原文只作复盘，**不要按本条去改架构**。
+
 **现象**：两人联机（本机 PC + 移动端），两台都仍是单人界面，大厅没弹。PC 日志：
 `Beyond_Debug_Log/2026-12-08_15-38-54_3652_110170759.gia`（1.5MB / 75s）。
 
@@ -238,13 +241,42 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 
 ---
 
+### 1.9 2026-12-08 第三轮：T10b 通过 —— 变量通道可用，根因是「变量没声明」
+
+**一句话**：补上 4 个玩家变量后，T10b 全链路通过；`GetGlobalCustomVariableValue(PlayerSelf, …)` **没有坏**，
+v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，被当成了 nil）。推送负载的架构改动**不需要**。
+六个数字：v6.42 的旧结论作废。
+
+| 步骤 | 证据 |
+|---|---|
+| 通道诊断（v6.69） | `2026-12-08_17-16-00_3656`：`lobby push handler=ok`；`lobby push v=1 stage=1` **97 条 / 96 s**，与 f22 `lobby-tick` 97 条 **1:1** ⇒ 推送通道可用（留作备选） |
+| 变量补声明 | 真实地图写 **10 处**：玩家模板 `1086324737` 的 `4.1.8.11.1` + 9 个玩家实体 `1086324737..1086324745` 的 `5.1.7.11.1`，各补 4 个 int；全量扫描 count **10 → 50**（每个变量名 10 份） |
+| 单机复核（v6.70） | `2026-12-08_18-11-39_3657`：`a=81793025` 解包 = stage1 / players1 / left14 / ver1，逐拍递减；`raw=1`（座位号直读） |
+| 双人验收（v6.70） | `2026-12-08_18-16-55_3658`：**`lobby open stage=1 players=2 seat=5` @5 s**；ACK `lobby send kind=9` ×3 + f22 `lobby-ack` ×3；`lobby->seat` @18 s；0 rejected / 0 close |
+
+**结论（写进知识）**
+
+1. **变量路可用**：客户端能读服务端每拍写进玩家实体的变量；之前失败的唯一原因是**声明缺失**。
+2. `PlayerSelf` = 玩家实体变量（成立）；`AvatarSelf`（角色自身）**未测**。
+3. 推送通道也可用（1 Hz，`tetris_lobby_push(version, stage)`）——留作辅助/备选，不必为它改信号与图。
+4. 两条工具事实：`assets:custom-variables --config`（target=player）**实例同步恒 0 命中**（`synchronizedInstances=0`），
+   必须逐实体 `--entity <id> --vars ...` 写；该命令**不同步 Temp**，写完要靠 deploy（temp-sync）或手工拷 Save→Temp。
+
+**遗留（下一会话第一件事）**：大厅已能自动弹出，但**交互层没做**——无热区/点击、无 hover/press 三态、
+无键盘选中高亮；移动端浮层期间 pad 被隐藏 ⇒ 手机点不了也按不了 = 卡死。任务卡见 §4.3 **T10c**。
+
+**版本现状**：地图里跑的是 **v6.70**（含两条诊断 print，已验收）；仓库已清到 **v6.71**（print 已删，未再部署）；
+下次部署会把 v6.70 的 print 覆盖掉。
+
+---
+
 ## 2 状态快照（机器可读）
 
 
 ```json
 {
-  "stage": "t10-wired-but-device-variable-read-dead; lobby-never-opens; next=5min-channel-diagnosis-then-signal-payload",
-  "round": "2026-12-08 多人实测失败：PC+移动端仍是单人界面；日志证明客户端读 3 个 int 全 nil（0 ACK / 0 rejected）⇒ 下一步先诊断通道",
+  "stage": "t10b-accepted: lobby auto-opens for 2 players on real device; variable channel works after adding 10 declarations; next=T10c lobby interaction (click/three-state/selection)",
+  "round": "2026-12-08 T10b 通过：补变量声明后双人局大厅自动弹出（ACK×3、lobby->seat@18s）；读通道并非不通，v6.42 旧结论作废；新缺口=大厅无点击/三态/选中态，移动端无法操作",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -271,24 +303,23 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "shots_reproduced": "五个 shot 脚本可复跑；fits=false 全 0；fxrun 结束帧与 baseline 逐像素相同；lobby/pair 两跑 sha 一致",
     "server_graph_verify": "verify-graph 27/27；真实地图回读 _GSTS_lobby 433 节点 / 16 变量；旧 _GSTS_graph 124 节点未动",
     "real_map_signals": "tetris_lobby_action 1610612770-73 / tetris_lobby_push 1610612774-77（共 6 条）",
-    "real_map_vars": "玩家模板 1086324737：tetris_seat + tetris_lobby_state/seats/seats_hi/me",
+    "real_map_vars": "tetris_seat + 4×tetris_lobby_*（state/seats/seats_hi/me）：玩家模板 1086324737 的 4.1.8.11.1 + 9 个玩家实体 1086324737..1086324745 的 5.1.7.11.1，各 10 份，全量扫描 count=50",
     "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
     "l1_full": "95/95 PASS（2026-12-07，修完 19 条既有红灯；唯一实现改动 = config.READY_KEYS.coop.p1）",
     "lobby_client_wiring": "scr_lobby 41 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
-    "mp_device_test_20261208": "2026-12-08 15:38 日志：f23 v6.68 lobby assembled；f22 lobby-boot@3s + 74 tick + vote-timeout→seat×2；客户端 0 ACK / 0 open / 0 rejected ⇒ GetGlobalCustomVariableValue(PlayerSelf) 三个 int 全 nil；玩家第 18s 手动进 ai-battle（第二因）",
+    "mp_device_test_20261208": "2026-12-08 15:38 日志：f23 v6.68 lobby assembled；f22 lobby-boot@3s + 74 tick + vote-timeout→seat×2；客户端 0 ACK / 0 open / 0 rejected；当时归因「读通道 nil」——实为 4 个变量未声明（2026-12-08 18:xx 复核，见 1.9）",
+    "mp_device_test_20261208_t10b": "17:16 日志：push 97 条/96s 与 lobby-tick 1:1；18:11 单机：a=81793025 解包 stage1/players1/left14/raw==1；18:16 双人：lobby open stage=1 players=2@5s、ACK×3、lobby-ack×3、lobby->seat@18s、0 rejected",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
     "real_device_L3": false
   },
   "next": [
-    "⓪ 5 分钟诊断（下一步）：加 2 条 print（read 三元组 + tetris_lobby_push 到达），部署单机跑 10s",
-    "① 若 push 有 / read nil ⇒ 改信号负载 (sint, seatLo, seatHi)：signals update + graph 改 + 重新注入（破坏性，需用户确认）",
-    "② 若 push 也没有 ⇒ 作用域最小差分（Level / PlayerN，一个变量 + 一条 print）",
-    "③ 通道打通后：两人实测（进图**先别按键**）→ 主机 f22 看 lobby-vote / lobby-claim / lobby-ready-on",
-    "④ T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
-    "⑤ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
-    "⑥ T3 联机最小闭环 + L3 时序/负载"
+    "⓪ T10c 大厅交互层（§4.3）：点击热区 + hover/press 三态 + 键盘选中态 + 「随机分配」按钮；双端可操作是验收门槛",
+    "① T13 增补（用户 2026-12-08 定）：VOTE 窗口 15s→20s；超过 20s 才加载进来的设备不参与投票；同步改 config.COPY.lobby.vote.hint",
+    "② T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
+    "③ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
+    "④ T3 联机最小闭环 + L3 时序/负载"
   ],
   "decisions_20261207": [
     "文案单一来源：config.COPY.mp.pair 17 / mp.settle 3 / lobby 44，测试锁覆盖",
@@ -307,7 +338,8 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "【第六波】PLAY 先接现有 coop/pvp 本地对局（占位，日志明标）；真联机对局留 T11/T3"
   ],
   "open_questions": [
-    "读变量通道：PlayerSelf 作用域在真机返回 nil（2026-12-08 已证）；tetris_lobby_push 是否到达客户端待诊断",
+    "大厅交互层缺整层（点击/三态/选中态）；移动端浮层期间 pad 被隐藏 ⇒ 无任何输入手段（T10c）",
+    "VOTE 20s 与「晚加载不参与投票」的判定口径待在图里落地（T13）；当前图仍是 15s 且按动态人数判 allVoted",
     "移动端是否与 PC 加载同一份关卡脚本（本次只有 PC 端日志，移动端取证不可得）",
     "大厅图 v1 三处偏差（逻辑号=引擎序号 / 不写 assign / 客户端随机挑槽）待真机确认",
     "服务端图 v1 缺口：ACK 重推 / 服务端一人一槽 / 房主判定 / 掉线腾槽（D3：先补 2、3）",
@@ -431,18 +463,38 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 - **待补：多人（两个客户端）**——本机只能取 PC 端日志（千星限制），服务端图 print 只在**主机**日志里；
   客机只能靠画面/口述，验收按「主机日志 + 客机画面」两条证据写，不要假装有全客户端日志。
 
-**T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）⚠ **2026-12-08 真机验证失败：读变量通道 nil，大厅不弹（见 §1.8）**
+**T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）→ ✅ **2026-12-08 真机验收通过（见 §1.9；T10b 补了变量声明）**
 - `scr_lobby.lua` + `main.lua` 接线：读 3 个 int → `sameFrame` → `decode` → `view_lobby.model/screen`；动作发
   `tetris_lobby_action`（kind/arg/seat）；PLAY 切对局屏。
 - 验收：L0 `scr_lobby_test` **41 断言**；L1 `96-lobby-vote-to-play` **11/11**（VOTE→SEAT→READY→COUNT→PLAY）；L2 四张接线图。
 - 边界：PLAY 起的是**本地占位对局**（真联机在 T11/T3）；回主页在 ≥2 人时由自动开屏回到大厅。
 - 待真机：多人两客户端实测（只能取主机日志）。
 
-**T10b · 通道诊断 → 让大厅真机弹出来**（2026-12-08 实测后新增，**下一会话第一件事**）
-- 第 0 步（5 分钟，单机可测）：加 `lobby probe read a/b/c` 与 `tetris_lobby_push` 到达 print，部署跑 10s。
-- 分支：push 有 ⇒ 信号负载改 (sint, seatLo, seatHi)（信号更新 + graph 改 + 注入，需确认）；
-  push 无 ⇒ 作用域最小差分（Level / PlayerN）。
-- 判据：两人进关**先别按键**，3–5s 内两边弹大厅；主机 f22 见 `lobby-vote/claim/ready-on`。
+**T10b · 通道诊断 → 让大厅真机弹出来** ✅ 2026-12-08 完成（见 §1.9）
+- 诊断：推送可用（97 条/96 s，与 lobby-tick 1:1）；三个变量读 nil 的唯一原因是**没声明**。
+- 修复：真实地图补 10 处声明（模板 + 9 个玩家实体，count 10→50），客户端**零改动**。
+- 验收：双人局 `lobby open stage=1 players=2`@5 s、ACK×3、`lobby->seat`@18 s、0 rejected / 0 close。
+- 结论修订：v6.42「PlayerSelf 读 nil」作废；**推送负载改动不做**（变量通道已够用）。
+
+**T10c · 大厅交互层（点击 + 三态 + 选中态 + 随机分配）**（**下一会话第一件事**）
+- 现状（2026-12-08 真机确认）：屏能弹、状态能更新，但**整层交互没做**——
+  `view_lobby` 只出颜色/文字（零 hit 控件）；`main.lua` 只把大厅接进键盘/手柄动作分发
+  （`FN.LOBBY.S.onAction`，main.lua:7004 附近）；`scr_lobby` 的 `sel` **没传给 view** ⇒ PC 按 ←→ 屏幕无高亮；
+  浮层期间 `UI4.padVisible(false)` 隐藏 pad ⇒ **手机上既无键盘、无 pad、无热区 = 卡死**。
+- 设计口径：`docs/multiplayer-rules-v1.md` §14.1 全是「**点**」：点模式卡投票 / 点空格认领 / 点准备 /
+  底部「随机分配」兜底（当前屏上也没画随机按钮）。
+- 交付范围：
+  1. `view_lobby`：每屏给可交互项出 `hit` 节点（VOTE 两张卡 / SEAT 8 槽 + 随机分配 + 观战席 / READY 每对准备键）；
+     `screen()` 增加 `focus`/`press` 入参；三态配色复用 `config.NUM.UI_KIT`（btnBg/btnHover/btnPress/PRESS_DY=4）；
+     选中态用**对色描边**（不新增红线，§14.6 已有颜色红线）。
+  2. `main.lua`：大厅打开时注册热区（照标题屏 `menuZone + PT.onCursor + MS.hoverCard/pressCard/select`，
+     或结算屏 `bindHover + UI4.regAdd` 的既有模式），关闭时注销；点击 → 直调 `S.vote/claim/ready`；
+     随机分配 → 挑一个空槽发 claim。
+  3. 测试：L0 断言（每屏 hit 与可视元素一一对应、热区不越卡、三态颜色两两不同、选中框唯一）；
+     L2 三态出图；L1 一条点击用例（模拟器 cursor 事件）。
+- acceptance：**PC 鼠标 + 移动端手指**都能走完 VOTE→SEAT→READY→PLAY；三态在图上可辨；L0 全绿。
+- 风险：`view_lobby` 是四屏共用卡，加 hit 节点别破坏既有 98 断言（重叠判据要把 hit 标成 container 或排除）。
+- 收尾顺带：地图 v6.70 仍带两条诊断 print（仓库 v6.71 已删），部署 T10c 时一并覆盖。
 
 **T11 · 对局屏接线（view_fx + core_fx_run + view_pair）**（依赖 T10）
 - 触发处 `FXR.add`、主循环 `FXR.update(dt)`；`view_pair` 盘下面板 + `pieceTagAbove` 接进去；
@@ -451,6 +503,9 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 **T13 · 服务端图 v1 缺口**（可与 T10 并行；不阻塞演示）
 - ACK 重推 / 服务端一人一槽守卫 / 房主判定（O3：建议最早进场者）/ 掉线腾槽。
+- **用户 2026-12-08 增补**：VOTE 窗口 `T_VOTE` 15 s → **20 s**；晚于 20 s 才加载进来的设备**不参与本局投票**
+  （进局时已过 VOTE，只能选座/观战）；`allVoted` 的判据要从「每拍动态人数」改成开局定一次投票人集合。
+  改图时同步改 `config.COPY.lobby.vote.hint` 的「15 秒」文案（**图与文案必须同轮改**，否则屏上倒计时自相矛盾）。
 - 方法照 `docs/multiplayer-server-graph.md` §8 的沙箱副本法改，验收 `verify-graph`（改断言时同步加）。
 
 **依赖**：T12 → T10 → T11；T13 独立。

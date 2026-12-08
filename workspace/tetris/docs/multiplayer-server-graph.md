@@ -150,8 +150,14 @@ node examples/tetris-lobby/tools/verify-graph.mjs
 
 1. 用户确认后按 §6 在真实地图落地 → 编译/注入/verify。
 2. 客户端接线：`main.lua` 读 4 个变量 → `sameFrame` → `decode` → `view_lobby.model/screen` 渲染；
-   进 PLAY 后切对局屏（T3）。
+   进 PLAY 后切对局屏（T3）。✅ 2026-12-08 真机验收通过（见 HANDOFF §1.9）。
 3. 真机 L3：1 Hz 时序、8 人写变量、信号有序性（契约 O1/O2/O5）。
+
+> **2026-12-08 复核（推翻旧风险 b）**：客户端 `GetGlobalCustomVariableValue(PlayerSelf, …)` **实测可读**——
+> 补声明后 `a=81797121` 解包得到 stage/players/left/version 全对。旧结论「真机读不到、要退回定向 ASSIGN」**作废**。
+> 前置条件：变量必须同时声明在玩家模板 `4.1.8.11.1` 与 9 个玩家实体 `5.1.7.11.1`；
+> `assets:custom-variables --config`（target=player）的实例同步**恒 0 命中**，只能逐实体 `--entity <id> --vars` 写，
+> 且该命令不同步 Temp（写完要 deploy / 手工拷 Save→Temp）。
 
 ---
 

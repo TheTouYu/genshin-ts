@@ -12,7 +12,7 @@
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**当前 v6.68**）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.71**，真机地图已部署 v6.70）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -89,7 +89,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
 7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 v6.67，T10 接线后 bump 到 **v6.68**；此后每次交付前确认它等于最新语义版本）。
 
-## 7. 当前进度快照（2026-12-07 第六波）
+## 7. 当前进度快照（2026-12-08）
 
 - 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
@@ -108,7 +108,10 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
 - 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11；**L1 全量 95/95**（2026-12-07 修完 19 条既有红灯，提交 380de6ef；唯一实现改动 = coop P1 键位文案）。
-- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.8（2026-12-08 多人实测根因 + 通道诊断步骤）、§2（状态 JSON）、§4.3（T10b 通道诊断 → T11 对局屏 → T13 服务端缺口）。
+- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.9（2026-12-08 T10b 通过 + 变量通道结论反转）、§2（状态 JSON）、§4.3（**T10c 大厅交互层** → T13 20s 投票窗口 → T11 对局屏）。
 - **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 41 断言、L1 `96-lobby-vote-to-play` 11/11。
 - 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）。
-- **真机验证失败（2026-12-08，PC+移动端）**：T10 大厅没弹。日志证明客户端 `GetGlobalCustomVariableValue(PlayerSelf, …)` 三个 int 全 nil（0 ACK / 0 rejected；服务端图本身正常：lobby-boot@3s + 74 tick + vote-timeout→seat）。**下一步 = 5 分钟通道诊断**（read 三元组 + `tetris_lobby_push` 到达），再决定信号负载/作用域；见 HANDOFF §1.8、T10b。
+- **真机验证通过（2026-12-08）**：T10b 完成——大厅双人局自动弹出（`lobby open stage=1 players=2`@5s、ACK×3、`lobby->seat`@18s）。
+  根因不是读通道坏，而是 4 个变量在真实地图**没声明**；补 10 处声明（模板 + 9 个玩家实体，count 10→50）后客户端读取正常。
+  v6.42「PlayerSelf 读 nil」结论作废，推送负载改动取消。详见 HANDOFF §1.9。
+  **下一步 = T10c 大厅交互层**（点击/三态/选中态/随机分配；当前移动端无任何输入手段），见 HANDOFF §4.3。
