@@ -10,7 +10,7 @@
 
 ```
 读 E:/h/genshin-ts/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md。
-按 §1.6/§2 先复述：当前状态（真实地图已落地、main.lua 未接）、下一步（T10/T11）、待用户决策项，等我确认再动。
+按 §1.8/§2 先复述：当前状态（T10 已接线但真机读变量通道不通、大厅没弹）、下一步（5 分钟通道诊断）、待用户决策项，等我确认再动。
 不要改 main.lua 之前先读 §4.3 和 docs/ARCH.md；地图写入/注入一律先走 §6 命令并让用户确认。
 出图/大厅/特效先加载技能 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development + references/sandbox-map-verification.md。
 ```
@@ -204,6 +204,38 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
   教旋转手按移动/软降/直落（无效键），已按设计 v8 §2 改成分工口径。
 - **仍待**：多人两客户端实测（用户补）+ 真机 L3；T11 对局屏接线；T13 服务端缺口。
 
+### 1.8 2026-12-08 多人实测（PC + 移动端）：仍是单人界面 —— 客户端「读变量」通道不通
+
+**现象**：两人联机（本机 PC + 移动端），两台都仍是单人界面，大厅没弹。PC 日志：
+`Beyond_Debug_Log/2026-12-08_15-38-54_3652_110170759.gia`（1.5MB / 75s）。
+
+**机器可查的事实（PC 侧）**
+
+| 检查 | 结果 |
+|---|---|
+| 新代码在跑 | f23 rec55 `v6.68 lobby assembled (view_lobby + scr_lobby)`，scr_lobby 已加载 |
+| 服务端大厅图在跑 | f22 `lobby-boot` rec221@3s；`lobby-tick` **74 次**；`lobby->vote-timeout` 1 → `lobby->seat` 2 |
+| 客户端接受过任何一拍？ | **0 次 ACK**（`lobby send kind=9`）、0 次 `lobby open`、**0 次 `lobby frame rejected`** |
+| 玩家何时进局 | f23 rec391（第 **18** 秒）`guide stage=1`，模式 `ai-battle`（手动开局） |
+
+**判定**：客户端三个 `GetGlobalCustomVariableValue(PlayerSelf, …)` **全返回 nil**。依据：`scr_lobby.tick` 在 read 为 nil 时
+**直接 return**（连 rejected 都不打）——「0 ACK + 0 rejected」正好是"没有数据"，不是"栅栏失败"。
+这与既有风险一致（AGENTS §8「真机 PlayerSelf 读变量为 nil」，v6.42 踩过：座位号最终靠**服务端定向推信号**才拿到）。
+次要因素：玩家第 18 秒手动进了 ai-battle，`guideStage=1` 之后自动开屏判据也不成立——第二因，不是根因。
+
+**下一会话第一步（先诊断，别先改架构；单机也能测）**
+1. `FN.lobbyTick` 每 2s 打 `lobby probe read a=%s b=%s c=%s seat=%s`；
+2. 注册 `script:RegisterServerSignalHandler('tetris_lobby_push', fn)`，每拍打 `lobby push v=%d stage=%d`。
+再部署一次（约 1 分钟，**需用户确认**）跑 10 秒，判读：
+- **push 有、read 全 nil** ⇒ 走信号通道。服务端已每拍发 `tetris_lobby_push(version, stage)`（graph.ts:268），
+  但只带 2 个 int，画不出票数/席位 ⇒ 参数改成 **(sint, seatLo, seatHi)**（`assets:signals update` + graph 改 + 重新注入，
+  **破坏性，需用户确认**）；客户端解包即可，变量读取留作可选路径。
+- **push 也没有** ⇒ 做作用域最小差分：`Enum.CustomVariableEntityType.Level`（把 SINT/SEAT 声明到关卡实体）
+  或 `Player1..8`；一个变量 + 一条 print 先证通道。
+- 通过判据：两人进关**先别按键**，3–5 秒内两边自动弹大厅；主机 f22 出现 `lobby-vote`/`lobby-claim`/`lobby-ready-on`。
+
+**给下次真机测试的提醒**：进图后**先别按任何键**——一按就开局，`guideStage=1` 会挡掉自动开屏。
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -211,8 +243,8 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
 
 ```json
 {
-  "stage": "t10-lobby-wired-into-main; lobby-auto-opens-at-2p; play-placeholder; next=T11-game-screen-wiring",
-  "round": "2026-12-07 第六波：T10 客户端大厅接线完成（scr_lobby 41 断言 / L1 11 断言 / 四张接线出图；L1 全量 95/95 已清零）；等多人两客户端实测",
+  "stage": "t10-wired-but-device-variable-read-dead; lobby-never-opens; next=5min-channel-diagnosis-then-signal-payload",
+  "round": "2026-12-08 多人实测失败：PC+移动端仍是单人界面；日志证明客户端读 3 个 int 全 nil（0 ACK / 0 rejected）⇒ 下一步先诊断通道",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -243,19 +275,20 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
     "l1_full": "95/95 PASS（2026-12-07，修完 19 条既有红灯；唯一实现改动 = config.READY_KEYS.coop.p1）",
     "lobby_client_wiring": "scr_lobby 41 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
+    "mp_device_test_20261208": "2026-12-08 15:38 日志：f23 v6.68 lobby assembled；f22 lobby-boot@3s + 74 tick + vote-timeout→seat×2；客户端 0 ACK / 0 open / 0 rejected ⇒ GetGlobalCustomVariableValue(PlayerSelf) 三个 int 全 nil；玩家第 18s 手动进 ai-battle（第二因）",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
     "real_device_L3": false
   },
   "next": [
-    "① 多人两客户端实测（用户待做）：本机只能取 PC 日志——服务端图 print 只在**主机**日志，客机靠画面/口述",
-    "①b T12 单客户端已通过（lobby-boot + 65 次 lobby-tick）；T10 接线已过 L0/L1/L2，等真机",
-    "② T11 对局屏接线：view_fx / core_fx_run / view_pair 接进 coop/pvp 对局（触发处 FXR.add、主循环 FXR.update；aura 底光并入整屏 apply）",
-    "②b PLAY 之后的「真联机对局」还没做：现在起的是本地占位对局（日志明标 placeholder）",
-    "④ 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
-    "⑤ T3 联机最小闭环（2 人 1 对 vs AI）",
-    "⑥ 真机 L3：1Hz 时序、8 人写变量延迟、信号有序性、430 实例预算、半透明遮罩观感"
+    "⓪ 5 分钟诊断（下一步）：加 2 条 print（read 三元组 + tetris_lobby_push 到达），部署单机跑 10s",
+    "① 若 push 有 / read nil ⇒ 改信号负载 (sint, seatLo, seatHi)：signals update + graph 改 + 重新注入（破坏性，需用户确认）",
+    "② 若 push 也没有 ⇒ 作用域最小差分（Level / PlayerN，一个变量 + 一条 print）",
+    "③ 通道打通后：两人实测（进图**先别按键**）→ 主机 f22 看 lobby-vote / lobby-claim / lobby-ready-on",
+    "④ T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
+    "⑤ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
+    "⑥ T3 联机最小闭环 + L3 时序/负载"
   ],
   "decisions_20261207": [
     "文案单一来源：config.COPY.mp.pair 17 / mp.settle 3 / lobby 44，测试锁覆盖",
@@ -274,6 +307,8 @@ QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/rend
     "【第六波】PLAY 先接现有 coop/pvp 本地对局（占位，日志明标）；真联机对局留 T11/T3"
   ],
   "open_questions": [
+    "读变量通道：PlayerSelf 作用域在真机返回 nil（2026-12-08 已证）；tetris_lobby_push 是否到达客户端待诊断",
+    "移动端是否与 PC 加载同一份关卡脚本（本次只有 PC 端日志，移动端取证不可得）",
     "大厅图 v1 三处偏差（逻辑号=引擎序号 / 不写 assign / 客户端随机挑槽）待真机确认",
     "服务端图 v1 缺口：ACK 重推 / 服务端一人一槽 / 房主判定 / 掉线腾槽（D3：先补 2、3）",
     "宽度公式 +2/对是否够；干燥垃圾阈值；每对独立袋 vs 共享袋；双掉线后胜负判定"
@@ -396,12 +431,18 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 - **待补：多人（两个客户端）**——本机只能取 PC 端日志（千星限制），服务端图 print 只在**主机**日志里；
   客机只能靠画面/口述，验收按「主机日志 + 客机画面」两条证据写，不要假装有全客户端日志。
 
-**T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）
+**T10 · 客户端大厅接线** ✅ 2026-12-07 完成（第六波，见 §1.7）⚠ **2026-12-08 真机验证失败：读变量通道 nil，大厅不弹（见 §1.8）**
 - `scr_lobby.lua` + `main.lua` 接线：读 3 个 int → `sameFrame` → `decode` → `view_lobby.model/screen`；动作发
   `tetris_lobby_action`（kind/arg/seat）；PLAY 切对局屏。
 - 验收：L0 `scr_lobby_test` **41 断言**；L1 `96-lobby-vote-to-play` **11/11**（VOTE→SEAT→READY→COUNT→PLAY）；L2 四张接线图。
 - 边界：PLAY 起的是**本地占位对局**（真联机在 T11/T3）；回主页在 ≥2 人时由自动开屏回到大厅。
 - 待真机：多人两客户端实测（只能取主机日志）。
+
+**T10b · 通道诊断 → 让大厅真机弹出来**（2026-12-08 实测后新增，**下一会话第一件事**）
+- 第 0 步（5 分钟，单机可测）：加 `lobby probe read a/b/c` 与 `tetris_lobby_push` 到达 print，部署跑 10s。
+- 分支：push 有 ⇒ 信号负载改 (sint, seatLo, seatHi)（信号更新 + graph 改 + 注入，需确认）；
+  push 无 ⇒ 作用域最小差分（Level / PlayerN）。
+- 判据：两人进关**先别按键**，3–5s 内两边弹大厅；主机 f22 见 `lobby-vote/claim/ready-on`。
 
 **T11 · 对局屏接线（view_fx + core_fx_run + view_pair）**（依赖 T10）
 - 触发处 `FXR.add`、主循环 `FXR.update(dt)`；`view_pair` 盘下面板 + `pieceTagAbove` 接进去；

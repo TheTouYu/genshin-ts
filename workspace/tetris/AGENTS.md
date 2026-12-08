@@ -110,4 +110,5 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11；**L1 全量 95/95**（2026-12-07 修完 19 条既有红灯，提交 380de6ef；唯一实现改动 = coop P1 键位文案）。
 - **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.7（T10 接线 + 新会话从哪开始 + 别踩的坑）、§4.3（T11 对局屏接线 → T13 服务端缺口）。
 - **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 41 断言、L1 `96-lobby-vote-to-play` 11/11。
-- 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）；大厅图真机跑过（T12），多人两客户端**待测**。
+- 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）。
+- **真机验证失败（2026-12-08，PC+移动端）**：T10 大厅没弹。日志证明客户端 `GetGlobalCustomVariableValue(PlayerSelf, …)` 三个 int 全 nil（0 ACK / 0 rejected；服务端图本身正常：lobby-boot@3s + 74 tick + vote-timeout→seat）。**下一步 = 5 分钟通道诊断**（read 三元组 + `tetris_lobby_push` 到达），再决定信号负载/作用域；见 HANDOFF §1.8、T10b。
