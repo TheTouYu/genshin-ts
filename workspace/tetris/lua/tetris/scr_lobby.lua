@@ -34,6 +34,28 @@ M.VERSION = 'v1.0-scr-lobby'
 -- 动作 kind（与 graph.ts 的 KIND_* 逐值相同；测试断言这份表，防单边改）
 M.KIND = { VOTE = 1, CLAIM = 2, READY = 3, FORCE = 5, ACK = 9 }
 
+-- hitId 反解（T10c）。**运行时优先用注入的 view.parseId**（唯一真源在 view_lobby.M.parseId），
+-- 这里的副本只服务「没注入 view 的 headless 控制器测试」；L0 用全词表对拍两份实现，漂移即报红。
+M.parseId = function(id)
+  local s = tostring(id or '')
+  local a, b = s:match('^(%a+)%.(.+)$')
+  if a == 'vote' then
+    if b == 'coop' then return 'vote', 0 end
+    if b == 'pvp' then return 'vote', 1 end
+    return nil
+  end
+  if a == 'seat' then
+    if b == 'random' then return 'random', 0 end
+    local n = tonumber(b)
+    if n then return 'seat', math.floor(n) end
+  end
+  if a == 'ready' then
+    local n = tonumber(b)
+    if n then return 'ready', math.floor(n) end
+  end
+  return nil
+end
+
 M.new = function(spec)
   spec = spec or {}
   local SW = spec.seatwire                 -- core_seatwire（注入；测试可换假模块）
@@ -43,6 +65,7 @@ M.new = function(spec)
   local send = spec.send                   -- function(kind, arg)
   local selfNo = spec.selfNo or function() return nil end
   local nowFn = spec.now or function() return 0 end
+  local random = spec.random or math.random
   local onExit = spec.onExit               -- 按「返回」时通知 main（关大厅回标题）
 
   local S = {}
@@ -84,6 +107,35 @@ M.new = function(spec)
       version = S.version(), live = S.live }
   end
 
+  -- ===== T10c 交互态（悬停 / 按下 / 键盘选中）=====
+  -- 三态由**控制器持有、view 只读**：view_lobby 是纯描述，重放整屏时不该记得任何状态
+  -- （render 按字段 diff，同 key 集重放不会重建控件）。
+  local hoverId, pressId = nil, nil
+  local onHoverHook, onPressHook = spec.onHover, spec.onPress
+
+  function S.setHover(id, on)
+    if on then hoverId = id elseif hoverId == id then hoverId = nil end
+  end
+  function S.setPress(id, on)
+    if on then pressId = id elseif pressId == id then pressId = nil end
+  end
+  function S.hoverId() return hoverId end
+  function S.pressId() return pressId end
+
+  -- 当前键盘/手柄选中项 → hitId（与 defaultSel 同一套 sel 口径，不再造第二个"选中"）
+  function S.focusId()
+    local st = S.stage()
+    local ST = SW.STAGE or { VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5 }
+    if st == ST.VOTE then return (sel == 2) and 'vote.pvp' or 'vote.coop' end
+    if st == ST.SEAT then return 'seat.' .. tostring(sel) end
+    if st == ST.READY then
+      local m = S.model()
+      if m and m.me and m.me.spectator == 0 then return 'ready.' .. tostring(m.me.pair + 1) end
+      return nil
+    end
+    return nil
+  end
+
   -- ===== 模型 / 描述 =====
   function S.model()
     if not (frame and V) then return nil end
@@ -100,7 +152,20 @@ M.new = function(spec)
   function S.nodes()
     local m = S.model()
     if not m then return {} end
-    return V.screen(m, { canvas = canvas, device = device, myVote = myVote })
+    return V.screen(m, {
+      canvas = canvas, device = device, myVote = myVote,
+      focus = S.focusId(), hover = hoverId, press = pressId,
+      -- 回调只转交 hitId：控件只在创建那一刻注册监听（render.create），闭包必须只捕获字符串
+      onHover = function(id, on)
+        S.setHover(id, on)
+        if onHoverHook then pcall(onHoverHook, id, on) end
+      end,
+      onPress = function(id, on)
+        S.setPress(id, on)
+        if onPressHook then pcall(onPressHook, id, on) end
+      end,
+      onActivate = function(id) S.activate(id) end,
+    })
   end
 
   -- ===== 选择态缺省 =====
@@ -186,6 +251,70 @@ M.new = function(spec)
     return emit(M.KIND.READY, pair, 'ready=' .. pair)
   end
 
+  -- ===== 点击分发（T10c）：热区的唯一入口 =====
+  -- 这里同时是**可操作性守卫**的落点：view 端一律绑回调（否则"先禁用后启用"的项绑不上监听），
+  -- 所以「不该发的信号」必须在这层拦住 —— 拦在这里的好处是 headless 可测。
+  local function mineSlot()
+    local m = S.model()
+    if not (m and m.me and m.me.spectator == 0) then return nil end
+    return m.me.pair * 2 + m.me.role + 1
+  end
+  local function slotOcc(slot)
+    local m = S.model()
+    local p = m and m.pairs and m.pairs[math.floor((slot - 1) / 2) + 1]
+    if not p then return 0 end
+    return tonumber(((slot % 2 == 1) and p.rot or p.act)) or 0
+  end
+
+  function S.activate(id)
+    if id == nil then return false end
+    log('lobby act id=' .. tostring(id))     -- L1 锚：点击真的落到控制器上了没有
+    local parser = (V and V.parseId) or M.parseId
+    local kind, arg = parser(id)
+    if kind == 'vote' then return S.vote(arg) end
+    if kind == 'seat' then
+      if slotOcc(arg) ~= 0 and mineSlot() ~= arg then
+        log('lobby seat busy slot=' .. tostring(arg))
+        return false
+      end
+      return S.claim(arg)
+    end
+    if kind == 'ready' then
+      local m = S.model()
+      local mine = m and m.me and m.me.spectator == 0 and (m.me.pair + 1 == arg)
+      if not mine then
+        log('lobby ready not-mine pair=' .. tostring(arg))
+        return false
+      end
+      return S.ready(arg)
+    end
+    if kind == 'random' then return S.randomSeat() end
+    log('lobby act unknown id=' .. tostring(id))
+    return false
+  end
+
+  -- 随机分配（设计 §14 N3「自选 + 随机按钮兜底」）：只挑**本局对内的空槽**；
+  -- 乱数源可注入（spec.random），否则 headless 测不出"挑中的是不是空槽"。
+  function S.randomSeat()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SEAT or 2) then return false end
+    local m = S.model()
+    if not m then return false end
+    local maxSlot = (m.activePairs or 1) * 2
+    local free = {}
+    for i = 1, maxSlot do
+      if slotOcc(i) == 0 then free[#free + 1] = i end
+    end
+    if #free == 0 then
+      log('lobby random no-free-slot')
+      return false
+    end
+    local pick = tonumber(random(1, #free)) or 1
+    pick = math.floor(pick)
+    if pick < 1 then pick = 1 elseif pick > #free then pick = #free end
+    log('lobby random slot=' .. tostring(free[pick]) .. ' free=' .. tostring(#free))
+    return S.claim(free[pick])
+  end
+
   function S.force()
     if S.stage() ~= (SW.STAGE and SW.STAGE.READY or 3) then return false end
     return emit(M.KIND.FORCE, 0, 'force')
@@ -219,6 +348,7 @@ M.new = function(spec)
       if prev >= 0 and frame.stage ~= lastStage then
         myVote = nil
         sel = S.defaultSel()
+        hoverId, pressId = nil, nil        -- 换屏后旧 hitId 不存在了，留着只会让 view 白比一轮
       end
       lastStage = frame.stage
       if lastAckVer ~= frame.version then
@@ -279,6 +409,7 @@ M.new = function(spec)
     lastSint, frame, recvAt = nil, nil, 0
     lastVer, lastStage, lastAckVer = -1, 0, -1
     sel, myVote = 1, nil
+    hoverId, pressId = nil, nil
     rejects, accepts = 0, 0
   end
 

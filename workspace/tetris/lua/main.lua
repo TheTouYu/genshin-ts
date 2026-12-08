@@ -212,7 +212,13 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   极致成就换大字标题；节点数恒定 7 个（卡面 3 + 左强调条 + 三行字），帧驱动不用 Tween。
 --   文案在 copy.lua 的 M.ACH（信号只带 id，不从服务器搬字符串）。卡顶避让顶栏「结算」键（topClear=60）。
 --   调试：F11（Key29）轮播条目，出图靠 qxqy/shots-v5.mjs --screen toast。
-BUILD_TAG = 'v6.71'
+-- v6.72（2026-12-08，T10c 大厅交互层）：大厅从「只能看」变成「能点」。
+--   view_lobby 四屏出 tpl='hit' 热区（VOTE 两张模式卡 / SEAT 空槽 + 底部「随机分配」/ READY 自己那一对），
+--   三态 = NUM.UI_KIT 的三色 + PRESS_DY 下沉，选中态 = 对色描边（只画给可操作项）；
+--   scr_lobby 持三态并按 hitId 分发动作（含可操作性守卫：别人的槽 / 别人的准备键不发信号）；
+--   main 侧只留接线：装配时接悬停/按下音效、apply 后 regScreen('lobby') + regAdd、关屏撤销。
+--   判据：L0 view_lobby 129 断言 / scr_lobby 70 断言；L1 96-lobby-vote-to-play 11/11。
+BUILD_TAG = 'v6.72'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -6168,6 +6174,21 @@ function OnStart()
         now = function() return LB.nowT end,
         selfNo = function() return FN.lobbySelf() end,
         onExit = function() FN.lobbyExit() end,
+        -- T10c：三态音效放在接线层（view 只出描述、控制器只持状态）。
+        -- 悬停音是**进**才响（on=false 是离开）；按下音只在按下那一刻（不是抬起）。
+        -- 两条 print 是 L1 的锚：鼠标/手指事件真的打到了热区上没有，看日志比看画面快。
+        onHover = function(id, on)
+          if on then
+            print('lobby hover ' .. tostring(id))
+            if sfx then pcall(sfx, SFX.hover, true) end
+          end
+        end,
+        onPress = function(id, down)
+          if down then
+            print('lobby press ' .. tostring(id))
+            if sfx then pcall(sfx, SFX.press, true) end
+          end
+        end,
         log = function(m) print(m) end,
       })
       print('v6.68 lobby assembled (view_lobby + scr_lobby)')
@@ -6224,6 +6245,8 @@ function OnStart()
       tostring(LB.S.selection()), tostring(LB.S.myVote()), tostring(m.players or 0),
       tostring(m.me and m.me.pair or -1), tostring(m.me and m.me.role or -1),
       tostring(m.me and m.me.spectator or 0),
+      tostring(LB.S.hoverId and LB.S.hoverId() or nil),   -- T10c 三态：不进签名就不会重放
+      tostring(LB.S.pressId and LB.S.pressId() or nil),
     }, '|')
     if sig == LB.sig then return end
     LB.sig = sig
@@ -6243,6 +6266,26 @@ function OnStart()
     -- 那会把 R 自己当 list，创建 0 个控件且不报错（2026-12-07 T10 实测踩过）。
     local ok, err = pcall(LB.R.apply, nodes)
     if not ok then print('lobby apply fail :: ' .. tostring(err)) end
+    -- 命中登记（照 SETTLE 的既有手法）：UI4.regAdd 服务手柄焦点表与 audit-controls；
+    -- 触摸/鼠标走控件自身的 cursor 事件（render.create 已按节点的 cursor 表用 P.onCursor 绑好）。
+    if UI4 and UI4.regScreen and UI4.regAdd then
+      local made = 0
+      UI4.regScreen('lobby')
+      for i = 1, #nodes do
+        local n = nodes[i]
+        if n.tpl == 'hit' and n.hitId then
+          local ctl = LB.R.get(n.key)
+          if ctl then
+            UI4.regAdd('lobby.' .. tostring(n.hitId), ctl, n.size[1], n.size[2])
+            made = made + 1
+          end
+        end
+      end
+      if not LB.hitLogged or LB.hitLogged ~= made then
+        LB.hitLogged = made
+        print('lobby hotzones n=' .. made)
+      end
+    end
   end
   FN.lobbyOpen = function()
     local LB = FN.LOBBY
@@ -6271,6 +6314,8 @@ function OnStart()
     if LB.S then LB.S.live = false end
     LB.live = false
     LB.sig = nil
+    LB.hitLogged = nil
+    if UI4 and UI4.regScreen then pcall(UI4.regScreen, 'lobby') end   -- 撤掉命中登记，防审计读到已销毁的控件
     print('lobby close ' .. tostring(why or ''))
   end
   FN.lobbyExit = function()

@@ -199,5 +199,135 @@ setFrame(5, 12, { left = 0 })
 C.tick()
 ok(#C.nodes() == 0, '⑧ PLAY 阶段大厅不出节点（切对局屏）')
 
+----------------------------------------------------------------------------
+-- ⑨ T10c 交互层：点击分发 / 随机分配 / 三态 / hitId 词表
+----------------------------------------------------------------------------
+-- ⑨-1 两份 parseId 不许漂（运行时用 view 的，headless 用控制器自己的）
+local pidIds = { 'vote.coop', 'vote.pvp', 'seat.1', 'seat.4', 'seat.8', 'seat.random', 'ready.1', 'ready.4' }
+local pidDrift = 0
+for _, id in ipairs(pidIds) do
+  local ka, aa = SCR.parseId(id)
+  local kb, ab = LOBBY.parseId(id)
+  local kc, ac = VIEW.parseId(id)
+  if ka ~= kb or aa ~= ab or kc ~= ka or ac ~= aa then pidDrift = pidDrift + 1 end
+end
+ok(pidDrift == 0, '⑨-1 scr_lobby.parseId 与 view_lobby.parseId 全词表逐值一致（禁止第二份词表漂移）', pidDrift)
+ok(SCR.parseId('nope') == nil and SCR.parseId('seat.x') == nil and SCR.parseId('') == nil,
+  '⑨-2 非法 hitId 解析为 nil（不猜、不落到 seat.0）')
+
+-- ⑨-3 点击 → 投票
+C.live = true
+setFrame(1, 20, { left = 15 })
+C.tick()
+sent = {}
+ok(C.activate('vote.coop') == true, '⑨-3 点合作卡 → 发 VOTE')
+ok(lastSent().kind == SCR.KIND.VOTE and lastSent().arg == 0, '⑨-3 编码 kind=1 arg=0')
+ok(C.activate('vote.pvp') == true and lastSent().arg == 1 and C.myVote() == 1,
+  '⑨-4 点对抗卡 → arg=1 且本地记住（同键盘 confirm 一条路）')
+
+-- ⑨-5 座位：已占槽不发信号（服务端 busy 会拒，客户端先拦一层）
+setFrame(2, 21, { left = 30 })
+C.tick()
+sent = {}
+ok(C.activate('seat.2') == false, '⑨-5 点别人的槽不发信号（slot2 = P7）')
+ok(#sent == 0, '⑨-5 一个信号都没发', #sent)
+ok(C.activate('seat.1') == true, '⑨-6 点自己的槽可以（重认领自己）')
+ok(lastSent().kind == SCR.KIND.CLAIM and lastSent().arg == 1, '⑨-6 CLAIM(1)')
+
+-- ⑨-7 随机分配：只从**本局空槽**里挑（乱数源注入 ⇒ 可判定）
+local state2 = { sint = 0, lo = 0, hi = 0 }
+local sent2 = {}
+local function mkC(pick)
+  return SCR.new {
+    seatwire = SEAT, view = VIEW,
+    read = function() return state2.sint, state2.lo, state2.hi end,
+    send = function(k, a) sent2[#sent2 + 1] = { kind = k, arg = a } return true end,
+    now = function() return nowT end,
+    selfNo = function() return 5 end,
+    random = pick,
+    log = function() end,
+  }
+end
+state2.sint, state2.lo, state2.hi = frame(2, 30, { left = 30, players = 4, s2 = 0, s3 = 0 })
+local Cfirst = mkC(function(a, b) return 1 end)
+Cfirst.tick()
+sent2 = {}
+ok(Cfirst.activate('seat.random') == true, '⑨-7 随机分配发信号')
+ok(sent2[1] and sent2[1].kind == SCR.KIND.CLAIM, '⑨-7 走的是 CLAIM', sent2[1] and sent2[1].kind)
+ok(sent2[1].arg == 3, '⑨-7 挑第一个空槽（槽 1/2 有人，空槽是 3/4）', sent2[1].arg)
+local Clast = mkC(function(a, b) return b end)
+Clast.tick()
+sent2 = {}
+Clast.activate('seat.random')
+ok(sent2[1].arg == 4, '⑨-8 挑最后一个空槽（证明是"从空槽表里挑"，不是瞎猜数字）', sent2[1].arg)
+-- 没有空槽 ⇒ 不发信号
+state2.sint, state2.lo, state2.hi = frame(2, 31, { left = 30, players = 2 })
+local Cfull = mkC(function() return 1 end)
+Cfull.tick()
+sent2 = {}
+ok(Cfull.activate('seat.random') == false, '⑨-9 没有空槽时随机分配不发信号（不能占别人的槽）')
+ok(#sent2 == 0, '⑨-9 零信号')
+
+-- ⑨-10 准备：只认自己那一对（观战/落单者同一条守卫）
+setFrame(3, 22, { left = 60, ready = 0 })
+C.tick()
+sent = {}
+ok(C.activate('ready.2') == false, '⑨-10 点别人的对不发准备（P5 在第 1 对）')
+ok(#sent == 0, '⑨-10 零信号', #sent)
+ok(C.activate('ready.1') == true, '⑨-10 点自己那一对可以')
+
+-- ⑨-11 三态：悬停/按下只改状态，描述跟着变（press 下沉、hover 更亮）
+setFrame(1, 23, { left = 15 })
+C.tick()
+local function cardOf(nodes)
+  for i = 1, #nodes do if nodes[i].key == 'mpVoteCard2B' then return nodes[i] end end
+end
+local c0 = cardOf(C.nodes())
+C.setHover('vote.pvp', true)
+local c1 = cardOf(C.nodes())
+C.setPress('vote.pvp', true)
+local c2 = cardOf(C.nodes())
+ok(c0 and c1 and c2 and c0.color ~= c1.color and c1.color ~= c2.color and c0.color ~= c2.color,
+  '⑨-11 悬停/按下/常态三色两两不同')
+ok(LOBBY.lum(c1.color) > LOBBY.lum(c0.color) and LOBBY.lum(c2.color) < LOBBY.lum(c0.color),
+  '⑨-11 悬停更亮、按下更暗（明度单调）')
+ok(c2.pos[2] < c0.pos[2], '⑨-12 按下时整项下沉（y 变小）', c2.pos[2] - c0.pos[2])
+ok(C.hoverId() == 'vote.pvp' and C.pressId() == 'vote.pvp', '⑨-12 控制器持有三态（view 保持纯描述）')
+C.setPress('vote.pvp', false)
+C.setHover('vote.pvp', false)
+ok(C.hoverId() == nil and C.pressId() == nil, '⑨-13 离开/抬起后三态清空')
+
+-- ⑨-14 focusId：键盘选中 → hitId（与 defaultSel 同一套 sel）
+setFrame(1, 24, { left = 15 })
+C.tick()
+C.setSelection(1)
+ok(C.focusId() == 'vote.coop', '⑨-14 VOTE 选中第 1 张 ⇒ vote.coop', C.focusId())
+C.setSelection(2)
+ok(C.focusId() == 'vote.pvp', '⑨-14 VOTE 选中第 2 张 ⇒ vote.pvp')
+setFrame(2, 25, { left = 30 })
+C.tick()
+C.setSelection(4)
+ok(C.focusId() == 'seat.4', '⑨-14 座位屏 ⇒ seat.<sel>', C.focusId())
+setFrame(3, 26, { left = 60 })
+C.tick()
+ok(C.focusId() == 'ready.1', '⑨-14 准备屏 ⇒ 自己那一对', C.focusId())
+
+-- ⑨-15 回调闭环：hit 节点上的 CursorClick 真的走完整条链到发信号
+setFrame(1, 27, { left = 15 })
+C.tick()
+local nv = C.nodes()
+local click
+for i = 1, #nv do
+  if nv[i].tpl == 'hit' and nv[i].hitId == 'vote.pvp' then
+    click = nv[i].on and nv[i].on.CursorClick
+  end
+end
+sent = {}
+ok(type(click) == 'function', '⑨-15 hit 节点自带 CursorClick 回调（render 建控件时绑定）')
+if click then click() end
+ok(#sent == 1 and sent[1].kind == SCR.KIND.VOTE and sent[1].arg == 1,
+  '⑨-15 回调 → activate → 发信号 全链通', #sent)
+
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
+

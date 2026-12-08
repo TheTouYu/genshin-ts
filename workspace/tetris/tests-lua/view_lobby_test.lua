@@ -9,7 +9,7 @@
    ② 与世界设计 v7 §14 对齐：投票两张模式卡 + 票数 + 15s 倒计时；座位 4 对 × 2 槽 +
       空位/自己高亮/观战席；准备按对列角色 + 就绪徽章；倒计时大数字 + 模式摘要
    ③ 版面：三画布 V.lint 0 issue、元素之间零重叠、全部矩形落在画布内、文字框高 ≥ 1.45×字号+4
-   ④ 文案单一来源：config.COPY.lobby 44 条键全覆盖 + deepCopy 改文案后输出逐字跟着变
+   ④ 文案单一来源：config.COPY.lobby 45 条键全覆盖 + deepCopy 改文案后输出逐字跟着变
    ⑤ 颜色红线：红字 0；红形状只出现在队伍身份标识（白名单 mpSeatTeamBar*）；
       M.redAudit 是这条判据的唯一实现，测试既断言真实四屏 0 违规，也断言「种红框必被抓」
    ⑥ 观战者（me.spectator==1）：隐藏操作提示，显示「观战中 · 只能看，不能操作」
@@ -426,7 +426,7 @@ ok(#byPrefix(nodesSeat, 'mpSeatOwn') == 3 and V.get(nodesSeat, 'mpSeatOwn2') == 
   #byPrefix(nodesSeat, 'mpSeatOwn'))
 
 ----------------------------------------------------------------------------
--- ④ 文案单一来源：config.COPY.lobby 44 条契约 + deepCopy 改文案后逐字跟着变
+-- ④ 文案单一来源：config.COPY.lobby 45 条契约 + deepCopy 改文案后逐字跟着变
 ----------------------------------------------------------------------------
 local keyLeaves = LOBBY.leaves(LOBBY.COPY_KEY)     -- 值 = 点路径
 local textLeaves = LOBBY.leaves(LOBBY.TEXT)        -- 键 = 点路径
@@ -437,11 +437,11 @@ for _, path in pairs(keyLeaves) do
   if LOBBY.resolve(CFG.COPY, path) == nil then missingCfg[#missingCfg + 1] = path end
 end
 for _ in pairs(textLeaves) do nTexts = nTexts + 1 end
-ok(nKeys == 44 and nTexts == 44, '④-1 M.COPY_KEY 共 44 条点路径，M.TEXT 也正好 44 条（一一对应）',
+ok(nKeys == 45 and nTexts == 45, '④-1 M.COPY_KEY 共 45 条点路径，M.TEXT 也正好 45 条（一一对应）',
   nKeys .. '/' .. nTexts)
 ok(#missingDefault == 0, '④-2 M.COPY_KEY 的每条点路径在 M.TEXT 里都有缺省（契约不漂）',
   table.concat(missingDefault, ','))
-ok(#missingCfg == 0, '④-3 config.COPY.lobby 覆盖全部 44 条键（少一条运行期就会静默回落模块缺省）',
+ok(#missingCfg == 0, '④-3 config.COPY.lobby 覆盖全部 45 条键（少一条运行期就会静默回落模块缺省）',
   table.concat(missingCfg, ','))
 ok(CFG.COPY.lobby.title.vote == '选择玩法' and CFG.COPY.lobby.spectator == '观战中 · 只能看，不能操作',
   '④-4 config.COPY.lobby 的实际文案（改文案只改这一处）', CFG.COPY.lobby.title.vote)
@@ -804,6 +804,203 @@ for _, set in ipairs({ nodesVote, nodesSeat, nodesReady, nodesCount }) do
   end
 end
 ok(opaqueText == 0, '⑨-4 四屏所有文字节点 bg=0（透明底；避免白底挡背后内容）', opaqueKey)
+
+----------------------------------------------------------------------------
+-- ⑩ T10c 交互层：热区几何 / 三态 / 选中描边 / hitId 词表
+-- ⚠ 整段用**函数**而不是 do...end 包起来：本文件是单个 main chunk，Lua 5.3 的 200 局部上限
+-- 是「同时活跃的局部变量」；do 块内的局部在块内同时活跃、照样吃 main 的预算，
+-- 而函数有自己的预算（2026-12-08 实测撞出来的）。
+local function t10cInteraction()
+local function hitNodes(nodes)
+  local t = {}
+  for i = 1, #nodes do if nodes[i].tpl == 'hit' then t[#t + 1] = nodes[i] end end
+  return t
+end
+local function hitById(nodes, id)
+  for i = 1, #nodes do
+    local n = nodes[i]
+    if n.tpl == 'hit' and n.hitId == id then return n end
+  end
+end
+local screensHit = { { 'vote', nodesVote }, { 'seat', nodesSeat },
+  { 'seatpvp', nodesSeatPvp }, { 'ready', nodesReady }, { 'count', nodesCount } }
+
+ok(#hitNodes(nodesVote) == 2, '⑩-1 VOTE 屏 2 个热区（两张模式卡）', #hitNodes(nodesVote))
+ok(#hitNodes(nodesSeat) == 9, '⑩-2 座位屏 9 个热区（4 对 × 2 槽 + 随机分配）', #hitNodes(nodesSeat))
+ok(#hitNodes(nodesSeatPvp) == 9, '⑩-2 对抗座位屏同样 9 个（版式不同、热区口径同）', #hitNodes(nodesSeatPvp))
+ok(#hitNodes(nodesReady) == 4, '⑩-3 准备屏 = 本局对数 4 个热区', #hitNodes(nodesReady))
+ok(#hitNodes(nodesCount) == 0, '⑩-3 倒计时屏无热区（该屏没有可操作项）', #hitNodes(nodesCount))
+
+-- ⑩-4 每个热区都包住对应可视项（不能"看得见、点不到"）
+local coverBad, coverKey = 0, nil
+for _, c in ipairs({
+  { nodesVote, 'mpHitVote1', 'mpVoteCard1B' },
+  { nodesVote, 'mpHitVote2', 'mpVoteCard2B' },
+  { nodesSeat, 'mpHitSeat1', 'mpSeatS1aB' },
+  { nodesSeat, 'mpHitSeat8', 'mpSeatS4bB' },
+  { nodesSeat, 'mpHitSeatRand', 'mpSeatRandB' },
+  { nodesReady, 'mpHitReady1', 'mpReadyBadge1B' },
+}) do
+  local h, vis = V.get(c[1], c[2]), V.get(c[1], c[3])
+  if not (h and vis) then
+    coverBad = coverBad + 1
+    coverKey = c[2] .. ' / ' .. c[3] .. ' missing'
+  else
+    local hx0, hy0, hx1, hy1 = V.rect(h)
+    local vx0, vy0, vx1, vy1 = V.rect(vis)
+    if hx0 > vx0 + 0.5 or hx1 < vx1 - 0.5 or hy0 > vy0 + 0.5 or hy1 < vy1 - 0.5 then
+      coverBad = coverBad + 1
+      coverKey = c[2] .. ' not cover ' .. c[3]
+    end
+  end
+end
+ok(coverBad == 0, '⑩-4 热区矩形 ⊇ 对应可视项（看得见就点得到）', coverKey)
+
+-- ⑩-5 热区：层 = touch / 带 hitId / 全在卡面内（container 被 ③ 组跳过，这里单独守）/ 屏内两两零重叠
+local hbad, hkey = 0, nil
+for _, sc in ipairs(screensHit) do
+  local list = hitNodes(sc[2])
+  for i = 1, #list do
+    local n = list[i]
+    if n.layer ~= LOBBY.LAYER.hit then hbad = hbad + 1 hkey = sc[1] .. ' layer=' .. tostring(n.layer) end
+    if n.hitId == nil then hbad = hbad + 1 hkey = sc[1] .. ' no hitId' end
+    local x0, y0, x1, y1 = V.rect(n)
+    if x0 < -600 or x1 > 600 or y0 < -350 or y1 > 350 then
+      hbad = hbad + 1
+      hkey = sc[1] .. ' ' .. tostring(n.key) .. ' out of card'
+    end
+  end
+  for i = 1, #list do
+    for j = i + 1, #list do
+      if V.overlap(list[i], list[j]) > 0 then
+        hbad = hbad + 1
+        hkey = sc[1] .. ' hit overlap ' .. list[i].key .. ' x ' .. list[j].key
+      end
+    end
+  end
+end
+ok(hbad == 0, '⑩-5 热区：层=touch / 带 hitId / 全在卡面内 / 屏内两两零重叠', hkey)
+
+-- ⑩-6 可操作性：空槽可点、已占槽不可点（fSeat = slot1..6 有人、slot7/8 空）
+ok(hitById(nodesSeat, 'seat.1').hitEnabled == false, '⑩-6 已占槽 hitEnabled=false')
+ok(hitById(nodesSeat, 'seat.7').hitEnabled == true, '⑩-6 空槽 hitEnabled=true')
+ok(hitById(nodesSeat, 'seat.3') ~= nil and hitById(nodesSeat, 'seat.9') == nil,
+  '⑩-6 热区只到 activePairs×2 = 8（不发第 9 个槽）')
+local rEn = {}
+for i = 1, 4 do rEn[i] = hitById(nodesReady, 'ready.' .. i).hitEnabled end
+ok(rEn[1] == false and rEn[2] == true and rEn[3] == false and rEn[4] == false,
+  '⑩-7 准备屏只有自己那一对可点（与键盘口径同源：me.pair+1）',
+  tostring(rEn[1]) .. tostring(rEn[2]) .. tostring(rEn[3]) .. tostring(rEn[4]))
+ok(hitById(nodesVote, 'vote.coop').hitEnabled == true
+  and hitById(nodesVote, 'vote.pvp').hitEnabled == true
+  and hitById(nodesSeat, 'seat.random').hitEnabled == true,
+  '⑩-7 投票卡与随机分配对所有人可点（包括还没座位的人）')
+
+-- ⑩-7b 2 对局：图里仍画四对行（版式固定），但第 3/4 对的热区不可点（服务端只会拒）
+local mSeat2 = S.model(mkFrame { stage = 2, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 4, left = 20,
+  version = 31 }, { playerNo = 1, activePairs = 2 })
+local nSeat2 = S.screen(mSeat2, { canvas = { 1600, 900 } })
+ok(#hitNodes(nSeat2) == 9, '⑩-7b 2 对局热区数仍 9（版式不缩，可操作性单独关）', #hitNodes(nSeat2))
+ok(hitById(nSeat2, 'seat.3').hitEnabled == true and hitById(nSeat2, 'seat.5').hitEnabled == false
+  and hitById(nSeat2, 'seat.8').hitEnabled == false,
+  '⑩-7b 本局对内的空槽可点、超出的第 3/4 对不可点（免受"点了没反应"的哑按钮）')
+
+-- ⑩-8 三态：三色两两不同 + 亮度单调（可执行口径，不靠肉眼）
+local probeBase = LOBBY.mix(CFG.THEME.card, CFG.COL_CYAN, 0.30)
+local cN, cH, cP = S.tintColor(probeBase, 'normal'), S.tintColor(probeBase, 'hover'),
+  S.tintColor(probeBase, 'press')
+ok(cN ~= cH and cH ~= cP and cN ~= cP, '⑩-8 三态三色两两不同',
+  string.format('%08X/%08X/%08X', cN, cH, cP))
+ok(LOBBY.lum(cH) > LOBBY.lum(cN) and LOBBY.lum(cP) < LOBBY.lum(cN),
+  '⑩-9 悬停亮于常态、按下暗于常态（明度单调）',
+  string.format('%.1f/%.1f/%.1f', LOBBY.lum(cN), LOBBY.lum(cH), LOBBY.lum(cP)))
+local bn, bh, bp = S.btnColor('normal'), S.btnColor('hover'), S.btnColor('press')
+ok(bn == CFG.NUM.UI_COL.btnBg and bh == CFG.NUM.UI_COL.btnHover and bp == CFG.NUM.UI_COL.btnPress
+  and bn ~= bh and bh ~= bp and bn ~= bp,
+  '⑩-10 按钮族三态 = config.NUM.UI_COL 的三个 token 原值（单一来源，不抄第二份色板）')
+
+-- ⑩-11 三态只改字段、不改节点数；按下态下沉 PRESS_DY × k
+local nPress = S.screen(mSeat, { canvas = { 1600, 900 }, press = 'seat.7' })
+local nHover = S.screen(mSeat, { canvas = { 1600, 900 }, hover = 'seat.7' })
+ok(#nPress == #nodesSeat and #nHover == #nodesSeat,
+  '⑩-11 三态重放不改节点数（接线方可以每帧无脑重放整屏；render 按字段 diff）',
+  #nodesSeat .. '/' .. #nPress .. '/' .. #nHover)
+local dyPress = (yOf(nodesSeat, 'mpSeatS4aB') or 0) - (yOf(nPress, 'mpSeatS4aB') or 0)
+ok(near(dyPress, (CFG.NUM.UI_KIT and CFG.NUM.UI_KIT.PRESS_DY or 4) * 1.25, 0.01),
+  '⑩-12 按下态下沉 = NUM.UI_KIT.PRESS_DY × k（唯一定义）', dyPress)
+local cNorm = V.get(nodesSeat, 'mpSeatS4aB').color
+local cHov = V.get(nHover, 'mpSeatS4aB').color
+ok(LOBBY.lum(cHov) > LOBBY.lum(cNorm), '⑩-12 悬停时槽底色变亮（描述层重放即三态）')
+
+-- ⑩-13 选中描边：只有 focus 才画，且只给可操作项
+local function rimCount(nodes) return #byPrefix(nodes, 'mpHitRim') end
+ok(rimCount(nodesSeat) == 0 and rimCount(nHover) == 0,
+  '⑩-13 无 focus / 只有 hover 时不画选中描边（焦点与悬停是两个通道）',
+  rimCount(nodesSeat) .. '/' .. rimCount(nHover))
+local nFocus = S.screen(mSeat, { canvas = { 1600, 900 }, focus = 'seat.7' })
+ok(rimCount(nFocus) == 4, '⑩-14 focus 指向空槽 ⇒ 四边描边 4 件', rimCount(nFocus))
+ok(#nFocus == #nodesSeat + 4, '⑩-14 描边是唯一会增节点的交互件（+4）', #nFocus)
+local nFocusBusy = S.screen(mSeat, { canvas = { 1600, 900 }, focus = 'seat.1' })
+ok(rimCount(nFocusBusy) == 0,
+  '⑩-15 focus 指向已占槽 ⇒ 不画圈（"看起来选中、点下去没反应"比没圈更糟）', rimCount(nFocusBusy))
+local nFocusRand = S.screen(mSeat, { canvas = { 1600, 900 }, focus = 'seat.random' })
+ok(rimCount(nFocusRand) == 4 and V.get(nFocusRand, 'mpHitRimT') ~= nil,
+  '⑩-15 随机分配按钮同样支持选中描边')
+
+-- ⑩-16 hitId 词表与反解（控制器按它分发，认不出就是哑按钮）
+ok(LOBBY.ID.vote(1) == 'vote.coop' and LOBBY.ID.vote(2) == 'vote.pvp'
+  and LOBBY.ID.seat(3) == 'seat.3' and LOBBY.ID.ready(2) == 'ready.2'
+  and LOBBY.ID.random == 'seat.random', '⑩-16 hitId 词表')
+local k1, a1 = LOBBY.parseId('vote.pvp')
+local k2, a2 = LOBBY.parseId('seat.7')
+local k3, a3 = LOBBY.parseId('seat.random')
+ok(k1 == 'vote' and a1 == 1 and k2 == 'seat' and a2 == 7 and k3 == 'random' and a3 == 0,
+  '⑩-17 parseId 往返（vote/seat/random 三条分支）')
+ok(LOBBY.parseId('garbage.9') == nil and LOBBY.parseId('seat.x') == nil and LOBBY.parseId('') == nil,
+  '⑩-18 非法 hitId 返回 nil（不猜、不落到 seat.0）')
+local orphanBad, orphanKey = 0, nil
+for _, sc in ipairs(screensHit) do
+  local list = hitNodes(sc[2])
+  for i = 1, #list do
+    if LOBBY.parseId(list[i].hitId) == nil then
+      orphanBad = orphanBad + 1
+      orphanKey = tostring(list[i].hitId)
+    end
+  end
+end
+ok(orphanBad == 0, '⑩-19 屏上每个 hitId 都能被 parseId 认出来（否则点了没反应、日志也不报）', orphanKey)
+
+-- ⑩-20 回调接线：给了回调 ⇒ 5 个光标事件 + 每个都有函数；转发的是**该热区的 hitId**
+local got = {}
+local nCb = S.screen(mVote, { canvas = { 1600, 900 },
+  onActivate = function(id) got[#got + 1] = id end,
+  onHover = function(id, on) got[#got + 1] = 'hover:' .. tostring(id) .. ':' .. tostring(on) end,
+  onPress = function(id, on) got[#got + 1] = 'press:' .. tostring(id) .. ':' .. tostring(on) end })
+local hv = hitById(nCb, 'vote.coop')
+local allFn = hv and type(hv.on.CursorClick) == 'function' and type(hv.on.CursorEnter) == 'function'
+  and type(hv.on.CursorExit) == 'function' and type(hv.on.CursorDown) == 'function'
+  and type(hv.on.CursorUp) == 'function'
+ok(hv ~= nil and #hv.cursor == 5 and allFn,
+  '⑩-20 有回调时 hit 带 5 个光标事件 + 逐事件函数（render 建控件时按 cursor 表绑定）',
+  hv and #hv.cursor)
+hv.on.CursorClick()
+hv.on.CursorEnter()
+hv.on.CursorDown()
+ok(got[1] == 'vote.coop' and got[2] == 'hover:vote.coop:true' and got[3] == 'press:vote.coop:true',
+  '⑩-21 回调转发该热区的 hitId（闭包只捕获字符串，不带版本/下标歧义）', table.concat(got, ','))
+local nNoCb = S.screen(mVote, { canvas = { 1600, 900 } })
+ok(#hitById(nNoCb, 'vote.coop').cursor == 0,
+  '⑩-21 不给回调 ⇒ cursor 空表（headless 出图不受影响，控件仍然出）')
+
+-- ⑩-22 随机分配按钮文案走单一来源（改 config 即变）
+local cfgR = deepCopy(CFG)
+cfgR.COPY.lobby.seat.randomBtn = 'RND|cfg'
+local SR = LOBBY.new { config = cfgR, layers = LAY, kit = KITI, copy = cfgR.COPY }
+ok(textOf(SR.screen(SR.model(fSeat, oBase), { canvas = { 1600, 900 } }), 'mpSeatRandT') == 'RND|cfg',
+  '⑩-22 随机分配按钮文案来自 config.COPY.lobby.seat.randomBtn（单一来源）',
+  tostring(textOf(SR.screen(SR.model(fSeat, oBase), { canvas = { 1600, 900 } }), 'mpSeatRandT')))
+end
+t10cInteraction()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))

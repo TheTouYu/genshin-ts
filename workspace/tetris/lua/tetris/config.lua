@@ -731,7 +731,7 @@ local COPY = {
   -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
   -- 由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
   -- 设计出处 = docs/multiplayer-rules-v1.md §14（四步流程与每屏要素）。
-  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 44 条键在 config.COPY 里全部存在」，
+  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 45 条键在 config.COPY 里全部存在」，
   -- 少一条就报红；改文案只改这一段，模块零改动。
   lobby = {
     title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
@@ -749,6 +749,7 @@ local COPY = {
     },
     seat = {
       hint = '点空格认领 · 支持随机分配兜底',
+      randomBtn = '随机分配',
       specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
       rotFmt = '★ %d号', actFmt = '▲ %d号',
       emptyRot = '★ 空', emptyAct = '▲ 空',
