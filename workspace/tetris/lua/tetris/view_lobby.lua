@@ -471,15 +471,24 @@ M.new = function(spec)
     minH = tonumber(KIT.MIN_H) or M.HIT.MIN_H,
     padMax = M.HIT.PAD_MAX,
   }
-  S.btnColor = function(st)
-    if st == M.STATE.PRESS then return S.KIT.press end
-    if st == M.STATE.HOVER or st == M.STATE.FOCUS then return S.KIT.hover end
+  -- ⚠ 三态**不能**只拿 btnHover/btnPress 当混色目标（2026-12-08 实测打回）：
+  --   btnBg(250,243,253) 与 btnHover(253,248,253) 只差 3/5 个通道，压在近白底（空槽 F4F5F7、
+  --   按钮底 FAF3FD）上余量为零 —— 座位槽悬停 Δlum 只有 **2.2**、随机按钮 **3.9**，肉眼不可辨
+  --   （出图 Agent 放大 3×/4× 复核 + 全图像素 diff 定量）。所以悬停改为**向该项自己的语义色加饱和**：
+  --   语义色（模式色/对色/描金）与近白底的距离有 100+，加 22% 就能过 |Δlum|≥8 的门槛。
+  --   UI_KIT 仍然被复用：按钮常态取 btnBg、按下取 btnPress、下沉取 PRESS_DY、热区下限取 MIN_W/MIN_H。
+  S.btnColor = function(st, accent)
+    accent = accent or COL.gold
+    if st == M.STATE.PRESS then return M.mix(S.KIT.press, COL.ink, 0.10) end
+    if st == M.STATE.HOVER then return M.mix(S.KIT.bg, accent, 0.22) end
+    if st == M.STATE.FOCUS then return M.mix(S.KIT.bg, accent, 0.12) end
     return S.KIT.bg
   end
-  S.tintColor = function(base, st)
-    if st == M.STATE.PRESS then return M.mix(M.mix(base, S.KIT.press, 0.35), COL.ink, 0.12) end
-    if st == M.STATE.HOVER then return M.mix(base, S.KIT.hover, 0.45) end
-    if st == M.STATE.FOCUS then return M.mix(base, S.KIT.hover, 0.30) end
+  S.tintColor = function(base, st, accent)
+    accent = accent or COL.gray
+    if st == M.STATE.PRESS then return M.mix(M.mix(base, accent, 0.30), COL.ink, 0.10) end
+    if st == M.STATE.HOVER then return M.mix(base, accent, 0.22) end
+    if st == M.STATE.FOCUS then return M.mix(base, accent, 0.12) end
     return base
   end
   -- 热区外扩：**非对称**——合作槽横向间隙只有 12（对 1 槽右沿 -50 / 对 2 槽左沿 -38），
@@ -863,7 +872,7 @@ M.new = function(spec)
         -- 1×、内容是 1.25×），于是卡顶强调条/票数条/文字全部溢出卡外，读作"多余线条"。
         -- 判据已补进测试（⑥-11/⑫-5：卡内节点必须落在卡矩形里、内容中线 = 卡中线）。
         push(rrect('mpVoteCard' .. i, px(x), px(V.cardY + vdy), px(V.cardW), px(V.cardH), px(V.cardR),
-          S.tintColor(M.mix(COL.card, d.accent, 0.30), vst), M.LAYER.shape, M.ROLE.modeCard,
+          S.tintColor(M.mix(COL.card, d.accent, 0.30), vst, d.accent), M.LAYER.shape, M.ROLE.modeCard,
           'voteCard' .. i, true))
         out[#out + 1] = sh('mpVoteAccent' .. i, x, V.accentY + vdy, V.accentW, V.accentH,
           d.accent, nil, M.ROLE.modeCard, 'voteAccent' .. i)
@@ -970,7 +979,7 @@ M.new = function(spec)
                   M.mix(COL.card, S.pairColor(i), 0.75), M.ROLE.seatSlot, lay))
               end
               push(pil('mpSeatS' .. i .. ((r == 0) and 'a' or 'b'), sx, y + sDy,
-                SE.colSlotW, SE.slotH, S.tintColor(sf, sSt), M.ROLE.seatSlot, lay))
+                SE.colSlotW, SE.slotH, S.tintColor(sf, sSt, S.pairColor(i)), M.ROLE.seatSlot, lay))
               out[#out + 1] = lbl('mpSeatS' .. i .. ((r == 0) and 'a' or 'b') .. 'T', sx,
                 y + sDy, SE.colSlotW - 12,
                 slotText(i, r, (r == 0) and M.COPY_KEY.seat.rotFmt or M.COPY_KEY.seat.actFmt,
@@ -1013,7 +1022,7 @@ M.new = function(spec)
                 M.mix(COL.card, S.pairColor(i), 0.75), M.ROLE.seatSlot, lay))
             end
             push(pil('mpSeatS' .. i .. ((r == 0) and 'a' or 'b'), sx, y + sDy,
-              SE.slotW, SE.slotH, S.tintColor(sf, sSt), M.ROLE.seatSlot, lay))
+              SE.slotW, SE.slotH, S.tintColor(sf, sSt, S.pairColor(i)), M.ROLE.seatSlot, lay))
             out[#out + 1] = lbl('mpSeatS' .. i .. ((r == 0) and 'a' or 'b') .. 'T', sx,
               y + sDy, SE.slotW - 12,
               slotText(i, r, (r == 0) and M.COPY_KEY.seat.rotFmt or M.COPY_KEY.seat.actFmt,
@@ -1036,7 +1045,7 @@ M.new = function(spec)
       local rst = stateOf(M.HIT.RANDOM)
       local rdy = dyOf(M.HIT.RANDOM)
       push(pil('mpSeatRand', SE.randX, SE.randY + rdy, SE.randW, SE.randH,
-        S.btnColor(rst), M.ROLE.randomBtn, 'seatRandom'))
+        S.btnColor(rst, COL.gold), M.ROLE.randomBtn, 'seatRandom'))
       out[#out + 1] = lbl('mpSeatRandT', SE.randX, SE.randY + rdy, SE.randW - 12,
         S.copy(M.COPY_KEY.seat.randomBtn) or '随机分配', M.FONT.rand, S.KIT.text,
         M.ROLE.randomBtn, 'seatRandom')
@@ -1084,7 +1093,7 @@ M.new = function(spec)
           S.pairColor(i), 9, 12)
         local bg = ready and M.mix(COL.card, COL.green, 0.34) or M.mix(COL.card, COL.gray, 0.18)
         push(pil('mpReadyBadge' .. i, RD.badgeX, y + rDy, RD.badgeW, RD.badgeH,
-          S.tintColor(bg, rSt), M.ROLE.readyBadge, 'readyBadge' .. i))
+          S.tintColor(bg, rSt, COL.green), M.ROLE.readyBadge, 'readyBadge' .. i))
         out[#out + 1] = lbl('mpReadyBadgeT' .. i, RD.badgeX, y + rDy, RD.badgeW - 8,
           S.copy(ready and M.COPY_KEY.ready.yes or M.COPY_KEY.ready.no) or '',
           M.FONT.badge, COL.ink, M.ROLE.readyBadge, 'readyBadge' .. i)

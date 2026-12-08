@@ -1,0 +1,36 @@
+PASS probe-1 move+down+up：标题屏说明入口卡（hit/cursor tpl）三步点击 -> CursorClick  (4 断言, frame=84)
+  · ok   log@0.7 期望=null 实得="entry hover help" 
+  · ok   control@0.8 期望=null 实得=true 
+  · ok   log@1.2 期望=null 实得="menu help card tap" 
+  · ok   log@1.4 期望=null 实得="guide help on n=" 
+  --- 客户端日志（探针相关行）---
+    menu stage n=100
+    menu cards n=100 style=view
+    entry hover help
+    menu help card tap
+    menu cards destroy n=100
+    guide help on n=261
+PASS probe-2 move+down（不抬）：pressed=true 但 CursorClick 不触发  (2 断言, frame=72)
+  · ok   control@0.8 期望=null 实得=true 
+  · ok   lua@1.2 期望=null 实得=true 
+  --- 客户端日志（探针相关行）---
+    menu stage n=100
+    menu cards n=100 style=view
+    entry hover help
+PASS probe-3 kind=click 单事件：play.click(name) -> SimulateCursorClick（Down/Up/Click 三连发）  (2 断言, frame=84)
+  · ok   log@1.2 期望=null 实得="menu help card tap" 
+  · ok   log@1.4 期望=null 实得="guide help on n=" 
+  --- 客户端日志（探针相关行）---
+    menu stage n=100
+    menu cards n=100 style=view
+    menu help card tap
+    menu cards destroy n=100
+    guide help on n=261
+PASS probe-4 move+down+（在别处）up：down 落在热区、up 不落回 => 无 CursorClick  (3 断言, frame=84)
+  · ok   control@0.8 期望=null 实得=true 
+  · ok   control@1.3 期望=null 实得=false 
+  · ok   lua@1.4 期望=null 实得=true 
+  --- 客户端日志（探针相关行）---
+    menu stage n=100
+    menu cards n=100 style=view
+    entry hover help

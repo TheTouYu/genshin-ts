@@ -7,12 +7,12 @@
 
 | 项 | 值 |
 |---|---|
-| 路径 | `E:\h\genshin-ts\workspace\tetris` |
-| git | 主仓库 `E:\h\genshin-ts` 的子目录（分支 master），**不是独立仓库** |
+| 路径 | `<hostRoot>\workspace\tetris` |
+| git | 主仓库 `<hostRoot>` 的子目录（分支 master），**不是独立仓库** |
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.71**，真机地图已部署 v6.70）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.72**，真机地图已部署 v6.70）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -21,12 +21,12 @@
 
 | 路径 | 是什么 | 危害 |
 |---|---|---|
-| `H:\@home\h\genshin-ts` | 旧仓库只读镜像（v6.36 / v6.49） | 版本更旧，改它无效 |
+| `<hostRoot>` | 旧仓库只读镜像（v6.36 / v6.49） | 版本更旧，改它无效 |
 | `H:\@home\h\gts-mirror-v651` | 另一份旧仓库快照 | 同上 |
 | `H:\@home\h\tetris-rebuild` | **重建版 v7.0**（19 模块，无 git）——给"没见过原项目"的重建者做的实验产物，用户逐屏对比后用来找技能文档缺口 | **不是现网**，风格/实现都不同 |
 | `H:\@home\h\tetris-rebuild-kit` | 上述重建的**规格包**（00–08 + CHECKLIST） | 规格≠实现 |
-| `E:\h\genshin-ts\.scratch\tetris-gap-20261202\**` | 重建版的差距分析快照（含 v7.0 副本） | 历史取证用 |
-| `E:\h\genshin-ts\examples\tetris-{authority,production,settle}` | **另一个系统**：服务端节点图示例（地图 1073741845/1835/1836/1838/1996） | 与本 2D UI 工程无关 |
+| `<hostRoot>\.scratch\tetris-gap-20261202\**` | 重建版的差距分析快照（含 v7.0 副本） | 历史取证用 |
+| `<hostRoot>\examples\tetris-{authority,production,settle}` | **另一个系统**：服务端节点图示例（地图 1073741845/1835/1836/1838/1996） | 与本 2D UI 工程无关 |
 | `workspace\tetris\docs\shots\_archive-20261201\` | **2026-12-01 的旧截图**（紫主题、无技能区），2026-12-07 已归档 | ⚠️ 我 2026-12-06 曾误当基准图，导致整轮返工 |
 | `workspace\tetris\.scratch\_archive\old-ui-check\` | 41 个模块的旧副本（已归档） | 只读考古 |
 | `workspace\tetris\.scratch\_archive\workspace-stray\` | 误建嵌套路径下的 `v647m` 截图/日志副本（134 文件，已归档） | 只读考古 |
@@ -42,8 +42,8 @@
 
 | 级 | 命令（Win11 实测） | 耗时 | 抓什么 |
 |---|---|---|---|
-| **L0** headless | `node qxqy/run-l0.mjs` | **3.3s / 46 文件全绿**（2026-12-07 第六波实测） | 纯逻辑/几何/层序/文案/契约 |
-| **L1** 模拟器用例 | `set QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量 ~390s | 真实引擎行为（输入/模式/结算/双盘） |
+| **L0** headless | `node qxqy/run-l0.mjs` | **4~7s / 46 文件全绿**（2026-12-08 T10c 实测） | 纯逻辑/几何/层序/文案/契约 |
+| **L1** 模拟器用例 | `set QXQY_SIMULATOR=<simRoot>` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量 **96 用例 / ~850s**（2026-12-08 实测） | 真实引擎行为（输入/模式/结算/双盘） |
 | **L2** 出图 | `node qxqy/shot-style.mjs all` | ~16s | 视觉与裁字（`textLayout.fits`） |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
 
@@ -99,7 +99,8 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   - `view_pair.lua` 对单元/名字牌/观战/方块标签（**84 断言**；被托住不画常驻圈；标签=仅文字、放方块上方 `pieceTagAbove`，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
-  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**98 断言**，含投票屏几何/对比度回归；文案 `config.COPY.lobby` 44 键）
+  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**131 断言**，含投票屏几何/对比度回归 + T10c 热区/三态/选中描边；
+    文案 `config.COPY.lobby` **45 键**）+ `scr_lobby.lua` 客户端控制器（**70 断言**，含点击分发/随机分配/三态）
 - **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）。
   **2026-12-07 用户批准后已落地真实地图**：2 条信号 + 4 个玩家 int 变量 + `_GSTS_lobby`（挂关卡实体 1094713345）
   + 注入；回读 _GSTS_lobby 433 节点。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
@@ -107,11 +108,16 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
-- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（3.3s）；`verify-graph` 27/27；L1 大厅用例 11/11；**L1 全量 95/95**（2026-12-07 修完 19 条既有红灯，提交 380de6ef；唯一实现改动 = coop P1 键位文案）。
-- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.9（2026-12-08 T10b 通过 + 变量通道结论反转）、§2（状态 JSON）、§4.3（**T10c 大厅交互层** → T13 20s 投票窗口 → T11 对局屏）。
-- **已接（T10）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）；L0 41 断言、L1 `96-lobby-vote-to-play` 11/11。
+- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（7.0s）；`verify-graph` 27/27；**L1 全量 96/96（846.8s，2026-12-08 T10c 后实测）**。
+  L1 的点击语义：**不是一条 click**，而是 pointer 的 move+down+up 且三下必须落在同一个控件（up 落偏或位移 >5px 判拖拽就不出 CursorClick）；
+  坐标左下原点、y 向上。热区必须 `tpl='hit'`（cursor 类）——image 类控件收不到 cursor 事件。详见 `tests/97-lobby-click.json` 与 .scratch/t10c/l1/pointer-probe.md。
+- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.10（2026-12-08 **T10c 大厅交互层**落地）、§2（状态 JSON）、§4.3（**T10c 真机 L3** → T13 20s 投票窗口 → T11 对局屏）。
+- **已接（T10/T10c）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）＋ **T10c 交互层**
+  （热区/三态/选中态/随机分配；view_lobby 131 断言、scr_lobby 70 断言、L1 `96-lobby-vote-to-play` 11/11 + `97-lobby-click` 10/10）。
+  大厅交互的落地口径与**有意未做项**（观战席无热区、认领后不能改槽）见设计文档 §14.7。
 - 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）。
 - **真机验证通过（2026-12-08）**：T10b 完成——大厅双人局自动弹出（`lobby open stage=1 players=2`@5s、ACK×3、`lobby->seat`@18s）。
   根因不是读通道坏，而是 4 个变量在真实地图**没声明**；补 10 处声明（模板 + 9 个玩家实体，count 10→50）后客户端读取正常。
   v6.42「PlayerSelf 读 nil」结论作废，推送负载改动取消。详见 HANDOFF §1.9。
-  **下一步 = T10c 大厅交互层**（点击/三态/选中态/随机分配；当前移动端无任何输入手段），见 HANDOFF §4.3。
+  **下一步 = T10c 真机验收**（部署 v6.72 后，同一试玩周期用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY），
+  再转 T13（20s 投票窗口）/ T11（对局屏接线），见 HANDOFF §4.3。

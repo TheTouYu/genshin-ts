@@ -289,8 +289,10 @@ C.setPress('vote.pvp', true)
 local c2 = cardOf(C.nodes())
 ok(c0 and c1 and c2 and c0.color ~= c1.color and c1.color ~= c2.color and c0.color ~= c2.color,
   '⑨-11 悬停/按下/常态三色两两不同')
-ok(LOBBY.lum(c1.color) > LOBBY.lum(c0.color) and LOBBY.lum(c2.color) < LOBBY.lum(c0.color),
-  '⑨-11 悬停更亮、按下更暗（明度单调）')
+ok(math.abs(LOBBY.lum(c1.color) - LOBBY.lum(c0.color)) >= 8
+  and (LOBBY.lum(c0.color) - LOBBY.lum(c2.color)) >= 12,
+  '⑨-11 悬停/按下都越过 Δlum 门槛（悬停=向模式色加饱和，按下=更深+下沉；见 view_lobby.tintColor 注释）',
+  string.format('%.1f -> %.1f / %.1f', LOBBY.lum(c0.color), LOBBY.lum(c1.color), LOBBY.lum(c2.color)))
 ok(c2.pos[2] < c0.pos[2], '⑨-12 按下时整项下沉（y 变小）', c2.pos[2] - c0.pos[2])
 ok(C.hoverId() == 'vote.pvp' and C.pressId() == 'vote.pvp', '⑨-12 控制器持有三态（view 保持纯描述）')
 C.setPress('vote.pvp', false)

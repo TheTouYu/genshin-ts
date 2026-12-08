@@ -1,0 +1,31 @@
+{
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "probe-3 kind=click 单事件：play.click(name) -> SimulateCursorClick（Down/Up/Click 三连发）",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    {
+      "t": 0.8,
+      "kind": "click",
+      "payload": {
+        "name": "menuHelpZone"
+      }
+    }
+  ],
+  "asserts": [
+    {
+      "at": 1.2,
+      "kind": "log",
+      "contains": "menu help card tap",
+      "source": "client"
+    },
+    {
+      "at": 1.4,
+      "kind": "log",
+      "contains": "guide help on n=",
+      "source": "client"
+    }
+  ],
+  "note": "click 事件不走坐标命中：session.js injectPlayClick 按 name 找控件，kind 必须是 button/cursor，然后 SimulateCursorClick 直接发 Down/Up/Click（x=y=0）。"
+}

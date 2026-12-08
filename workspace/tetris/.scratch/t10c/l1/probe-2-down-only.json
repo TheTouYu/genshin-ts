@@ -1,0 +1,38 @@
+{
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "probe-2 move+down（不抬）：pressed=true 但 CursorClick 不触发",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    {
+      "t": 0.6,
+      "kind": "pointer",
+      "type": "move",
+      "x": 1389,
+      "y": 753
+    },
+    {
+      "t": 0.75,
+      "kind": "pointer",
+      "type": "down",
+      "x": 1389,
+      "y": 753
+    }
+  ],
+  "asserts": [
+    {
+      "at": 0.8,
+      "kind": "control",
+      "name": "menuHelpZone",
+      "field": "pressed",
+      "equals": true
+    },
+    {
+      "at": 1.2,
+      "kind": "lua",
+      "source": "return not query.logContains(\"menu help card tap\")"
+    }
+  ],
+  "note": "负向探针：down 落到了控件（pressed=true 是 down 分支 setPressed 的产物），但没有 up => session.js 不进 CursorClick 分支。lua 断言返回 true 才算过。"
+}

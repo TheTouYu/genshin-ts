@@ -61,7 +61,8 @@
 
 | 图 | 画布 | 生成命令 | 生成者 |
 |---|---|---|---|
-| `fxrun-{baseline,clear-peak,clear-fade,clear-end,collide,aura}.png` | 1600×900（pc-16-9） | `QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-fxrun.mjs` | fx-wire（task-B） |
+| `lobby3-{vote,seat}-{normal,hover,press,focus}.png` + `lobby3-seat-randhover` + `lobby3-ready-focus`（10 张） | 1600×900（pc-16-9） | `QXQY_SIMULATOR='<simRoot>' node .scratch/mp-proto/render/shot-lobby3.mjs` | T10c（shot-lobby3，2026-12-08） |
+| `fxrun-{baseline,clear-peak,clear-fade,clear-end,collide,aura}.png` | 1600×900（pc-16-9） | `QXQY_SIMULATOR='<simRoot>' node .scratch/mp-proto/render/shot-fxrun.mjs` | fx-wire（task-B） |
 
 这一组证明的不是"画得对不对"，而是 **view_fx → core_fx_run → render 的接线**：
 `core_fx_run`（真模块）每帧调 `view_fx` 产描述、由 `render.spawn/despawn` 落控件；
@@ -88,9 +89,9 @@ collide 只变 y∈[653,688] / x∈[484,552]（= 两接触格）；aura 是半�
 
 命令（同一套 assemble + shot-lib，逐张可复跑；均 1600×900 pc-16-9）：
 ```bash
-QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-lobby2.mjs
-QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-pair.mjs
-QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/render/shot-fxrun.mjs
+QXQY_SIMULATOR='<simRoot>' node .scratch/mp-proto/render/shot-lobby2.mjs
+QXQY_SIMULATOR='<simRoot>' node .scratch/mp-proto/render/shot-pair.mjs
+QXQY_SIMULATOR='<simRoot>' node .scratch/mp-proto/render/shot-fxrun.mjs
 ```
 
 | 反馈 | 修法 | 重出的图 |
@@ -101,5 +102,7 @@ QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' node .scratch/mp-proto/re
 | 「不要用白色背景挡住背后方块」 | 文字节点统一 bg=0（模板 stext 缺省白底） | 全部 t2-mp 图 |
 | 顶栏盘名标签不要、四个按钮不许重叠 | mp_common.topBar 去掉两条盘名，四个按钮重排 | pair-names / spectator / fx-* / fxrun-* / settle-* |
 
-回归判据：`view_lobby_test` 96 断言（新增 ⑨ 组：卡内内容不出卡 / 内容与卡同中线 / 卡随画布缩放 / 文字 bg=0）、
-`view_pair_test` 81 断言（⑤b：被托住不再画常驻描边、小字透明底）。
+回归判据：`view_lobby_test` **131 断言**（⑨ 组：卡内内容不出卡 / 内容与卡同中线 / 卡随画布缩放 / 文字 bg=0；
+⑩ 组：T10c 热区几何 / 三态数值门槛 / 选中描边 / hitId 词表）、
+`scr_lobby_test` **70 断言**（⑨ 组：点击分发 / 随机分配 / 三态 / hitId 对拍）、
+`view_pair_test` 84 断言（⑤b：被托住不再画常驻描边、小字透明底）。

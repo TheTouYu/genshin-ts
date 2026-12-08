@@ -905,19 +905,44 @@ ok(hitById(nSeat2, 'seat.3').hitEnabled == true and hitById(nSeat2, 'seat.5').hi
   and hitById(nSeat2, 'seat.8').hitEnabled == false,
   '⑩-7b 本局对内的空槽可点、超出的第 3/4 对不可点（免受"点了没反应"的哑按钮）')
 
--- ⑩-8 三态：三色两两不同 + 亮度单调（可执行口径，不靠肉眼）
-local probeBase = LOBBY.mix(CFG.THEME.card, CFG.COL_CYAN, 0.30)
-local cN, cH, cP = S.tintColor(probeBase, 'normal'), S.tintColor(probeBase, 'hover'),
-  S.tintColor(probeBase, 'press')
-ok(cN ~= cH and cH ~= cP and cN ~= cP, '⑩-8 三态三色两两不同',
-  string.format('%08X/%08X/%08X', cN, cH, cP))
-ok(LOBBY.lum(cH) > LOBBY.lum(cN) and LOBBY.lum(cP) < LOBBY.lum(cN),
-  '⑩-9 悬停亮于常态、按下暗于常态（明度单调）',
-  string.format('%.1f/%.1f/%.1f', LOBBY.lum(cN), LOBBY.lum(cH), LOBBY.lum(cP)))
+-- ⑩-8 三态可辨：对**每个可交互项**逐项过数值门槛（不靠肉眼，也不只挑一个探针色）
+-- 门槛依据（2026-12-08 出图 Agent 实测 + 全图像素 diff）：只拿 btnHover 当混色目标时，
+-- 座位空槽悬停 Δlum 只有 2.2、随机按钮 3.9 ⇒ 肉眼不可辨。所以门槛写成可执行数字：
+--   |Δlum(hover−normal)| ≥ 8；press 比常态暗 ≥ 12；hover 与 press 彼此再差 ≥ 8。
+local MT = CFG.MODE_THEME or {}
+local items = {
+  { 'vote-coop', LOBBY.mix(CFG.THEME.card, (MT.coop or {}).accent, 0.30), (MT.coop or {}).accent },
+  { 'vote-pvp', LOBBY.mix(CFG.THEME.card, (MT.pvp or {}).accent, 0.30), (MT.pvp or {}).accent },
+  { 'seat-slot-cyan', LOBBY.mix(CFG.THEME.card, CFG.COL_GRAY, 0.10), CFG.COL_CYAN },
+  { 'seat-slot-orange', LOBBY.mix(CFG.THEME.card, CFG.COL_GRAY, 0.10), CFG.COL_ORANGE },
+  { 'seat-slot-purple', LOBBY.mix(CFG.THEME.card, CFG.COL_GRAY, 0.10), CFG.COL_PURPLE },
+  { 'seat-slot-green', LOBBY.mix(CFG.THEME.card, CFG.COL_GRAY, 0.10), CFG.COL_GREEN },
+  { 'ready-badge-yes', LOBBY.mix(CFG.THEME.card, CFG.COL_GREEN, 0.34), CFG.COL_GREEN },
+  { 'ready-badge-no', LOBBY.mix(CFG.THEME.card, CFG.COL_GRAY, 0.18), CFG.COL_GREEN },
+}
+local gateBad, gateDetail = 0, nil
+for _, it in ipairs(items) do
+  local n = LOBBY.lum(S.tintColor(it[2], 'normal', it[3]))
+  local h = LOBBY.lum(S.tintColor(it[2], 'hover', it[3]))
+  local pr = LOBBY.lum(S.tintColor(it[2], 'press', it[3]))
+  if math.abs(h - n) < 8 or (n - pr) < 12 or math.abs(h - pr) < 8 then
+    gateBad = gateBad + 1
+    if gateDetail == nil then
+      gateDetail = string.format('%s n=%.1f h=%.1f p=%.1f', it[1], n, h, pr)
+    end
+  end
+end
+ok(gateBad == 0,
+  '⑩-8 八个可交互项全过三态门槛（|hover−normal|≥8 / press 暗于常态≥12 / hover↔press 再差≥8）',
+  gateDetail)
 local bn, bh, bp = S.btnColor('normal'), S.btnColor('hover'), S.btnColor('press')
-ok(bn == CFG.NUM.UI_COL.btnBg and bh == CFG.NUM.UI_COL.btnHover and bp == CFG.NUM.UI_COL.btnPress
-  and bn ~= bh and bh ~= bp and bn ~= bp,
-  '⑩-10 按钮族三态 = config.NUM.UI_COL 的三个 token 原值（单一来源，不抄第二份色板）')
+local bln, blh, blp = LOBBY.lum(bn), LOBBY.lum(bh), LOBBY.lum(bp)
+ok(bn == CFG.NUM.UI_COL.btnBg and bn ~= bh and bn ~= bp and bh ~= bp,
+  '⑩-9 随机分配按钮常态 = config.NUM.UI_COL.btnBg（单一来源），三态两两不同')
+ok(math.abs(blh - bln) >= 8 and (bln - blp) >= 12,
+  '⑩-10 随机分配按钮也过门槛（悬停 Δlum ' .. string.format('%.1f', blh - bln)
+    .. ' / 按下 Δlum ' .. string.format('%.1f', blp - bln) .. '）',
+  string.format('%.1f/%.1f', blh - bln, blp - bln))
 
 -- ⑩-11 三态只改字段、不改节点数；按下态下沉 PRESS_DY × k
 local nPress = S.screen(mSeat, { canvas = { 1600, 900 }, press = 'seat.7' })
@@ -930,7 +955,9 @@ ok(near(dyPress, (CFG.NUM.UI_KIT and CFG.NUM.UI_KIT.PRESS_DY or 4) * 1.25, 0.01)
   '⑩-12 按下态下沉 = NUM.UI_KIT.PRESS_DY × k（唯一定义）', dyPress)
 local cNorm = V.get(nodesSeat, 'mpSeatS4aB').color
 local cHov = V.get(nHover, 'mpSeatS4aB').color
-ok(LOBBY.lum(cHov) > LOBBY.lum(cNorm), '⑩-12 悬停时槽底色变亮（描述层重放即三态）')
+ok(math.abs(LOBBY.lum(cHov) - LOBBY.lum(cNorm)) >= 8,
+  '⑩-12 悬停时槽底色真的变了（描述层重放即三态，越过同一道 Δlum 门槛）',
+  string.format('%.1f -> %.1f', LOBBY.lum(cNorm), LOBBY.lum(cHov)))
 
 -- ⑩-13 选中描边：只有 focus 才画，且只给可操作项
 local function rimCount(nodes) return #byPrefix(nodes, 'mpHitRim') end

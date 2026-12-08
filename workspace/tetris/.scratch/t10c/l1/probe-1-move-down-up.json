@@ -1,0 +1,58 @@
+{
+  "format": "qxqy-autotest",
+  "version": 1,
+  "name": "probe-1 move+down+up：标题屏说明入口卡（hit/cursor tpl）三步点击 -> CursorClick",
+  "dt": 0.016666666666666666,
+  "canvasId": "pc-16-9",
+  "events": [
+    {
+      "t": 0.6,
+      "kind": "pointer",
+      "type": "move",
+      "x": 1389,
+      "y": 753
+    },
+    {
+      "t": 0.75,
+      "kind": "pointer",
+      "type": "down",
+      "x": 1389,
+      "y": 753
+    },
+    {
+      "t": 0.9,
+      "kind": "pointer",
+      "type": "up",
+      "x": 1389,
+      "y": 753
+    }
+  ],
+  "asserts": [
+    {
+      "at": 0.7,
+      "kind": "log",
+      "contains": "entry hover help",
+      "source": "client"
+    },
+    {
+      "at": 0.8,
+      "kind": "control",
+      "name": "menuHelpZone",
+      "field": "pressed",
+      "equals": true
+    },
+    {
+      "at": 1.2,
+      "kind": "log",
+      "contains": "menu help card tap",
+      "source": "client"
+    },
+    {
+      "at": 1.4,
+      "kind": "log",
+      "contains": "guide help on n=",
+      "source": "client"
+    }
+  ],
+  "note": "pointer 坐标左下原点（canvas 1600x900，y 向上）：键心 = 画布中心 + 逻辑 (589,303)。menuHelpZone 由 view_title 的 hit() 用 tpl=hit（cursor）建，on={CursorClick=onHelp}。"
+}

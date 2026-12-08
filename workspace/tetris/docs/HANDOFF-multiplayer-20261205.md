@@ -9,7 +9,7 @@
 ## 0 新会话开场白（复制为第一条消息）
 
 ```
-读 E:/h/genshin-ts/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md。
+读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md。
 按 §1.8/§2 先复述：当前状态（T10 已接线但真机读变量通道不通、大厅没弹）、下一步（5 分钟通道诊断）、待用户决策项，等我确认再动。
 不要改 main.lua 之前先读 §4.3 和 docs/ARCH.md；地图写入/注入一律先走 §6 命令并让用户确认。
 出图/大厅/特效先加载技能 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development + references/sandbox-map-verification.md。
@@ -159,13 +159,13 @@
 #### 常用命令（Win11）
 
 ```bash
-cd E:/h/genshin-ts/workspace/tetris
+cd <hostRoot>/workspace/tetris
 node qxqy/run-l0.mjs                                  # L0 45/45（3.3s）
 node ../../examples/tetris-lobby/tools/verify-graph.mjs   # 服务端图结构 27/27（先编译；脚本按自身目录找 IR）
-QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/render/shot-lobby2.mjs   # 大厅四屏
-QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator node .scratch/mp-proto/render/shot-pair.mjs     # 名字牌/方块标签
+QXQY_SIMULATOR=<simRoot> node .scratch/mp-proto/render/shot-lobby2.mjs   # 大厅四屏
+QXQY_SIMULATOR=<simRoot> node .scratch/mp-proto/render/shot-pair.mjs     # 名字牌/方块标签
 # 大厅图重新编译+注入（破坏性，需用户确认）：CLI 与配置都在**仓库根**，不在 workspace/tetris
-(cd E:/h/genshin-ts && node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts)
+(cd <hostRoot> && node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts)
 ```
 
 #### 这一轮踩过、新会话别再踩的坑
@@ -268,6 +268,53 @@ v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，�
 **版本现状**：地图里跑的是 **v6.70**（含两条诊断 print，已验收）；仓库已清到 **v6.71**（print 已删，未再部署）；
 下次部署会把 v6.70 的 print 覆盖掉。
 
+
+### 1.10 2026-12-08 T10c：大厅交互层（本波 · 提交 `08d1f680`）
+
+**一句话**：大厅从「能弹、能更新、没人能操作」变成「能点」。PC 鼠标与移动端触摸走控件自身的 cursor 事件，
+键盘/手柄走既有 `scr_lobby.onAction`，两条路共用同一个 `sel` 与 hitId 词表。
+
+| 文件 | 改动 |
+|---|---|
+| `lua/tetris/view_lobby.lua` | 四屏出 `tpl='hit'` 热区（VOTE 两张模式卡 / SEAT **本局空槽** + 底部「随机分配」/ READY **自己那一对**徽章）；`screen()` 新增 `o.focus`/`o.hover`/`o.press`（值 = hitId）与 `o.onActivate`/`o.onHover`/`o.onPress`；三态色 = `NUM.UI_KIT` 三色（按钮族吃原值、带语义底色的项只拿它当混色目标）+ `PRESS_DY` 下沉；选中态 = 对色描边 4 件，**只画给可操作项** |
+| `lua/tetris/scr_lobby.lua` | 持三态（`setHover/setPress/hoverId/pressId`）、`focusId()` 把键盘 sel 映射成 hitId、`activate(id)` 按 hitId 分发 + **可操作性守卫**（别人的槽 / 别人的准备键不发信号）、`randomSeat()` 只从本局空槽里挑（乱数源可注入） |
+| `lua/main.lua` | 装配接悬停/按下音效与日志锚（`lobby hover/press <id>`）；`lobbyApply` 后 `UI4.regScreen('lobby')` + 逐热区 `regAdd`；`lobbyClose` 撤销登记；三态进重放签名；BUILD_TAG → **v6.72** |
+| `lua/tetris/config.lua` | `COPY.lobby.seat.randomBtn`（文案 44 → **45** 键） |
+
+**关键实现判据（踩过/提前避开）**
+- 热区节点必须带 `container=true`（既有重叠判据的唯一豁免通道）**且**带 `layout`（⑧-3 要求每个节点都有）。
+- 热区**恒定绑定回调**：render 只在**创建那一刻**读 `n.cursor`；按"当下可不可点"增删回调，会让「先禁用后启用」的项永久失联且日志全绿。
+  所以可操作性一律由控制器 `activate` 拦（headless 可测）。
+- 热区外扩**非对称**且按邻居间隙夹：合作同对两槽横向净隙 12（padX≤5）、对抗 10（padX≤4）、纵向受 `MIN_H=56` 夹到 9。
+- 「随机分配」落**底部提示行右侧**：合作座位屏最后一对行底 -155、观战条顶 -166（设计单位）之间没有空带（实测几何）。
+
+**验证**
+- **L0** `node qxqy/run-l0.mjs` → **46/46**；其中 `view_lobby_test` 98 → **131**、`scr_lobby_test` 41 → **70**。
+- **L1** `96-lobby-vote-to-play` **11/11**（回归不破）；新增 **`tests/97-lobby-click.json` 10/10**：pointer move+down+up 真点击
+  → `lobby hover/press/act/send kind=1 arg=0`、空槽 `seat.3` → `send kind=2 arg=3`、随机分配 → `lobby random slot=`。
+  **反向对照**（把一条断言故意写错）确认 10 条断言真有判定力——本项目多次踩"断言永不触发"。
+- **L2** `docs/shots/t2-mp/lobby3-*.png` 10 张（vote/seat 各 normal/hover/press/focus + seat-randhover + ready-focus），
+  四态逐一肉眼看过：悬停更亮、按下更暗且下沉、选中是对色描边。
+- **未验证（L3）**：真机。需要在**同一试玩周期**里用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY。
+
+**悬停可辨性返工（同轮，出图后由测量驱动）**
+- 出图 Agent 用全图像素 diff 量出：press Δlum −20~−37、选中描边 4 件都**无歧义**，但**悬停**只拿
+  `NUM.UI_COL.btnHover` 当混色目标时 Δlum 仅 **2.2（座位空槽）/ 3.9（随机按钮）** ⇒ 肉眼不可辨（放大 3×/4× 复核过）。
+- 根因：`btnBg(250,243,253)` 与 `btnHover(253,248,253)` 只差 **3/5 个通道**，压在近白底上没有余量。
+- 修法：悬停改为**向该项自己的语义色加饱和 22%**（模式色/对色/描金与近白底的距离有 100+）；按下 = 加饱和 30% + 叠墨 10% + `PRESS_DY` 下沉。
+  UI_KIT 仍被复用（按钮常态 `btnBg` / 按下 `btnPress` / `PRESS_DY` / 热区 `MIN_W·MIN_H`），只是不再把 `btnHover` 当混色目标。
+  实测：座位槽悬停 Δlum **−16.5**（原 2.2）、随机按钮 **−9.3**（原 3.9）、模式卡 **−8.7**（原 +5.7）。
+- 判据升级为**每项都要过**的数值门槛（L0 ⑩-8，8 个可交互项逐项算）：`|Δlum(hover−normal)| ≥ 8`、
+  press 比常态暗 ≥ 12、hover 与 press 彼此再差 ≥ 8。**教训：只测一个探针色会漏**——第一版就是这么过的。
+- **L2 的证明边界**：出图管线里 `tpl='hit'` **实例化失败**（shot-lib 只给 studio 加 cell/stext 两个模板），
+  所以"热区有没有绑上监听"**L2 图证明不了**，只有 L0 断言 + 真机 L3 能证；L2 只证三态视觉。
+- `lobby-2-seat.png` 因座位屏新增「随机分配」而重出（sha d6ca5038 → 69f237e9）；lobby-1/3/4 与原作者字节一致。
+
+**有意偏差（写进设计文档 §14.7，不偷偷做）**
+- SEAT 的**观战席不出热区**：协议动作只有 VOTE/CLAIM/READY/FORCE/ACK，没有「进观战席」；落单者由服务端 assignFor 自动判观战。
+- **认领后不能改槽**：协议没有 UNCLAIM（N4「先到先锁」的原意）；误点只能等服务端阶段推进。
+- 第 3/4 对在 2 对局里是**版式占位**：热区 `hitEnabled=false`（服务端只会拒），点了没反应的按钮一个都不做。
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -275,8 +322,8 @@ v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，�
 
 ```json
 {
-  "stage": "t10b-accepted: lobby auto-opens for 2 players on real device; variable channel works after adding 10 declarations; next=T10c lobby interaction (click/three-state/selection)",
-  "round": "2026-12-08 T10b 通过：补变量声明后双人局大厅自动弹出（ACK×3、lobby->seat@18s）；读通道并非不通，v6.42 旧结论作废；新缺口=大厅无点击/三态/选中态，移动端无法操作",
+  "stage": "t10c-landed: lobby interaction layer (hit zones / three-state / focus rim / random-seat) committed 08d1f680; L0 46/46, L1 96 回归 + new 97-lobby-click both green; next=real-device L3 (PC mouse + mobile finger) then T13 vote-20s / T11 对局屏接线",
+  "round": "2026-12-08 T10c：大厅可点（VOTE 两卡 / SEAT 本局空槽 + 随机分配 / READY 自己那一对）；三态（悬停更亮、按下更暗且下沉）与选中态（对色描边）落地；可操作性守卫收在控制器层；真机 L3 未跑（部署需用户确认）",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -309,13 +356,16 @@ v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，�
     "lobby_client_wiring": "scr_lobby 41 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
     "mp_device_test_20261208": "2026-12-08 15:38 日志：f23 v6.68 lobby assembled；f22 lobby-boot@3s + 74 tick + vote-timeout→seat×2；客户端 0 ACK / 0 open / 0 rejected；当时归因「读通道 nil」——实为 4 个变量未声明（2026-12-08 18:xx 复核，见 1.9）",
     "mp_device_test_20261208_t10b": "17:16 日志：push 97 条/96s 与 lobby-tick 1:1；18:11 单机：a=81793025 解包 stage1/players1/left14/raw==1；18:16 双人：lobby open stage=1 players=2@5s、ACK×3、lobby-ack×3、lobby->seat@18s、0 rejected",
+    "t10c_l0": "node qxqy/run-l0.mjs → 46/46；view_lobby_test 98→131 断言 / scr_lobby_test 41→70 断言",
+    "t10c_l1": "96-lobby-vote-to-play 11/11（回归）+ 新增 97-lobby-click 10/10（pointer move+down+up 真点击 → lobby act/send）；反向对照（故意写错断言）确认断言有判定力",
+    "t10c_l2": "docs/shots/t2-mp/lobby3-*.png 10 张（vote/seat 各 normal/hover/press/focus + seat-randhover + ready-focus）；四态逐一肉眼看过",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
     "real_device_L3": false
   },
   "next": [
-    "⓪ T10c 大厅交互层（§4.3）：点击热区 + hover/press 三态 + 键盘选中态 + 「随机分配」按钮；双端可操作是验收门槛",
+    "⓪ T10c 真机 L3（部署需用户确认）：同一试玩周期里用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY；部署 v6.72 会顺便覆盖地图里的 v6.70 诊断 print",
     "① T13 增补（用户 2026-12-08 定）：VOTE 窗口 15s→20s；超过 20s 才加载进来的设备不参与投票；同步改 config.COPY.lobby.vote.hint",
     "② T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
     "③ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
@@ -476,7 +526,7 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 - 验收：双人局 `lobby open stage=1 players=2`@5 s、ACK×3、`lobby->seat`@18 s、0 rejected / 0 close。
 - 结论修订：v6.42「PlayerSelf 读 nil」作废；**推送负载改动不做**（变量通道已够用）。
 
-**T10c · 大厅交互层（点击 + 三态 + 选中态 + 随机分配）**（**下一会话第一件事**）
+**T10c · 大厅交互层（点击 + 三态 + 选中态 + 随机分配）** ✅ 2026-12-08 代码落地（提交 08d1f680，见 §1.10）——**真机 L3 待用户确认部署**
 - 现状（2026-12-08 真机确认）：屏能弹、状态能更新，但**整层交互没做**——
   `view_lobby` 只出颜色/文字（零 hit 控件）；`main.lua` 只把大厅接进键盘/手柄动作分发
   （`FN.LOBBY.S.onAction`，main.lua:7004 附近）；`scr_lobby` 的 `sel` **没传给 view** ⇒ PC 按 ←→ 屏幕无高亮；
@@ -554,11 +604,11 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 ```bash
 # 规则原型（唯一已验证入口）
-cd E:/h/genshin-ts/workspace/tetris
+cd <hostRoot>/workspace/tetris
 E:/tools/lua53/lua53.exe .scratch/mp-proto/test_duo.lua     # 期望 RESULT pass=44 fail=0
 
 # 模拟器/构建（上一轮 handoff 口径，仍可用）
-export QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator'
+export QXQY_SIMULATOR='<simRoot>'
 node qxqy/build.mjs            # 重建 tetris.save.json（模拟器/runner 读它）
 node qxqy/runner.mjs <用例>     # 模拟器用例
 node qxqy/shot-style.mjs <style> st   # 出图
@@ -569,7 +619,7 @@ GSTS_LOCALLOW_DIR='C:/Users/Administrator/AppData/LocalLow/miHoYo/原神' \
 ```
 
 - Lua 解释器：`E:/tools/lua53/lua53.exe`（不在 PATH，必须写全路径）。
-- 仓库根：`E:/h/genshin-ts`；工作目录：`E:/h/genshin-ts/workspace/tetris`。
+- 仓库根：`<hostRoot>/workspace/tetris`。
 - 旧坑（上一轮 handoff 仍有效）：模拟器读 `tetris.save.json` 内嵌 Lua，改 `lua/` 后必须 build；deploy 只更新 discover 到的活跃脚本（可能 `main_2`，`main_1` 要手动再 update）；CLI 与 deploy 的 `GSTS_LOCALLOW_DIR` 口径不同（CLI 到 LocalLow，deploy 到 LocalLow/miHoYo/原神）。
 
 ---
