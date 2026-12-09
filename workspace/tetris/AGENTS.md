@@ -109,6 +109,8 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
 - 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（7.0s）；`verify-graph` 27/27；**L1 全量 96/96（846.8s，2026-12-08 T10c 后实测）**。
+  ⚠ **但 L0/L1/L2 全都只覆盖「单客户端 + 单帧」**：2026-12-09 真机双人实测证明这条链证明不了「流程能跑」——
+  流程类（大厅/开局/结算）交付必须再加 **多客户端流程仿真器**的全流程断言（见 HANDOFF §1.13）。
   L1 的点击语义：**不是一条 click**，而是 pointer 的 move+down+up 且三下必须落在同一个控件（up 落偏或位移 >5px 判拖拽就不出 CursorClick）；
   坐标左下原点、y 向上。热区必须 `tpl='hit'`（cursor 类）——image 类控件收不到 cursor 事件。详见 `tests/97-lobby-click.json` 与 .scratch/t10c/l1/pointer-probe.md。
 - **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.10（2026-12-08 **T10c 大厅交互层**落地）、§2（状态 JSON）、§4.3（**T10c 真机 L3** → T13 20s 投票窗口 → T11 对局屏）。
@@ -116,8 +118,8 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   （热区/三态/选中态/随机分配；view_lobby 131 断言、scr_lobby 70 断言、L1 `96-lobby-vote-to-play` 11/11 + `97-lobby-click` 10/10）。
   大厅交互的落地口径与**有意未做项**（观战席无热区、认领后不能改槽）见设计文档 §14.7。
 - 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）。
-- **真机验证通过（2026-12-08）**：T10b 完成——大厅双人局自动弹出（`lobby open stage=1 players=2`@5s、ACK×3、`lobby->seat`@18s）。
-  根因不是读通道坏，而是 4 个变量在真实地图**没声明**；补 10 处声明（模板 + 9 个玩家实体，count 10→50）后客户端读取正常。
-  v6.42「PlayerSelf 读 nil」结论作废，推送负载改动取消。详见 HANDOFF §1.9。
-  **下一步 = T10c 真机验收**（部署 v6.72 后，同一试玩周期用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY），
-  再转 T13（20s 投票窗口）/ T11（对局屏接线），见 HANDOFF §4.3。
+- **真机验证（2026-12-09）**：T10b 通过（大厅双人局自动弹出、变量通道可用，见 HANDOFF §1.9）；
+  **T10c 交互层真机「不合格」**——客户端点击链路是通的（`lobby hover/press/act/send` 全有日志），但
+  **SEAT 两次 30s 超时导致流程走不完**、READY 判据按「对」不按「人」、PLAY 仍是本地占位对局。
+  问题清单 P1–P8、用户原话与要求、新验收纪律见 HANDOFF **§1.13**。
+  **下一步 = 多客户端流程仿真器**（服务端阶段机 + N 个 `scr_lobby` + 假传输按 tick 交换），先复现 P1/P3 再修。
