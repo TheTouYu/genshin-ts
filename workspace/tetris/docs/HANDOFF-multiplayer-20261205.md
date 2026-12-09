@@ -9,10 +9,11 @@
 ## 0 新会话开场白（复制为第一条消息）
 
 ```
-读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md，**重点 §1.13（真机双人实测不合格：P1–P8 + 用户原话 + 用户要求）与 §2 状态 JSON**；
-先复述「为什么判不合格（SEAT 两次 30s 超时 / 一人准备就开局 / PLAY 是本地占位 / 渲染与可操作性视觉）」+「下一件事 = 多客户端流程仿真器」+「待用户决策项」，等我确认再动。
-⚠ 新验收纪律（§1.13.5）：**流程类（大厅/开局/结算）改动必须给「多客户端流程仿真器全流程断言 + L1 + 真机」三件；只有 L0/L1 单客户端通过不算通过。**
-改代码前先读 §4.3 与 docs/ARCH.md；地图写入/注入一律先获用户确认；出图/大厅先加载 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development。
+读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md，**重点 §1.14（T14 已部署内容）、§1.15（真机第一轮打回与修复、当前断点）、§2 状态 JSON**；同时读 docs/retro-20261209-mp-t14-server-graph-gap.md（验证盲区复盘）。
+先复述「现在到哪一步（v6.74 已部署 + 首轮 bug 已修并重注入，等用户重测）+ 上一轮为什么本地全绿还被真机打回（仿真器测的是白盒模型、L1/L2 不执行服务端图）+ 下一件事（读真机日志 f22/f23 定位）」+ 待用户确认项，等我确认再动。
+⚠ 验收纪律 v3（2026-12-09 用户追问后升级，§1.15.3）：流程类交付=**四层证据**：①规则模型仿真（只能标“模型层”）②L1 客户端接线 ③**真图启动/首拍 device trace（新增硬门禁：注入后先读 f22 前 30 秒）**④真机全流程。只有①②通过**不算流程通过**；③不满足不许报完成。
+注入/部署：用户 2026-12-09 已给本项目长期授权「之后直接注入」——本工程常规注入/部署直接执行（仍必须备份+回读+如实报告）；改 mapId/删档/重置存档仍要先问。
+改代码前先读 §4.3 与 docs/ARCH.md；出图/大厅先加载 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development。
 ```
 
 ---
@@ -551,12 +552,54 @@ node workspace/tetris/qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
 
 ---
 
+### 1.15 2026-12-09 17:1x 真机第一轮打回 → 已修复重注入，等重测（新会话从这里开始）
+
+#### 1.15.1 当前断点（一句话）
+v6.74 客户端 + 大厅图 v1.1 **都已部署真实地图**；首轮真机暴露的「PC 闪一下 / 移动端单机」已定位为**服务端图运行时 bug**并修复、
+重新注入（回读 **907 节点**）、客户端重新部署（Save/Temp 同 sha）。**下一件事 = 等用户重测，然后读最新 .gia 日志判断**。
+
+#### 1.15.2 根因与修复（细节见 docs/retro-20261209-mp-t14-server-graph-gap.md）
+- 根因 A：**定时器事件按实体广播**。同实体上结算图（`tetris_boot/seat_stamp/grace`）的 timer 事件也会进大厅图；
+  首版 `if(boot) else{tick}` ⇒ boot 前 3 秒被别的图触发 tick。
+- 根因 B：**图变量跨会话持久化**。上一局 8 人残留的座位把 `fullPairs` 算成 4 ⇒ 1 秒内 VOTE→SEAT→READY。
+- 修复：tick 只认本图 timerName；未用槽（3–8）每拍清零；READY/COUNT 座位不满退回 SEAT；
+  客户端 f23 加 `lobby frame v=… st=… players=… slots=… ready=…`；大厅动作 seat 改读 `tetris_lobby_me`；
+  阶段钩子接住才收大厅，接不住显示「正在同步座位与身份…」。
+- 证据：日志 `Beyond_Debug_Log/2026-12-09_16-57-49_3669_110170759.gia`，f22 `rec230` 的 frames 里 timerName=tetris_boot
+  却执行 tick、fullPairs=4。
+
+#### 1.15.3 验收纪律 v3（用户追问「为什么你模拟跑也发现不了」后的修正）
+- 流程类交付 = **四层证据**：①规则模型仿真（只能标“模型层”，如 mp_flow_sim）②L1 客户端接线 ③**真图启动/首拍 trace** ④真机全流程。
+- **新增硬门禁**：任何服务端图注入 / 客户端 deploy 之后，**自己先读最新 .gia 的 f22 前 30 秒**核对：
+  ① boot 之前没有 lobby-tick / 阶段迁移；② boot 之后 tick≈1Hz、阶段顺序单调；
+  ③ 没有成片 `lobby-action-nobody`；不满足不许报“完成”。
+- **仿真器定位降级**：它测的是 `tests-lua/mp_server_model.lua` 白盒模型，**不执行真图**；模型与真图等价性从未被验证。
+- 默认假设：图变量会持久化（启动必清 + 每拍校验）；timer 事件按实体广播（只处理精确匹配的 timerName）。
+
+#### 1.15.4 新会话第一件事：读日志（不用等用户描述）
+- 日志目录：`C:/Users/Administrator/AppData/LocalLow/miHoYo/原神/BeyondLocal/110170759/Beyond_Debug_Log/`（取最新 .gia）。
+- 读法：`node scripts/py.mjs .agents/skills/debug-log-investigator/scripts/gia_log.py <log> text`（f22 服务端 print）
+  与 `... <log> lua`（f23 客户端 print）；帧级用 `... frames --graph 1073741827`。
+- 先查：`lobby-boot` 之前是否有 `lobby->`；`lobby frame v=… slots=…` 是否出现双方玩家号；
+  是否有 `mp gate 角色未解析`、`mp host start/mirror start`、`lobby->run/settle`。
+
+#### 1.15.5 若重测仍异常，优先怀疑清单
+1. 大厅 flow 又跳阶段 ⇒ 看 f22 `lobby-seats-lost->seat` / `lobby->autofill` 与 slots 残留；
+2. 大厅正常但进对局屏黑屏 ⇒ 看 f23 `mp gate: 角色未解析 me= sl...`（座位表与自报号不一致）；
+3. 对局两端不同步 ⇒ 看 `mp mirror resync req` 是否周期性出现（seq 缺口）；中继信号有序/延迟首次真机验证；
+4. 结算回不去 ⇒ `lobby->vote-rematch` 是否出现（AGAIN/BACK）。
+
+#### 1.15.6 已知未做（不影响本轮重测）
+PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜像端消行闪白；ACK 重推/房主判定/掉线腾槽。
+
+---
+
 ## 2 状态快照（机器可读）
 
 
 ```json
 {
-  "stage": "deployed-v674-awaiting-device-test (2026-12-09 T14): 多客户端仿真器 + 大厅 v1.1 + 真联机对局已落地并 L0/L1 通过；真实地图已注入（880 节点 / tetris_mp_msg 已注册 / 客户端 v6.74，Save=Temp sha 24254f16）；真机双客户端 L3 待用户实测。详见 §1.14/§1.14.5",
+  "stage": "hotfixed-waiting-retest (2026-12-09 17:1x): v6.74 已部署；真机首轮暴露服务端图定时器串台+旧座位残留（PC 闪一下/移动端单机），已修复并重注入（图 907 节点、客户端 Save/Temp 同 sha）→ 等用户重测 + 读最新 .gia 日志判定。详见 §1.15 与 retro-20261209-mp-t14-server-graph-gap.md",
   "round": "2026-12-09 T14（用户令「这个会话完成多人联机」）：P1/P3 先复现再修；L0 48/48、verify-graph 31/31、L1 96/98/99 三用例通过；L2 lobby4 五图 + mpplay 三图",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
@@ -601,7 +644,7 @@ node workspace/tetris/qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
     "real_device_L3": false
   },
   "next": [
-    "⓪ **等用户授权后部署**：真实地图注册 tetris_mp_msg（10 int）→ 注入服务端图（880 节点）→ deploy.mjs 部署客户端 v6.74（命令见 §1.14.6）",
+    "⓪ **读最新真机日志判定首轮修复**（f22 前 30 秒：boot 前无 tick、boot 后 tick≈1Hz 顺序单调；f23 的 lobby frame slots 是否出现双方玩家号）——不等用户描述，直接读 Beyond_Debug_Log 最新 .gia",
     "① 真机双人验收（主机日志 + 客机画面）：门禁日志 §1.14.5 第 2 条；重点 SEAT 自动补齐 / 逐人就绪 / 准备闸 / RUN / 结算回大厅",
     "② 联机同步真机验证（未验证风险）：中继有序/延迟、镜像增量观感、seq 缺口→mirror resync req→FULL 重同步",
     "③ 已知未做：PvP 与 4 人同盘多块（v1 服务端 MAX_PAIRS=1，第 3 人起观战；对抗<4 人强制合作）",
