@@ -336,7 +336,10 @@ M.new = function(spec)
     return {
       key = key, layer = o.layer or 'card', tpl = o.tpl or 'stext', name = o.name or key,
       parentKey = o.parentKey, pos = { o.x or 0, o.y or 0 }, size = { o.w or 200, h },
-      text = o.text or '', font = font, fcolor = o.color, bg = o.bg,
+      -- bg 缺省 = 0（ARGB 全 0 = 透明）。⚠ 模板 stext 的 bgColor **缺省是不透明白**
+      -- （main.lua 注释实证：0xFFFFFF），不显式覆盖就会在文字底下垫一块白板、挡住背后的方块
+      -- （2026-12-07 用户出图反馈：方块上的 P34 小字被白底盖住）。要底色的调用方自己传 bg。
+      text = o.text or '', font = font, fcolor = o.color, bg = o.bg or 0,
       align = o.align or 'Middle', valign = o.valign or 'Middle',
       visible = o.visible,
     }

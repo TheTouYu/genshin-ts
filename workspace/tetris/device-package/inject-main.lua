@@ -212,11 +212,17 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   极致成就换大字标题；节点数恒定 7 个（卡面 3 + 左强调条 + 三行字），帧驱动不用 Tween。
 --   文案在 copy.lua 的 M.ACH（信号只带 id，不从服务器搬字符串）。卡顶避让顶栏「结算」键（topClear=60）。
 --   调试：F11（Key29）轮播条目，出图靠 qxqy/shots-v5.mjs --screen toast。
-BUILD_TAG = 'v6.49 · 12-05 21:19 463ba089'
+-- v6.72（2026-12-08，T10c 大厅交互层）：大厅从「只能看」变成「能点」。
+--   view_lobby 四屏出 tpl='hit' 热区（VOTE 两张模式卡 / SEAT 空槽 + 底部「随机分配」/ READY 自己那一对），
+--   三态 = NUM.UI_KIT 的三色 + PRESS_DY 下沉，选中态 = 对色描边（只画给可操作项）；
+--   scr_lobby 持三态并按 hitId 分发动作（含可操作性守卫：别人的槽 / 别人的准备键不发信号）；
+--   main 侧只留接线：装配时接悬停/按下音效、apply 后 regScreen('lobby') + regAdd、关屏撤销。
+--   判据：L0 view_lobby 129 断言 / scr_lobby 70 断言；L1 96-lobby-vote-to-play 11/11。
+BUILD_TAG = 'v6.72 · 12-08 22:51 2042de26'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
-MODULE_FP = 'c9e95a7a'
-MODULE_N = '43'
+MODULE_FP = '38a8b507'
+MODULE_N = '49'
 -- 上面只写**语义版本**；日期 + commit 由 qxqy/buildtag.mjs 在构建期注入（人手改日期必滞后 15 天）
 -- v6：确定性随机源搬到 core_rng（纯模块：同种子 ⇒ 同序列，headless 对拍过生产前 14 块）。
 -- RNG1 = 主盘；CORE.rngP2 = 双屏第二盘（必须与 aiRand 共用同一条流，见 core_rng 头注释陷阱 3）。
@@ -267,6 +273,12 @@ local ACHT = { M = loadModule('view_toast'), KIT = nil, S = nil, R = nil,
 local TITLEV = { M = nil, KIT_M = nil, KIT = nil, S = nil, R = nil, live = false, n = 0,
   zones = {}, hover = nil, press = nil, sel = nil, noteIdx = 1, noteKey = nil,
   hintKey = nil, pendingMode = nil, pendingSize = nil }
+-- v6.68 多人大厅（T10）：控制器 scr_lobby + view_lobby 纯描述 + **独立** render 实例。
+-- 为什么也要挂表：main chunk 贴着 200 local 硬限；大厅要管「版本栅栏 / 本地倒计时 / 选择态 /
+-- 动作编码」四件有状态的事，塞进 OnStart 只会再多一处不可复现的状态。
+-- 数据 = 服务端 1Hz 写进玩家实体的 3 个 int（位布局唯一真源 core_seatwire）；读写走 FN.lobby* 注入。
+FN.LOBBY = { live = false, M = nil, SW = nil, SCR = nil, VIEW = nil, R = nil, S = nil,
+  nowT = 0, poll = 0, sig = nil, opens = 0 }
 -- v6.5 预览列：`view_preview` 纯描述 + **独立** render 实例 R（理由同 SETTLEV/TITLEV：
 -- 绝不复用棋盘 BR——BR 每帧只喂棋盘那 200 个 key，喂它别的东西会把棋盘当场销毁）。
 -- 12 颗格子（下下块 8 + 暂存 4）每帧重算描述交给 render 做 diff：值没变就不写控件。
@@ -472,7 +484,8 @@ local VNODE_M = loadModule('view_node')   -- 只要 M.rectAABB / M.lintCover（�
 -- 只在调用时求值（各全局在本文件不同位置赋值，定义期读会拿到 nil）。
 local function overlayLive()
   return (helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn)
-    or MODE_OVER or (SETTLEV and SETTLEV.live)) and true or false
+    or MODE_OVER or (SETTLEV and SETTLEV.live)
+    or (FN.LOBBY and FN.LOBBY.live)) and true or false   -- v6.68 多人大厅也是一块满屏浮层
 end
 local function setText(ctl, value)
   -- 浮层（帮助/结算/档案）打开时，服务端 textbox 仍在运行时实例**之上**（实测 sk1name z=42
@@ -522,6 +535,10 @@ SETTLEV.M = loadModule('view_settle')     -- v6.2 结算屏纯描述（opts → 
 SETTLEV.KIT_M = loadModule('view_kit')    -- 结算屏要用的控件工厂（胶囊/热区/文字）
 TITLEV.M = loadModule('view_title')       -- v6.4 标题屏纯描述（展台 + 四模式卡 + 入口卡 + 三态热区）
 TITLEV.KIT_M = loadModule('view_kit')     -- 标题屏共用的控件工厂（与结算/说明各持一份实例）
+-- v6.68 多人大厅模块（挂 FN.LOBBY，不新增 chunk local：200 上限）
+FN.LOBBY.M = loadModule('view_lobby')      -- 大厅四屏纯描述（VOTE/SEAT/READY/COUNT）
+FN.LOBBY.SW = loadModule('core_seatwire')  -- 位布局/阶段机/版本栅栏唯一真源
+FN.LOBBY.SCR = loadModule('scr_lobby')     -- 客户端控制器（纯逻辑，无引擎）
 if not (PLATFORM_M and VIEW_LAYERS_M and RENDER_M and VIEW_BOARD_M) then
   print('v6 modules MISSING: platform/view_layers/render/view_board（棋盘会退回旧路径）')
 end
@@ -2415,6 +2432,7 @@ end
 --   该在就建、不该在就拆。所有入口（键盘/鼠标/手机/倒计时）自动一致。
 FN.stageWanted = function()
   if guideStage ~= 0 then return false end          -- 非标题页：展台从不该在
+  if FN.LOBBY and FN.LOBBY.live then return false end -- v6.68 多人大厅：大厅开着时不建标题展台
   if helpOpen then return false end                 -- 说明层
   if CHGV and CHGV.open then return false end       -- v6.65 满充能引导
   if ROSTER and ROSTER.on then return false end     -- 角色页
@@ -6143,6 +6161,213 @@ function OnStart()
   else
     print('v6 title view MISSING: view_title/view_kit')
   end
+  -- v6.68 多人大厅（T10）装配：纯描述 + 控制器 + 独立 render 实例（与 TITLEV/HLV 同一套手法）
+  do
+    local LB = FN.LOBBY
+    if LB.M and LB.SW and LB.SCR and RENDER_M and PT and CFG then
+      LB.VIEW = LB.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT, copy = CFG.COPY })
+      LB.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+      LB.S = LB.SCR.new({
+        seatwire = LB.SW, view = LB.VIEW,
+        read = function() return FN.lobbyReadVars() end,
+        send = function(kind, arg) return FN.lobbySendAction(kind, arg) end,
+        now = function() return LB.nowT end,
+        selfNo = function() return FN.lobbySelf() end,
+        onExit = function() FN.lobbyExit() end,
+        -- T10c：三态音效放在接线层（view 只出描述、控制器只持状态）。
+        -- 悬停音是**进**才响（on=false 是离开）；按下音只在按下那一刻（不是抬起）。
+        -- 两条 print 是 L1 的锚：鼠标/手指事件真的打到了热区上没有，看日志比看画面快。
+        onHover = function(id, on)
+          if on then
+            print('lobby hover ' .. tostring(id))
+            if sfx then pcall(sfx, SFX.hover, true) end
+          end
+        end,
+        onPress = function(id, down)
+          if down then
+            print('lobby press ' .. tostring(id))
+            if sfx then pcall(sfx, SFX.press, true) end
+          end
+        end,
+        log = function(m) print(m) end,
+      })
+      print('v6.68 lobby assembled (view_lobby + scr_lobby)')
+    else
+      print('v6.68 lobby MISSING（view_lobby/core_seatwire/scr_lobby）')
+    end
+  end
+  -- ===== v6.68 多人大厅接线（T10）=====
+  -- 读 3 个 int：与 tetris_seat 同一条已验证通道（PlayerSelf 作用域；v6.42 真机实证可读）。
+  -- 读不到就返回 nil → 控制器把这一拍当「没有数据」，不会把 0 当成"大厅第 0 阶段"乱开屏。
+  FN.lobbyReadVars = function()
+    local function gv(name)
+      local ok, v = pcall(function()
+        return game.GetGlobalCustomVariableValue(Enum.CustomVariableEntityType.PlayerSelf, name)
+      end)
+      if not ok then return nil end
+      if type(v) == 'number' then return math.floor(v) end
+      if type(v) == 'table' and type(v.value) == 'number' then return math.floor(v.value) end
+      return nil
+    end
+    return gv('tetris_lobby_state'), gv('tetris_lobby_seats'), gv('tetris_lobby_seats_hi')
+  end
+  FN.lobbySelf = function()
+    local v = seatSelf()
+    if type(v) == 'number' and v > 0 then return v end
+    return nil
+  end
+  -- 动作信号：3 个 int（kind, arg, seat）。seat 用既有 -1 哨兵（服务端据此区分"没带"与"没读到"）。
+  FN.lobbySendAction = function(kind, arg)
+    local ok, err = pcall(function()
+      local sig = game.ServerSignal('tetris_lobby_action')
+      sig:AddInt(math.floor(tonumber(kind) or 0))
+      sig:AddInt(math.floor(tonumber(arg) or 0))
+      pcall(function() sig:AddInt(FN.seatOrUnknown()) end)
+      sig:SendSignal()
+    end)
+    if ok then
+      print('lobby send kind=' .. tostring(kind) .. ' arg=' .. tostring(arg)
+        .. ' seat=' .. tostring(SEAT.value))
+      return true
+    end
+    print('lobby send FAILED kind=' .. tostring(kind) .. ' :: ' .. tostring(err))
+    return false
+  end
+  FN.lobbyApply = function()
+    local LB = FN.LOBBY
+    if not (LB and LB.R and LB.S and LB.VIEW) then return end
+    LB.S.setCanvas(CANVAS_W or 1600, CANVAS_H or 900)
+    LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')
+    local m = LB.S.model()
+    if not m then return end
+    local sig = table.concat({
+      tostring(m.stage), tostring(m.version), string.format('%.1f', tonumber(m.left) or 0),
+      tostring(LB.S.selection()), tostring(LB.S.myVote()), tostring(m.players or 0),
+      tostring(m.me and m.me.pair or -1), tostring(m.me and m.me.role or -1),
+      tostring(m.me and m.me.spectator or 0),
+      tostring(LB.S.hoverId and LB.S.hoverId() or nil),   -- T10c 三态：不进签名就不会重放
+      tostring(LB.S.pressId and LB.S.pressId() or nil),
+    }, '|')
+    if sig == LB.sig then return end
+    LB.sig = sig
+    local nodes = LB.S.nodes()
+    -- 大厅是**整屏菜单**：先铺一层不透明底色，把底下的棋盘/结算键/技能区/预览列盖住。
+    -- 为什么在 main 层加而不是改 view_lobby：view_lobby 是四屏共用卡（其它出图脚本按它的节点集
+    -- 写断言），整屏底色属于「这一屏挂在哪」的接线问题，不该塞进纯描述。
+    -- 层用 panel(50)：高于 hud(40)（结算键/技能区都在 hud），低于 card(60)（卡内内容）。
+    -- 底色**强制不透明**：THEME.scrim 自带 236 的 alpha，半透明会把棋盘格与「结算·剩」透出来
+    -- （出图实测：卡四周有绿色网格鬼影）。view_settle 的教训同款——真机半透明不可靠，预混再上。
+    local sc = (CFG and CFG.THEME and CFG.THEME.scrim) or 0
+    local scr = { key = 'mpLobbyScrim', name = 'mpLobbyScrim', layer = 'panel', tpl = 'cell',
+      pos = { 0, 0 }, size = { (CANVAS_W or 1600) + 240, (CANVAS_H or 900) + 240 },
+      color = 4278190080 + (sc % 16777216), seq = -1 }
+    table.insert(nodes, 1, scr)
+    -- ⚠ render 的接口是 R.apply(list)（点号，单参），不要写成 pcall(R.apply, R, nodes)——
+    -- 那会把 R 自己当 list，创建 0 个控件且不报错（2026-12-07 T10 实测踩过）。
+    local ok, err = pcall(LB.R.apply, nodes)
+    if not ok then print('lobby apply fail :: ' .. tostring(err)) end
+    -- 命中登记（照 SETTLE 的既有手法）：UI4.regAdd 服务手柄焦点表与 audit-controls；
+    -- 触摸/鼠标走控件自身的 cursor 事件（render.create 已按节点的 cursor 表用 P.onCursor 绑好）。
+    if UI4 and UI4.regScreen and UI4.regAdd then
+      local made = 0
+      UI4.regScreen('lobby')
+      for i = 1, #nodes do
+        local n = nodes[i]
+        if n.tpl == 'hit' and n.hitId then
+          local ctl = LB.R.get(n.key)
+          if ctl then
+            UI4.regAdd('lobby.' .. tostring(n.hitId), ctl, n.size[1], n.size[2])
+            made = made + 1
+          end
+        end
+      end
+      if not LB.hitLogged or LB.hitLogged ~= made then
+        LB.hitLogged = made
+        print('lobby hotzones n=' .. made)
+      end
+    end
+  end
+  FN.lobbyOpen = function()
+    local LB = FN.LOBBY
+    if not (LB and LB.S and LB.R) then return false end
+    if LB.live then return true end
+    if TITLEV.close then TITLEV.close() end        -- 先收标题（实例上限 430 是全工程总账，先清后建）
+    LB.R.clear()
+    LB.S.live = true
+    LB.nowT = 0
+    LB.poll = 0
+    LB.sig = nil
+    LB.live = true
+    LB.opens = (LB.opens or 0) + 1
+    local m = LB.S.model()
+    print('lobby open stage=' .. tostring(LB.S.stage())
+      .. ' players=' .. tostring(m and m.players or '?')
+      .. ' seat=' .. tostring(FN.lobbySelf() or 0))
+    FN.lobbyApply()
+    return true
+  end
+  FN.lobbyClose = function(why)
+    local LB = FN.LOBBY
+    if not (LB and LB.R) then return end
+    if not LB.live then return end
+    LB.R.clear()
+    if LB.S then LB.S.live = false end
+    LB.live = false
+    LB.sig = nil
+    LB.hitLogged = nil
+    if UI4 and UI4.regScreen then pcall(UI4.regScreen, 'lobby') end   -- 撤掉命中登记，防审计读到已销毁的控件
+    print('lobby close ' .. tostring(why or ''))
+  end
+  FN.lobbyExit = function()
+    if not (FN.LOBBY and FN.LOBBY.live) then return end
+    FN.lobbyClose('exit')
+    if TITLEV.open then pcall(TITLEV.open) end
+  end
+  -- PLAY → 对局屏。⚠ T10 只做「切屏」：真正的联机对局（两屏/同盘多块/双人分工）在 T11/T3；
+  -- 这里先起现有的 coop/pvp 本地对局，日志明确标 placeholder，免得被当成联机已通。
+  FN.lobbyStartPlay = function(mode)
+    local mname = (tonumber(mode) == 1) and 'pvp' or 'coop'
+    print('lobby -> play mode=' .. mname .. ' (placeholder: T11 才接真联机对局)')
+    MODE = mname
+    pcall(function() FN.enterMode() end)
+    pcall(startIfWaiting)
+  end
+  -- 每帧：读变量（0.25s 一次）→ 栅栏 → 自动开屏 / PLAY 切屏 / 出描述
+  FN.lobbyTick = function(d)
+    local LB = FN.LOBBY
+    if not (LB and LB.S) then return end
+    LB.nowT = (LB.nowT or 0) + d
+    LB.poll = (LB.poll or 0) + d
+    if LB.poll >= 0.25 then
+      LB.poll = 0
+      pcall(LB.S.tick)
+    end
+    local m = LB.S.model()
+    local st = (m and m.stage) or 0
+    if not LB.live then
+      -- 自动开屏：2 人以上 + 阶段在 VOTE..COUNT + 玩家还没进局（进局后不抢屏）
+      if st >= 1 and st <= 4 and (m.players or 0) >= 2
+        and guideStage == 0 and not pendingMode
+        and not helpOpen and not (ROSTER and ROSTER.on)
+        and not (UI4 and UI4.noteOn) and not (CHGV and CHGV.open) then
+        FN.lobbyOpen()
+      end
+      return
+    end
+    if st == 5 then
+      local mode = m.mode
+      FN.lobbyClose('play')
+      FN.lobbyStartPlay(mode)
+      return
+    end
+    if st == 0 then
+      -- 服务端没在跑（或变量读不到）⇒ 收屏回标题，别留一张空大厅
+      FN.lobbyClose('stage0')
+      if TITLEV.open and not TITLEV.live then pcall(TITLEV.open) end
+      return
+    end
+    FN.lobbyApply()
+  end
   -- v6.4 档案页 v2 注入面回填（ROSTER_ENV 在 chunk 期就建好了，但 PT/RENDER_M 到这里才存在）
   -- 缺任一字段 ⇒ roster.lua 自动回落旧实现并打 `roster v2 skip :: …`（游戏不会坏，只是没换新版式）。
   ROSTER_ENV.platform = PT
@@ -6756,6 +6981,12 @@ function OnStart()
       if phase ~= 'up' and FN.chargeGuideClose then FN.chargeGuideClose() end
       return true
     end
+    -- v6.68 多人大厅是**模态**：开着时所有已绑定动作都先给大厅，且无论它认不认都吃掉。
+    -- 为什么必须全吃：未识别键会落到 anyKey 兜底 ⇒ startIfWaiting() 直接从大厅开一局。
+    if FN.LOBBY and FN.LOBBY.live and FN.LOBBY.S then
+      FN.LOBBY.S.onAction(action, keyName, phase)
+      return true
+    end
     -- 手柄：先打 tests/48 的锚 `pad ev <键> act=<动作>`（未映射的探针键只有键名）
     if keyName:match('^Controller') then
       local shown = (action == 'confirm') and 'ok' or action   -- 保持既有日志词（PAD.KEYS 用的是 ok）
@@ -7044,6 +7275,9 @@ function OnUpdate(dt)
   -- 角色页同样算时停。此前只有 helpOpen 一条判据 ⇒ 局内点「角色」把角色页盖上来，
   -- 而重力/AI/接管**照常推进**，玩家在翻档案时方块还在掉（比"没反应"更糟）。
   -- ⚠ 判据必须与 FN.stageWanted 的"浮层"口径一致（下面另加的浮层类型要同步加进来）。
+  -- v6.68 多人大厅：读变量 → 版本栅栏 → 自动开屏 / PLAY 切屏 / 出描述。
+  -- 放在时停判据之前：大厅不算一局，浮层（角色/说明）开着时也应该继续收到服务端帧。
+  if FN.lobbyTick then pcall(FN.lobbyTick, d) end
   local paused = helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn) or (CHGV and CHGV.open)
   if paused and guideStage == 1 and not g.gameOver and not MODE_OVER then return end
   frameSeq = frameSeq + 1          -- 帧号：按键回调与本次 OnUpdate 同帧 ⇒ sfx 帧闸生效
@@ -7062,6 +7296,8 @@ function OnUpdate(dt)
     end
   end
   if guideStage == 0 then
+    -- v6.68：大厅开着时标题页让位（AI 自演/入场动画/展台动效全停，避免两套屏抢同一块画布）
+    if FN.LOBBY and FN.LOBBY.live then return end
     -- v2.1 ② 模式名进入动画窗（0.5s）：模式名大字 26→64 渐变，窗后 enterMode 开局。
     -- 动画期间停演出与 AI 自演（视觉主角让给模式名）。
     if pendingMode then

@@ -315,6 +315,39 @@ v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，�
 - **认领后不能改槽**：协议没有 UNCLAIM（N4「先到先锁」的原意）；误点只能等服务端阶段推进。
 - 第 3/4 对在 2 对局里是**版式占位**：热区 `hitEnabled=false`（服务端只会拒），点了没反应的按钮一个都不做。
 
+
+### 1.11 2026-12-08 23:0x：v6.72 已部署真实地图（T10c 真机验收待做）
+
+用户 2026-12-08 23:01 明确确认「部署」。命令（**两条环境变量缺一不可**——漏 `QXQY_SIMULATOR` 会在 build 阶段
+就断在 `ERR_MODULE_NOT_FOUND: E:\home\h\miliastra-beyond-simulator\studio\index.js`）：
+
+```bash
+QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator' \
+GSTS_LOCALLOW_DIR='C:/Users/Administrator/AppData/LocalLow/miHoYo/原神' \
+  node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
+```
+
+**回读核验（4 条）**
+
+| 项 | 结果 |
+|---|---|
+| Save_Level / Temp sha | 同为 `70fd620d29c85618…`（编辑器与游戏读同一份） |
+| 脚本登记表 | count **51**；main_1 / main_2 两条主脚本都到 `v6.72 · 12-08 22:51 2042de26` / `MODULE_FP=38a8b507` / `MODULE_N=49` |
+| 挂载 | 5 处（main_1×2 / main_2×3） |
+| 服务端图 | **`_GSTS_lobby` 仍 433 节点**（本次未动）、`_GSTS_graph` 在位 |
+| 备份 | `.gsts/backups/1073741834.gil.2026-12-08T15-0*.bak` 共 4 份 |
+
+**两条 main 的挂载真相**（用 `assets:ui container discover` 看 `instances[].parentId + mounts`，别靠名字猜）：
+**默认布局实例（parentId=1073741825）挂的是 main_2** ⇒ deploy 步骤①更新的就是它；
+main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 update 了一遍**（`assets:scripts update --name main_1 --write`），
+免得哪条被引擎选中时跑的是旧代码。
+
+**踩到的坑**：第一次执行写成 `… | tail -45`，缺环境变量的那次 node 报了错但**管道把退出码吃了（报告 exitCode=0）**——
+部署/写回类命令一律 `set -o pipefail`，或只认输出里的 `writePerformed=true` / `双址 … OK`。
+
+**待做**：PC 端试玩 → 拉 `Beyond_Debug_Log/*.gia` 的 **f23** 核 `lobby hover/press/act/send`（服务端图走 f22）；
+移动端只能靠画面/口述。**编辑器必须先「重新加载地图」再保存**，否则覆盖本次注入。
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -359,6 +392,7 @@ v6.42 那条「读 nil」结论是误判（当时读到的是 0 / 未写入，�
     "t10c_l0": "node qxqy/run-l0.mjs → 46/46；view_lobby_test 98→131 断言 / scr_lobby_test 41→70 断言",
     "t10c_l1": "96-lobby-vote-to-play 11/11（回归）+ 新增 97-lobby-click 10/10（pointer move+down+up 真点击 → lobby act/send）；反向对照（故意写错断言）确认断言有判定力",
     "t10c_l2": "docs/shots/t2-mp/lobby3-*.png 10 张（vote/seat 各 normal/hover/press/focus + seat-randhover + ready-focus）；四态逐一肉眼看过",
+    "t10c_deploy": "2026-12-08 23:0x 部署 v6.72 到真实地图 1073741834：Save/Temp 同 sha 70fd620d、scripts count=51、mounts=5、_GSTS_lobby 回读 433 节点、备份 4 份；main_1+main_2 两条主脚本都更新到 v6.72/MODULE_FP=38a8b507",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,

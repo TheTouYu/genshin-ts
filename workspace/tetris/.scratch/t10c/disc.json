@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "kind": "ui-container-discover",
+  "gilPath": "C:\\Users\\Administrator\\AppData\\LocalLow\\miHoYo\\原神\\BeyondLocal\\110170759\\Beyond_Local_Save_Level\\1073741834\\1073741834.gil",
+  "sourceSha256": "40c63f57387a8ea7abbf778e20da25606865d2f9e8d51838f20ca2ee7005b432",
+  "templateCount": 2,
+  "instanceCount": 3,
+  "newSinceBaseline": null,
+  "templates": [
+    {
+      "groupId": 1073741845,
+      "name": "客户端控件容器",
+      "nodeIds": [
+        1073741859
+      ],
+      "childCount": 2,
+      "childKinds": {
+        "client-textbox": 2
+      },
+      "subtreeIds": [
+        1073741845,
+        1073741859,
+        1073741860,
+        1073741861
+      ],
+      "instanceIds": [
+        1073741850
+      ],
+      "mounts": [
+        {
+          "hostId": 1073741859,
+          "scriptGuids": [
+            1073741826
+          ]
+        }
+      ],
+      "signature": "client-container-node:容器节点(client-textbox:hudNext(),client-textbox:hud())",
+      "tree": {
+        "id": 1073741845,
+        "kind": "client-container",
+        "name": "客户端控件容器",
+        "children": [
+          {
+            "id": 1073741859,
+            "kind": "client-container-node",
+            "name": "容器节点",
+            "children": [
+              {
+                "id": 1073741860,
+                "kind": "client-textbox",
+                "name": "hudNext",
+                "children": []
+              },
+              {
+                "id": 1073741861,
+                "kind": "client-textbox",
+                "name": "hud",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "groupId": 1073741865,
+      "name": "客户端控件容器_1",
+      "nodeIds": [
+        1073741921
+      ],
+      "childCount": 16,
+      "childKinds": {
+        "client-textbox": 16
+      },
+      "subtreeIds": [
+        1073741865,
+        1073741921,
+        1073741922,
+        1073741923,
+        1073741924,
+        1073741925,
+        1073741926,
+        1073741927,
+        1073741928,
+        1073741929,
+        1073741930,
+        1073741931,
+        1073741932,
+        1073741933,
+        1073741934,
+        1073741935,
+        1073741936,
+        1073741937
+      ],
+      "instanceIds": [
+        1073741885,
+        1073741903
+      ],
+      "mounts": [
+        {
+          "hostId": 1073741921,
+          "scriptGuids": [
+            1073741827
+          ]
+        }
+      ],
+      "signature": "client-container-node:容器节点(client-textbox:botBanner(),client-textbox:topBanner(),client-textbox:btnF(),client-textbox:btnE(),client-textbox:btnD(),client-textbox:btnC(),client-textbox:btnB(),client-textbox:btnA(),client-textbox:keyC(),client-textbox:keyB(),client-textbox:keyA(),client-textbox:hint(),client-textbox:best(),client-textbox:title(),client-textbox:hudNext(),client-textbox:hud())",
+      "tree": {
+        "id": 1073741865,
+        "kind": "client-container",
+        "name": "客户端控件容器_1",
+        "children": [
+          {
+            "id": 1073741921,
+            "kind": "client-container-node",
+            "name": "容器节点",
+            "children": [
+              {
+                "id": 1073741922,
+                "kind": "client-textbox",
+                "name": "botBanner",
+                "children": []
+              },
+              {
+                "id": 1073741923,
+                "kind": "client-textbox",
+                "name": "topBanner",
+                "children": []
+              },
+              {
+                "id": 1073741924,
+                "kind": "client-textbox",
+                "name": "btnF",
+                "children": []
+              },
+              {
+                "id": 1073741925,
+                "kind": "client-textbox",
+                "name": "btnE",
+                "children": []
+              },
+              {
+                "id": 1073741926,
+                "kind": "client-textbox",
+                "name": "btnD",
+                "children": []
+              },
+              {
+                "id": 1073741927,
+                "kind": "client-textbox",
+                "name": "btnC",
+                "children": []
+              },
+              {
+                "id": 1073741928,
+                "kind": "client-textbox",
+                "name": "btnB",
+                "children": []
+              },
+              {
+                "id": 1073741929,
+                "kind": "client-textbox",
+                "name": "btnA",
+                "children": []
+              },
+              {
+                "id": 1073741930,
+                "kind": "client-textbox",
+                "name": "keyC",
+                "children": []
+              },
+              {
+                "id": 1073741931,
+                "kind": "client-textbox",
+                "name": "keyB",
+                "children": []
+              },
+              {
+                "id": 1073741932,
+                "kind": "client-textbox",
+                "name": "keyA",
+                "children": []
+              },
+              {
+                "id": 1073741933,
+                "kind": "client-textbox",
+                "name": "hint",
+                "children": []
+              },
+              {
+                "id": 1073741934,
+                "kind": "client-textbox",
+                "name": "best",
+                "children": []
+              },
+              {
+                "id": 1073741935,
+                "kind": "client-textbox",
+                "name": "title",
+                "children": []
+              },
+              {
+                "id": 1073741936,
+                "kind": "client-textbox",
+                "name": "hudNext",
+                "children": []
+              },
+              {
+                "id": 1073741937,
+                "kind": "client-textbox",
+                "name": "hud",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "instances": [
+    {
+      "groupId": 1073741903,
+      "name": "客户端控件容器_1",
+      "parentId": 1073741825,
+      "templateGroupId": 1073741865,
+      "nodeIds": [
+        1073741904
+      ],
+      "childCount": 16,
+      "mounts": [
+        {
+          "hostId": 1073741904,
+          "scriptGuids": [
+            1073741827
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": 1073741850,
+      "name": "客户端控件容器",
+      "parentId": 1073741840,
+      "templateGroupId": 1073741845,
+      "nodeIds": [
+        1073741862
+      ],
+      "childCount": 2,
+      "mounts": [
+        {
+          "hostId": 1073741862,
+          "scriptGuids": [
+            1073741826
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": 1073741885,
+      "name": "客户端控件容器_1",
+      "parentId": 1073741840,
+      "templateGroupId": 1073741865,
+      "nodeIds": [
+        1073741938
+      ],
+      "childCount": 16,
+      "mounts": [
+        {
+          "hostId": 1073741938,
+          "scriptGuids": [
+            1073741827
+          ]
+        }
+      ]
+    }
+  ],
+  "standaloneTemplateNodes": [
+    {
+      "id": 1073742210,
+      "name": "容器节点",
+      "childCount": 3,
+      "childKinds": {
+        "client-image": 1,
+        "client-textbox": 1,
+        "client-container-node": 1
+      }
+    }
+  ]
+}

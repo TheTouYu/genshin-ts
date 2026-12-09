@@ -12,7 +12,7 @@
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.72**，真机地图已部署 v6.70）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.72**，**真机地图已于 2026-12-08 23:0x 部署 v6.72**，见 HANDOFF §1.11）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）

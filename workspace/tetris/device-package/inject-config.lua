@@ -697,6 +697,80 @@ local COPY = {
     back = { id = 'H3', text = '旅行者归位！', color = D_LEAF, kind = '提示',
       anim = '静态 0.8s→落回常驻键位提示', cond = '接管中按任一游戏键（takeover back）', live = true },
   },
+  -- ⑦.5 多人对局：对单元 / 名字牌 / 观战（2026-12-07 用户裁决「文案要走单一来源」后搬进来）
+  -- 形态说明：本段是**键值词典**（不是上面那种 id/text/kind 旁白行），因为它是 UI 词汇表，
+  -- 由 view_pair.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
+  -- 判据：tests-lua/view_pair_test.lua 会逐条断言「config.COPY 里有这 17 个键」，
+  -- 少一个就报红 —— 这样"改文案"只改这里一处，模块零改动。
+  -- 短形（status.*）用于盘下 40px 宽的对单元；全称（badge.*）挂在名字牌徽章上（设计 v7 §5.2/§5.3）。
+  mp = {
+    pair = {
+      tagFmt = 'P%d%d',
+      line = { rot = '★ %d号 · %s · 旋转手', act = '▲ %d号 · %s · 行动手' },
+      cdFmt = '%.0f',
+      status = {
+        charge = '充能中', ready = '可释放', take = '释放中',
+        wait = '等待', held = '托住', allctl = '全控', offline = '离线',
+      },
+      badge = {
+        wait = '等待出块', held = '等队友让位', allctl = '全控中', offline = '已离线',
+      },
+      spectate = { fmt = '观战中 · %d 人', hint = '观战中 · 只能看，不能操作（1/2/3 发快捷文案）' },
+    },
+    -- ⑦.6 多人结算页操作带（2026-12-07 用户裁决「要」：真机打到结算没地方点 = 卡死；交接 §4.2）
+    -- 只有两颗：多人没有「结算明细」。热区缺省名 hotMPSettleR / hotMPSettleV，
+    -- 键位照 SETTLE_OPT 同一套（R 再来一局 / V 回主页），键由 view_settle.M.MP.OPT.KEYS 提供。
+    -- 判据：tests-lua/view_settle_mp_test.lua 的 ⑫ 段逐条断言这 3 个键存在且出图逐字一致。
+    settle = {
+      restart = '再来一局',
+      home = '回主页',
+      hintFmt = '[%s] %s',        -- PC 胶囊标签 = 键位前缀 + 文案（手机端不加前缀）
+    },
+  },
+  -- ⑦.7 多人开局大厅四屏（2026-12-07 task-A：投票 → 分配位置 → 准备 → 倒计时）
+  -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
+  -- 由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
+  -- 设计出处 = docs/multiplayer-rules-v1.md §14（四步流程与每屏要素）。
+  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 45 条键在 config.COPY 里全部存在」，
+  -- 少一条就报红；改文案只改这一段，模块零改动。
+  lobby = {
+    title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
+    eyebrow = {
+      vote = '大厅 · 第 1 步 / 4', seat = '大厅 · 第 2 步 / 4',
+      ready = '大厅 · 第 3 步 / 4', count = '大厅 · 第 4 步 / 4',
+    },
+    mode = {
+      coop = '合作 vs AI', coopDesc = '玩家共守一塔 · 落单者观战',
+      pvp = '分组对抗', pvpDesc = '蓝红两队各一块盘 · 队伍人数须为偶数',
+    },
+    vote = {
+      countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
+      hint = '点模式卡投票 · 15 秒后按多数决开局', mine = '你的选择',
+    },
+    seat = {
+      hint = '点空格认领 · 支持随机分配兜底',
+      randomBtn = '随机分配',
+      specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
+      rotFmt = '★ %d号', actFmt = '▲ %d号',
+      emptyRot = '★ 空', emptyAct = '▲ 空',
+      fillFmt = '已就位 %d/%d 对',
+      roleRot = '旋转手', roleAct = '行动手',
+      pairFull = '两人齐', pairWait = '待补位',
+    },
+    ready = {
+      allFmt = '%d/%d 对已准备', hint = '按准备键就位 · 全员就绪后 3 秒开局',
+      rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
+      empty = '等待补位', yes = '已准备', no = '未准备',
+    },
+    count = {
+      subFmt = '%d 秒后开局', hint = '倒计时结束 · 自动进入对局',
+      summaryCoop = '合作 vs AI · %d 对 %d 人', summaryPvp = '分组对抗 · 蓝队 %d 对 / 红队 %d 对',
+    },
+    team = { blue = '蓝队', red = '红队' },
+    spectator = '观战中 · 只能看，不能操作',   -- 观战者替代操作提示的那一行（§5.4）
+    meFmt = '你的位置：%s',                    -- 座位屏/准备屏眉标里追加的一段
+    seatFmt = '对 %d · %s',                    -- me.seatLabel：对号 + 角色
+  },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。
   pending = {
@@ -996,8 +1070,14 @@ M.READY_KEYS = {
     p1 = 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能',
     p2 = 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能',
   },
+  -- v6.69（L1 修复 33）：合作模式是**共盘分工**，不是"各管一块盘"——
+  -- main.lua 的 coopAllowed 把 P1 限成旋转手（只 rot/hold）、P2 限成行动手（只 left/right/soft/hard），
+  -- 所以旧 P1 行里那串「A D 移动 · S 软降 · 空格 直落」是**按了无效的键**（文案与实现打架，
+  -- 而 ui_plan_test S5 只判宽度，抓不到这类错）。按 docs/multiplayer-rules-v1.md v8 §2 改成分工口径：
+  -- 旋转手 = 旋转 + 技能 + 收纳；行动手 = 移动 + 下落/锁定。
+  -- P2 的「/ 技能」保留：main 里 skillP2 在 coop 也派给席位 1（两人共盘，谁按都能放）。
   coop = {
-    p1 = 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能',
+    p1 = 'P1：W 旋转 · G 暂存 · Z 技能',
     p2 = 'P2：← → 移动 · ↓ 软降 · 右Shift 直落 · / 技能',
   },
   ['ai-battle'] = {
