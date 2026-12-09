@@ -147,9 +147,15 @@ M.new = function(spec)
     -- 本局对数 = floor(非观战人数 / 2)，clamp 1..4 —— 与大厅图 graph.ts 的 activePairs 同一条公式。
     -- 必须从 players 推：SINT 里没有 activePairs 字段；不传的话 view_lobby 会退化成"按已坐满的对数推、
     -- 空盘按 4 对"，2 人局会显示「0/4 对已准备」并放开 8 个槽（服务端只收 1..2 ⇒ 点 3 号槽静默无效）。
+    -- v1.2：1v1（mode=1 且 2 人）= 2 个 solo 对（对=队，同一玩家双填两槽），上限不再受合作 maxPairs 夹。
     local players = tonumber(frame.players) or 0
-    local active = math.floor(players / 2)
-    if active < 1 then active = 1 elseif active > maxPairs then active = maxPairs end
+    local active
+    if frame.mode == 1 and players == 2 then
+      active = 2
+    else
+      active = math.floor(players / 2)
+      if active < 1 then active = 1 elseif active > maxPairs then active = maxPairs end
+    end
     return V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
       activePairs = active })
   end

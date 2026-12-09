@@ -46,9 +46,9 @@
    奶油卡底 = THEME.card 向 THEME.gold 预混 20%（不透明，真机 A 通道不可靠）；
    按钮三态沿用 view_lobby 的公式（常态 UI_COL.btnBg、悬停向对色加饱和、按下变深），
    对比度门槛在 L0 测试里按 |Δlum| 钉住（浅底上「看不出来」是本项目踩过的坑）。
- 文案：单一来源 = 注入 copy（config.COPY）优先、模块 M.TEXT 兜底，键名集中 M.COPY_KEY。
-   当前 config.COPY 还没有 mp.play 段（本卡写域不含 config.lua）；注入即生效——
-   L0 测试用 deepCopy(config) 注入 mp.play.*，证明「改文案不需要改模块」。
+ 文案：单一来源 = 注入 copy（config.COPY.mp.play）优先、模块 M.TEXT 兜底，键名集中 M.COPY_KEY。
+   v1.2 起 config.COPY.mp.play 是唯一文案源（含 1v1 SOLO 的 soloSelf/oppFmt 等键）；
+   模块内 M.TEXT 只作"注入缺失"时的兜底。
  ========================================================================]]
 
 local M = {}
@@ -122,6 +122,11 @@ M.COPY_KEY = {
   btnReady = 'mp.play.btnReady',
   btnCancel = 'mp.play.btnCancel',
   hint = 'mp.play.hint',
+  -- v1.2 1v1 SOLO：同一张卡换成「你 / 对手」两行（没有旋转手/行动手分工）
+  soloSelf = 'mp.play.soloSelf',
+  soloRoleName = 'mp.play.soloRoleName',
+  oppFmt = 'mp.play.oppFmt',
+  oppEmpty = 'mp.play.oppEmpty',
 }
 
 -- ===== 缺省文案（**只在注入 copy 缺键时兜底**；改文案只改 config.COPY.mp.play）=====
@@ -142,6 +147,10 @@ M.TEXT = {
       btnReady = '我准备好了',
       btnCancel = '取消准备',
       hint = '点按钮或按回车',
+      soloSelf = '你是 %s · 全操作：移动/旋转/软降/硬降/Hold/技能',
+      soloRoleName = '全操作',
+      oppFmt = '对手 %s · %s',
+      oppEmpty = '对手 待接入 · %s',
     },
   },
 }
@@ -588,24 +597,36 @@ M.new = function(spec)
     else
       pairTag = tostring(pairTag)
     end
+    -- v1.2 SOLO（1v1）：同一张卡换成「你 / 对手」两行；队友/角色分工字段不使用。
+    local solo = truthy(model.solo)
     local myReady, mateReady = truthy(model.myReady), truthy(model.mateReady)
     local mateNo = math.floor(tonumber(model.mateNo) or 0)
     local accent = S.pairColor(pairIdx + 1)
-
-    local roleKey = (role == 0) and M.COPY_KEY.roleRot or M.COPY_KEY.roleAct
-    local mateRoleKey = (role == 0) and M.COPY_KEY.roleNameAct or M.COPY_KEY.roleNameRot
-    local roleNameKey = (role == 0) and M.COPY_KEY.roleNameRot or M.COPY_KEY.roleNameAct
-    local roleText = string.format(S.copy(roleKey) or '%s', pairTag)
-    local roleName = S.copy(roleNameKey) or ''
-    local mateRoleName = S.copy(mateRoleKey) or ''
     local yes, no = S.copy(M.COPY_KEY.yes) or '已准备', S.copy(M.COPY_KEY.no) or '未准备'
     local mateStatus = mateReady and yes or no
-    local mateText
-    if mateNo > 0 then
-      mateText = string.format(S.copy(M.COPY_KEY.mateFmt) or '队友 P%d（%s）· %s',
-        mateNo, mateRoleName, mateStatus)
+    local roleText, mateText
+    if solo then
+      local myNo = math.floor(tonumber(model.myNo) or 0)
+      local oppNo = math.floor(tonumber(model.oppNo) or 0)
+      local myTag = (myNo > 0) and ('P' .. myNo) or '你'
+      local oppTag = (oppNo > 0) and ('P' .. oppNo) or ''
+      roleText = string.format(S.copy(M.COPY_KEY.soloSelf) or '你是 %s · 全操作', myTag)
+      if oppNo > 0 then
+        mateText = string.format(S.copy(M.COPY_KEY.oppFmt) or '对手 %s · %s', oppTag, mateStatus)
+      else
+        mateText = string.format(S.copy(M.COPY_KEY.oppEmpty) or '对手 待接入 · %s', mateStatus)
+      end
     else
-      mateText = string.format(S.copy(M.COPY_KEY.mateEmpty) or '队友 待补位 · %s', mateStatus)
+      local roleKey = (role == 0) and M.COPY_KEY.roleRot or M.COPY_KEY.roleAct
+      local mateRoleKey = (role == 0) and M.COPY_KEY.roleNameAct or M.COPY_KEY.roleNameRot
+      roleText = string.format(S.copy(roleKey) or '%s', pairTag)
+      local mateRoleName = S.copy(mateRoleKey) or ''
+      if mateNo > 0 then
+        mateText = string.format(S.copy(M.COPY_KEY.mateFmt) or '队友 P%d（%s）· %s',
+          mateNo, mateRoleName, mateStatus)
+      else
+        mateText = string.format(S.copy(M.COPY_KEY.mateEmpty) or '队友 待补位 · %s', mateStatus)
+      end
     end
     local readyCount = (myReady and 1 or 0) + (mateReady and 1 or 0)
     local statusText = string.format(S.copy(M.COPY_KEY.statusFmt) or '已准备 %d/%d 人',

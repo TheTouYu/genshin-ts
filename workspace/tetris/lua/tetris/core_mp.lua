@@ -31,7 +31,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.0-mpwire'
+M.VERSION = 'v1.2-mpwire'
 
 M.KIND = { REQ = 1, PIECE = 2, AI_PIECE = 3, BOARD = 4, HUD = 5, EVENT = 6,
   RESYNC = 7, FULL = 8, SETTLE = 20 }
@@ -41,6 +41,69 @@ M.REQ = { ROTATE = 1, HOLD = 2, SKILL = 3 }
 
 -- 主机 → 镜像的表现事件
 M.EV = { CLEAR = 1, GAMEOVER = 2, GARBAGE = 3, SKILL = 4 }
+
+-- v1.1 的 HOST/MIRROR 是「一块盘两人共操」：主机权威、镜像跟随。1v1 不是这个形态——
+-- 每名玩家各控一块自己的盘（全操作），两边**对等**：都是自己 G[1] 盘的 host，
+-- 同时把「自己的盘」发给对手渲染到 G[2]。所以 SOLO 复用同一批包，但方向语义固定为
+-- 「发送方自己的状态」：
+--   PIECE(kind=2)      发送方自己的活动块（对手收到落本地 G[2]）
+--   BOARD(kind=4)      boardId 恒 0 = 发送方自己的盘（对手收到映射到 G[2]）
+--   HUD(kind=5)        a/b/e/f = 发送方自己的成绩/下一块/Hold（c/d 的 ai* 字段恒 0；
+--                      对手用 M.unpackSoloHud 解，只读自己那一半字段）
+--   FULL(kind=8)       全量同步开始（随后 20 行 BOARD 补齐；接收方只清对手盘）
+--   RESYNC(kind=7)     对手请求全量重同步
+--   EVENT(kind=6)      GAMEOVER(a=EV.GAMEOVER|0<<4, b=发送方结果 2=发送方顶死) /
+--                      GARBAGE(a=EV.GARBAGE, b=行数，接收方推给自己盘)
+--   SETTLE(kind=20)    发送方上报本局结束（服务端 stage→SETTLE）；1v1 双方都可能发，
+--                      服务端只做 stage=7，重复无副作用。
+-- 序号：双方各自单调递增，接收方按发送方序号去重/丢帧（seqNewer）；FULL 之后从该 seq 继续。
+M.SOLO = {
+  SELF_BOARD = 0,        -- 线协议里的 boardId：0 = 发送方自己的盘
+  OPP_BOARD = 1,         -- 接收方本地把对手盘放在 G[2]（= applyBoardRow 的 boardId 1）
+  RESULT_LOSE = 2,       -- EVENT GAMEOVER.b：发送方顶死（接收方即赢）
+  RESULT_WIN = 1,
+}
+
+-- SOLO 允许的包种类（scr_mp 只处理这批；REQ 之类共操专用包在 SOLO 无意义）
+M.SOLO_KINDS = {
+  [M.KIND.PIECE] = true, [M.KIND.BOARD] = true, [M.KIND.HUD] = true,
+  [M.KIND.EVENT] = true, [M.KIND.FULL] = true, [M.KIND.RESYNC] = true,
+  [M.KIND.SETTLE] = true,
+}
+M.isSoloKind = function(kind) return M.SOLO_KINDS[tonumber(kind) or 0] == true end
+
+-- SOLO 自己的 HUD：复用 packHud 的位布局（a/b/e/f 是"自己的"那一半），
+-- 接收方只解自己需要的字段，不把 c/d（合作形态的 AI 盘账本）当对手数据。
+M.unpackSoloHud = function(a, b, e, f)
+  a, b, e, f = tonumber(a) or 0, tonumber(b) or 0, tonumber(e) or 0, tonumber(f) or 0
+  return {
+    score = a & 0x1FFFFF,
+    lines = b & 0x3FF,
+    level = (b >> 10) & 0x7F,
+    nextName = M.idxName(e & 7),
+    bagName = M.idxName((e >> 3) & 7),
+    holdName = M.idxName((e >> 6) & 7),
+    canHold = ((e >> 9) & 1) == 1,
+    combo = (e >> 10) & 31,
+    charge = f & 127,
+    flags = (f >> 7) & 15,
+  }
+end
+
+-- SOLO 事件包（事件号在低 4 位，boardId 位恒 0 = 发送方自己的盘）
+M.packSoloEvent = function(evType, b)
+  return M.packEvent(evType, M.SOLO.SELF_BOARD, b)
+end
+
+M.parseSoloEvent = function(pkt)
+  local a = (pkt and tonumber(pkt.a)) or 0
+  return a & 15, tonumber(pkt and pkt.b) or 0
+end
+
+-- SOLO 顶死上报：b = 发送方结果（2 = 发送方顶死 ⇒ 接收方赢）
+M.packSoloGameOver = function()
+  return M.packSoloEvent(M.EV.GAMEOVER, M.SOLO.RESULT_LOSE)
+end
 
 -- 方块名顺序（调色板/名字索引的唯一口径）
 M.NAME_ORDER = { 'I', 'O', 'T', 'S', 'Z', 'J', 'L' }

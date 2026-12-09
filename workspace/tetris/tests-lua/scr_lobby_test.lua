@@ -220,8 +220,13 @@ C.live = true
 setFrame(1, 19, { left = 15, players = 2 })
 C.tick()
 sent = {}
+ok(C.activate('vote.pvp') == true and lastSent().kind == SCR.KIND.VOTE and lastSent().arg == 1,
+  '⑨-3b v1.2：2 人局点对抗卡合法（1v1；旧「<4 直接拒」已作废）')
+setFrame(1, 19, { left = 15, players = 3 })
+C.tick()
+sent = {}
 ok(C.activate('vote.pvp') == false and #sent == 0,
-  '⑨-3b P6：2 人局点对抗卡，客户端直接拒（不发信号；视图同一条 pvpEnabled 口径）')
+  '⑨-3c 3 人局点对抗卡，客户端直接拒（凑不齐两队；视图同一条 pvpEnabled 口径）')
 setFrame(1, 20, { left = 15, players = 4 })
 C.tick()
 sent = {}

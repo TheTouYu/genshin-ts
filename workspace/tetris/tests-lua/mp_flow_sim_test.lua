@@ -370,20 +370,75 @@ do
 end
 
 ----------------------------------------------------------------------------
--- ⑨ 服务端兜底规则：少于 4 人时即使票面是对抗多数，也强制合作（客户端 P6 已先拦，
---    这一条测服务端不依赖客户端的行为 —— 老客户端/异常包也不能把 2 人局推进对抗）
+-- ⑨ v1.2 人数规则（2026-12-09 用户裁决：「1v1 是最自然形态」，覆盖旧「对抗最少 4 人」）：
+--    2 人投对抗 = 合法 1v1（mode=1、activePairs=2）；3 人仍强制合作（凑不齐两队）。
+--    服务端口径不依赖客户端（老客户端/异常包也不能把 3 人局推进对抗）。
 ----------------------------------------------------------------------------
 do
   local srv2 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
   srv2.send(5, 5, SCR.KIND.VOTE, 1)
   srv2.send(6, 6, SCR.KIND.VOTE, 1)
   srv2.tick(1)
-  ok(srv2.modeVal == 0, 'forceCoop⑨：2 人局对抗 2:0 → 服务端仍判合作', tostring(srv2.modeVal))
+  ok(srv2.modeVal == 1, 'pvp2⑨：2 人局对抗 2:0 → mode=1（1v1 合法；旧「<4 强制合作」作废）', tostring(srv2.modeVal))
+  ok(srv2.activePairs() == 2, 'pvp2⑨：mode=1 且 2 人 ⇒ activePairs=2（两个 solo 对）', srv2.activePairs())
+
+  local srv3 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6, 7 }, maxPairs = 1 }
+  srv3.send(5, 5, SCR.KIND.VOTE, 1)
+  srv3.send(6, 6, SCR.KIND.VOTE, 1)
+  srv3.send(7, 7, SCR.KIND.VOTE, 1)
+  srv3.tick(1)
+  ok(srv3.modeVal == 0, 'pvp3⑨：3 人局对抗 3:0 → 服务端仍判合作（1 对 2 人 + 落单）', tostring(srv3.modeVal))
   local forced = false
-  for _, e in ipairs(srv2.events) do
-    if e.kind == 'stage-2' and (e.why or '') == 'players<4-forced-coop' then forced = true end
+  for _, e in ipairs(srv3.events) do
+    if e.kind == 'stage-2' and (e.why or '') == 'players-unfit-forced-coop' then forced = true end
   end
-  ok(forced, 'forceCoop⑨：迁移原因 = players<4-forced-coop（屏上据此显示「人数不足」）')
+  ok(forced, 'pvp3⑨：迁移原因 = players-unfit-forced-coop（屏上据此显示人数不够）')
+end
+
+----------------------------------------------------------------------------
+-- ⑩ v1.2 1v1 全流程（真 scr_lobby 客户端 ×2）：VOTE(都投对抗) → SEAT(solo 对双填)
+--    → READY(逐人对齐) → COUNT → PLAY(准备闸) → RUN → SETTLE → VOTE
+----------------------------------------------------------------------------
+do
+  local sim = newSim { mode = 'v11', players = { 5, 6 }, maxPairs = 1 }
+  local srv = sim.server
+  local noReady = { [5] = true, [6] = true }
+  local noPlay = { [5] = true, [6] = true }
+  -- 座位显式指定（两个客户端同拍轮询会同时看到"空房"⇒ 都点 1 号位，第二人 busy）：
+  -- P5 点蓝队（槽 1）、P6 点红队（槽 3）——服务端 solo 对会各自把玩家双填进该对两槽。
+  run(sim, 4, { votes = { [5] = 1, [6] = 1 }, seatSlot = { [5] = 1, [6] = 3 },
+    skipReady = noReady, skipPlayReady = noPlay })
+  if os.getenv('MP_FLOW_DEBUG') then print(table.concat(sim.logs, '\n')) end
+  ok(srv.modeVal == 1, '1v1⑩：两人都投对抗 → mode=1', srv.modeVal)
+  ok(srv.activePairs() == 2, '1v1⑩：activePairs=2（两个 solo 对）', srv.activePairs())
+  ok(srv.seats[1] == 5 and srv.seats[2] == 5,
+    '1v1⑩：玩家 5 双填对 1 两槽（solo 对，同一玩家号）', tostring(srv.seats[1]) .. ',' .. tostring(srv.seats[2]))
+  ok(srv.seats[3] == 6 and srv.seats[4] == 6,
+    '1v1⑩：玩家 6 双填对 2 两槽', tostring(srv.seats[3]) .. ',' .. tostring(srv.seats[4]))
+  ok(srv.stage == SEAT.STAGE.READY, '1v1⑩：两个 solo 对两人齐 → READY', srv.stageName())
+  local sint, lo, hi = srv.frame()
+  local f = SEAT.decode(sint, lo, hi)
+  ok(f.pairs[1].tag == 'P5' and f.pairs[2].tag == 'P6',
+    '1v1⑩：decode 对标签 P5/P6（同一玩家 solo 对不写 P55）',
+    tostring(f.pairs[1].tag) .. '/' .. tostring(f.pairs[2].tag))
+  run(sim, 1.5, { skipReady = { [6] = true }, skipPlayReady = noPlay })
+  ok(srv.stage == SEAT.STAGE.READY, '1v1⑩：只 P5 准备 → 仍 READY', srv.stageName())
+  ok(srv.ready[1] == true and srv.ready[2] == true and srv.ready[3] == false,
+    '1v1⑩：solo 对两位同翻（P5 那一对 bit0/bit1 都置）')
+  run(sim, 1.5, { skipPlayReady = noPlay })
+  ok(srv.stage == SEAT.STAGE.COUNT, '1v1⑩：P6 也准备 → COUNT', srv.stageName())
+  run(sim, 3.5, { skipPlayReady = noPlay })
+  ok(srv.stage == SEAT.STAGE.PLAY, '1v1⑩：COUNT → PLAY（对局屏准备闸）', srv.stageName())
+  run(sim, 1.5, { skipPlayReady = { [6] = true } })
+  ok(srv.stage == SEAT.STAGE.PLAY, '1v1⑩：只一人「我准备好了」→ 仍 PLAY', srv.stageName())
+  run(sim, 1.5, {})
+  ok(srv.stage == SEAT.STAGE.RUN, '1v1⑩：两人都准备好 → RUN', srv.stageName())
+  srv.setGameOver(true)
+  run(sim, 1.5, {})
+  ok(srv.stage == SEAT.STAGE.SETTLE, '1v1⑩：本局结束 → SETTLE', srv.stageName())
+  run(sim, 1.5, { againId = 5 })
+  ok(srv.stage == SEAT.STAGE.VOTE, '1v1⑩：再来一局 → 回大厅 VOTE 且座位重置', srv.stageName())
+  ok(srv.seats[1] == 0 and srv.seats[3] == 0, '1v1⑩：重开一局 solo 对座位已重置')
 end
 
 print(string.format('\n== mp_flow_sim_test: %d passed, %d failed ==', pass, fail))

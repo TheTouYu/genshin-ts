@@ -56,7 +56,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.1-seatwire'
+M.VERSION = 'v1.2-seatwire'
 
 -- v1.1（2026-12-09，T14 真机打回后）：
 --   · STAGE 扩到 RUN(6)/SETTLE(7)：PLAY(5) 改成「对局屏准备闸」，全员在游玩界面按「我准备好了」才进 RUN。
@@ -77,8 +77,13 @@ M.STAGE = { VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5, RUN = 6, SETTLE 
 M.STAGE_NAME = { 'VOTE', 'SEAT', 'READY', 'COUNT', 'PLAY', 'RUN', 'SETTLE' }
 
 -- ===== 规则常量 =====
-M.MIN_PVP_PLAYERS = 4     -- 少于 4 人（凑不出两队各 1 对）→ 投票结果强制合作
-M.FORCE_COOP_BELOW = 4
+-- v1.2（2026-12-09 用户裁决：「1v1 是最自然形态」，覆盖旧「对抗最少 4 人」）：
+--   对抗合法人数 = 2 人（1v1）或 >=4 人（v1.1 旧规则）；3 人凑不齐两队（1 对 2 人 + 落单）仍强制合作。
+--   1v1 的座位口径 = 「对 = 一队」：同一玩家号同时写进该对两个槽（solo 对），
+--   ready/PLAY_READY 同时翻该对两位 ⇒ 位布局与 recompute 公式一行不用改。
+M.MIN_PVP_PLAYERS = 2     -- 1v1 起可投对抗
+M.FORCED_COOP_ODD = 3     -- 这个人数仍强制合作（1 对 2 人 + 落单，凑不出两队）
+M.FORCE_COOP_BELOW = 4    -- 历史字段（v1.1 的「<4 强制合作」已作废；保留防外部引用报 nil）
 
 -- ===== 时限（秒）=====
 -- ⚠ 改这里等于改规则：服务端图 examples/tetris-lobby/src/graph.ts 的 T_VOTE 必须同值，
@@ -206,7 +211,10 @@ M.decode = function(sint, seatLo, seatHi)
   for i = 1, 4 do
     local rot, act = slots[i * 2 - 1] or 0, slots[i * 2] or 0
     local tag = nil
-    if rot > 0 and act > 0 then tag = 'P' .. math.min(rot, act) .. math.max(rot, act)
+    if rot > 0 and act > 0 then
+      -- v1.2：1v1 的「对 = 一队」，同一玩家双填两槽 ⇒ 标签只写一个玩家号（P5，不是 P55）
+      if rot == act then tag = 'P' .. rot
+      else tag = 'P' .. math.min(rot, act) .. math.max(rot, act) end
     elseif rot > 0 then tag = 'P' .. rot .. '·'
     elseif act > 0 then tag = 'P' .. act .. '·' end
     local rotReady = out.readySlots[i * 2 - 1] == true
@@ -266,10 +274,12 @@ M.next = function(st, ev)
     activePairs = active, t = t, why = '' }
 
   local function decideMode()
-    -- 少于 4 人凑不出两队（设计 §14.4 N1 的边界）：按对抗投票也强制合作，并给出 why 供屏上解释。
-    if players and players >= 1 and players < M.MIN_PVP_PLAYERS
-      and (votes.pvp or 0) > (votes.coop or 0) then
-      return 0, 'players<4-forced-coop'
+    -- v1.2：1v1（2 人）可以对抗；3 人与 1 人凑不齐两队 ⇒ 按对抗投票也强制合作，
+    -- 并给出 why 供屏上解释（view_lobby 的 modeNote 同口径）。
+    local unfit = players and players >= 1
+      and (players < M.MIN_PVP_PLAYERS or players == M.FORCED_COOP_ODD)
+    if unfit and (votes.pvp or 0) > (votes.coop or 0) then
+      return 0, 'players-unfit-forced-coop'
     end
     if votes.pvp > votes.coop then return 1, 'majority-pvp' end
     if votes.coop > votes.pvp then return 0, 'majority-coop' end

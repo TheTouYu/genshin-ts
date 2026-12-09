@@ -15,7 +15,12 @@
 
  语义版本（spec.mode）：
    'v1'  = 2026-12-09 真机跑的旧口径（用于**复现** P1/P3，先证明仿真器有判定力）
-   'v11' = 本轮机改后的新口径（逐人就绪 / SEAT 超时自动补齐 / PLAY=准备闸 / 少于 4 人强制合作）
+   'v11' = T14 口径（逐人就绪 / SEAT 超时自动补齐 / PLAY=准备闸 / <4 人强制合作）
+   'v12' = 2026-12-09 用户裁决后的 1v1 口径（**规格与 v11 同一份实现，差异只是下面三条**）：
+     ① 2 人投对抗 = mode=1 + activePairs=2：每个玩家认领一个「solo 对」（对=队），
+        同一玩家号写进该对两个槽；ready/PLAY_READY 同时翻该对两位 ⇒ recompute 公式不变。
+     ② 3 人（和 1 人）仍强制合作；>=4 人保持 v11 旧规则。
+     ③ mode=1 且 activePairs=2 时 claim 的 arg 1..4 按 team=(arg-1)//2 双填两槽。
 
  v1 与 v11 的差异（每条都对应一个真机问题编号）：
    P1a 身份：v1 只用客户端自报 seat 反查实体（tetris_seat 由结算图每 10s 才盖一次
@@ -112,6 +117,9 @@ M.new = function(spec)
   function S.playerCount() return #S.players end
   function S.activePairs()
     local n = #S.players
+    -- v1.2：1v1（mode=1 且 2 人）= 2 个 solo 对（对=队）；其余沿用 clamp(floor(n/2),1,maxPairs)。
+    -- 注意：VOTE 阶段 modeVal 还是 0 ⇒ 公式走旧分支；VOTE→SEAT 迁移后 modeVal=1，下一拍起为 2。
+    if not isV1 and S.modeVal == 1 and n == 2 then return 2 end
     return clamp(math.floor(n / 2), 1, maxPairs)
   end
   function S.slotOf(id)
@@ -181,20 +189,37 @@ M.new = function(spec)
   end
 
   -- 自动补齐：把未就座玩家填进本局空槽（槽号升序、玩家号升序）
+  -- v1.2 1v1 solo 对：一个空对（两槽都空）填同一名玩家；合作/旧对抗仍逐槽填。
   local function autoFill()
     local active = S.activePairs()
     local unseated = {}
     for i = 1, #S.players do
       if not S.slotOf(S.players[i]) then unseated[#unseated + 1] = S.players[i] end
     end
-    local free = {}
-    for i = 1, active * 2 do
-      if S.seats[i] == 0 then free[#free + 1] = i end
-    end
     local filled = 0
-    for k = 1, math.min(#unseated, #free) do
-      S.seats[free[k]] = unseated[k]
-      filled = filled + 1
+    if S.modeVal == 1 and active == 2 then
+      for k = 1, #unseated do
+        local pid = unseated[k]
+        local placed = false
+        for i = 0, active - 1 do
+          local base = i * 2 + 1
+          if S.seats[base] == 0 and S.seats[base + 1] == 0 then
+            S.seats[base], S.seats[base + 1] = pid, pid
+            placed = true
+            break
+          end
+        end
+        if placed then filled = filled + 1 else break end
+      end
+    else
+      local free = {}
+      for i = 1, active * 2 do
+        if S.seats[i] == 0 then free[#free + 1] = i end
+      end
+      for k = 1, math.min(#unseated, #free) do
+        S.seats[free[k]] = unseated[k]
+        filled = filled + 1
+      end
     end
     if filled > 0 then
       S.stats.autofill = S.stats.autofill + filled
@@ -366,6 +391,28 @@ M.new = function(spec)
       if S.stage ~= ST.SEAT then ev('claim-ignored', 'stage=' .. S.stage) return false end
       local active = S.activePairs()
       if arg < 1 or arg > active * 2 then ev('claim-ignored', 'arg=' .. arg) return false end
+      local solo = (not isV1) and S.modeVal == 1 and active == 2
+      if solo then
+        -- v1.2 1v1：arg 1..4 = 槽号，team = (arg-1)//2（0=蓝/对1，1=红/对2）；
+        -- 把同一玩家双填进该对两个槽（solo 对）。两槽都空 + 玩家未在座才可认领。
+        local base = ((arg - 1) // 2) * 2 + 1
+        if S.seats[base] > 0 or S.seats[base + 1] > 0 then
+          S.stats.busy = S.stats.busy + 1
+          ev('claim-busy', 'pair=' .. ((arg - 1) // 2))
+          return false
+        end
+        if S.slotOf(who) then
+          S.stats.busy = S.stats.busy + 1
+          ev('claim-busy', 'dup who=' .. who)
+          return false
+        end
+        S.seats[base], S.seats[base + 1] = who, who
+        S.ready[base], S.ready[base + 1] = false, false
+        S.stats.claimOk = S.stats.claimOk + 1
+        bump()
+        ev('claim', 'solo pair=' .. ((arg - 1) // 2) .. ' who=' .. who)
+        return true
+      end
       if S.seats[arg] > 0 then
         S.stats.busy = S.stats.busy + 1
         ev('claim-busy', 'slot=' .. arg)
@@ -401,17 +448,24 @@ M.new = function(spec)
         ev(on and 'ready-on' or 'ready-off', 'pair=' .. arg)
         return true
       end
-      -- v11：逐人（只改自己那个槽）
+      -- v11：逐人（只改自己那个槽）；v1.2 1v1 solo 对：同一玩家占一对两槽 ⇒ 两位同翻
       local slot = S.slotOf(who)
       if not slot or slot > S.activePairs() * 2 then
         ev('ready-ignored', 'not-seated who=' .. who)
         return false
       end
-      S.ready[slot] = not S.ready[slot]
-      if S.ready[slot] then S.stats.readyOn = S.stats.readyOn + 1
+      local solo = S.modeVal == 1 and S.activePairs() == 2
+      local on = not S.ready[slot]
+      if solo then
+        local base = ((slot - 1) // 2) * 2 + 1
+        S.ready[base], S.ready[base + 1] = on, on
+      else
+        S.ready[slot] = on
+      end
+      if on then S.stats.readyOn = S.stats.readyOn + 1
       else S.stats.readyOff = S.stats.readyOff + 1 end
       bump()
-      ev(S.ready[slot] and 'ready-on' or 'ready-off', 'slot=' .. slot)
+      ev(on and 'ready-on' or 'ready-off', 'slot=' .. slot)
       return true
     end
 
@@ -423,10 +477,17 @@ M.new = function(spec)
           ev('playready-ignored', 'not-seated')
           return false
         end
-        S.playReady[slot] = not S.playReady[slot]
-        if S.playReady[slot] then S.stats.playReadyOn = S.stats.playReadyOn + 1 end
+        local solo = S.modeVal == 1 and S.activePairs() == 2
+        local on = not S.playReady[slot]
+        if solo then
+          local base = ((slot - 1) // 2) * 2 + 1
+          S.playReady[base], S.playReady[base + 1] = on, on
+        else
+          S.playReady[slot] = on
+        end
+        if on then S.stats.playReadyOn = S.stats.playReadyOn + 1 end
         bump()
-        ev(S.playReady[slot] and 'playready-on' or 'playready-off', 'slot=' .. slot)
+        ev(on and 'playready-on' or 'playready-off', 'slot=' .. slot)
         return true
       end
       return false

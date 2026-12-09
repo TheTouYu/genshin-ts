@@ -143,7 +143,8 @@ local sameStage = LOBBY.STAGE.NONE == SEAT.STAGE.VOTE - 1
   and LOBBY.STAGE.PLAY == SEAT.STAGE.PLAY and LOBBY.STAGE.RUN == SEAT.STAGE.RUN
   and LOBBY.STAGE.SETTLE == SEAT.STAGE.SETTLE
   and LOBBY.MIN_PVP_PLAYERS == SEAT.MIN_PVP_PLAYERS
-ok(sameStage, '①-1 M.STAGE 7 段逐值 + MIN_PVP_PLAYERS 等于 core_seatwire（单源对拍；本模块不能 require）')
+  and LOBBY.FORCED_COOP_ODD == SEAT.FORCED_COOP_ODD
+ok(sameStage, '①-1 M.STAGE 7 段逐值 + MIN_PVP_PLAYERS/FORCED_COOP_ODD 等于 core_seatwire（单源对拍）')
 ok(mVote.stage == 1 and mVote.stageName == 'VOTE' and mSeat.stageName == 'SEAT'
   and mReady.stageName == 'READY' and mCount.stageName == 'COUNT',
   '①-2 model.stage / stageName 四阶段正确', tostring(mVote.stageName))
@@ -1137,18 +1138,21 @@ local function t14Disabled()
     return math.max(r, g, b) - math.min(r, g, b)
   end
 
-  -- ① VOTE：players<4 ⇒ 对抗卡禁用（灰掉 + 「需 4 人」+ 不可点 + 不响应三态）
-  local fV2 = mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 2,
+  -- ① VOTE：凑不齐两队（v1.2 = 1 人或 3 人）⇒ 对抗卡禁用（灰掉 + 角标 + 不可点 + 不响应三态）
+  local fV2 = mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 3,
     coop = 1, pvp = 1, left = 12, version = 3 }
   local mV2 = S.model(fV2, { playerNo = 1, activePairs = 1 })
   local nV2 = S.screen(mV2, { canvas = { 1600, 900 } })
-  ok(mV2.pvpEnabled == false and S.model(fVote, oBase).pvpEnabled == true,
-    '⑫-1 pvpEnabled：players<4 ⇒ false；8 人 ⇒ true（模型暴露，P6）')
+  local mTwo = S.model(mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 2,
+    coop = 0, pvp = 2, left = 12, version = 4 }, { playerNo = 1, activePairs = 1 })
+  ok(mV2.pvpEnabled == false and mTwo.pvpEnabled == true
+    and S.model(fVote, oBase).pvpEnabled == true,
+    '⑫-1 pvpEnabled：3 人 ⇒ false；2 人（v1.2 1v1）⇒ true；8 人 ⇒ true（模型暴露）')
   local desc2 = textOf(nV2, 'mpVoteDesc2') or ''
   ok(desc2:find(CFG.COPY.lobby.vote.need4, 1, true) ~= nil,
-    '⑫-2 对抗卡描述追加「需 4 人」', desc2)
+    '⑫-2 对抗卡描述追加角标「' .. CFG.COPY.lobby.vote.need4 .. '」', desc2)
   ok(hitOf(nV2, 'vote.pvp').hitEnabled == false and hitOf(nV2, 'vote.coop').hitEnabled == true,
-    '⑫-3 players<4 时对抗卡不可点、合作卡可点')
+    '⑫-3 凑不齐两队时对抗卡不可点、合作卡可点')
   local card1, card2 = V.get(nV2, 'mpVoteCard1B').color, V.get(nV2, 'mpVoteCard2B').color
   ok(sat(card1) >= sat(card2) + 12,
     '⑫-4 禁用卡是灰底（饱和度明显低于合作卡）', sat(card1) .. '/' .. sat(card2))
@@ -1233,6 +1237,60 @@ end
 t14Disabled()
 
 ----------------------------------------------------------------------------
+-- ⑫b v1.2 1v1 对抗（2026-12-09 用户裁决）：2 人可投对抗；座位屏每队 1 行（对=队）；
+--     准备屏 solo 对不重复写玩家号。旧 2v2 的 4 行布局只在 activePairs>=3 时出现。
+local function t14SoloPvp()
+  local function hitOf(nodes, id)
+    for i = 1, #nodes do
+      if nodes[i].tpl == 'hit' and nodes[i].hitId == id then return nodes[i] end
+    end
+  end
+  -- ① VOTE：2 人时对抗卡可点（旧「需 4 人」作废；1/3 人仍禁用）
+  local mTwo = S.model(mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 2,
+    coop = 0, pvp = 2, left = 12, version = 26 }, { playerNo = 5, activePairs = 1 })
+  local nTwo = S.screen(mTwo, { canvas = { 1600, 900 } })
+  ok(mTwo.pvpEnabled == true and hitOf(nTwo, 'vote.pvp').hitEnabled == true,
+    '⑫b-1 v1.2 1v1：2 人局对抗卡可点（pvpEnabled=true）')
+  ok((textOf(nTwo, 'mpVoteDesc2') or ''):find(CFG.COPY.lobby.vote.need4, 1, true) == nil,
+    '⑫b-2 v1.2 1v1：可点状态不再追「需 2 或 4 人」角标', textOf(nTwo, 'mpVoteDesc2'))
+  -- ② SEAT：mode=1 + activePairs=2 + 2 人 ⇒ 每队 1 行；蓝=对1（P5）、红=对2（P6）
+  local fS12 = mkFrame { stage = 2, mode = 1, slots = { 5, 5, 6, 6, 0, 0, 0, 0 }, players = 2,
+    left = 20, version = 27 }
+  local mS12 = S.model(fS12, { playerNo = 5, activePairs = 2 })
+  local nS12 = S.screen(mS12, { canvas = { 1600, 900 } })
+  ok(V.get(nS12, 'mpSeatColRow1') ~= nil and V.get(nS12, 'mpSeatColRow2') ~= nil
+    and V.get(nS12, 'mpSeatColRow3') == nil and V.get(nS12, 'mpSeatColRow4') == nil,
+    '⑫b-3 v1.2 1v1 座位屏：每队只画 1 行（蓝=对1 红=对2；2v2 的 4 行布局不出现）')
+  ok(V.get(nS12, 'mpSeatColRow1').pos[2] == V.get(nS12, 'mpSeatColRow2').pos[2],
+    '⑫b-4 v1.2 1v1 座位屏：蓝红两行同一行高（视觉居中，不用上下两排）')
+  ok((textOf(nS12, 'mpSeatChipT1') or '') == 'P5' and (textOf(nS12, 'mpSeatChipT2') or '') == 'P6',
+    '⑫b-5 v1.2 1v1 座位屏：对标签 P5/P6（同一玩家 solo 对不是 P55）',
+    tostring(textOf(nS12, 'mpSeatChipT1')) .. '/' .. tostring(textOf(nS12, 'mpSeatChipT2')))
+  local enabledSlots = 0
+  for slot = 1, 4 do
+    local h = hitOf(nS12, 'seat.' .. slot)
+    if h and h.hitEnabled == true then enabledSlots = enabledSlots + 1 end
+  end
+  ok(enabledSlots == 0, '⑫b-6 v1.2 1v1 座位屏：两人已各占一对 ⇒ 4 个槽都已是自己的/不可改（无空槽）',
+    enabledSlots)
+  -- ③ READY：solo 对第二列留空（不写两次玩家号）
+  local mReady12 = S.model(mkFrame { stage = 3, mode = 1, slots = { 5, 5, 6, 6 }, players = 2,
+    ready = 3, readySlots = 0xF, left = 40, version = 28 }, { playerNo = 5, activePairs = 2 })
+  local nR12 = S.screen(mReady12, { canvas = { 1600, 900 } })
+  ok((textOf(nR12, 'mpReadyRoleB1') or '') == '',
+    '⑫b-7 v1.2 1v1 准备屏：solo 对第二列留空（不重复写同一玩家号）', textOf(nR12, 'mpReadyRoleB1'))
+  ok((textOf(nR12, 'mpReadyRoleA1') or ''):find('5', 1, true) ~= nil,
+    '⑫b-8 v1.2 1v1 准备屏：第一列仍是玩家号 + 勾/叉', textOf(nR12, 'mpReadyRoleA1'))
+  -- ④ 旧形态不受影响：mode=1 + activePairs=1（>=4 人 pvp 旧规则）仍是 4 行布局
+  local mOld = S.model(mkFrame { stage = 2, mode = 1, slots = { 5, 6, 0, 0, 0, 0, 0, 0 },
+    players = 4, left = 20, version = 29 }, { playerNo = 5, activePairs = 1 })
+  local nOld = S.screen(mOld, { canvas = { 1600, 900 } })
+  ok(V.get(nOld, 'mpSeatColRow3') ~= nil,
+    '⑫b-9 旧 >=4 人 pvp（activePairs=1）仍是旧 4 行队列表（不被 v1.2 solo 布局误伤）')
+end
+t14SoloPvp()
+
+----------------------------------------------------------------------------
 -- ⑬ 规则结果说明（T14 / P2）：平票→合作 / 人数不足→合作 / 多数决
 local function t14ModeNote()
   local fTie = { stage = 3, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2, mode = 0,
@@ -1240,10 +1298,10 @@ local function t14ModeNote()
   local mTie = S.model(mkFrame(fTie), { playerNo = 1, activePairs = 1 })
   ok(mTie.modeNote == CFG.COPY.lobby.modeNote.tie and mTie.modeNoteKey == 'lobby.modeNote.tie',
     '⑬-1 平票（1:1）⇒「平票 · 按合作开局」', tostring(mTie.modeNote))
-  ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
-    left = 20, version = 21, coop = 0, pvp = 2 }, { playerNo = 1 }).modeNote
+  ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 3,
+    left = 20, version = 21, coop = 0, pvp = 3 }, { playerNo = 1 }).modeNote
       == CFG.COPY.lobby.modeNote.forcedCoop,
-    '⑬-2 对抗票多数但人数<4 被强制改判 ⇒「人数不足 4 人 · 本局按合作」')
+    '⑬-2 对抗票多数但 3 人凑不齐两队被强制改判 ⇒「' .. CFG.COPY.lobby.modeNote.forcedCoop .. '」')
   ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
     left = 20, version = 21, coop = 2, pvp = 0 }, { playerNo = 1 }).modeNote
       == CFG.COPY.lobby.modeNote.majorityCoop,

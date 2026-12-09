@@ -726,6 +726,41 @@ local COPY = {
       home = '回主页',
       hintFmt = '[%s] %s',        -- PC 胶囊标签 = 键位前缀 + 文案（手机端不加前缀）
     },
+    -- ⑦.6b 联机对局结算标题（v1.2）：scr_mp SOLO 的 result 语义 = 1 胜 / 2 负；
+    -- 合作沿用 v1.1 的「合作成功 / 游戏结束」。单一来源，main.lua 只取键。
+    endTitle = {
+      pvpWin = '你赢了！', pvpLose = '你输了', coopWin = '合作成功！', over = '游戏结束',
+    },
+    -- ⑦.6c 对局中底栏键位提示（v1.2 起单一来源；main.lua 的 FN.mpSetHints 只取键）。
+    hints = {
+      host = '你是 行动手 %s：←→ 移动 · ↓ 软降 · X 直落　　队友（旋转手）：W 旋转 · G 暂存 · Z 技能',
+      mirror = '你是 旋转手 %s：W 旋转 · G 暂存 · Z 技能　　队友（行动手）：←→ 移动 · ↓ 软降 · X 直落',
+      -- 1v1 solo：每名玩家全操作自己的盘，对手盘在第二块屏（取代合作形态的 AI 盘）
+      solo = '你是 %s（1v1 对抗 · 全操作）：←→ 移动 · W 旋转 · ↓ 软降 · X 直落 · G 暂存 · Z 技能　　对手 %s',
+      soloNoOpp = '你是 %s（1v1 对抗 · 全操作）· 等待对手接入',
+    },
+    -- ⑦.6d 对局屏准备闸（stage=PLAY，view_mpplay 的 COPY_KEY 全部落这里；
+    -- v1.1 该视图只有模块内兜底文案，v1.2 起 config 成为唯一文案源）。
+    play = {
+      title = '准备开始',
+      subtitle = '两屏已就绪 · 全员准备好后正式开始',
+      roleRot = '你是 旋转手 %s · W 旋转 / G 暂存 / Z 技能',
+      roleAct = '你是 行动手 %s · ←→ 移动 / ↓ 软降 / X 直落',
+      roleNameRot = '旋转手',
+      roleNameAct = '行动手',
+      soloSelf = '你是 %s（1v1 对抗）· 全操作自己的盘：←→↓ 移动 · ↑/W 旋转 · X 直落 · G 暂存 · Z 技能',
+      soloRoleName = '全操作',
+      mateFmt = '队友 P%d（%s）· %s',
+      mateEmpty = '队友 待补位 · %s',
+      oppFmt = '对手 %s · %s',
+      oppEmpty = '对手 待接入 · %s',
+      yes = '已准备',
+      no = '未准备',
+      statusFmt = '已准备 %d/%d 人',
+      btnReady = '我准备好了',
+      btnCancel = '取消准备',
+      hint = '点按钮或按回车',
+    },
   },
   -- ⑦.7 多人开局大厅四屏（2026-12-07 task-A：投票 → 分配位置 → 准备 → 倒计时）
   -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
@@ -741,12 +776,15 @@ local COPY = {
     },
     mode = {
       coop = '合作 vs AI', coopDesc = '玩家共守一塔 · 落单者观战',
-      pvp = '分组对抗', pvpDesc = '蓝红两队各一块盘 · 队伍人数须为偶数',
+      -- v1.2（2026-12-09 用户裁决）：1v1 是最自然形态 ⇒ 对抗 2 人即可（旧「需 4 人」作废）
+      pvp = '分组对抗', pvpDesc = '蓝红各一块盘 · 2 人 1v1 / 4 人以上组队',
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
       hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
-      need4 = '需 4 人',                       -- players<4 时对抗卡上的角标文字（P6）
+      -- 对抗不可用时（1 人或 3 人凑不齐两队）对抗卡上的角标文字。
+      -- 键名沿用 need4（历史命名），语义已从「需 4 人」放宽为「需 2 或 4 人」。
+      need4 = '需 2 或 4 人',
     },
     seat = {
       hint = '点空槽认领位置 · 自己的槽不能改 · 随机分配兜底',
@@ -763,7 +801,7 @@ local COPY = {
     },
     ready = {
       allFmt = '%d/%d 对已准备',
-      hint = '点「我准备好了」· 一对两人都准备才算该对就绪 · 全员就绪后 3 秒开局',
+      hint = '点「我准备好了」· 各自确认、全员就绪后 3 秒开局',
       rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
       empty = '等待补位', yes = '已准备', no = '未准备',
       oneReady = '一人已备',                   -- 徽章三态（P3）
@@ -772,7 +810,7 @@ local COPY = {
     },
     modeNote = {
       tie = '平票 · 按合作开局',               -- P2：平票→合作必须写在屏上
-      forcedCoop = '人数不足 4 人 · 本局按合作',
+      forcedCoop = '人数不够组队 · 本局按合作',
       majorityCoop = '多数决 · 合作',
       majorityPvp = '多数决 · 对抗',
     },

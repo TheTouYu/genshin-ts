@@ -231,7 +231,10 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --      服务端图新增 tetris_mp_msg 10 参中继（880 节点 / 21 图变量）；L1 96/98/99 覆盖
 --      大厅全流程、主机局、镜像局（96 宿主 15 断言 / 98 4 断言 / 99 3 断言）。
 --   ④ 本版**尚未部署**：服务端图注入 + 新模块脚本 + 真实地图信号注册必须同一轮。
-BUILD_TAG = 'v6.75'
+--   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
+--      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
+--      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
+BUILD_TAG = 'v6.76'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -885,6 +888,10 @@ CORE.dispatch = function(ev)
       if guideStage == 0 and not g.autoDriving then
         print('gameover ignored (title stage)')
         if demoLoopReset then pcall(demoLoopReset) end
+      elseif FN.mpDeferGameOver and FN.mpDeferGameOver() then
+        -- v1.2 1v1：本机顶死的结算由 scr_mp.soloTick 统一出（「你输了」+ 通知对手），
+        -- 本地分支抢先弹只有通用标题、且对手收不到 GAMEOVER ⇒ 必须延迟。
+        print('mp solo gameover deferred')
       else
         showGameOver()
       end
@@ -1548,7 +1555,13 @@ renderHud = function()
   -- T6b-2 双屏：G[2]（AI/对家盘）战况写右栏 keyA-C（服务端单份控件征用，零新建）；
   -- G[1] 保持 hud 主行（前缀 P1）。
   if g ~= G[1] then
-    HUD_INST.txt(keyA, MODE == 'pvp' and 'P2 盘' or 'AI 盘')
+    local lab = (MODE == 'pvp') and 'P2 盘' or 'AI 盘'
+    -- v1.2 1v1：第二块屏是对手盘（不再叫 AI/P2），带对手的玩家号更好认
+    if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() then
+      local on = tonumber(FN.MP.S.oppNo) or 0
+      lab = (on > 0) and ('对手 P' .. on) or '对手盘'
+    end
+    HUD_INST.txt(keyA, lab)
     HUD_INST.txt(keyB, '得分 ' .. g.score .. '　消行 ' .. g.lines)
     HUD_INST.txt(keyC, '等级 ' .. g.level .. '　落块 ' .. g.pieceCount)   -- v2.1 ④：对家战况加块数
     renderNext()
@@ -3234,6 +3247,17 @@ showPersistTip = function()
     setText(botBanner, '')
     return
   end
+  -- v1.2 联机 1v1：一台客户端只有一名玩家、全操作自己的盘 ⇒ 不能贴单机双人（P1/P2）键位串。
+  -- 判据同时看 GATE 期的 S.solo（refreshRole 已置）与 SOLO 期 phase，闸期/对局期都成立。
+  local mpSolo = FN.MP and FN.MP.S
+    and ((FN.MP.S.isSolo and FN.MP.S.isSolo()) or FN.MP.S.solo == true)
+  if mpSolo then
+    PERSIST_TIP = '←→ 移动 · ↑/W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能（1v1 · 全操作自己的盘）'
+    trySet(botBanner, 'fontSize', 20)
+    trySet(botBanner, 'fontColor', THEME.textSub)
+    setText(botBanner, PERSIST_TIP)
+    return
+  end
   PERSIST_TIP = (MODE == 'pvp')
     and 'P1：AD 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能　｜　P2：←→ 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能'
     or (MODE == 'coop')
@@ -4141,8 +4165,15 @@ FN.skillCastOn = function(slot, seat)
     -- 少女：引力涟漪——对抗里真的把垃圾推给对手（v4.0 这里只打一行文案，等于没做）
     local layers = res.n or 2
     if opp and (MODE == 'ai-battle' or MODE == 'pvp' or MODE == 'coop') then
-      pcall(raiseGarbage, opp, math.min(layers, 4))
-      print('skill ripple push n=' .. tostring(layers) .. ' to=opp')
+      if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() then
+        -- v1.2 1v1：对手盘在远端客户端 ⇒ 垃圾行必须走中继（EVENT GARBAGE），
+        -- 本地写 G[2] 只会污染镜像（下一次行差量就把本地写覆盖掉，白做）。
+        if FN.MP.S.sendGarbage then FN.MP.S.sendGarbage(layers) end
+        print('skill ripple push n=' .. tostring(layers) .. ' to=remote')
+      else
+        pcall(raiseGarbage, opp, math.min(layers, 4))
+        print('skill ripple push n=' .. tostring(layers) .. ' to=opp')
+      end
     else
       -- 单人降级：清盘底一行 + 浮字（不留"按了没反应"）
       table.remove(g.board, ROWS)
@@ -6285,16 +6316,22 @@ function OnStart()
     g = save
     if not ok then print('mp apply fail ' .. tostring(action) .. ' :: ' .. tostring(err)) end
   end
-  -- 准备闸：建两屏（合作：玩家盘 + AI 盘）、进局态但冻结重力（scr_mp 在闸期跳过 tickInstance）
+  -- 准备闸：建两屏、进局态但冻结重力（scr_mp 在闸期跳过 tickInstance）
+  -- v1.2：形态由服务端裁决（frame.mode）决定，不再写死 coop：
+  --   1v1（mode=1 且 2 人）→ pvp 双玩家盘：G[1] = 自己的盘（本地模拟/输入）、G[2] = 对手盘（镜像渲染）
+  --   其余（mode=0 合作 / >=4 人旧 pvp）→ v1.1 的 coop 形态（行动手 host + 旋转手 mirror 共操一块）
   FN.mpPrepare = function()
     MODE_OVER = false
-    MODE = 'coop'
+    local LB = FN.LOBBY
+    local m = (LB and LB.S and LB.S.model and LB.S.model()) or nil
+    local soloPvp = (m and tonumber(m.mode) == 1 and tonumber(m.players) == 2) and true or false
+    MODE = soloPvp and 'pvp' or 'coop'
     NUM.AI_LEVEL = 3
     if FN.takeoverReset then pcall(FN.takeoverReset) end
     pcall(FN.enterMode)
     guideStage = 1
     startIfWaiting()
-    print('mp prepare boards')
+    print('mp prepare boards mode=' .. tostring(MODE) .. ' solo=' .. tostring(soloPvp))
   end
   -- RUN：两盘重开（闸期的本地试控不带到对局里）
   FN.mpResetBoards = function()
@@ -6335,6 +6372,58 @@ function OnStart()
       end
     end
     g = save
+  end
+  -- SOLO：只清一块盘（对手镜像全量重同步用；不能清自己盘）
+  FN.mpClearBoard = function(idx)
+    local inst = G[idx]
+    if not (inst and inst.board) then return end
+    for r = 1, ROWS do
+      for c = 1, COLS do inst.board[r][c] = 0 end
+    end
+    local save = g
+    g = inst
+    renderAll()
+    renderPiece()
+    renderHud()
+    g = save
+  end
+  -- SOLO：对手盘 HUD（a/b/e/f 只含对手自己的账；c/d 的 ai* 字段恒 0，不读）
+  FN.mpApplyHudSolo = function(h)
+    if not h then return end
+    local g2 = G[2]
+    if not g2 then return end
+    g2.score, g2.lines, g2.level = h.score or 0, h.lines or 0, h.level or 1
+    g2.combo = h.combo or 0
+    g2.nextName = h.nextName
+    if h.bagName then
+      g2.bagQ = g2.bagQ or {}
+      g2.bagQ[1] = { name = h.bagName }
+    end
+    if g2.st then g2.st.name, g2.st.can = h.holdName, h.canHold == true end
+    local save = g
+    g = g2
+    renderHud()
+    g = save
+    renderNext()
+  end
+  -- SOLO：技能把垃圾推给对手 → 对手走线协议 EVENT GARBAGE，本机收到后落到自己盘 G[1]
+  FN.mpApplyGarbage = function(n)
+    n = math.floor(tonumber(n) or 0)
+    if n < 0 then n = 0 elseif n > 4 then n = 4 end
+    if n <= 0 or not G[1] then return end
+    local save = g
+    g = G[1]
+    pcall(raiseGarbage, g, n)
+    renderAll()
+    renderPiece()
+    renderHud()
+    g = save
+    print('mp garbage recv n=' .. tostring(n))
+  end
+  -- SOLO 本机顶死：不让本地 gameover 分支抢先弹通用结算（标题只有「游戏结束」且不通知对手），
+  -- 延迟到 scr_mp.soloTick 统一出「你输了」+ 发送 GAMEOVER。其它形态恒 false。
+  FN.mpDeferGameOver = function()
+    return (FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() == true) and true or false
   end
   FN.mpApplyPiece = function(boardId, piece)
     local idx = (boardId == 2) and 2 or 1
@@ -6380,13 +6469,27 @@ function OnStart()
     g = save
     renderNext()
   end
+  -- 底栏键位提示（v1.2 起文案单一来源 = config.COPY.mp.hints；main 只做拼接）
   FN.mpSetHints = function(kind, r)
-    local tag = (r and r.pairTag) or 'P??'
+    local CP = (CFG.COPY and CFG.COPY.mp and CFG.COPY.mp.hints) or {}
     local text
-    if kind == 'host' then
-      text = '你是 行动手 ' .. tag .. '：←→ 移动 · ↓ 软降 · X 直落　　队友（旋转手）：W 旋转 · G 暂存 · Z 技能'
+    if kind == 'solo' then
+      local me = (r and r.myNo) or (FN.lobbySelf and FN.lobbySelf()) or 0
+      local opp = (r and r.oppNo) or 0
+      local meTag = (tonumber(me) or 0) > 0 and ('P' .. tostring(me)) or '你'
+      if (tonumber(opp) or 0) > 0 then
+        text = string.format(CP.solo or '你是 %s（1v1 对抗 · 全操作）　　对手 %s',
+          meTag, 'P' .. tostring(opp))
+      else
+        text = string.format(CP.soloNoOpp or '你是 %s（1v1 对抗 · 全操作）· 等待对手接入', meTag)
+      end
     else
-      text = '你是 旋转手 ' .. tag .. '：W 旋转 · G 暂存 · Z 技能　　队友（行动手）：←→ 移动 · ↓ 软降 · X 直落'
+      local tag = (r and r.pairTag) or 'P??'
+      if kind == 'host' then
+        text = string.format(CP.host or '你是 行动手 %s', tag)
+      else
+        text = string.format(CP.mirror or '你是 旋转手 %s', tag)
+      end
     end
     setText(botBanner, text)
     trySet(botBanner, 'fontSize', 20)
@@ -6399,9 +6502,19 @@ function OnStart()
     g = G[1]
     g.gameOver = true
     MODE_OVER = true
-    local title = (tonumber(result) == 1) and '合作成功！' or '游戏结束'
+    local CP = (CFG.COPY and CFG.COPY.mp and CFG.COPY.mp.endTitle) or {}
+    local pvp = FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() == true
+    local r = tonumber(result) or 0
+    local title
+    if pvp then
+      -- SOLO 的 result 语义：1=对手顶死（你赢） / 2=自己顶死（你输） / 0=兜底未知
+      title = (r == 1) and (CP.pvpWin or '你赢了！')
+        or ((r == 2) and (CP.pvpLose or '你输了') or (CP.over or '游戏结束'))
+    else
+      title = (r == 1) and (CP.coopWin or '合作成功！') or (CP.over or '游戏结束')
+    end
     pcall(showGameOver, title)
-    print('mp settle result=' .. tostring(result))
+    print('mp settle result=' .. tostring(r) .. ' pvp=' .. tostring(pvp) .. ' title=' .. tostring(title))
   end
   FN.mpRenderGate = function(model)
     local V = FN.MP and FN.MP.V
@@ -6450,11 +6563,14 @@ function OnStart()
           prepare = function() FN.mpPrepare() end,
           resetForRun = function() FN.mpResetBoards() end,
           clearBoards = function() FN.mpClearBoards() end,
+          clearBoard = function(idx) FN.mpClearBoard(idx) end,
           board = function(idx) return G[idx] end,
           applyPiece = function(boardId, piece) FN.mpApplyPiece(boardId, piece) end,
           applyBoardRow = function(boardId, r, row) FN.mpApplyBoardRow(boardId, r, row) end,
           afterBoard = function(boardId) FN.mpAfterBoard(boardId) end,
           applyHud = function(h) FN.mpApplyHud(h) end,
+          applyHudSolo = function(h) FN.mpApplyHudSolo(h) end,
+          applyGarbage = function(n) FN.mpApplyGarbage(n) end,
           applyLocal = function(action) FN.mpApply(action) end,
           applyRemote = function(action) FN.mpApply(action) end,
           renderGate = function(model) FN.mpRenderGate(model) end,
@@ -6858,7 +6974,9 @@ function OnStart()
   -- 「这颗键归哪块盘」的**唯一真源**已搬进 input_map（M.P2KEYS / M.playerOf）
   local function isP2(keyName) return INPUT_M.playerOf(keyName) == 'p2' end
   local function routePlayer(keyName)
-    if MODE == 'pvp' and isP2(keyName) and G[2] then return G[2] end
+    -- v1.2 联机 1v1：一台客户端只有一名玩家，全操作自己的盘 ⇒ 不按 P1/P2 分盘
+    local mpSolo = FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() == true
+    if MODE == 'pvp' and not mpSolo and isP2(keyName) and G[2] then return G[2] end
     return G[1]
   end
   -- coop 分工过滤（裁决① 用户方案）：P1=旋转手（只 rot/hold），P2=行动手（只 left/right/soft/hard）
@@ -7800,6 +7918,10 @@ function OnUpdate(dt)
       or ((ACTIVE[i] == 2) and TAKE_FRAME[2] and MODE == 'pvp')
     -- v1.1 联机：准备闸/镜像客户端不跑本地模拟（只有主机跑；镜像按增量包渲染）
     local mpNoSim = FN.MP and FN.MP.S and (FN.MP.S.isGate() or FN.MP.S.isMirror())
+    -- v1.2 1v1：自己的盘 G[1] 照常本地模拟；对手盘 G[2] 只按魔法包渲染，绝不 tick（否则会自己掉块）
+    if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() and i == 2 then
+      skipTick = true
+    end
     -- T6b：AI 盘驱动（i==2）——作用于 G[2]（闭包 g 已切）；盘死即停（胜负在 showGameOver 收口）
     if (MODE == 'ai-battle' or MODE == 'coop') and i == 2 and not mpNoSim then
       FN.aiTickCore(d, 'stop')

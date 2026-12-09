@@ -147,13 +147,21 @@ local function sec1()
     if type(texts[path]) ~= 'string' then missing[#missing + 1] = path end
   end
   for _ in pairs(texts) do nt = nt + 1 end
-  ok(nk == 14 and nt == 14, '①-9 M.COPY_KEY 14 条点路径，M.TEXT 也正好 14 条（一一对应）',
+  ok(nk == 18 and nt == 18, '①-9 M.COPY_KEY 18 条点路径（v1.2 含 solo 4 键），M.TEXT 也 18 条（一一对应）',
     nk .. '/' .. nt)
   ok(#missing == 0, '①-10 COPY_KEY 每条路径在 M.TEXT 里有缺省（契约不漂）',
     table.concat(missing, ','))
   ok(S.copy(MP.COPY_KEY.title) == '准备开始' and S.copy(MP.COPY_KEY.hint) == '点按钮或按回车'
     and S.copy('mp.play.doesNotExist') == nil,
-    '①-11 S.copy：config 无 mp.play ⇒ 回落模块缺省；未知路径返回 nil（不编造）')
+    '①-11 S.copy：注入 config.COPY 后取到同一文案；未知路径返回 nil（不编造）')
+  -- v1.2：config.COPY.mp.play 是唯一文案源 ⇒ 18 条键必须全部在 config 里（缺一条就回落模块缺省，
+  -- 那等于"改文案要改两处"，正是本项目反复踩的坑）
+  local cfgMiss = {}
+  for _, path in pairs(keys) do
+    if type(MP.resolve(CFG.COPY, path)) ~= 'string' then cfgMiss[#cfgMiss + 1] = path end
+  end
+  ok(#cfgMiss == 0, '①-12 v1.2：config.COPY.mp.play 覆盖全部 18 条文案键（单一来源）',
+    table.concat(cfgMiss, ','))
 end
 
 ----------------------------------------------------------------------------
@@ -477,6 +485,43 @@ local function sec7()
     table.concat(roleMiss, ','))
 end
 
+----------------------------------------------------------------------------
+-- ⑧ v1.2 1v1 SOLO：同一张卡换成「你 / 对手」两行（不再画旋转手/行动手分工）
+----------------------------------------------------------------------------
+local function sec8()
+  local M_SOLO = { solo = true, myNo = 5, oppNo = 6, myReady = false, mateReady = false,
+    pairIdx = 0, pairTag = 'P5', mode = 1, players = 2 }
+  local N_SOLO = S.gate(M_SOLO, { canvas = { 1600, 900 } })
+  local roleText = textOf(N_SOLO, 'mpPlayRoleT') or ''
+  local mateText = textOf(N_SOLO, 'mpPlayMateT') or ''
+  ok(roleText:find('P5', 1, true) ~= nil and roleText:find('全操作', 1, true) ~= nil,
+    '⑧-1 SOLO 角色行 = 「你是 P5 · 全操作…」', roleText)
+  ok(roleText:find('旋转手', 1, true) == nil and roleText:find('行动手', 1, true) == nil,
+    '⑧-2 SOLO 不出现旋转手/行动手分工（1v1 每名玩家全操作自己的盘）')
+  ok(mateText:find('对手 P6', 1, true) ~= nil and mateText:find('未准备', 1, true) ~= nil,
+    '⑧-3 SOLO 第二行 = 「对手 P6 · 未准备」', mateText)
+  ok((textOf(N_SOLO, 'mpPlayStatusT') or ''):find('0/2', 1, true) ~= nil,
+    '⑧-4 SOLO 准备进度 = 0/2 人', textOf(N_SOLO, 'mpPlayStatusT'))
+  local issues = S.lint(N_SOLO, { canvas = { 1600, 900 } })
+  ok(#issues == 0, '⑧-5 SOLO 卡 lint 0 issue（文案不出框/不出卡/无红色）',
+    issues[1] and (issues[1].code .. ' ' .. tostring(issues[1].key)))
+  local RK = S.gate { solo = true, myNo = 5, oppNo = 6, myReady = true, mateReady = true,
+    pairIdx = 0, mode = 1, players = 2 }, { canvas = { 1600, 900 } }
+  ok((textOf(RK, 'mpPlayBtnT') or '') == (CFG.COPY.mp.play.btnCancel or '取消准备'),
+    '⑧-6 SOLO 自己已准备 ⇒ 按钮 = 取消准备', textOf(RK, 'mpPlayBtnT'))
+  ok((textOf(RK, 'mpPlayMateT') or ''):find('已准备', 1, true) ~= nil,
+    '⑧-7 SOLO 对手已准备 ⇒ 第二行写「已准备」', textOf(RK, 'mpPlayMateT'))
+  local NE = S.gate { solo = true, myNo = 5, oppNo = 0, myReady = false, mateReady = false,
+    pairIdx = 0, mode = 1, players = 2 }, { canvas = { 1600, 900 } }
+  ok((textOf(NE, 'mpPlayMateT') or ''):find('待接入', 1, true) ~= nil,
+    '⑧-8 SOLO 对手还没补位 ⇒ 「对手 待接入」（不编玩家号）', textOf(NE, 'mpPlayMateT'))
+  -- 合作/旧形态不受影响：非 solo 模型仍画旋转手/队友
+  local NC = S.gate(M_ROT, { canvas = { 1600, 900 } })
+  ok((textOf(NC, 'mpPlayRoleT') or ''):find('旋转手', 1, true) ~= nil
+    and (textOf(NC, 'mpPlayMateT') or ''):find('队友', 1, true) ~= nil,
+    '⑧-9 非 solo 模型仍是旋转手/队友两行（旧形态不被误伤）')
+end
+
 sec1()
 sec2()
 sec3()
@@ -484,6 +529,7 @@ sec4()
 sec5()
 sec6()
 sec7()
+sec8()
 
 print(string.format('\n== view_mpplay_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

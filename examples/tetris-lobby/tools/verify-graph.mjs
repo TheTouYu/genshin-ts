@@ -227,6 +227,38 @@ const voteMapGets = nodes.filter((n) => n.type === 'get_node_graph_variable' && 
 ok(voteMapGets.length >= 2,
   'voteMap 有 ≥2 个读点（tick 票数重算 + 投票动作），tick 重算没被静默丢', voteMapGets.length)
 
+// ---- 11 v1.2 1v1 对抗（2026-12-09 用户裁决：「1v1 是最自然形态」，覆盖旧「对抗最少 4 人」）----
+// 判据不是"某个节点存在"，而是三条**能推翻规则**的结构位：
+//   · 对抗合法人数下限 = 2（2 人可进 mode=1；旧版是 <4 强制合作 ⇒ 用 2 做下限就会漏掉 3 的例外）
+//   · 例外 = 人数 == 3 仍强制合作（1 对 2 人 + 落单凑不齐两队）
+//   · solo 对（对 = 队，同一玩家双填两槽）的写入/清理位：seatLo 双填写点、对 2 就绪位掩码 243
+const listLen = byType('get_list_length')
+const listLenId = listLen.length === 1 ? listLen[0].id : -1
+const cmpWithListLen = (type, k) => byType(type).some((n) => {
+  const args = n.args || []
+  return args.some((a) => a.type === 'conn' && a.value.node_id === listLenId)
+    && args.some((a) => a.type === 'int' && a.value === k)
+})
+ok(cmpWithListLen('greater_than_or_equal_to', 2),
+  'v1.2 1v1：对抗合法人数下限 == 2（2 人投对抗可进 mode=1；旧版 <4 强制合作已作废）')
+ok(cmpWithListLen('equal', 3),
+  'v1.2 1v1：人数 == 3 仍强制合作（凑不齐两队；与 2 人可对抗不矛盾）')
+ok(printTexts.includes('lobby-pvp-1v1'),
+  'v1.2 1v1：mode=1 的 2 人路径有显式打点（lobby-pvp-1v1，真机 f22 可分辨 1v1 与旧 >=4 人路径）')
+ok(intConsts.has(243),
+  'v1.2 solo 对：对 2 的就绪位清理掩码 243（0b11110011，bit2/bit3 一起清）在位')
+// solo 对的两槽双填 = 同一个写值在 seatLo 的两个 4 bit 槽里出现 ⇒ 双填写点由 leftShift(…) 两次构成。
+// 这里只钉"写点数量足够"（认领 solo/旧槽 + 自动补齐 solo/旧槽 + 掉线清理 + 掩码共 13 个）与
+// 对 2 清理用的 8/12 位移在 recomputePairs 之外也被使用。
+const seatLoSet = nodes.filter((n) => n.type === 'set_node_graph_variable' && strArgs(n)[0] === 'seatLo')
+const readyLoSet = nodes.filter((n) => n.type === 'set_node_graph_variable' && strArgs(n)[0] === 'readyLo')
+ok(seatLoSet.length >= 12,
+  'v1.2 solo 对：seatLo 写点 >=12（solo 认领双填 / 旧槽认领 / 自动补齐两路 / 掉线清理 / 未用槽掩码）',
+  seatLoSet.length)
+ok(readyLoSet.length >= 24,
+  'v1.2 solo 对：readyLo 写点 >=24（solo 两位同翻 ×2 阶段 ×2 队 + 旧逐位翻转 + 清理）', readyLoSet.length)
+ok(branchCount >= 100, 'v1.2 1v1：分支数 >=100（新增 solo 分支都显式 doubleBranch，无 plain-if 静默丢条件）', branchCount)
+
 // ---- 汇总 ----
 console.log('\n' + (fail === 0 ? 'VERIFY PASS' : 'VERIFY FAIL') + '  ' + pass + ' passed, ' + fail + ' failed'
   + (fail > 0 ? '  :: ' + failures.join(' | ') : ''))

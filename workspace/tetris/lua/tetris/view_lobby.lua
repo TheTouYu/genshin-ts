@@ -78,15 +78,17 @@
 
 local M = {}
 
-M.VERSION = 'v1.1-lobby'
+M.VERSION = 'v1.2-lobby'
 
 -- ===== 阶段号（= core_seatwire.M.STAGE 的逐值副本；测试对拍，别在这里改单边）=====
 -- v1.1：seatwire 扩到 7 段（PLAY=对局屏准备闸、RUN=正式开打、SETTLE=结算）。大厅只画 1–4；
 -- 5 以上 screen() 返回空表（大厅屏收起，交给对局屏/结算屏）。
 M.STAGE = { NONE = 0, VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5, RUN = 6, SETTLE = 7 }
 M.STAGE_NAME = { [0] = 'NONE', 'VOTE', 'SEAT', 'READY', 'COUNT', 'PLAY', 'RUN', 'SETTLE' }
--- 少于 4 人凑不出两队（对抗）——= core_seatwire.M.MIN_PVP_PLAYERS 的逐值副本，测试对拍。
-M.MIN_PVP_PLAYERS = 4
+-- v1.2（2026-12-09 用户裁决「1v1 是最自然形态」）：对抗 2 人即可（1v1）；3 人凑不齐两队仍强制合作。
+-- = core_seatwire.M.MIN_PVP_PLAYERS / M.FORCED_COOP_ODD 的逐值副本，测试对拍。
+M.MIN_PVP_PLAYERS = 2
+M.FORCED_COOP_ODD = 3
 -- 阶段 → 文案槽名（COPY_KEY 的二级键）
 M.STAGE_KEY = { [1] = 'vote', [2] = 'seat', [3] = 'ready', [4] = 'count' }
 M.STAGE_ORDER = { 'vote', 'seat', 'ready', 'count' }
@@ -797,7 +799,8 @@ M.new = function(spec)
     local modeNoteKey
     if totalVotes > 0 and (tonumber(votes.coop) or 0) == (tonumber(votes.pvp) or 0) then
       modeNoteKey = M.COPY_KEY.modeNote.tie
-    elseif players < M.MIN_PVP_PLAYERS and (tonumber(votes.pvp) or 0) > (tonumber(votes.coop) or 0) then
+    elseif (players < M.MIN_PVP_PLAYERS or players == M.FORCED_COOP_ODD)
+      and (tonumber(votes.pvp) or 0) > (tonumber(votes.coop) or 0) then
       modeNoteKey = M.COPY_KEY.modeNote.forcedCoop
     elseif mode == 1 then
       modeNoteKey = M.COPY_KEY.modeNote.majorityPvp
@@ -847,7 +850,8 @@ M.new = function(spec)
       filledCount = filledCount,
       bluePairs = bluePairs,
       redPairs = redPairs,
-      pvpEnabled = (players >= M.MIN_PVP_PLAYERS),
+      -- v1.2：2 人（1v1）与 >=4 人可投对抗；1 人/3 人凑不齐两队 ⇒ 对抗卡禁用。
+      pvpEnabled = (players == M.MIN_PVP_PLAYERS) or (players >= 4),
       modeNote = modeNote,
       modeNoteKey = modeNoteKey,
       me = me,
@@ -1132,6 +1136,10 @@ M.new = function(spec)
         return closed
       end
       if isPvp then
+        -- v1.2 1v1（mode=1 且 2 人）：对 = 队（同一玩家双填一对两槽）⇒ 每队只画 1 行
+        -- （蓝 = 对 1、红 = 对 2），不是旧 2v2 的每队 2 行。行位置用两行带的中点，视觉居中。
+        local solo = (active == 2) and ((tonumber(m.players) or 0) == 2)
+        local rowY = (SE.colRowY[1] + SE.colRowY[2]) / 2
         for t = 0, 1 do
           local cx = SE.colX[t + 1]
           local headLay = 'seatTeam' .. (t + 1)
@@ -1142,10 +1150,21 @@ M.new = function(spec)
           out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), cx, SE.colHeadY, SE.colRowW - 40,
             S.copy((t == 0) and M.COPY_KEY.team.blue or M.COPY_KEY.team.red) or '',
             M.FONT.team, COL.ink, M.ROLE.seatTeam, headLay)
-          for j = 1, 2 do
-            local i = t * 2 + j
-            seatRow(i, cx, SE.colRowY[j], SE.colRowW, SE.colChipX, SE.colChipW,
-              SE.colSlotX, SE.colSlotW, 'seatColRow' .. i, 'seatChip' .. i)
+          if solo then
+            -- 找该队实际那一对（缺省蓝=对1、红=对2），避免把红队的 solo 对画到蓝队列
+            local rowI = t + 1
+            for i = 1, 4 do
+              local pi = m.pairs[i]
+              if pi and pi.team == t then rowI = i break end
+            end
+            seatRow(rowI, cx, rowY, SE.colRowW, SE.colChipX, SE.colChipW,
+              SE.colSlotX, SE.colSlotW, 'seatColRow' .. rowI, 'seatChip' .. rowI)
+          else
+            for j = 1, 2 do
+              local i = t * 2 + j
+              seatRow(i, cx, SE.colRowY[j], SE.colRowW, SE.colChipX, SE.colChipW,
+                SE.colSlotX, SE.colSlotW, 'seatColRow' .. i, 'seatChip' .. i)
+            end
           end
         end
         out[#out + 1] = lbl('mpSeatFill', 0, SE.fillY, 500,
@@ -1213,6 +1232,8 @@ M.new = function(spec)
       end
       for i = 1, n do
         local p = m.pairs[i] or {}
+        -- v1.2 1v1：solo 对两槽是同一玩家 ⇒ 只画一次玩家号+勾/叉（另一列留空，避免「5 √ | 5 √」）
+        local soloDup = (m.mode == 1) and ((tonumber(p.rot) or 0) > 0) and p.rot == p.act
         local y = centerY + ((n + 1) / 2 - i) * pitch
         local mineRow = (not spec) and ((tonumber(me.pair) or -1) == (i - 1))
         out[#out + 1] = sh('mpReadyRow' .. i, 0, y, RD.rowW, RD.rowH,
@@ -1226,7 +1247,7 @@ M.new = function(spec)
           roleText(p.rot, M.COPY_KEY.ready.rotFmt, p.rotReady),
           M.FONT.role, COL.ink, M.ROLE.readyRole, 'readyRoleA' .. i)
         out[#out + 1] = lbl('mpReadyRoleB' .. i, RD.roleX[2], y, RD.roleW,
-          roleText(p.act, M.COPY_KEY.ready.actFmt, p.actReady),
+          soloDup and '' or roleText(p.act, M.COPY_KEY.ready.actFmt, p.actReady),
           M.FONT.role, COL.ink, M.ROLE.readyRole, 'readyRoleB' .. i)
         local rId = M.ID.ready(i)
         -- 可操作 = 「自己那一对」（与键盘路径同口径：scr_lobby.onAction 的 confirm 也是 me.pair+1）。

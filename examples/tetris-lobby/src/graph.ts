@@ -1,4 +1,4 @@
-// 俄罗斯方块「多人大厅 + 联机中继」服务端节点图（地图 hl 1073741834）—— v1.1，2026-12-09
+// 俄罗斯方块「多人大厅 + 联机中继」服务端节点图（地图 hl 1073741834）—— v1.2，2026-12-09
 //
 // 这一版是 2026-12-09 真机双人实测不合格（HANDOFF 1.13）之后的返工版。与 v1.0 的差别：
 //   1) 身份通道换源（客户端侧）：动作仍带 seat 参数，但客户端现在从 tetris_lobby_me 读自己的
@@ -14,7 +14,16 @@
 //   5) 新增联机中继信号 tetris_mp_msg：客户端 → 服务端 → 其余玩家的 10 参 int 转发通道。
 //      对局同步协议（主机权威 + 事件/增量流）在客户端侧实现，本图只做转发 + 结算上报，
 //      不解析游戏数据；kind=20 视为本局结束并推进 SETTLE。
-//   6) 少于 4 人强制合作：凑不出两队（每队至少 1 对），投票对抗也按合作开局（日志 lobby-force-coop）。
+//   6) 人数与对局形态（v1.2，2026-12-09 用户裁决：「1v1 是最自然形态」，覆盖旧「对抗最少 4 人」）：
+//      · **2 人投对抗 = 1v1**：mode=1、activePairs=2；每个玩家各占一个「solo 对」（对 = 一队）。
+//        同一玩家号同时写进该对两个槽，ready / PLAY_READY 同时翻该对两位。
+//        这样 recomputePairs / readyMask / readyCount 的公式**一行不用改**（它们只数
+//        「两槽都有人」「两位都置」——solo 对天然满足，且 fullPairs 会得到 2）。
+//      · **3 人仍强制合作**（1 对 2 人 + 落单凑不齐两队）；1 人同理。日志 lobby-force-coop。
+//      · **>=4 人保持 v1.1 旧规则**（mode=1 允许，但 2v2/同盘多块本轮不实现；客户端在 >2 人
+//        pvp 时仍走 v1.1 的合作角色分工 host/mirror，座位仍是「一对两个不同玩家」）。
+//      · 不变量：activePairs==2 **只**出现在「mode=1 且 players==2」。此时 seatLo 高半（对2 =
+//        槽 3/4，bit 8..15）必须保留（清理掩码 65535 而非 255）；seatHi 恒 0（对 3/4 永不放人）。
 //
 // 白盒规格 = workspace/tetris/tests-lua/mp_server_model.lua（多客户端流程仿真器用它跑全流程）。
 // 两边规则必须同轮改：改这里先改模型并跑 node qxqy/run-l0.mjs flow_sim。
@@ -61,8 +70,11 @@ const T_COUNT = 3n
 const T_PLAY = 60n
 
 const V_MASK = 32n
-const MAX_PAIRS = 1n        // v1.1 本机正式对局只开 1 对（2 人）；其余玩家进观战席
-const MIN_PVP_PLAYERS = 4n  // 少于 4 人凑不出两队 ⇒ 强制合作
+const MAX_PAIRS = 1n        // 合作模式的 clamp 上限（v1.1 本机只开 1 对 = 2 人合作）
+const SOLO_PAIRS = 2n       // 1v1：两个 solo 对（对 = 队；每队 1 人，同一玩家双填一对自己两槽）
+// 对抗可用人数：1v1（2 人）与 >=4 人（v1.1 旧规则）；3 人凑不齐两队 ⇒ 强制合作。
+const MIN_PVP_PLAYERS = 2n
+const FORCED_COOP_ODD = 3n
 
 const KIND_VOTE = 1n
 const KIND_CLAIM = 2n
@@ -270,25 +282,44 @@ const graph = g
       const players = f.getListOfPlayerEntitiesOnTheField()
       const nPlayers = f.getListLength(players)
       f.set('players', nPlayers)
-      // v1.1：正式对局只开 1 对（其余玩家观战）；公式保留 clamp，将来放大时改 MAX_PAIRS。
-      if (f.lessThan(nPlayers, 2n)) {
-        f.set('activePairs', 1n)
-      } else {
-        const ap = f.division(nPlayers, 2n)
-        if (f.lessThan(ap, 1n)) {
-          f.set('activePairs', 1n)
-        } else if (f.greaterThan(ap, MAX_PAIRS)) {
-          f.set('activePairs', MAX_PAIRS)
-        } else {
-          f.set('activePairs', ap)
+      // v1.2：三种形态的 activePairs
+      //   1v1（mode=1 且 2 人）= 2 个 solo 对；其余沿用 v1.1 公式（合作 1 对 / >=4 人对抗旧规则 1 对）。
+      f.doubleBranch(
+        f.logicalAndOperation(f.equal(f.get('mode'), 1n), f.equal(nPlayers, 2n)),
+        () => {
+          f.set('activePairs', SOLO_PAIRS)
+        },
+        () => {
+          if (f.lessThan(nPlayers, 2n)) {
+            f.set('activePairs', 1n)
+          } else {
+            const ap = f.division(nPlayers, 2n)
+            if (f.lessThan(ap, 1n)) {
+              f.set('activePairs', 1n)
+            } else if (f.greaterThan(ap, MAX_PAIRS)) {
+              f.set('activePairs', MAX_PAIRS)
+            } else {
+              f.set('activePairs', ap)
+            }
+          }
         }
-      }
+      )
 
-      // ===== 未用槽清零（v1.1：MAX_PAIRS=1，槽 3..8 永不放人）=====
+      // ===== 未用槽清零 =====
       // 为什么必须每拍清：图变量会随关卡存档持久化，上一版 8 人测试留下的 seatHi/高半槽会
       // 让 recomputePairs 把这些"幽灵座"算成满对 ⇒ fullPairs 直接顶到 4（真机日志实测过）。
+      // v1.2：activePairs>=2（1v1）时对 2 = 红队 solo 对是合法的 ⇒ seatLo 保留 16 位；
+      //       其余形态仍只保留对 1 的低 8 位（槽 3..8 永不放人）。
       f.set('seatHi', 0n)
-      f.set('seatLo', f.bitwiseAnd(f.get('seatLo'), 255n))
+      f.doubleBranch(
+        f.greaterThan(f.get('activePairs'), 1n),
+        () => {
+          f.set('seatLo', f.bitwiseAnd(f.get('seatLo'), 65535n))
+        },
+        () => {
+          f.set('seatLo', f.bitwiseAnd(f.get('seatLo'), 255n))
+        }
+      )
       // ===== 座位存在性清理：座上的玩家不在场 → 腾槽 + 清就绪位 =====
       const p1 = f.bitwiseAnd(f.get('seatLo'), 15n)
       if (f.greaterThan(p1, 0n)) {
@@ -308,6 +339,21 @@ const graph = g
           f.printString('lobby-seat-drop')
         }
       }
+      // v1.2：对 2 的 solo 对（1v1 红队）存在性清理——两槽是同一玩家 ⇒ 一起腾、一起清就绪位。
+      // readyLo 掩码 243 = 0b11110011（清 bit2/bit3 = 对 2 的两个就绪位）。
+      f.doubleBranch(f.greaterThan(f.get('activePairs'), 1n), () => {
+        const p3 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 8n), 15n)
+        const p4 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 12n), 15n)
+        const p34 = f.bitwiseOr(p3, p4)
+        f.doubleBranch(f.greaterThan(p34, 0n), () => {
+          f.doubleBranch(f.logicalNotOperation(f.queryIfEntityIsOnTheField(
+            f.queryEntityByGuid(f.getPlayerGuidByPlayerId(p34)))), () => {
+            f.set('seatLo', f.bitwiseAnd(f.get('seatLo'), 255n))
+            f.set('readyLo', f.bitwiseAnd(f.get('readyLo'), 243n))
+            f.printString('lobby-seat-drop')
+          }, () => {})
+        }, () => {})
+      }, () => {})
 
       // ===== 票数重算：voteMap 按玩家号 2 位一格；不在场的人自然不计票 =====
       f.set('coopVotes', 0n)
@@ -379,12 +425,19 @@ const graph = g
         )
         if (f.logicalOrOperation(allVoted, f.lessThanOrEqualTo(left, 1n))) {
           if (f.greaterThan(f.get('pvpVotes'), f.get('coopVotes'))) {
-            if (f.logicalAndOperation(f.greaterThan(nPlayers, 0n),
-              f.lessThan(nPlayers, MIN_PVP_PLAYERS))) {
+            // v1.2 对抗合法人数：1v1（2 人）或 >=4 人（v1.1 旧规则）；
+            // 1 人/3 人凑不齐两队（solo 对需要 2 或 4+）⇒ 强制合作。
+            const pvpOk = f.logicalAndOperation(
+              f.greaterThanOrEqualTo(nPlayers, MIN_PVP_PLAYERS),
+              f.logicalNotOperation(f.equal(nPlayers, FORCED_COOP_ODD)))
+            if (f.logicalNotOperation(pvpOk)) {
               f.set('mode', 0n)
               f.printString('lobby-force-coop')
             } else {
               f.set('mode', 1n)
+              // 1v1 显式打点：真机 f22 一眼能分辨本局是 2 人单挑而不是旧 >=4 人路径。
+              f.doubleBranch(f.equal(nPlayers, 2n),
+                () => { f.printString('lobby-pvp-1v1') }, () => {})
             }
           } else {
             f.set('mode', 0n)
@@ -411,29 +464,63 @@ const graph = g
             f.doubleBranch(
               f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 15n)),
               () => {
-                const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
-                const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
-                f.doubleBranch(
-                  f.logicalNotOperation(f.logicalOrOperation(f.equal(pid, s1), f.equal(pid, s2))),
-                  () => {
+                // v1.2：1v1 solo 对（对 = 队，同一玩家双填两槽）→ 找第一个两槽都空的 solo 对填进去；
+                // 合作 / >=4 人旧对抗仍按 v1.1 的「先空槽」口径逐槽填。
+                const isSolo = f.logicalAndOperation(f.equal(f.get('mode'), 1n),
+                  f.equal(f.get('activePairs'), SOLO_PAIRS))
+                f.doubleBranch(isSolo, () => {
+                  const m1 = f.bitwiseAnd(f.get('seatLo'), 15n)
+                  const m2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
+                  const m3 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 8n), 15n)
+                  const m4 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 12n), 15n)
+                  const taken = f.logicalOrOperation(
+                    f.logicalOrOperation(f.equal(pid, m1), f.equal(pid, m2)),
+                    f.logicalOrOperation(f.equal(pid, m3), f.equal(pid, m4)))
+                  f.doubleBranch(f.logicalNotOperation(taken), () => {
                     f.doubleBranch(
-                      f.equal(f.bitwiseAnd(f.get('seatLo'), 15n), 0n),
+                      f.logicalAndOperation(f.equal(m1, 0n), f.equal(m2, 0n)),
                       () => {
-                        f.set('seatLo', f.addition(f.get('seatLo'), pid))
+                        f.set('seatLo', f.addition(f.get('seatLo'),
+                          f.addition(pid, f.leftShiftOperation(pid, 4n))))
                       },
                       () => {
                         f.doubleBranch(
-                          f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), 0n),
+                          f.logicalAndOperation(f.equal(m3, 0n), f.equal(m4, 0n)),
                           () => {
-                            f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(pid, 4n)))
+                            f.set('seatLo', f.addition(f.get('seatLo'),
+                              f.addition(f.leftShiftOperation(pid, 8n),
+                                f.leftShiftOperation(pid, 12n))))
                           },
                           () => {}
                         )
                       }
                     )
-                  },
-                  () => {}
-                )
+                  }, () => {})
+                }, () => {
+                  const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
+                  const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
+                  f.doubleBranch(
+                    f.logicalNotOperation(f.logicalOrOperation(f.equal(pid, s1), f.equal(pid, s2))),
+                    () => {
+                      f.doubleBranch(
+                        f.equal(f.bitwiseAnd(f.get('seatLo'), 15n), 0n),
+                        () => {
+                          f.set('seatLo', f.addition(f.get('seatLo'), pid))
+                        },
+                        () => {
+                          f.doubleBranch(
+                            f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), 0n),
+                            () => {
+                              f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(pid, 4n)))
+                            },
+                            () => {}
+                          )
+                        }
+                      )
+                    },
+                    () => {}
+                  )
+                })
               },
               () => {}
             )
@@ -613,11 +700,21 @@ const graph = g
           f.printString('lobby-vote-ignored')
         }
       }
-      // ---- 认领座位（arg 1..8 槽序；v1.1 只开 1 对=2 槽）----
+      // ---- 认领座位（arg = 槽序 1..activePairs*2）----
+      // v1.2 两种口径：
+      //   · 合作 / >=4 人旧对抗：一个槽 = 一个玩家（v1.1 原语义）。
+      //   · 1v1 solo（mode=1 且 activePairs=2）：**对 = 一队**；arg 1..4 的 team = (arg-1)//2，
+      //     认领 = 把同一玩家号同时写进该对两个槽（对 1 = 蓝队 bit 0/4，对 2 = 红队 bit 8/12）。
+      //     两槽都空才可认领；同一玩家已占任一座则拒绝（dup）。
       if (f.equal(kind, KIND_CLAIM)) {
-        const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
-        const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
-        const dup = f.logicalOrOperation(f.equal(who, s1), f.equal(who, s2))
+        const lo0 = f.get('seatLo')
+        const s1 = f.bitwiseAnd(lo0, 15n)
+        const s2 = f.bitwiseAnd(f.rightShiftOperation(lo0, 4n), 15n)
+        const s3 = f.bitwiseAnd(f.rightShiftOperation(lo0, 8n), 15n)
+        const s4 = f.bitwiseAnd(f.rightShiftOperation(lo0, 12n), 15n)
+        const dup = f.logicalOrOperation(
+          f.logicalOrOperation(f.equal(who, s1), f.equal(who, s2)),
+          f.logicalOrOperation(f.equal(who, s3), f.equal(who, s4)))
         const okBase = f.logicalAndOperation(
           f.equal(f.get('stage'), S_SEAT),
           f.logicalAndOperation(
@@ -627,39 +724,93 @@ const graph = g
           )
         )
         const ok = f.logicalAndOperation(okBase, f.logicalNotOperation(dup))
-        if (f.lessThanOrEqualTo(arg, 4n)) {
-          const off = f.multiplication(f.moduloOperation(f.subtraction(arg, 1n), 4n), 4n)
+        const isSolo = f.logicalAndOperation(f.equal(f.get('mode'), 1n),
+          f.equal(f.get('activePairs'), SOLO_PAIRS))
+        if (isSolo) {
+          const teamBase = f.multiplication(f.division(f.subtraction(arg, 1n), 2n), 8n)
+          const aVal = f.bitwiseAnd(f.rightShiftOperation(lo0, teamBase), 15n)
+          const bVal = f.bitwiseAnd(
+            f.rightShiftOperation(lo0, f.addition(teamBase, 4n)), 15n)
           if (f.logicalAndOperation(ok,
-            f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), off), 15n), 0n))) {
-            f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(who, off)))
+            f.logicalAndOperation(f.equal(aVal, 0n), f.equal(bVal, 0n)))) {
+            f.set('seatLo', f.addition(lo0, f.addition(
+              f.leftShiftOperation(who, teamBase),
+              f.leftShiftOperation(who, f.addition(teamBase, 4n)))))
             bumpVersion(f)
             f.printString('lobby-claim')
           } else {
             f.printString('lobby-claim-ignored')
           }
         } else {
-          const off = f.multiplication(f.moduloOperation(f.subtraction(arg, 1n), 4n), 4n)
-          if (f.logicalAndOperation(ok,
-            f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), off), 15n), 0n))) {
-            f.set('seatHi', f.addition(f.get('seatHi'), f.leftShiftOperation(who, off)))
-            bumpVersion(f)
-            f.printString('lobby-claim')
+          if (f.lessThanOrEqualTo(arg, 4n)) {
+            const off = f.multiplication(f.moduloOperation(f.subtraction(arg, 1n), 4n), 4n)
+            if (f.logicalAndOperation(ok,
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), off), 15n), 0n))) {
+              f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(who, off)))
+              bumpVersion(f)
+              f.printString('lobby-claim')
+            } else {
+              f.printString('lobby-claim-ignored')
+            }
           } else {
-            f.printString('lobby-claim-ignored')
+            const off = f.multiplication(f.moduloOperation(f.subtraction(arg, 1n), 4n), 4n)
+            if (f.logicalAndOperation(ok,
+              f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), off), 15n), 0n))) {
+              f.set('seatHi', f.addition(f.get('seatHi'), f.leftShiftOperation(who, off)))
+              bumpVersion(f)
+              f.printString('lobby-claim')
+            } else {
+              f.printString('lobby-claim-ignored')
+            }
           }
         }
       }
-      // ---- 逐人准备（READY）：只改发送者自己那一槽 ----
+      // ---- 逐人准备（READY）：只改发送者自己那一/两位 ----
+      // v1.2：1v1 solo 对是「同一玩家占一对两槽」⇒ 按对同时翻两位（对 1 = bit0/bit1，对 2 = bit2/bit3）。
+      //      两 bit 恒同步：已置⇒减两位，未置⇒加两位（不产生半置中间态）。
       if (f.equal(kind, KIND_READY)) {
         if (f.equal(f.get('stage'), S_READY)) {
-          const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
-          const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
-          if (f.equal(who, s1)) {
-            toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
-          } else if (f.equal(who, s2)) {
-            toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
+          const lo1 = f.get('seatLo')
+          const s1 = f.bitwiseAnd(lo1, 15n)
+          const s2 = f.bitwiseAnd(f.rightShiftOperation(lo1, 4n), 15n)
+          const s3 = f.bitwiseAnd(f.rightShiftOperation(lo1, 8n), 15n)
+          const s4 = f.bitwiseAnd(f.rightShiftOperation(lo1, 12n), 15n)
+          const isSolo = f.logicalAndOperation(f.equal(f.get('mode'), 1n),
+            f.equal(f.get('activePairs'), SOLO_PAIRS))
+          if (isSolo) {
+            const cur = f.get('readyLo')
+            const onPair1 = f.logicalOrOperation(f.equal(who, s1), f.equal(who, s2))
+            const onPair2 = f.logicalOrOperation(f.equal(who, s3), f.equal(who, s4))
+            const on1 = f.equal(f.bitwiseAnd(cur, 1n), 1n)
+            f.doubleBranch(f.logicalAndOperation(onPair1, on1), () => {
+              f.set('readyLo', f.subtraction(f.subtraction(cur, 1n), 2n))
+              f.printString('lobby-ready-off')
+            }, () => {})
+            f.doubleBranch(f.logicalAndOperation(onPair1,
+              f.logicalNotOperation(on1)), () => {
+              f.set('readyLo', f.addition(f.addition(cur, 1n), 2n))
+              f.printString('lobby-ready-on')
+            }, () => {})
+            const on2 = f.equal(f.bitwiseAnd(cur, 4n), 4n)
+            f.doubleBranch(f.logicalAndOperation(onPair2, on2), () => {
+              f.set('readyLo', f.subtraction(f.subtraction(cur, 4n), 8n))
+              f.printString('lobby-ready-off')
+            }, () => {})
+            f.doubleBranch(f.logicalAndOperation(onPair2,
+              f.logicalNotOperation(on2)), () => {
+              f.set('readyLo', f.addition(f.addition(cur, 4n), 8n))
+              f.printString('lobby-ready-on')
+            }, () => {})
+            f.doubleBranch(f.logicalNotOperation(f.logicalOrOperation(onPair1, onPair2)),
+              () => { f.printString('lobby-ready-ignored') }, () => {})
           } else {
-            f.printString('lobby-ready-ignored')
+            if (f.equal(who, s1)) {
+              toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
+            } else if (f.equal(who, s2)) {
+              toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
+            } else {
+              f.printString('lobby-ready-ignored')
+            }
           }
           bumpVersion(f)
         } else {
@@ -667,16 +818,50 @@ const graph = g
         }
       }
       // ---- 对局屏「我准备好了」（PLAY）：复用 readyLo/Hi 的逐槽位 ----
+      // v1.2：solo 对同样按「对」翻两位（与 READY 的 solo 分支同口径，日志前缀不同）。
       if (f.equal(kind, KIND_PLAY_READY)) {
         if (f.equal(f.get('stage'), S_PLAY)) {
-          const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
-          const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
-          if (f.equal(who, s1)) {
-            toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
-          } else if (f.equal(who, s2)) {
-            toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
+          const lo2 = f.get('seatLo')
+          const s1 = f.bitwiseAnd(lo2, 15n)
+          const s2 = f.bitwiseAnd(f.rightShiftOperation(lo2, 4n), 15n)
+          const s3 = f.bitwiseAnd(f.rightShiftOperation(lo2, 8n), 15n)
+          const s4 = f.bitwiseAnd(f.rightShiftOperation(lo2, 12n), 15n)
+          const isSolo = f.logicalAndOperation(f.equal(f.get('mode'), 1n),
+            f.equal(f.get('activePairs'), SOLO_PAIRS))
+          if (isSolo) {
+            const cur = f.get('readyLo')
+            const onPair1 = f.logicalOrOperation(f.equal(who, s1), f.equal(who, s2))
+            const onPair2 = f.logicalOrOperation(f.equal(who, s3), f.equal(who, s4))
+            const on1 = f.equal(f.bitwiseAnd(cur, 1n), 1n)
+            f.doubleBranch(f.logicalAndOperation(onPair1, on1), () => {
+              f.set('readyLo', f.subtraction(f.subtraction(cur, 1n), 2n))
+              f.printString('lobby-playready-off')
+            }, () => {})
+            f.doubleBranch(f.logicalAndOperation(onPair1,
+              f.logicalNotOperation(on1)), () => {
+              f.set('readyLo', f.addition(f.addition(cur, 1n), 2n))
+              f.printString('lobby-playready-on')
+            }, () => {})
+            const on2 = f.equal(f.bitwiseAnd(cur, 4n), 4n)
+            f.doubleBranch(f.logicalAndOperation(onPair2, on2), () => {
+              f.set('readyLo', f.subtraction(f.subtraction(cur, 4n), 8n))
+              f.printString('lobby-playready-off')
+            }, () => {})
+            f.doubleBranch(f.logicalAndOperation(onPair2,
+              f.logicalNotOperation(on2)), () => {
+              f.set('readyLo', f.addition(f.addition(cur, 4n), 8n))
+              f.printString('lobby-playready-on')
+            }, () => {})
+            f.doubleBranch(f.logicalNotOperation(f.logicalOrOperation(onPair1, onPair2)),
+              () => { f.printString('lobby-playready-ignored') }, () => {})
           } else {
-            f.printString('lobby-playready-ignored')
+            if (f.equal(who, s1)) {
+              toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
+            } else if (f.equal(who, s2)) {
+              toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
+            } else {
+              f.printString('lobby-playready-ignored')
+            }
           }
           bumpVersion(f)
         } else {
