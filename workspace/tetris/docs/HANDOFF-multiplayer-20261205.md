@@ -9,10 +9,10 @@
 ## 0 新会话开场白（复制为第一条消息）
 
 ```
-读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md。
-按 §1.8/§2 先复述：当前状态（T10 已接线但真机读变量通道不通、大厅没弹）、下一步（5 分钟通道诊断）、待用户决策项，等我确认再动。
-不要改 main.lua 之前先读 §4.3 和 docs/ARCH.md；地图写入/注入一律先走 §6 命令并让用户确认。
-出图/大厅/特效先加载技能 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development + references/sandbox-map-verification.md。
+读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md，**重点 §1.13（真机双人实测不合格：P1–P8 + 用户原话 + 用户要求）与 §2 状态 JSON**；
+先复述「为什么判不合格（SEAT 两次 30s 超时 / 一人准备就开局 / PLAY 是本地占位 / 渲染与可操作性视觉）」+「下一件事 = 多客户端流程仿真器」+「待用户决策项」，等我确认再动。
+⚠ 新验收纪律（§1.13.5）：**流程类（大厅/开局/结算）改动必须给「多客户端流程仿真器全流程断言 + L1 + 真机」三件；只有 L0/L1 单客户端通过不算通过。**
+改代码前先读 §4.3 与 docs/ARCH.md；地图写入/注入一律先获用户确认；出图/大厅先加载 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development。
 ```
 
 ---

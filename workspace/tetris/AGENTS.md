@@ -12,7 +12,7 @@
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.72**，**真机地图已于 2026-12-08 23:0x 部署 v6.72**，见 HANDOFF §1.11）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.73**，**真机地图已于 2026-12-09 11:17 部署 v6.73**，见 HANDOFF §1.12）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -88,6 +88,9 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 5. **落盘** 关键决策/教训写 `memo_write`（Tag 用内容词），跨会话知识不留在聊天里。
 6. **对齐文档**：改规则先改 `multiplayer-rules-*.md`，再改原型/代码。
 7. **版本戳**：交付真机前把 `main.lua` 的 `BUILD_TAG` bump 到本次语义版本（2026-12-07 已把漂移的 v6.49 统一到 v6.67，T10 接线后 bump 到 **v6.68**；此后每次交付前确认它等于最新语义版本）。
+8. **上下文纪律（2026-12-09 用户打回后新增）**：会话上下文接近一半（经验值 **~250k token**）、或同一任务连续多轮没拿到用户反馈时，
+   **主动停下来交接**（HANDOFF 写清现状 + 状态 JSON + 给用户一句可粘贴的启动语），不要硬撑。
+   理由：上下文越长越容易幻觉出更多 bug，而且非常贵；交接的成本远低于返工。
 
 ## 7. 当前进度快照（2026-12-08）
 
@@ -101,9 +104,9 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
   - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**131 断言**，含投票屏几何/对比度回归 + T10c 热区/三态/选中描边；
     文案 `config.COPY.lobby` **45 键**）+ `scr_lobby.lua` 客户端控制器（**70 断言**，含点击分发/随机分配/三态）
-- **服务端大厅图 v1**：`examples/tetris-lobby/`（433 节点 / 16 图变量 / 1Hz / 4 写玩家变量 / 定向推信号）。
+- **服务端大厅图 v1**：`examples/tetris-lobby/`（**448 节点 / 17 图变量**（2026-12-09 投票窗口改造后）/ 1Hz / 4 写玩家变量 / 定向推信号）。
   **2026-12-07 用户批准后已落地真实地图**：2 条信号 + 4 个玩家 int 变量 + `_GSTS_lobby`（挂关卡实体 1094713345）
-  + 注入；回读 _GSTS_lobby 433 节点。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
+  + 注入；**2026-12-09 重新注入后回读 _GSTS_lobby 448 节点**（voters 改造）。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
   ⚠ 编辑器会忽略磁盘写入：进编辑器先重新加载地图，否则保存会覆盖 CLI 改动。
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
