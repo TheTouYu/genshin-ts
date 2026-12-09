@@ -3,7 +3,7 @@
 > 本文件与根 `CLAUDE.md` 每会话注入；行为纪律放此处，架构/命令/代码边界见 `CLAUDE.md`，领域规则按表加载。
 > **运行环境**：本机自 2026-11-25 起为 **Win11**——仓库 Python 件一律 `node scripts/py.mjs <脚本>`；提交钩子经它找 Python（提交零设置）；
 > 新机器首次就绪：`bash scripts/install-git-hooks.sh` ＋ `node scripts/setup-win-esbuild.mjs`；PKC 与 `cmdmon` 在 Win11 尚不可用（命令见 `CLAUDE.md`）。
-> **现役仓库（2026-12-01）**：`E:\h\genshin-ts`；旧 `H:\@home\h\genshin-ts` 只读。
+> **现役仓库（2026-12-01）**：`<hostRoot>`；旧 `<hostRoot>` 只读。
 
 ## 项目愿景（2026-08-14 用户定义，详见 docs/project-vision.md）
 
@@ -13,7 +13,7 @@
 
 ## 子工程入口（2026-12-07）
 
-- **方块大战（千星 2D UI 俄罗斯方块）**：`E:\h\genshin-ts\workspace\tetris` —— 进入该目录**先读它自己的 `AGENTS.md`**（现役界定 / 干扰源红名单 / L0–L3 验证分级 / 模块边界 / 迭代闭环）。
+- **方块大战（千星 2D UI 俄罗斯方块）**：`<hostRoot>\workspace\tetris` —— 进入该目录**先读它自己的 `AGENTS.md`**（现役界定 / 干扰源红名单 / L0–L3 验证分级 / 模块边界 / 迭代闭环）。
   同名干扰目录 `H:\@home\h\tetris-rebuild`（重建版实验）与 `examples/tetris-{authority,production,settle}`（服务端节点图示例）**都不是现役工程**。
 
 ## 回复与协作（原则；具体做法走技能）
@@ -127,7 +127,7 @@
 
 ## 依赖与网络（2026-11-30 用户令：少什么软件就直接装，但先测速）
 
-- **装软件/拉大文件前先测 5 秒速度**：`Invoke-WebRequest` 限时或 Range 取头部，慢就换镜像/代理，别盲等。实证：gyan.dev 的 ffmpeg 包 4 分钟没下完；改用 `pip -i https://pypi.tuna.tsinghua.edu.cn/simple` 装 `imageio-ffmpeg`，6 秒完成并自带静态 ffmpeg。
+- **装软件/拉大文件前先测 5 秒速度**：`Invoke-WebRequest` 限时或 Range 取头部，慢就换镜像/代理，别盲等。实证：gyan.dev 的 ffmpeg 包 4 分钟没下完；改用清华源 `pip -i https://pypi.tuna.tsinghua.edu.cn/simple` 装 imageio-ffmpeg（pip 包名，不是技能），6 秒完成并自带静态 ffmpeg。
 - 已知可用源：pip → 清华 `pypi.tuna.tsinghua.edu.cn`；npm → `registry.npmmirror.com`（仓库已配）；GitHub 大文件走 ghproxy 类前缀。
 - 编解码优先用已装件：`<python> -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"` 直接给出 ffmpeg 可执行路径（本机 `...\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe`），不要为单一编码器追安装包。
 - 这类"工具/网络"结论写回本文件，不留在会话里。
