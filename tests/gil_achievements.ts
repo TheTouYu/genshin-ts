@@ -410,7 +410,7 @@ check('negative: 空名 / 计数 <1 / 极致成就空名被拒', () => {
         normal: [{ id: 3, name: 'A', count: 0 }],
         flags: {}
       }),
-    'count must be a positive integer'
+    'count must be an integer in 1..2147483647'
   )
 })
 
@@ -442,6 +442,71 @@ check('negative: 序号上限（int32）被拒', () => {
       }),
     'must be <= 2147483647'
   )
+})
+
+check('negative: count 越界（1e20）被拒，不静默截断成 uint32', () => {
+  const gil = buildSyntheticGil(hexToBytes(DEFAULT_ROOT25_HEX))
+  expectThrow(
+    () =>
+      writeAchievements(gil, {
+        extreme: { id: 1, name: '极致' },
+        normal: [{ id: 2, name: 'A', count: 1e20 }],
+        flags: {}
+      }),
+    'count must be an integer in 1..2147483647'
+  )
+  // 上限本身可用
+  const ok = writeAchievements(gil, {
+    extreme: { id: 1, name: '极致' },
+    normal: [{ id: 2, name: 'A', count: 2147483647 }],
+    flags: {}
+  })
+  assert.equal(readAchievements(ok.bytes).normal[0].count, 2147483647)
+})
+
+check('negative: 开关位非 0/1 被拒', () => {
+  const gil = buildSyntheticGil(hexToBytes(DEFAULT_ROOT25_HEX))
+  expectThrow(
+    () =>
+      writeAchievements(gil, {
+        extreme: { id: 1, name: '极致' },
+        normal: [],
+        flags: { f5: 2 }
+      }),
+    'flags.f5 must be 0 or 1'
+  )
+})
+
+check('negative: CLI 的 count=1e20 spec 被拒且源文件不变', () => {
+  const fake = makeFakeSave()
+  const specPath = path.join(fake.root, 'huge-count.json')
+  fs.writeFileSync(
+    specPath,
+    JSON.stringify({ extreme: { id: 1, name: '极致' }, normal: [{ id: 2, name: 'A', count: 1e20 }] })
+  )
+  let status = 0
+  let stderr = ''
+  try {
+    execFileSync(
+      process.execPath,
+      [TSX, GSTS, 'assets:achievements', 'apply', '--spec', specPath, '--map-id', String(MAP_ID), '--write'],
+      { cwd: REPO, encoding: 'utf8', env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+  } catch (error) {
+    const e = error as { status?: number; stderr?: string }
+    status = e.status ?? 1
+    stderr = e.stderr ?? ''
+  }
+  assert.equal(status, 1)
+  assert.ok(
+    stderr.includes('count must be a safe integer') ||
+      stderr.includes('count must be an integer in 1..2147483647'),
+    `got stderr: ${stderr}`
+  )
+  const verify = readAchievements(new Uint8Array(fs.readFileSync(fake.gilPath)))
+  assert.equal(verify.normal[0].name, '默认成就', 'source map must not be written')
+  assert.equal(verify.normal[0].count, 10)
+  fs.rmSync(fake.root, { recursive: true, force: true })
 })
 
 check('negative: spec 未知键 fail-closed（不能静默忽略拼错的键）', () => {

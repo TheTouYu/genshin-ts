@@ -236,11 +236,18 @@ function previousEntryExtras(groupFields: readonly WireField[] | undefined): Map
 /** 序号上限：节点图里序号按 32 位有符号 int 传递，超过 int32 上限没有 wire 证据可支持。 */
 export const ACHIEVEMENT_ID_MAX = 2147483647
 
+/**
+ * 成就计数上限：与序号同口径（节点图计数走 32 位 int）。
+ * 不加这条会**静默写坏**：spec 里 count=1e20 能通过 Number.isInteger，
+ * encodeVarint 的 `value >>> 0` 会把它截断成 uint32 落盘（实测 1e20 → 1661992960）。
+ */
+export const ACHIEVEMENT_COUNT_MAX = 2147483647
+
 export function validateAchievementTable(table: AchievementTable): void {
   if (!table.extreme || !table.extreme.name?.trim()) {
     throw new Error('[error] extreme achievement name is required')
   }
-  if (!Number.isInteger(table.extreme.id) || table.extreme.id < 1) {
+  if (!Number.isSafeInteger(table.extreme.id) || table.extreme.id < 1) {
     throw new Error('[error] extreme achievement id must be an integer >= 1')
   }
   if (table.extreme.id > ACHIEVEMENT_ID_MAX) {
@@ -248,12 +255,21 @@ export function validateAchievementTable(table: AchievementTable): void {
       `[error] extreme achievement id must be <= ${ACHIEVEMENT_ID_MAX} (int32, got ${table.extreme.id})`
     )
   }
+  // 开关位是布尔语义（是否开启成就 / 允许房间内结算）；非 0/1 的值写进去只会变成编辑器看不懂的字节。
+  for (const [name, value] of [
+    ['f5', table.flags?.f5],
+    ['f6', table.flags?.f6]
+  ] as const) {
+    if (value !== undefined && value !== 0 && value !== 1) {
+      throw new Error(`[error] achievement flags.${name} must be 0 or 1 (got ${value})`)
+    }
+  }
   const ids = new Set<number>()
   for (const entry of table.normal) {
     if (!Number.isInteger(entry.id) || entry.id < 2) {
       throw new Error(`[error] normal achievement id must be an integer >= 2 (got ${entry.id})`)
     }
-    if (entry.id > ACHIEVEMENT_ID_MAX) {
+    if (!Number.isSafeInteger(entry.id) || entry.id > ACHIEVEMENT_ID_MAX) {
       throw new Error(
         `[error] normal achievement id must be <= ${ACHIEVEMENT_ID_MAX} (int32, got ${entry.id})`
       )
@@ -265,8 +281,10 @@ export function validateAchievementTable(table: AchievementTable): void {
     ids.add(entry.id)
     if (!entry.name?.trim()) throw new Error(`[error] achievement ${entry.id} has empty name`)
     const count = entry.count ?? 10
-    if (!Number.isInteger(count) || count < 1) {
-      throw new Error(`[error] achievement ${entry.id} count must be a positive integer`)
+    if (!Number.isSafeInteger(count) || count < 1 || count > ACHIEVEMENT_COUNT_MAX) {
+      throw new Error(
+        `[error] achievement ${entry.id} count must be an integer in 1..${ACHIEVEMENT_COUNT_MAX} (int32, got ${count})`
+      )
     }
   }
 }

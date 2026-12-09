@@ -172,8 +172,10 @@ function requireString(value: unknown, where: string): string {
 }
 
 function requireInteger(value: unknown, where: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value)) {
-    throw new Error(`[error] ${where} must be an integer`)
+  // Number.isSafeInteger：1e20 这类「整数值的浮点」能过 Number.isInteger，
+  // 但写 wire 时会被 >>>0 截断成 uint32（静默写坏），这里直接拒。
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw new Error(`[error] ${where} must be a safe integer`)
   }
   return value
 }
