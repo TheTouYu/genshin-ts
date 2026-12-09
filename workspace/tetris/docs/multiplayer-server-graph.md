@@ -11,7 +11,8 @@
 
 ## 1 做什么（与本轮交付的关系）
 
-开局四步（设计 v7 §14）：**VOTE(15s) → SEAT(30s) → READY(60s) → COUNT(3s) → PLAY**。
+开局四步（设计 v7 §14）：**VOTE(20s) → SEAT(30s) → READY(60s) → COUNT(3s) → PLAY**。
+（2026-12-08 用户口径：投票窗口 15s→20s，且窗口**不等设备** —— 判据改为「开局定一次的投票人集合」`voters`。）
 服务端图负责：
 
 1. 进关 3 秒后起 **1 Hz 心跳**，每拍：
@@ -61,7 +62,7 @@
 
 | 换段条件 | 去向 | 重置 |
 |---|---|---|
-| VOTE：全场投完（`votedCount >= players`）或 15s 到 | SEAT，`mode = pvpVotes > coopVotes ? 1 : 0`（平票/0 票→合作，N1/N2） | — |
+| VOTE：投票人集合投完（`votedCount >= voters`）或 20s 到 | SEAT，`mode = pvpVotes > coopVotes ? 1 : 0`（平票/0 票→合作，N1/N2） | — |
 | SEAT：`seatsFilled >= activePairs*2` | READY | — |
 | SEAT：30s 没坐齐 | 回 VOTE | 票数/投票记忆清零；**座位保留** |
 | READY：`readyCount >= activePairs` | COUNT（3s） | — |
@@ -76,7 +77,7 @@
 | 层 | 证据 | 数字 |
 |---|---|---|
 | L0 结构（IR） | `node examples/tetris-lobby/tools/verify-graph.mjs` | **27/27 PASS**（16 个变量、2 个定时器、4 条写变量都指向循环里的玩家、1 条定向推送、1 个监听、9 个位打包常量、5 类动作分支） |
-| 编译 | `--noinject` 对沙箱地图注册表编译 | 433 节点 / 15 变量（真机单图上限 2000） |
+| 编译 | `--noinject` 对沙箱地图注册表编译 | **448 节点 / 17 变量**（2026-12-09 投票窗口改造后；真机地图仍跑 12-07 注入的 433 节点 / 16 变量，**待重新注入**；单图上限 2000） |
 | 注入（沙箱副本） | 注入耗时 54–65 ms；`parse-gil-node-graph` 回读 | `_GSTS_lobby` id=1073741827 **nodes=433**；复合节点 `发送客户端脚本信号 generic=1610612777` / `监听信号 generic=1610612771` 指向本图信号 |
 | 可复现 | `tools/sandbox-init.mjs` 从真实存档起全新副本 | 信号注册（显式 id）→ 变量 changed=4 → 建图挂图 → 注入 54ms → verify 27/27 |
 | 真机运行（L3 · 单客户端 2026-12-07 19:54） | `.gia` 日志：`gia_log_query.py <log> text --channel f22 --contains lobby` | `_GSTS_lobby` 136 条记录；`lobby-boot` rec217@3s；**`lobby-tick` 65 次 / 3–63 s**（≈1.08 Hz，无丢拍）；`vote-timeout→seat` 2 次 |
@@ -88,7 +89,7 @@ ACK 重推、两客户端下座位表能否到客机（只能取主机日志）�
 ## 6 真实地图落地（✅ 2026-12-07 已执行 → 留档为命令清单）
 
 ```bash
-cd E:/h/genshin-ts
+cd <hostRoot>
 node dist/src/cli/gsts.js assets:signals inspect --map-id 1073741834        # 看现有 id，取 max+100 起分配
 node dist/src/cli/gsts.js assets:signals register --map-id 1073741834 --write \
   --name tetris_lobby_action --param kind:int --param arg:int --param seat:int \

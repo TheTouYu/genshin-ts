@@ -100,9 +100,9 @@ ok(z.stage == 0 and z.players == 0 and z.version == 0, 'B2b 解包全零不炸�
 local zf = W.decode(0, 0, 0)
 ok(zf.pairs[1].tag == nil and zf.pairs[1].filled == false, 'B2c 空房没有对标签（不显示 P00）')
 -- N2：0 票 → 合作
-local ev = W.next({ stage = W.STAGE.VOTE, votes = { coop = 0, pvp = 0 }, t = 0 }, { dt = 15 })
+local ev = W.next({ stage = W.STAGE.VOTE, votes = { coop = 0, pvp = 0 }, t = 0 }, { dt = 20 })
 ok(ev.stage == W.STAGE.SEAT and ev.mode == 0 and ev.why == 'tie-or-empty->coop',
-  'B2d N2：15s 到且 0 票 → 进座位阶段、判合作', ev.why)
+  'B2d N2：20s 到且 0 票 → 进座位阶段、判合作', ev.why)
 -- 8 人上限之外的越界必须报错（不静默截断）
 local okErr = pcall(function() W.packState { players = 16 } end)
 local okErr2 = pcall(function() W.packState { players = 9 } end)
@@ -129,12 +129,12 @@ ok(W.sameFrame(wFull, goodSeat, nil) == true, 'B3e 同一拍的三份 int 通过
 ----------------------------------------------------------------------------
 -- 阶段机：N1 平票 / N2 零票 / N6 准备超时 / 全就绪 / 强制开始 / 倒计时
 ----------------------------------------------------------------------------
-local tie = W.next({ stage = W.STAGE.VOTE, votes = { coop = 3, pvp = 3 }, t = 14 }, { dt = 1 })
+local tie = W.next({ stage = W.STAGE.VOTE, votes = { coop = 3, pvp = 3 }, t = 19 }, { dt = 1 })
 ok(tie.stage == W.STAGE.SEAT and tie.mode == 0 and tie.t == 0, 'N1 平票 3:3 → 判合作（并清零阶段计时）', tie.why)
-local pvp = W.next({ stage = W.STAGE.VOTE, votes = { coop = 2, pvp = 4 }, t = 14 }, { dt = 1 })
+local pvp = W.next({ stage = W.STAGE.VOTE, votes = { coop = 2, pvp = 4 }, t = 19 }, { dt = 1 })
 ok(pvp.stage == W.STAGE.SEAT and pvp.mode == 1, 'N1b 多数决 4:2 → 对抗', pvp.why)
 local waiting = W.next({ stage = W.STAGE.VOTE, votes = { coop = 2, pvp = 1 }, t = 3 }, { dt = 1 })
-ok(waiting.stage == W.STAGE.VOTE and waiting.t == 4, 'N2b 15s 没到就继续等（t 累加）', waiting.t)
+ok(waiting.stage == W.STAGE.VOTE and waiting.t == 4, 'N2b 20s 没到就继续等（t 累加）', waiting.t)
 local seatDone = W.next({ stage = W.STAGE.SEAT, seatsFilled = 4, t = 2 }, { dt = 1 })
 ok(seatDone.stage == W.STAGE.READY, '座位齐 4 对 → 进准备阶段', seatDone.why)
 local seatTimeout = W.next({ stage = W.STAGE.SEAT, seatsFilled = 2, t = 29 }, { dt = 1 })
@@ -158,8 +158,8 @@ local count2 = W.next({ stage = W.STAGE.COUNT, t = 1 }, { dt = 1 })
 ok(count2.stage == W.STAGE.COUNT and count2.t == 2, '倒计时未到不提前开局', count2.t)
 
 -- 轮询/时限常量是设计稿 v7 §14 的数字（改这里等于改规则，要同步文档）
-ok(W.TIME.VOTE == 15 and W.TIME.READY == 60 and W.TIME.COUNT == 3 and W.TIME.POLL == 1,
-  'C1 时限常量 = 15s 投票 / 60s 准备 / 3s 倒计时 / 1s 轮询', string.format('%d/%d/%d/%d',
+ok(W.TIME.VOTE == 20 and W.TIME.READY == 60 and W.TIME.COUNT == 3 and W.TIME.POLL == 1,
+  'C1 时限常量 = 20s 投票（2026-12-08 用户改）/ 60s 准备 / 3s 倒计时 / 1s 轮询', string.format('%d/%d/%d/%d',
     W.TIME.VOTE, W.TIME.READY, W.TIME.COUNT, W.TIME.POLL))
 
 ----------------------------------------------------------------------------

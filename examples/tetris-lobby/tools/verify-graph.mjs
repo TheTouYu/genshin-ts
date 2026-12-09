@@ -52,13 +52,14 @@ ok(graphMeta.name === '_GSTS_lobby', '图名 = _GSTS_lobby（注入会把目标�
 ok(nodes.length >= 200 && nodes.length <= 1500,
   '节点数在 [200,1500] 预算区间（真机单图上限 2000）', nodes.length)
 
-// ---- 2 图变量（15 个 int，名字与语义一一对应）----
+// ---- 2 图变量（17 个 int，名字与语义一一对应）----
+// voters = 本局投票人集合快照（2026-12-08 用户口径：投票窗口最多等 20s、不等设备）
 const EXPECT_VARS = ['stage', 'mode', 'coopVotes', 'pvpVotes', 'votedCount', 'readyMask',
   'readyCount', 'secsLeft', 'version', 'seatLo', 'seatHi', 'voteMap', 'seatsFilled',
-  'players', 'activePairs', 'fullPairs']
+  'players', 'activePairs', 'fullPairs', 'voters']
 const varNames = variables.map((v) => v.name)
 const missingVar = EXPECT_VARS.filter((n) => !varNames.includes(n))
-ok(missingVar.length === 0, '图变量表齐全（16 个状态变量，含每拍重算的 fullPairs）', missingVar.join(','))
+ok(missingVar.length === 0, '图变量表齐全（17 个状态变量，含每拍重算的 fullPairs 与投票人快照 voters）', missingVar.join(','))
 ok(variables.every((v) => v.type === 'int'), '图变量全部是 int（位运算/计数口径）',
   variables.filter((v) => v.type !== 'int').map((v) => v.name + ':' + v.type).join(','))
 

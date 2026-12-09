@@ -5,7 +5,8 @@
 //      （tetris_lobby_state / _seats / _seats_hi）+ 1 个身份 int（tetris_lobby_me）
 //      写进**每个玩家实体**的自定义变量；同时用「发送客户端脚本信号」定向推一拍。
 //   2) 收客户端动作信号 tetris_lobby_action(kind, arg, seat)，改状态；版本号每次状态变化 +1。
-//   3) 阶段机：VOTE(15s) → SEAT(30s) → READY(60s) → COUNT(3s) → PLAY（N1–N6，见契约 §5）。
+//   3) 阶段机：VOTE(20s) → SEAT(30s) → READY(60s) → COUNT(3s) → PLAY（N1–N6，见契约 §5）。
+//      2026-12-08 改：投票窗口 15s→20s，且 allVoted 用「开局快照的投票人集合」而不是每拍动态人数。
 //
 // 为什么写进玩家实体 + 定向推信号（而不是房间级变量）：客户端没有玩家列表、没有"谁进来了"、
 // PlayerSelf 读自定义变量在真机**读不到**（v6.42 否定）——身份与状态只能服务端按人写、按人推。
@@ -47,7 +48,10 @@ const S_READY = 3n
 const S_COUNT = 4n
 const S_PLAY = 5n
 // 各阶段时限（秒）= core_seatwire.M.TIME
-const T_VOTE = 15n
+// 2026-12-08 用户口径：投票窗口 15s → **20s**，且窗口最多等 20s、**不等设备**——
+// 晚于窗口才加载进来的设备不参与本局投票（他们进局时已过 VOTE，只能选座/观战）。
+// 判据已从「每拍动态人数」改成「开局定一次的投票人集合」= 图变量 voters（见 tick 段）。
+const T_VOTE = 20n
 const T_SEAT = 30n
 const T_READY = 60n
 const T_COUNT = 3n
@@ -89,6 +93,10 @@ const graph = g
       seatsFilled: 0n,    // 已占槽数（避免每拍扫 8 个槽）
       players: 0n,
       activePairs: 1n,
+      // 本局**投票人集合**（人数快照）。用户 2026-12-08 口径：窗口不等设备。
+      // 规则：第一票落下之前跟随实时人数（慢加载的队友还来得及被算进来）；
+      // 第一票一落下就冻结 —— 之后才进来的不参与本局投票，allVoted 也不会被他们拖长。
+      voters: 0n,
       // 每拍重算的"两人齐的对数"（2026-12-07 复核 B1 修：SEAT→READY 的判据必须是它，
       // 不能拿 seatsFilled=已占槽数——两人各占不同对的旋转手槽也会让 seatsFilled 达标）。
       fullPairs: 0n,
@@ -106,6 +114,7 @@ const graph = g
       f.printString('lobby-boot')
       f.set('stage', S_VOTE)
       f.set('secsLeft', T_VOTE)
+      f.set('voters', 0n)          // 投票人集合在 VOTE 的第一拍重新快照
       f.set('version', 1n)
       f.startTimer(f.getSelfEntity(), TIMER_TICK, true, [TICK_SEC])
     } else {
@@ -151,14 +160,25 @@ const graph = g
           f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
         }
       }
+      // ===== 每拍：投票人集合快照（用户 2026-12-08 口径：窗口最多等 20s、不等设备）=====
+      // 为什么不是"每拍用 players"：动态人数会让 allVoted 抖 —— 有人掉线则 votedCount 永远追不上，
+      // 有人晚加载则窗口被悄悄拉长。改为：**第一票落下之前** voters 跟随实时人数（慢加载的队友
+      // 还来得及被算进来）；**第一票一落下就冻结**，之后才进来的设备不参与本局投票。
+      if (f.equal(f.get('stage'), S_VOTE)) {
+        if (f.equal(f.get('votedCount'), 0n)) {
+          if (f.lessThan(f.get('voters'), nPlayers)) {
+            f.set('voters', nPlayers)
+          }
+        }
+      }
       // ===== 每拍：阶段机（先判"能不能进"，再看倒计时）=====
       const stage = f.get('stage')
       const left = f.get('secsLeft')
       if (f.equal(stage, S_VOTE)) {
         // 全员投完 → 立刻进 SEAT；否则 15s 到也进（0 票/平票 → 合作，N1/N2）
         const allVoted = f.logicalAndOperation(
-          f.greaterThan(nPlayers, 0n),
-          f.greaterThanOrEqualTo(f.get('votedCount'), nPlayers)
+          f.greaterThan(f.get('voters'), 0n),
+          f.greaterThanOrEqualTo(f.get('votedCount'), f.get('voters'))
         )
         if (f.logicalOrOperation(allVoted, f.lessThanOrEqualTo(left, 1n))) {
           if (f.greaterThan(f.get('pvpVotes'), f.get('coopVotes'))) {
@@ -189,6 +209,7 @@ const graph = g
           f.set('voteMap', 0n)
           f.set('stage', S_VOTE)
           f.set('secsLeft', T_VOTE)
+          f.set('voters', 0n)
           bumpVersion(f)
           f.printString('lobby->vote-timeout')
         } else {
@@ -211,6 +232,7 @@ const graph = g
           f.set('voteMap', 0n)
           f.set('stage', S_VOTE)
           f.set('secsLeft', T_VOTE)
+          f.set('voters', 0n)
           bumpVersion(f)
           f.printString('lobby->vote-ready-timeout')
         } else {

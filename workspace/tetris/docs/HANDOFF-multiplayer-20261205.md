@@ -348,6 +348,30 @@ main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 u
 **待做**：PC 端试玩 → 拉 `Beyond_Debug_Log/*.gia` 的 **f23** 核 `lobby hover/press/act/send`（服务端图走 f22）；
 移动端只能靠画面/口述。**编辑器必须先「重新加载地图」再保存**，否则覆盖本次注入。
 
+
+### 1.12 2026-12-09 T13 增补：投票窗口 15s→20s + 投票人集合快照（**源码就绪，待注入**）
+
+用户 2026-12-08 口径：VOTE 窗口 15s→20s；晚于 20s 才加载进来的设备不参与本局投票；
+`allVoted` 从「每拍动态人数」改成「开局定一次的投票人集合」。
+
+| 文件 | 改动 |
+|---|---|
+| `examples/tetris-lobby/src/graph.ts` | `T_VOTE` 15→**20**；新增图变量 **`voters`**；tick 段：`stage==VOTE && votedCount==0` 时 `voters = max(voters, players)`，**第一票落下即冻结**；`allVoted = voters>0 && votedCount>=voters`；boot 与两条「回 VOTE」的超时路径把 `voters` 清零 |
+| `lua/tetris/core_seatwire.lua` | `M.TIME.VOTE` 15→**20**（与图的 `T_VOTE` 必须同值，注释已互相点名） |
+| `lua/tetris/config.lua` | `COPY.lobby.vote.hint`「15 秒」→「20 秒」（**图/常量/文案必须同轮改**，否则屏上倒计时自相矛盾） |
+| `examples/tetris-lobby/tools/verify-graph.mjs` | EXPECT_VARS 16→**17**（+voters） |
+| `tests-lua/core_seatwire_test.lua` / `view_lobby_test.lua` | 15→20 的四处断言与注释 |
+
+**验证**：L0 **46/46**（阶段机断言按 20s 重算：`t=19, dt=1` 才进 SEAT）；`--noinject` 编译通过；
+`verify-graph` **27/27**；IR **448 节点 / 17 变量**（上限 2000）。
+
+**为什么这样定 voters**：第一票前就冻结 ⇒ 2 人局里慢 1 秒加载的队友被漏掉、主机一票就推进；
+一直跟随实时人数 ⇒ 又回到「晚加载把窗口拖长」的老问题。折中＝**第一票落下前跟随、落下即冻结**。
+已知副作用：有人在 VOTE 期间掉线时 `votedCount` 追不上 `voters`，会等满 20s 超时——这与 N2「时间到只算已投」一致，不引入死锁。
+
+**待用户确认（破坏性）**：① 把新图注入真实地图（`_GSTS_lobby` 433→448 节点）；② 部署客户端 v6.73（含 20 秒文案）。
+**两件必须同一轮做**，否则屏上写 20 秒、服务端仍按 15 秒判。
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -399,8 +423,8 @@ main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 u
     "real_device_L3": false
   },
   "next": [
-    "⓪ T10c 真机 L3（部署需用户确认）：同一试玩周期里用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY；部署 v6.72 会顺便覆盖地图里的 v6.70 诊断 print",
-    "① T13 增补（用户 2026-12-08 定）：VOTE 窗口 15s→20s；超过 20s 才加载进来的设备不参与投票；同步改 config.COPY.lobby.vote.hint",
+    "⓪ T10c 真机 L3（已部署 v6.72，等一次试玩）：同一试玩周期里用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY",
+    "① T13 增补（2026-12-09 源码就绪，见 §1.12）：VOTE 20s + voters 快照已改完并过 L0/verify-graph；**待用户确认**后「注入新图 448 节点 + 部署 v6.73」同一轮做",
     "② T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
     "③ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
     "④ T3 联机最小闭环 + L3 时序/负载"

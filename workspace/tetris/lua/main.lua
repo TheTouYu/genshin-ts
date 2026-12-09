@@ -218,7 +218,11 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   scr_lobby 持三态并按 hitId 分发动作（含可操作性守卫：别人的槽 / 别人的准备键不发信号）；
 --   main 侧只留接线：装配时接悬停/按下音效、apply 后 regScreen('lobby') + regAdd、关屏撤销。
 --   判据：L0 view_lobby 129 断言 / scr_lobby 70 断言；L1 96-lobby-vote-to-play 11/11。
-BUILD_TAG = 'v6.72'
+-- v6.73（2026-12-09，T13 投票窗口）：VOTE 15s→20s（用户 2026-12-08 口径），
+--   服务端图判据从「每拍动态人数」改成「开局快照的投票人集合 voters」（第一票落下前跟随、落下即冻结）；
+--   文案 config.COPY.lobby.vote.hint 同轮改 20 秒；core_seatwire.M.TIME.VOTE 同步。
+--   本版**尚未部署**：新图（448 节点）注入 + 客户端部署必须同一轮。
+BUILD_TAG = 'v6.73'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
