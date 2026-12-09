@@ -86,7 +86,9 @@ if (CHECK) {
 } else {
   const r = spawnSync(process.execPath, [join(root, 'qxqy', 'deploy.mjs'), '--device',
     '--map', MAP_ID, '--uid', UID],
-  { cwd: root, encoding: 'utf8', env: { ...process.env, GSTS_LOCALLOW_DIR: LOCAL_LOW } })
+  { cwd: root, encoding: 'utf8', env: { ...process.env, GSTS_LOCALLOW_DIR: LOCAL_LOW,
+    // deploy.mjs 会 import build.mjs → 模拟器根（默认 /home/h/... 在 Win11 不存在）
+    QXQY_SIMULATOR: process.env.QXQY_SIMULATOR || 'H:/@home/h/miliastra-beyond-simulator' } })
   const out = ((r.stdout || '') + (r.stderr || '')).trim()
   console.log(out.split('\n').slice(-25).join('\n'))
   if (r.status !== 0) throw new Error('deploy.mjs 失败')

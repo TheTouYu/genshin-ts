@@ -533,7 +533,7 @@ node workspace/tetris/qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
 
 ```json
 {
-  "stage": "code-ready-awaiting-user-deploy-auth (2026-12-09 T14): 多客户端流程仿真器 + 大厅语义 v1.1 + 真联机对局（主机权威/镜像跟随）全部落地并 L0/L1 通过；真实地图写入（服务端图 880 节点 + 新信号 tetris_mp_msg + 客户端 v6.74）待用户授权，真机 L3 未跑。详见 §1.14",
+  "stage": "deployed-v674-awaiting-device-test (2026-12-09 T14): 多客户端仿真器 + 大厅 v1.1 + 真联机对局已落地并 L0/L1 通过；真实地图已注入（880 节点 / tetris_mp_msg 已注册 / 客户端 v6.74，Save=Temp sha 24254f16）；真机双客户端 L3 待用户实测。详见 §1.14/§1.14.5",
   "round": "2026-12-09 T14（用户令「这个会话完成多人联机」）：P1/P3 先复现再修；L0 48/48、verify-graph 31/31、L1 96/98/99 三用例通过；L2 lobby4 五图 + mpplay 三图",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
