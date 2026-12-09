@@ -607,6 +607,15 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 
 
 - **2026-12-09 21:4x 编译器层已封口（子代理 dsl-if-gap）**：TS→GS 新增 Stage 1 残留分支守卫 `unconverted_branch_guard.ts`——条件依赖 DSL 句柄的 plain if 直接编译失败（`[error] GSTS-DSL-PLAIN-IF-SWALLOWED`，带 文件:行:列 / 所在函数 / 修法；逃生口 `// @gsts:allow-plain-if`）；手写 `f.listIterationLoop` 回调体现在做语句级转换（自动 if→doubleBranch）。回归证据：旧版 graph.ts 编译报 **13 处**（recomputePairs 8 / toggleReadyBit 2 / resolveWho 3，另 8 处循环回调被自动转换，21 = 13+8 对上事故账）；现役 tetris-lobby 编译 0 error、verify-graph 43/43、gsts.test.config 187 文件 0 误报。
+#### 1.15.8 2026-12-10 凌晨 第二轮真机复测（用户录屏双端）→ **不合格**，逐帧问题清单已落 `docs/HANDOFF-20261210-mp-playtest-fails.md`
+
+- 用户口径（主流程严格定义）：**完整玩完一关 + 正常回主页 + 全程无卡点/无 bug**；且要补动画/特效/音效/玩法等质量层。
+- 现场：客户端 v6.76 / 服务端图 v1.2（1289 节点）；PC 录屏 3:51 + 移动端录屏 4:06（桌面），PC 日志 `2026-12-10_00-44-43_3701`（f22 服务端全链 + f23 客户端）。
+- 逐帧（2s 抽帧 31 张拼板）+ f22/f23 + 代码三面对拍，共 **26 条问题（P01–P26）**，已按"现象/证据时间戳/日志行/代码指针/假设/验收判据"写进新交接文档并附 12 张证据图（`docs/shots/t2-mp/bugs-20261210/`）。
+- 最阻断的 7 条：**P01 准备闸期间游戏已在跑（PC 闸期得分 0→214）**；P02 RUN 重置把进度清掉；**P03 移动端镜像 60s 不更新**；**P04 未入座被判「观战席·只能看不能操作」**（SEAT 靠 30s 自动补齐）；**P06 局中「回主页」掉单机标题**（设计 §14.5 要求回大厅）；P07 退出不通知服务端、另一端永久冻结；**P10 移动端两套控制簇 + 旋转手越权**。
+- 下一会话：先读 `docs/HANDOFF-20261210-mp-playtest-fails.md`（§1 严格判据 / §3 26 条清单 / §5 修复顺序），按 §5 顺序修；修复必须双端真机复测并**自己先逐帧看两段录屏**再报。
+- 抽帧工具新增 `workspace/tetris/qxqy/video-sheet.py`；ffmpeg 已装 `C:/Users/Administrator/.dsh/tools/ffmpeg/bin/ffmpeg.exe`。
+
 ---
 
 ## 2 状态快照（机器可读）
