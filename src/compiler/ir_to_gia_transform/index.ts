@@ -1253,7 +1253,7 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
       const encodedByIndex = new Map<number, any>(mainNodes.map((n: any) => [Number(n.nodeIndex), n]))
       const encodedConnectsFor = (targetNode: any, pinIndex: number) => {
         const connects: any[] = []
-        for (const c of graph.connects as any) {
+        for (const c of graph.get_connects() as any[]) {
           if (c.to !== targetNode || c.to_index !== pinIndex) continue
           connects.push({ id: c.from.NodeIndex, connect: { kind: 4, index: c.from_index }, connect2: { kind: 4, index: c.from_index } })
         }

@@ -108,7 +108,7 @@ assert.ok(assemble, '缺少拼装复合调用节点（kind=22001, nodeId=1）')
 const split = [...byId.values()].find((n) => Number(n.genericId?.nodeId) === SPLIT_DEF_ID && Number(n.genericId?.kind) === 22001)
 assert.ok(split, '缺少拆分复合调用节点（kind=22001, nodeId=2）')
 
-const pinOf = (node, kind, index) => (node.pins || []).find((p) => Number(p.i1?.kind) === kind && Number(p.i1?.index) === index)
+const pinOf = (node: any, kind: number, index: number) => (node.pins || []).find((p: any) => Number(p.i1?.kind) === kind && Number(p.i1?.index) === index)
 const hpPin = pinOf(assemble, 3, 0)
 assert.ok(hpPin, '拼装 hp InParam 缺失')
 assert.equal(Number(hpPin.type), 3, 'hp pin type=Integer(3)')
@@ -126,8 +126,8 @@ assert.equal(structInPin.value, null, 'struct 连线 pin value 必须为 null（
 assert.ok((structInPin.connects || []).length >= 1, 'struct pin 应连到拼装输出')
 
 // 定义侧：kind + parent struct id + valueId
-const defs = (decoded.accessories || []).map((a) => a.compositeDef?.inner?.def).filter(Boolean)
-const assembleDef = defs.find((d) => Number(d.id?.genericId?.id) === ASSEMBLE_DEF_ID)
+const defs: any[] = (decoded.accessories || []).map((a: any) => a.compositeDef?.inner?.def).filter(Boolean)
+const assembleDef = defs.find((d: any) => Number(d.id?.genericId?.id) === ASSEMBLE_DEF_ID)
 assert.ok(assembleDef, '缺少拼装 CompositeDef accessory')
 assert.equal(Number(assembleDef.type?.kind), 1003, '定义 type.kind=Assembly(1003)')
 assert.equal(Number(assembleDef.type?.assemble?.id), STRUCT_ID, '定义 type.assemble.id=structId')
@@ -137,7 +137,7 @@ assert.equal(Number(structOut.type?.class), 10001, 'struct 参数 class=StructBa
 assert.equal(Number(structOut.type?.type1), 25, 'struct 参数 type1=Struct(25)')
 assert.equal(Number(structOut.type?.valueId?.id), STRUCT_ID, 'struct 参数 valueId.id=structId')
 
-const splitDef = defs.find((d) => Number(d.id?.genericId?.id) === SPLIT_DEF_ID)
+const splitDef = defs.find((d: any) => Number(d.id?.genericId?.id) === SPLIT_DEF_ID)
 assert.ok(splitDef, '缺少拆分 CompositeDef accessory')
 assert.equal(Number(splitDef.type?.kind), 1004, '拆分定义 type.kind=Split(1004)')
 assert.equal(Number(splitDef.type?.split?.id), STRUCT_ID, '拆分定义 type.split.id=structId')

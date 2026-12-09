@@ -27,7 +27,7 @@ try {
   const out = writeGiaFromIrJsonFile(irPath)
   assert.equal(out.length, 1)
   const decoded = decode_gia_file(out[0].giaPath)
-  const nodes = decoded.graph.graph.inner.graph.nodes || []
+  const nodes = decoded.graph!.graph!.inner!.graph!.nodes || []
   const assembly = nodes.find((n) => Number(n.genericId?.nodeId) === 169)
   assert.ok(assembly, 'assembly_list(int) 节点应被编码')
   const pins = assembly.pins || []
