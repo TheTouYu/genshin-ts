@@ -12,6 +12,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -101,6 +102,10 @@ function sectionPayload(gil: Uint8Array, fieldNo: number): Uint8Array | undefine
     (field) => field.number === fieldNo && field.wire === 2
   )
   return hit ? (hit.value as Uint8Array) : undefined
+}
+
+function sha256File(file: string): string {
+  return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
 function hexOf(bytes: Uint8Array | undefined): string | undefined {
@@ -337,6 +342,19 @@ check('write: 极致成就图标未在 spec 提供时保留地图现值', () => 
     flags: {}
   })
   assert.equal(readAchievements(result.bytes).extreme.imageBytes, fakeImage.length)
+})
+
+check('write: 幂等（同一 spec 写两次字节一致，不膨胀）', () => {
+  const source = buildSyntheticGil(hexToBytes(DEFAULT_ROOT25_HEX))
+  const table = sampleTable()
+  const once = writeAchievements(source, table)
+  const twice = writeAchievements(once.bytes, table)
+  assert.equal(
+    Buffer.from(twice.bytes).toString('hex'),
+    Buffer.from(once.bytes).toString('hex'),
+    're-applying the same spec must be byte-identical'
+  )
+  assert.equal(readAchievements(twice.bytes).normal.length, 3)
 })
 
 // ───────────────────────── 4. 负例 ─────────────────────────
@@ -698,6 +716,28 @@ check('CLI: apply --write 备份 + Temp 同步 + 回读', () => {
   const raw = readRoot25Raw(new Uint8Array(fs.readFileSync(fake.gilPath)))
   assert.equal(raw.sections.find((section) => section.field === 2)?.bytes, 58)
   assert.equal(raw.sections.find((section) => section.field === 4)?.bytes, 23)
+  fs.rmSync(fake.root, { recursive: true, force: true })
+})
+
+check('CLI: 预览模式（无 --write/--output）不动源文件', () => {
+  const fake = makeFakeSave()
+  const before = sha256File(fake.gilPath)
+  const specPath = path.join(fake.root, 'preview.json')
+  fs.writeFileSync(
+    specPath,
+    JSON.stringify({ extreme: { id: 1, name: '只预览' }, normal: [{ id: 2, name: 'A' }] })
+  )
+  const out = runCli(fake.env, [
+    'assets:achievements',
+    'apply',
+    '--spec',
+    specPath,
+    '--map-id',
+    String(MAP_ID)
+  ])
+  assert.ok(out.includes('preview only'), 'preview must say it did not write')
+  assert.equal(sha256File(fake.gilPath), before, 'preview must not touch the source map')
+  assert.equal(fs.readFileSync(fake.gilPath).length, fs.statSync(fake.gilPath).size)
   fs.rmSync(fake.root, { recursive: true, force: true })
 })
 
