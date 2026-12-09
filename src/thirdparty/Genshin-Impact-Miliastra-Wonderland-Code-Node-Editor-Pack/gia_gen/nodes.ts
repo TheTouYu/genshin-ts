@@ -640,7 +640,9 @@ export function get_type(id: number): NodeType {
       return { t: 'l', i: { t: 'b', b: 'Fct' } }
     case VarType.Struct:
       return { t: 's', f: [] }
-    case VarType.StringList:
+    // 2026-12-09 fix: this arm used to be a duplicated `VarType.StringList` (dead), so
+    // StructList fell through to undefined and struct_list pins could not be encoded.
+    case VarType.StructList:
       return { t: 'l', i: { t: 's', f: [] } }
     case VarType.Dictionary:
       return { t: 'd', k: { t: 'b', b: 'Ety' }, v: { t: 'b', b: 'Ety' } }

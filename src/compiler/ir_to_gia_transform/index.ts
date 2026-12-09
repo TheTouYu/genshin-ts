@@ -486,6 +486,29 @@ function extractCompositeIdFromArgs(args: Argument[] | undefined): number | unde
   return Number(arg.value)
 }
 
+function applyCompositeCallPinType(
+  pin: Pin,
+  typeName: string | null | undefined
+): boolean {
+  const type = String(typeName ?? '')
+  // 2026-12-09 编辑器物化结构体差分：struct -> {t:'s'}；struct_list -> L<Struct>。
+  // 结构体 id 不在 pin 上（由被调 CompositeDef 的 valueId/usingStruct 携带），pin 类型即可。
+  if (type === 'struct') {
+    pin.setType({ t: 's', f: [] } as any)
+    return true
+  }
+  if (type === 'struct_list') {
+    pin.setType({ t: 'l', i: { t: 's', f: [] } } as any)
+    return true
+  }
+  const bt = compositeTypeToBaseTag(type)
+  if (!bt) return false
+  pin.setType(
+    type.endsWith('_list') ? ({ t: 'l', i: { t: 'b', b: bt } } as any) : ({ t: 'b', b: bt } as any)
+  )
+  return true
+}
+
 function compositeTypeToBaseTag(
   type: string
 ): 'Str' | 'Bol' | 'Int' | 'Flt' | 'Vec' | 'Ety' | 'Gid' | 'Cfg' | 'Fct' | 'Pfb' | null {
@@ -850,11 +873,7 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
           const arg: Argument | null = ai < callArgs.length ? (callArgs[ai] ?? null) : null
           const p = new Pin(giaNode.ConcreteId!, 3, input.index) // InParam
           ;(p as any).compositePinIndex = input.pinIndex
-          const type = input.type as string
-          const bt = compositeTypeToBaseTag(type)
-          if (bt) {
-            p.setType(type.endsWith('_list') ? { t: 'l', i: { t: 'b', b: bt } } : { t: 'b', b: bt })
-          }
+          applyCompositeCallPinType(p, input.type as string)
           giaNode.pins.push(p)
         }
         // 从 IR args[1..] 填充 InParam 字面量值（args[0] 是 compositeId）。
@@ -871,8 +890,7 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
         if (cdef.inflows.length > 0) {
           for (const output of cdef.outputs) {
             const p = new Pin(giaNode.ConcreteId!, 4, output.index) // OutParam
-            const bt = compositeTypeToBaseTag(output.type as string)
-            if (bt) p.setType({ t: 'b', b: bt })
+            applyCompositeCallPinType(p, output.type as string)
             giaNode.pins.push(p)
           }
         }

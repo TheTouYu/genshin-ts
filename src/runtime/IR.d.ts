@@ -131,6 +131,11 @@ export interface ConnectionArgumentValue {
    */
   type: ValueType
   /**
+   * Struct id carried by struct / struct_list connections (GIA pin type 25/26).
+   * Required when `type === 'struct'` or `type === 'struct_list'`.
+   */
+  structId?: number
+  /**
    * Extra type info for enum/enumeration connections.
    * Required when `type === 'enum'` or `type === 'enumeration'`.
    */
@@ -249,6 +254,13 @@ export interface CompositeDefIR {
   name: string
   id: number
   type: 'composite'
+  /**
+   * GIA CompositeDef.type.kind for struct-generated definitions:
+   * assemble=Assembly(1003) / split=Split(1004) / modify=Modify(1005); default composite=Composite(1000).
+   */
+  kind?: 'composite' | 'assemble' | 'split' | 'modify'
+  /** Parent struct id for assemble/split/modify definitions (GIA type.assemble/split/modify.id). */
+  structId?: number
   inflows: ControlFlowDef[]
   outflows: ControlFlowDef[]
   inputs: ParamFlowDef[]
@@ -278,6 +290,11 @@ export interface ParamFlowDef {
   pinIndex: number
   dict?: { k: DictKeyType; v: DictValueType }
   enum?: string
+  /**
+   * Struct / struct_list parameter specialization (GIA ParameterFlow.Type.valueId).
+   * Required when type is 'struct' or 'struct_list'; ignored for other types.
+   */
+  structId?: number
 }
 
 /**

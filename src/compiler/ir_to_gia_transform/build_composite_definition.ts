@@ -42,7 +42,7 @@ export type CompositeDefinitionInterfaceInput = {
   /** Full or partial CompositeDefIR; only interface fields are consumed. */
   def: Pick<
     CompositeDefIR,
-    'id' | 'name' | 'inflows' | 'outflows' | 'inputs' | 'outputs'
+    'id' | 'name' | 'inflows' | 'outflows' | 'inputs' | 'outputs' | 'kind' | 'structId'
   >
   /**
    * Encoded UserDefined CompositeGraph id referenced by CompositeDef.id.graphId and
@@ -58,10 +58,10 @@ export type CompositeDefinitionParameterType = {
   /** Present only for bool ParameterFlow (real GIA enum metadata; field 101). */
   enumId?: { val: number }
   /**
-   * Always null on current definition ParameterFlow encodings.
-   * Vendor types declare an object, but real/current gsts emit JSON null.
+   * Struct specialization id. Real/editor struct parameter flows encode `valueId: { id }`;
+   * non-struct flows keep JSON null (vendor types declare an object).
    */
-  valueId: null
+  valueId: { id?: number } | null
 }
 
 export type CompositeDefinitionInterfaceOutput = {
@@ -108,16 +108,44 @@ export function resolveImplGraphId(
  * Other enums, signal payloads and ordinary pin wrappers are not claimed here.
  */
 export function buildCompositeParameterType(
-  type: string
+  type: string,
+  structId?: number
 ): CompositeDefinitionParameterType {
   const typeId = typeIdFromValueType(type)
+  const isStruct = type === 'struct' || type === 'struct_list'
+  if (isStruct && !(typeof structId === 'number' && structId > 0)) {
+    throw new Error(
+      '[error] composite parameter type "' + type + '" requires structId (real GIA valueId.id)'
+    )
+  }
   return {
     class: typeClassFromValueType(type),
     type1: typeId,
     type2: typeId,
     ...(type === 'bool' ? { enumId: { val: COMPOSITE_DEFINITION_INTERFACE_CONTRACT.boolEnumIdVal } } : {}),
-    valueId: null
+    valueId: isStruct ? { id: structId } : null
   }
+}
+
+function buildCompositeDefType(
+  def: Pick<CompositeDefIR, 'kind' | 'structId'>
+): Record<string, unknown> {
+  const kind = def.kind ?? 'composite'
+  const kindEnum =
+    kind === 'assemble'
+      ? CompositeDef_Type_Kind.Assembly
+      : kind === 'split'
+        ? CompositeDef_Type_Kind.Split
+        : kind === 'modify'
+          ? CompositeDef_Type_Kind.Modify
+          : CompositeDef_Type_Kind.Composite
+  if (kind === 'composite') return { kind: kindEnum }
+  if (!(typeof def.structId === 'number' && def.structId > 0)) {
+    throw new Error('[error] composite definition kind "' + kind + '" requires structId')
+  }
+  // Real editor definitions carry oneof parent { assemble | split | modify } = { id: structId }.
+  const parentField = kind === 'assemble' ? 'assemble' : kind === 'split' ? 'split' : 'modify'
+  return { kind: kindEnum, [parentField]: { id: def.structId } }
 }
 
 function buildControlFlow(
@@ -141,7 +169,7 @@ function buildParameterFlow(
     name: param.name,
     visible: param.visible,
     index: { kind, index: param.index },
-    type: buildCompositeParameterType(param.type as string),
+    type: buildCompositeParameterType(param.type as string, param.structId),
     pinIndex: param.pinIndex
   }
 }
@@ -184,9 +212,7 @@ export function buildCompositeDefinitionInterface(
     outflows: def.outflows.map((flow) => buildControlFlow(flow, NodePin_Index_Kind.OutFlow)),
     inputs: def.inputs.map((param) => buildParameterFlow(param, NodePin_Index_Kind.InParam)),
     outputs: def.outputs.map((param) => buildParameterFlow(param, NodePin_Index_Kind.OutParam)),
-    type: {
-      kind: CompositeDef_Type_Kind.Composite
-    },
+    type: buildCompositeDefType(def),
     name: def.name,
     description: '',
     xxx: COMPOSITE_DEF_XXX
@@ -218,6 +244,7 @@ export function buildCompositeDefinitionInterface(
 }
 
 const LIST_VAR_TYPE_BY_ELEMENT: Record<string, VarType> = {
+  struct: VarType.StructList,
   guid: VarType.GUIDList,
   int: VarType.IntegerList,
   bool: VarType.BooleanList,
@@ -233,6 +260,8 @@ const LIST_VAR_TYPE_BY_ELEMENT: Record<string, VarType> = {
 function typeClassFromValueType(type: string): VarBase_Class {
   // 2026-08-21 真实差分：复合参数的 *_list 必须是 ArrayBase，type1/type2 用列表 VarType
   if (type.endsWith('_list')) return VarBase_Class.ArrayBase
+  // 2026-12-09 编辑器物化结构体差分：结构体参数 class=StructBase(10001)、type1/2=Struct(25)
+  if (type === 'struct') return VarBase_Class.StructBase
   switch (type) {
     case 'int': return VarBase_Class.IntBase
     case 'float': return VarBase_Class.FloatBase
@@ -260,6 +289,7 @@ function typeIdFromValueType(type: string): VarType {
     return LIST_VAR_TYPE_BY_ELEMENT[elementType] ?? 0
   }
   switch (type) {
+    case 'struct': return VarType.Struct
     case 'bool': return VarType.Boolean
     case 'int': return VarType.Integer
     case 'float': return VarType.Float
