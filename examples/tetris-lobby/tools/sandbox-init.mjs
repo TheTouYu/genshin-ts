@@ -30,7 +30,10 @@ const PLAYER_PREFAB = 1086324737
 const GRAPH_NAME = '_GSTS_lobby'
 const SIGNALS = [
   { name: 'tetris_lobby_action', params: ['kind:int', 'arg:int', 'seat:int'] },
-  { name: 'tetris_lobby_push', params: ['version:int', 'stage:int'] }
+  { name: 'tetris_lobby_push', params: ['version:int', 'stage:int'] },
+  // v1.1：对局同步中继（10 参 = 引擎上限）
+  { name: 'tetris_mp_msg', params: ['from:int', 'seq:int', 'kind:int',
+    'a:int', 'b:int', 'c:int', 'd:int', 'e:int', 'f:int', 'g:int'] }
 ]
 
 function arg(name, def) {

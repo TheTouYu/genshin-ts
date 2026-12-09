@@ -1,7 +1,7 @@
 {
  "format": "qxqy-autotest",
  "version": 1,
- "name": "96 多人大厅 T10：注入服务端帧走 VOTE→SEAT→READY→COUNT→PLAY",
+ "name": "96 多人大厅 v1.1：VOTE→SEAT→READY(逐人)→COUNT→PLAY(准备闸)→RUN→SETTLE",
  "dt": 0.016666666666666666,
  "canvasId": "mobile-16-9",
  "events": [
@@ -15,12 +15,21 @@
    }
   },
   {
+   "t": 0.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_me",
+    "value": 5
+   }
+  },
+  {
    "t": 0.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 82845697
+    "value": 79699969
    }
   },
   {
@@ -56,25 +65,25 @@
    }
   },
   {
-   "t": 1.5,
+   "t": 1.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 165683202
+    "value": 159391746
    }
   },
   {
-   "t": 1.5,
+   "t": 1.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats",
-    "value": 1179648
+    "value": 1179728
    }
   },
   {
-   "t": 1.5,
+   "t": 1.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -83,25 +92,25 @@
    }
   },
   {
-   "t": 2.1,
+   "t": 2.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 230694914
+    "value": 224403458
    }
   },
   {
-   "t": 2.1,
+   "t": 2.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats",
-    "value": 1703941
+    "value": 1704023
    }
   },
   {
-   "t": 2.1,
+   "t": 2.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -110,25 +119,25 @@
    }
   },
   {
-   "t": 2.7,
+   "t": 2.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 331358211
+    "value": 310386691
    }
   },
   {
-   "t": 2.7,
+   "t": 2.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats",
-    "value": 2293765
+    "value": 2293847
    }
   },
   {
-   "t": 2.7,
+   "t": 2.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -137,30 +146,44 @@
    }
   },
   {
-   "t": 3.2,
+   "t": 3.1,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Down"
+   }
+  },
+  {
+   "t": 3.12,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Up"
+   }
+  },
+  {
+   "t": 3.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 338698244
+    "value": 375398403
    }
   },
   {
-   "t": 3.2,
+   "t": 3.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats",
-    "value": 2883589
+    "value": 69926999
    }
   },
   {
-   "t": 3.2,
+   "t": 3.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats_hi",
-    "value": 19660800
+    "value": 19595264
    }
   },
   {
@@ -169,7 +192,7 @@
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_state",
-    "value": 402661381
+    "value": 440475651
    }
   },
   {
@@ -178,7 +201,7 @@
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats",
-    "value": 3473413
+    "value": 104005719
    }
   },
   {
@@ -187,7 +210,129 @@
    "payload": {
     "entityType": "PlayerSelf",
     "name": "tetris_lobby_seats_hi",
-    "value": 20250624
+    "value": 20119552
+   }
+  },
+  {
+   "t": 4.3,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 472915972
+   }
+  },
+  {
+   "t": 4.3,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 104595543
+   }
+  },
+  {
+   "t": 4.3,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 20709376
+   }
+  },
+  {
+   "t": 5.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 597696517
+   }
+  },
+  {
+   "t": 5.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 4522071
+   }
+  },
+  {
+   "t": 5.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 21299200
+   }
+  },
+  {
+   "t": 5.7,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Down"
+   }
+  },
+  {
+   "t": 5.7,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Up"
+   }
+  },
+  {
+   "t": 6.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 603987974
+   }
+  },
+  {
+   "t": 6.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 5111895
+   }
+  },
+  {
+   "t": 6.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 21889024
+   }
+  },
+  {
+   "t": 7.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 671096839
+   }
+  },
+  {
+   "t": 7.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 5701719
+   }
+  },
+  {
+   "t": 7.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 22478848
    }
   }
  ],
@@ -206,64 +351,89 @@
    "equals": true
   },
   {
-   "at": 1.3,
-   "kind": "control",
-   "name": "mpVoteMineT1",
-   "field": "text",
-   "equals": "你的选择"
-  },
-  {
    "at": 2,
-   "kind": "control",
-   "name": "mpSeatChipT1",
-   "field": "text",
-   "equals": "P12"
-  },
-  {
-   "at": 2.5,
    "kind": "control",
    "name": "mpSeatChipT1",
    "field": "text",
    "equals": "P5·"
   },
   {
-   "at": 3.1,
+   "at": 2.75,
+   "kind": "control",
+   "name": "mpSeatChipT1",
+   "field": "text",
+   "equals": "P57"
+  },
+  {
+   "at": 3.25,
    "kind": "control",
    "name": "mpReadyBadgeT1",
    "field": "text",
-   "equals": "未准备"
+   "equals": "我准备好了"
   },
   {
    "at": 3.6,
+   "kind": "control",
+   "name": "mpReadyRoleA1",
+   "field": "text",
+   "equals": "★ 7号 · 旋转手 ×"
+  },
+  {
+   "at": 3.85,
+   "kind": "control",
+   "name": "mpReadyBadgeT1",
+   "field": "text",
+   "equals": "取消准备"
+  },
+  {
+   "at": 3.95,
+   "kind": "control",
+   "name": "mpReadyRoleB1",
+   "field": "text",
+   "equals": "▲ 5号 · 行动手 √"
+  },
+  {
+   "at": 4.7,
    "kind": "control",
    "name": "mpCountDigit",
    "field": "text",
    "equals": "3"
   },
   {
-   "at": 4.4,
+   "at": 5.6,
    "kind": "log",
    "source": "client",
-   "contains": "lobby close play"
+   "contains": "lobby close mp"
   },
   {
-   "at": 4.4,
+   "at": 5.8,
    "kind": "log",
    "source": "client",
-   "contains": "lobby -> play mode=coop"
+   "contains": "mp gate role=1"
   },
   {
-   "at": 4.5,
+   "at": 6,
    "kind": "log",
    "source": "client",
-   "contains": "guide keys coop"
+   "contains": "mp prepare boards"
   },
   {
-   "at": 4.5,
+   "at": 6.3,
    "kind": "log",
    "source": "client",
-   "contains": "dual seat mode=coop"
+   "contains": "mp gate ready=true"
+  },
+  {
+   "at": 6.8,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp host start"
+  },
+  {
+   "at": 8,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp settle result=0"
   }
- ],
- "note": "模拟器没有服务端图，用 serverSet 注入 3 个 int（位打包与 core_seatwire 一致）；PLAY 后接的是本地占位对局（真联机在 T11/T3）。"
+ ]
 }

@@ -32,7 +32,9 @@ local M = {}
 M.VERSION = 'v1.0-scr-lobby'
 
 -- 动作 kind（与 graph.ts 的 KIND_* 逐值相同；测试断言这份表，防单边改）
-M.KIND = { VOTE = 1, CLAIM = 2, READY = 3, FORCE = 5, ACK = 9 }
+-- v1.1：READY 改成**逐人**（服务端按发送者身份定位槽位，arg 只是兼容/兜底）；
+-- 新增 PLAY_READY=4（对局屏准备闸）、AGAIN=6 / BACK=7（结算回大厅，设计 §14.5）。
+M.KIND = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7, ACK = 9 }
 
 -- hitId 反解（T10c）。**运行时优先用注入的 view.parseId**（唯一真源在 view_lobby.M.parseId），
 -- 这里的副本只服务「没注入 view 的 headless 控制器测试」；L0 用全词表对拍两份实现，漂移即报红。
@@ -82,6 +84,9 @@ M.new = function(spec)
   local myVote = nil
   local canvas = spec.canvas or { W = 1600, H = 900 }
   local device = spec.device or 'pc'
+  -- v1.1：本机服务端只开 1 对（2 人）正式对局，其余玩家进观战席。
+  -- 客户端算 activePairs 必须与 graph.ts 的 maxPairs 同值，否则 SEAT 屏会放开服务端不接受的槽。
+  local maxPairs = tonumber(spec.maxPairs) or 1
 
   local function readVars()
     if not read then return nil end
@@ -144,7 +149,7 @@ M.new = function(spec)
     -- 空盘按 4 对"，2 人局会显示「0/4 对已准备」并放开 8 个槽（服务端只收 1..2 ⇒ 点 3 号槽静默无效）。
     local players = tonumber(frame.players) or 0
     local active = math.floor(players / 2)
-    if active < 1 then active = 1 elseif active > 4 then active = 4 end
+    if active < 1 then active = 1 elseif active > maxPairs then active = maxPairs end
     return V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
       activePairs = active })
   end
@@ -220,6 +225,15 @@ M.new = function(spec)
     if S.stage() ~= (SW.STAGE and SW.STAGE.VOTE or 1) then return false end
     arg = tonumber(arg) or 0
     if arg ~= 0 and arg ~= 1 then return false end
+    -- v1.1（P6）：少于 4 人凑不出两队，对抗卡在视图里是禁用态；这里再拦一层，
+    -- 保证「灰掉的项点了也不发信号」（视觉禁用与行为禁用同一条口径）。
+    if arg == 1 then
+      local m = S.model()
+      if m and m.pvpEnabled == false then
+        log('lobby vote pvp disabled players<4')
+        return false
+      end
+    end
     myVote = arg
     sel = arg + 1
     return emit(M.KIND.VOTE, arg, 'vote=' .. arg)
@@ -238,6 +252,8 @@ M.new = function(spec)
     return emit(M.KIND.CLAIM, slot, 'claim=' .. slot)
   end
 
+  -- v1.1：准备是**逐人**语义（服务端按发送者身份置自己那一槽）；arg 仍带本对号，
+  -- 只用于兜底与日志可读性。第一次按=准备，再按=取消。
   function S.ready(pair)
     if S.stage() ~= (SW.STAGE and SW.STAGE.READY or 3) then return false end
     pair = math.floor(tonumber(pair) or 0)
@@ -249,6 +265,24 @@ M.new = function(spec)
     end
     sel = pair
     return emit(M.KIND.READY, pair, 'ready=' .. pair)
+  end
+
+  -- 对局屏准备闸（stage=PLAY）：每人一次，服务端收齐才 RUN。
+  function S.playReady()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.PLAY or 5) then return false end
+    local m = S.model()
+    local slot = (m and m.me and m.me.spectator == 0) and (m.me.pair * 2 + m.me.role + 1) or 0
+    return emit(M.KIND.PLAY_READY, slot, 'playready=' .. tostring(slot))
+  end
+
+  function S.again()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
+    return emit(M.KIND.AGAIN, 0, 'again')
+  end
+
+  function S.back()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
+    return emit(M.KIND.BACK, 0, 'back')
   end
 
   -- ===== 点击分发（T10c）：热区的唯一入口 =====
@@ -396,6 +430,10 @@ M.new = function(spec)
       if action == 'mode1' then return S.ready(1) end
       if action == 'mode2' then return S.ready(2) end
       if action == 'mode3' then return S.force() end
+    elseif st == ST.PLAY then
+      if action == 'confirm' then return S.playReady() end
+    elseif st == ST.SETTLE then
+      if action == 'confirm' or action == 'mode1' then return S.again() end
     end
 
     if action == 'back' then

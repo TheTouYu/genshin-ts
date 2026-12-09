@@ -53,7 +53,7 @@ local function lastSent()
 end
 
 local C = SCR.new {
-  seatwire = SEAT, view = VIEW,
+  seatwire = SEAT, view = VIEW, maxPairs = 4,   -- 这份用例覆盖 8 人/4 对的全量边界
   read = function() return state.sint, state.lo, state.hi end,
   send = send,
   now = function() return nowT end,
@@ -166,7 +166,7 @@ ok(lastSent().kind == SCR.KIND.READY and lastSent().arg == 1, '⑥ 准备编码 
 ----------------------------------------------------------------------------
 sent = {}
 C.live = true
-setFrame(1, 9, { left = 15 })
+setFrame(1, 9, { left = 15, players = 4 })   -- v1.1：<4 人对抗卡禁用，投对抗要 4 人帧
 C.tick()
 ok(C.onAction('left') == true and C.selection() == 1, '⑦ ← 选合作卡')
 ok(C.onAction('right') == true and C.selection() == 2, '⑦ → 选对抗卡')
@@ -217,7 +217,12 @@ ok(SCR.parseId('nope') == nil and SCR.parseId('seat.x') == nil and SCR.parseId('
 
 -- ⑨-3 点击 → 投票
 C.live = true
-setFrame(1, 20, { left = 15 })
+setFrame(1, 19, { left = 15, players = 2 })
+C.tick()
+sent = {}
+ok(C.activate('vote.pvp') == false and #sent == 0,
+  '⑨-3b P6：2 人局点对抗卡，客户端直接拒（不发信号；视图同一条 pvpEnabled 口径）')
+setFrame(1, 20, { left = 15, players = 4 })
 C.tick()
 sent = {}
 ok(C.activate('vote.coop') == true, '⑨-3 点合作卡 → 发 VOTE')
@@ -239,7 +244,7 @@ local state2 = { sint = 0, lo = 0, hi = 0 }
 local sent2 = {}
 local function mkC(pick)
   return SCR.new {
-    seatwire = SEAT, view = VIEW,
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
     read = function() return state2.sint, state2.lo, state2.hi end,
     send = function(k, a) sent2[#sent2 + 1] = { kind = k, arg = a } return true end,
     now = function() return nowT end,
@@ -277,7 +282,7 @@ ok(#sent == 0, '⑨-10 零信号', #sent)
 ok(C.activate('ready.1') == true, '⑨-10 点自己那一对可以')
 
 -- ⑨-11 三态：悬停/按下只改状态，描述跟着变（press 下沉、hover 更亮）
-setFrame(1, 23, { left = 15 })
+setFrame(1, 23, { left = 15, players = 4 })   -- 4 人帧：对抗卡才是可交互项（P6 禁用态不响应三态）
 C.tick()
 local function cardOf(nodes)
   for i = 1, #nodes do if nodes[i].key == 'mpVoteCard2B' then return nodes[i] end end
@@ -315,7 +320,7 @@ C.tick()
 ok(C.focusId() == 'ready.1', '⑨-14 准备屏 ⇒ 自己那一对', C.focusId())
 
 -- ⑨-15 回调闭环：hit 节点上的 CursorClick 真的走完整条链到发信号
-setFrame(1, 27, { left = 15 })
+setFrame(1, 27, { left = 15, players = 4 })
 C.tick()
 local nv = C.nodes()
 local click

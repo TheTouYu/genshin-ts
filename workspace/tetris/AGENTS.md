@@ -11,8 +11,8 @@
 | git | 主仓库 `<hostRoot>` 的子目录（分支 master），**不是独立仓库** |
 | 地图 | `1073741834`「方块大战」，uid `110170759` |
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
-| 规模 | `lua/main.lua` 7442 行 / 400KB；`lua/tetris/` **48 模块**；`tests-lua/` **46 个用例文件**（2026-12-07 第六波计：新增 view_fx / view_pair / core_seatwire / view_lobby / core_fx_run / scr_lobby） |
-| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.73**，**真机地图已于 2026-12-09 11:17 部署 v6.73**，见 HANDOFF §1.12）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
+| 规模 | `lua/main.lua` **7804 行**；`lua/tetris/` **51 模块**；`tests-lua/` **48 个用例文件**（2026-12-09 T14：新增 core_mp / scr_mp / view_mpplay / mp_flow_sim_test / view_mpplay_test） |
+| 版本 | 语义版本 = `lua/main.lua` 的 `BUILD_TAG`（唯一真源，**仓库当前 v6.74**；真机地图仍是 v6.73（2026-12-09 11:17），v6.74 **待部署**，见 HANDOFF §1.14）；日期+sha 由 `qxqy/buildtag.mjs` 构建期注入 |
 | 设计真源 | `docs/multiplayer-rules-v1.md`（当前 v8，多人玩法 + 开局流程 + 回主页落点） |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
@@ -95,6 +95,14 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 ## 7. 当前进度快照（2026-12-08）
 
 - 现网：单机 + 双屏本地版，真机通过；**多人靠同屏双盘，不是真联机**。
+- **2026-12-09 T14（用户令「这个会话完成多人联机」）代码已就绪、待部署**：大厅语义 v1.1（逐人就绪 /
+  SEAT 超时自动补齐 / PLAY=对局屏准备闸 / RUN+SETTLE / <4 人强制合作）+ 真联机对局
+  （`core_mp` 线协议 + `scr_mp` 主机权威/镜像跟随 + `view_mpplay` 准备闸视图）。
+  **v1 范围 = 2 人 1 对合作**（行动手=主机、旋转手=镜像）；第 3 人起观战。
+  服务端图 v1.1 **880 节点 / 21 图变量**（verify-graph 31/31），新信号 `tetris_mp_msg`(10 int)。
+  证据：L0 **48/48**（新增 `mp_flow_sim_test` 46 断言：v1 语义复现 P1/P3、v1.1 跑通全流程）、
+  L1 96/98/99 三用例、L2 lobby4 五图 + mpplay 三图；**真机 L3 未跑，真实地图写入待用户授权**
+  （命令见 HANDOFF §1.14.6）。
 - 设计：多人玩法 v7 已定（两屏 / 同盘多块 / 双人分工 / 技能 / 垃圾行 / 开局四步）；2–8 人 × 合作/对抗版面矩阵已出图。
 - 原型：`.scratch/mp-proto/duo.lua` 规则原型（44 断言全过）；`.scratch/mp-proto/render/` 出图脚本族。
 - **多人 UI/接线层（纯模块 + L0 断言 + 出图；大厅屏已于 T10 接进 main.lua）**：
@@ -102,25 +110,27 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
   - `view_pair.lua` 对单元/名字牌/观战/方块标签（**84 断言**；被托住不画常驻圈；标签=仅文字、放方块上方 `pieceTagAbove`，文案 `config.COPY.mp.pair`）
   - `view_settle.lua` 的 `S.settleMP`（**93 断言**，含 ⑤ 操作带「再来一局/回主页」）
   - `core_seatwire.lua` 服务端数据契约（35 断言）+ `docs/multiplayer-server-data.md`
-  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**131 断言**，含投票屏几何/对比度回归 + T10c 热区/三态/选中描边；
-    文案 `config.COPY.lobby` **45 键**）+ `scr_lobby.lua` 客户端控制器（**70 断言**，含点击分发/随机分配/三态）
-- **服务端大厅图 v1**：`examples/tetris-lobby/`（**448 节点 / 17 图变量**（2026-12-09 投票窗口改造后）/ 1Hz / 4 写玩家变量 / 定向推信号）。
-  **2026-12-07 用户批准后已落地真实地图**：2 条信号 + 4 个玩家 int 变量 + `_GSTS_lobby`（挂关卡实体 1094713345）
-  + 注入；**2026-12-09 重新注入后回读 _GSTS_lobby 448 节点**（voters 改造）。状态/证据/剩余真机项：`docs/multiplayer-server-graph.md` §6.1、§9。
+  - `view_lobby.lua` 大厅四屏 VOTE/SEAT/READY/COUNT（**180 断言**，含 P5 高亮描边回归/逐人就绪/禁用态/几何对比度；
+    文案 `config.COPY.lobby` **58 键**）+ `scr_lobby.lua` 客户端控制器（**71 断言**，含点击分发/随机分配/三态/逐人准备）
+  - `view_mpplay.lua` 对局屏准备闸（**63 断言**）+ `core_mp.lua` 联机线协议 + `scr_mp.lua` 主机/镜像控制器（L1 96/98/99）
+- **服务端大厅图 v1.1**：`examples/tetris-lobby/`（**880 节点 / 21 图变量** / 1Hz / 4 写玩家变量 / 定向推信号 + 联机中继信号）。
+  真实地图当前是 v1（448 节点）；**v1.1 只在沙箱副本上注入+回读（880 节点）**，真实地图写入待授权
+  （要同时注册新信号 `tetris_mp_msg`）。状态/证据：`docs/multiplayer-server-graph.md` §6.1、§9、§11。
   ⚠ 编辑器会忽略磁盘写入：进编辑器先重新加载地图，否则保存会覆盖 CLI 改动。
 - 沙箱地图副本法：拷真实 `.gil` 到 `.scratch/lobby-graph/`，`GSTS_BEYOND_LOCAL_ROOT=<沙箱根>` 让 CLI 读副本注册表
   ⇒ 新信号/新变量/新图可在不写真实存档前提下编译+注入+回读；`examples/tetris-lobby/tools/sandbox-init.mjs` 可重建。
 - 出图基建：`.scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua` —— 出图脚本拼**真模块**。
-- 验证：`node qxqy/run-l0.mjs` → **46/46 PASS**（7.0s）；`verify-graph` 27/27；**L1 全量 96/96（846.8s，2026-12-08 T10c 后实测）**。
+- 验证：`node qxqy/run-l0.mjs` → **48/48 PASS**（3.4s，2026-12-09 T14）；`verify-graph` **31/31**；
+  **L1 全量 96/96（846.8s，2026-12-08 T10c 后实测）**；新增 L1 96（v1.1 大厅全流程 15 断言）/ 98（主机局 4）/ 99（镜像局 3）已过。
   ⚠ **但 L0/L1/L2 全都只覆盖「单客户端 + 单帧」**：2026-12-09 真机双人实测证明这条链证明不了「流程能跑」——
   流程类（大厅/开局/结算）交付必须再加 **多客户端流程仿真器**的全流程断言（见 HANDOFF §1.13）。
   L1 的点击语义：**不是一条 click**，而是 pointer 的 move+down+up 且三下必须落在同一个控件（up 落偏或位移 >5px 判拖拽就不出 CursorClick）；
   坐标左下原点、y 向上。热区必须 `tpl='hit'`（cursor 类）——image 类控件收不到 cursor 事件。详见 `tests/97-lobby-click.json` 与 .scratch/t10c/l1/pointer-probe.md。
-- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` §1.10（2026-12-08 **T10c 大厅交互层**落地）、§2（状态 JSON）、§4.3（**T10c 真机 L3** → T13 20s 投票窗口 → T11 对局屏）。
+- **交接点**：`docs/HANDOFF-multiplayer-20261205.md` **§1.14（2026-12-09 T14：多客户端仿真器 + 大厅 v1.1 + 真联机对局，待部署授权）**、§2（状态 JSON）、§1.14.6（部署命令）。
 - **已接（T10/T10c）**：大厅屏 `scr_lobby.lua` + `main.lua` 接线（≥2 人自动开屏、PLAY 切占位对局）＋ **T10c 交互层**
   （热区/三态/选中态/随机分配；view_lobby 131 断言、scr_lobby 70 断言、L1 `96-lobby-vote-to-play` 11/11 + `97-lobby-click` 10/10）。
   大厅交互的落地口径与**有意未做项**（观战席无热区、认领后不能改槽）见设计文档 §14.7。
-- 未接：对局屏 T11（`view_fx`/`core_fx_run`/`view_pair`）、真联机对局（T3）。
+- 对局屏 T11 仍未整体接（`view_fx`/`core_fx_run`/`view_pair` 作为表现层未挂进 v1.1 对局）；真联机对局已接（v1 范围 2 人 1 对）。
 - **真机验证（2026-12-09）**：T10b 通过（大厅双人局自动弹出、变量通道可用，见 HANDOFF §1.9）；
   **T10c 交互层真机「不合格」**——客户端点击链路是通的（`lobby hover/press/act/send` 全有日志），但
   **SEAT 两次 30s 超时导致流程走不完**、READY 判据按「对」不按「人」、PLAY 仍是本地占位对局。

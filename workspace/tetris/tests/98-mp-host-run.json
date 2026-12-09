@@ -1,0 +1,256 @@
+{
+ "format": "qxqy-autotest",
+ "version": 1,
+ "name": "98-mp-host-run.json",
+ "dt": 0.016666666666666666,
+ "canvasId": "mobile-16-9",
+ "events": [
+  {
+   "t": 0.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_seat",
+    "value": 5
+   }
+  },
+  {
+   "t": 0.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_me",
+    "value": 5
+   }
+  },
+  {
+   "t": 0.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 79699969
+   }
+  },
+  {
+   "t": 0.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 589824
+   }
+  },
+  {
+   "t": 0.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 17367040
+   }
+  },
+  {
+   "t": 1,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 159391746
+   }
+  },
+  {
+   "t": 1,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 1179735
+   }
+  },
+  {
+   "t": 1,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 17956864
+   }
+  },
+  {
+   "t": 1.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 243343363
+   }
+  },
+  {
+   "t": 1.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 102432855
+   }
+  },
+  {
+   "t": 1.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 18546688
+   }
+  },
+  {
+   "t": 2.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 271589380
+   }
+  },
+  {
+   "t": 2.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 103022679
+   }
+  },
+  {
+   "t": 2.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 19136512
+   }
+  },
+  {
+   "t": 2.8,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 396369925
+   }
+  },
+  {
+   "t": 2.8,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 2949207
+   }
+  },
+  {
+   "t": 2.8,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 19726336
+   }
+  },
+  {
+   "t": 3.2,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Down"
+   }
+  },
+  {
+   "t": 3.22,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey1Up"
+   }
+  },
+  {
+   "t": 3.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 402661382
+   }
+  },
+  {
+   "t": 3.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 3539031
+   }
+  },
+  {
+   "t": 3.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 20316160
+   }
+  },
+  {
+   "t": 8.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 469770247
+   }
+  },
+  {
+   "t": 8.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 4128855
+   }
+  },
+  {
+   "t": 8.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 20905984
+   }
+  }
+ ],
+ "asserts": [
+  {
+   "at": 3.2,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp gate role=1"
+  },
+  {
+   "at": 3.7,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp gate ready=true"
+  },
+  {
+   "at": 4.2,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp host start"
+  },
+  {
+   "at": 8.6,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp settle result=0"
+  }
+ ]
+}

@@ -230,3 +230,26 @@ end
 | O3 | 房主判定（谁能强制开始） | 未定 | 用户裁决；建议 = 房间内最早进场的玩家 |
 | O4 | 座位"随机分配"的随机源 | 未定 | 服务端 RNG（要能复现，务必进日志） |
 | O5 | 8 人同拍推 4 个变量的实际延迟 | 未测 | 真机取 `.gia` 帧值 |
+
+
+---
+
+## 10 v1.1 增量（2026-12-09 T14，真机打回后的返工版）
+
+> 真源仍是 `core_seatwire.M.BITS`；本节只写**与上面 v1 口径不同**的地方。
+
+1. **逐人就绪位**：SEAT word 的空闲高位 `[25,29)` = 逐槽就绪（seatLo 管槽 1..4、seatHi 管槽 5..8）。
+   SINT 的 `readyMask` 保留为**对级汇总**（一对两人都确认才置位）。READY 阶段由服务端按人置位，
+   PLAY 阶段同样的 4 位复用为「我准备好了」。⇒ 不新增第 4 个 int，版本栅栏天然覆盖。
+2. **阶段扩到 7 段**：PLAY(5) 改为**对局屏准备闸**（120→60s，注意 SINT 的 secondsLeft 只有 6 位
+   0..63，120 会越界导致客户端整体读变量失败）；RUN(6) 正式开打；SETTLE(7) 结算，
+   AGAIN(6)/BACK(7) 动作都回 VOTE。
+3. **少于 4 人强制合作**：服务端裁决前查 activePairs<2 ⇒ mode=0（日志 `lobby-force-coop`）；
+   客户端对 <4 人的对抗卡做禁用视觉且不发信号（P6 同一条口径）。
+4. **新信号 `tetris_mp_msg`（10 个 int，引擎上限）**：客户端 → 服务端 → 其余玩家，服务端只转发
+   （kind=20 = 本局结束 → SETTLE）。载荷语义由客户端协议层 `lua/tetris/core_mp.lua` 定义：
+   `from, seq, kind, a..g`；大厅服务端图不解析游戏数据。
+5. **身份链修正**：客户端自报的 seat 改为从 **tetris_lobby_me**（大厅图每拍写）读，
+   不再依赖结算图每 10s 才补盖的 tetris_seat。这是真机 `lobby-action-nobody` 的根因。
+   注：`monitorSignal.signalSourceEntity` 在当前编译链未物化出参 pin（2026-12-09 实测
+   ir_to_gia 报 ordinary data edge pin missing），要用它需先做一次编辑器差分确认 pin 布局。

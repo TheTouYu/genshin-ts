@@ -18,6 +18,18 @@ export const Signal = {
     ['version', 'int'],
     ['stage', 'int']
   ]),
+  tetris_mp_msg: defineSignal('tetris_mp_msg', [
+    ['from', 'int'],
+    ['seq', 'int'],
+    ['kind', 'int'],
+    ['a', 'int'],
+    ['b', 'int'],
+    ['c', 'int'],
+    ['d', 'int'],
+    ['e', 'int'],
+    ['f', 'int'],
+    ['g', 'int']
+  ]),
   tetris_seat: defineSignal('tetris_seat', [['seat', 'int']]),
   tetris_settle: defineSignal('tetris_settle', [['seat', 'int']])
 } as const

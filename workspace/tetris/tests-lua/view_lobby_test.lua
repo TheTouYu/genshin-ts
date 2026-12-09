@@ -3,7 +3,10 @@
  跑法：cd E:/h/genshin-ts/workspace/tetris && node qxqy/run-l0.mjs lobby
  判据：输出全 PASS、退出码 0。
 
- 这份测试钉住 task-A 卡的七条验收判据：
+ 这份测试钉住大厅的验收判据（task-A 七条 + T14 五项）：
+   ⑪ 逐人就绪（P3 界面面）/ ⑫ 禁用态与可操作性视觉（P6）/ ⑬ 规则结果说明（P2）/
+   ⑭ P5 回归（mock 平台两阶段 apply：后创建的条件高亮件不得盖住槽文字）
+   以下为 task-A 七条的原文：
    ① 四阶段屏（VOTE/SEAT/READY/COUNT）**结构**可辨（key 前缀签名两两不同），
       PLAY / stage=0 返回空表；四屏共用同一张奶油卡 + 标题（同一份卡节点，不是四份手抄布局）
    ② 与世界设计 v7 §14 对齐：投票两张模式卡 + 票数 + 20s 倒计时；座位 4 对 × 2 槽 +
@@ -95,10 +98,11 @@ local function mkFrame(t)
     stage = stage, mode = t.mode or 0, coopVotes = t.coop or 0, pvpVotes = t.pvp or 0,
     players = t.players or 0, readyMask = t.ready or 0, secondsLeft = t.left or 0, version = ver,
   }
+  local rs = t.readySlots or 0                       -- v1.1 逐人就绪位（bit i-1 = 槽 i）
   local lo = SEAT.packSeat { slot0 = slots[1] or 0, slot1 = slots[2] or 0, slot2 = slots[3] or 0,
-    slot3 = slots[4] or 0, stage = stage, version = ver, half = 0 }
+    slot3 = slots[4] or 0, stage = stage, version = ver, half = 0, ready = rs & 0xF }
   local hi = SEAT.packSeat { slot0 = slots[5] or 0, slot1 = slots[6] or 0, slot2 = slots[7] or 0,
-    slot3 = slots[8] or 0, stage = stage, version = ver, half = 1 }
+    slot3 = slots[8] or 0, stage = stage, version = ver, half = 1, ready = (rs >> 4) & 0xF }
   return SEAT.decode(sint, lo, hi)
 end
 
@@ -136,8 +140,10 @@ local stOK = M and true or true
 local sameStage = LOBBY.STAGE.NONE == SEAT.STAGE.VOTE - 1
   and LOBBY.STAGE.VOTE == SEAT.STAGE.VOTE and LOBBY.STAGE.SEAT == SEAT.STAGE.SEAT
   and LOBBY.STAGE.READY == SEAT.STAGE.READY and LOBBY.STAGE.COUNT == SEAT.STAGE.COUNT
-  and LOBBY.STAGE.PLAY == SEAT.STAGE.PLAY
-ok(sameStage, '①-1 M.STAGE 逐值等于 core_seatwire.M.STAGE（阶段号单源；本模块不能 require 只能对拍）')
+  and LOBBY.STAGE.PLAY == SEAT.STAGE.PLAY and LOBBY.STAGE.RUN == SEAT.STAGE.RUN
+  and LOBBY.STAGE.SETTLE == SEAT.STAGE.SETTLE
+  and LOBBY.MIN_PVP_PLAYERS == SEAT.MIN_PVP_PLAYERS
+ok(sameStage, '①-1 M.STAGE 7 段逐值 + MIN_PVP_PLAYERS 等于 core_seatwire（单源对拍；本模块不能 require）')
 ok(mVote.stage == 1 and mVote.stageName == 'VOTE' and mSeat.stageName == 'SEAT'
   and mReady.stageName == 'READY' and mCount.stageName == 'COUNT',
   '①-2 model.stage / stageName 四阶段正确', tostring(mVote.stageName))
@@ -420,10 +426,13 @@ ok(ov(V.get(nodesVote, 'mpVoteTimeB'), V.get(nodesVote, 'mpVoteCard1B')) == 0,
   '③-10d 投票屏：倒计时胶囊与两张模式卡零重叠')
 ok(ov(V.get(nodesCount, 'mpCountRingTrack'), V.get(nodesCount, 'mpCountSub')) == 0,
   '③-10e 倒计时屏：环形进度与副标零重叠')
--- ③-11 自己那一槽才有高亮框（别人没有）
-ok(#byPrefix(nodesSeat, 'mpSeatOwn') == 3 and V.get(nodesSeat, 'mpSeatOwn2') == nil,
-  '③-11 自己那一槽多一圈对色高亮框（合作座位屏只 1 个位置有；别人的槽没有）',
-  #byPrefix(nodesSeat, 'mpSeatOwn'))
+-- ③-11 自己那一槽才有高亮框（别人没有）；v1.1 起是 4 条描边条、不是实心胶囊（P5 修复）
+ok(#byPrefix(nodesSeat, 'mpSeatOwnRim') == 4
+  and V.get(nodesSeat, 'mpSeatOwnRim2aT') ~= nil and V.get(nodesSeat, 'mpSeatOwnRim2aB') ~= nil
+  and V.get(nodesSeat, 'mpSeatOwnRim1aT') == nil
+  and V.get(nodesSeat, 'mpSeatOwn2aB') == nil,
+  '③-11 自己那一槽有 4 条对色描边条（不是实心胶囊）；别人的对没有',
+  #byPrefix(nodesSeat, 'mpSeatOwnRim'))
 
 ----------------------------------------------------------------------------
 -- ④ 文案单一来源：config.COPY.lobby 45 条契约 + deepCopy 改文案后逐字跟着变
@@ -437,7 +446,7 @@ for _, path in pairs(keyLeaves) do
   if LOBBY.resolve(CFG.COPY, path) == nil then missingCfg[#missingCfg + 1] = path end
 end
 for _ in pairs(textLeaves) do nTexts = nTexts + 1 end
-ok(nKeys == 45 and nTexts == 45, '④-1 M.COPY_KEY 共 45 条点路径，M.TEXT 也正好 45 条（一一对应）',
+ok(nKeys == 58 and nTexts == 58, '④-1 M.COPY_KEY 共 58 条点路径，M.TEXT 也正好 58 条（一一对应）',
   nKeys .. '/' .. nTexts)
 ok(#missingDefault == 0, '④-2 M.COPY_KEY 的每条点路径在 M.TEXT 里都有缺省（契约不漂）',
   table.concat(missingDefault, ','))
@@ -480,8 +489,8 @@ ok(textOf(n2seat, 'mpSeatS1aT') == 'R1' and textOf(n2seat, 'mpSeatStat1') == '�
 ok(textOf(n2ready, 'mpReadyBadgeT1') == 'OK|cfg' and textOf(n2ready, 'mpReadyBadgeT4') == 'NO|cfg',
   '④-8 就绪徽章文案来自 config（ready.yes / ready.no）',
   tostring(textOf(n2ready, 'mpReadyBadgeT1')) .. '/' .. tostring(textOf(n2ready, 'mpReadyBadgeT4')))
-ok(textOf(n2count, 'mpCountSum') == 'COOP 4 8',
-  '④-9 倒计时摘要来自 config（count.summaryCoop，含 %d 占位）', textOf(n2count, 'mpCountSum'))
+ok(textOf(n2count, 'mpCountSum') == 'COOP 4 8 · 多数决 · 合作',
+  '④-9 倒计时摘要来自 config（count.summaryCoop 含 %d 占位 + 规则说明）', textOf(n2count, 'mpCountSum'))
 
 -- ④-10 契约反向证明：把 copy 整段换成 ASCII（保留 %d/%s）⇒ 输出里一个汉字都不剩
 local ASCII = deepCopy(LOBBY.TEXT)
@@ -577,8 +586,8 @@ ok(mPvp4.pairs[3].team == 1 and mPvp4.pairs[4].team == 1,
   '⑥-10 缺省队伍按 active 平摊：前 ceil(active/2) 对蓝、其余红（4 人=1 蓝 1 红）',
   tostring(mPvp4.pairs[1].team) .. tostring(mPvp4.pairs[2].team) .. tostring(mPvp4.pairs[3].team))
 -- ⑤-6 观战不改变版面结构数量（只换文案，不换布局）
-ok(#nSpecSeat == #nodesSeat - #byPrefix(nodesSeat, 'mpSeatOwn'),
-  '⑤-6 观战屏只少了「自己那一槽」的高亮框节点（其余布局完全一致）',
+ok(#nSpecSeat == #nodesSeat - #byPrefix(nodesSeat, 'mpSeatOwnRim') - 1,
+  '⑤-6 观战屏只少了「自己那一槽」的描边件 + 键位帮助行（其余布局完全一致）',
   #nSpecSeat .. '/' .. #nodesSeat)
 
 ----------------------------------------------------------------------------
@@ -1028,6 +1037,365 @@ ok(textOf(SR.screen(SR.model(fSeat, oBase), { canvas = { 1600, 900 } }), 'mpSeat
   tostring(textOf(SR.screen(SR.model(fSeat, oBase), { canvas = { 1600, 900 } }), 'mpSeatRandT')))
 end
 t10cInteraction()
+
+----------------------------------------------------------------------------
+-- ⑪ 逐人就绪（T14 / P3 的界面面）：槽序奇数=旋转手、偶数=行动手，逐人 √/×
+--   数据源 = core_seatwire.decode().readySlots（v1.1 位布局，槽 1..8）；
+--   服务端把"两人都确认"汇总成 readyMask（对级），view 只读不解位域。
+local function t14Ready()
+  -- 4 对满员：对1 只有旋转手备 / 对2 两人都备（自己是 3 号=对2 旋转手）/ 对3 未备 / 对4 两人都备
+  local fR4 = mkFrame { stage = 3, slots = FULL, players = 8, ready = 10, readySlots = 0xCD,
+    left = 40, version = 30, coop = 5, pvp = 3 }
+  local m4 = S.model(fR4, { playerNo = 3, activePairs = 4 })
+  ok(m4.me.slot == 3 and m4.me.ready == true and m4.me.pair == 1 and m4.me.role == 0,
+    '⑪-1 me.slot/me.ready 来自 decode().readySlots（3 号=对 2 旋转手、已准备）',
+    tostring(m4.me.slot) .. '/' .. tostring(m4.me.ready))
+  ok(m4.readyPersons == 5 and m4.readyCount == 2,
+    '⑪-2 readyPersons 按人数（5 人）/ readyCount 按对（2 对）',
+    tostring(m4.readyPersons) .. '/' .. tostring(m4.readyCount))
+  local pairBad, pairDetail = 0, ''
+  for i = 1, 4 do
+    local want, got = fR4.pairs[i], m4.pairs[i]
+    if got.rotReady ~= want.rotReady or got.actReady ~= want.actReady
+      or got.bothReady ~= want.bothReady then
+      pairBad = pairBad + 1
+      if pairDetail == '' then pairDetail = i .. ':' .. tostring(got.rotReady) .. '~' .. tostring(want.rotReady) end
+    end
+  end
+  ok(pairBad == 0, '⑪-3 pairs[i].rotReady/actReady/bothReady 逐值等于 decode（逐人就绪位单源）', pairDetail)
+  ok(m4.pairs[1].rotReady == true and m4.pairs[1].actReady == false
+    and m4.pairs[1].bothReady == false and m4.pairs[2].bothReady == true
+    and m4.pairs[3].bothReady == false,
+    '⑪-4 逐人 vs 按对：对 1 只有旋转手备（bothReady=false）、对 2 两人都备')
+  local n4 = S.screen(m4, { canvas = { 1600, 900 } })
+  ok(textOf(n4, 'mpReadyRoleA1') == '★ 1号 · 旋转手 √'
+    and textOf(n4, 'mpReadyRoleB1') == '▲ 2号 · 行动手 ×',
+    '⑪-5 READY 左列=旋转手（√）/ 右列=行动手（×）逐人显示',
+    tostring(textOf(n4, 'mpReadyRoleA1')) .. ' / ' .. tostring(textOf(n4, 'mpReadyRoleB1')))
+  ok(textOf(n4, 'mpReadyBadgeT1') == CFG.COPY.lobby.ready.oneReady
+    and textOf(n4, 'mpReadyBadgeT3') == CFG.COPY.lobby.ready.no
+    and textOf(n4, 'mpReadyBadgeT4') == CFG.COPY.lobby.ready.yes,
+    '⑪-6 别人那一行徽章三态：一人已备 / 未准备 / 已准备',
+    tostring(textOf(n4, 'mpReadyBadgeT1')) .. ',' .. tostring(textOf(n4, 'mpReadyBadgeT3')))
+  ok(textOf(n4, 'mpReadyBadgeT2') == CFG.COPY.lobby.ready.selfCancel,
+    '⑪-7 自己那一行是「取消准备」（me.ready=true 的第一人称，P3）',
+    tostring(textOf(n4, 'mpReadyBadgeT2')))
+
+  -- 自己还没准备 ⇒ 「我准备好了」；逐人勾叉照常
+  local fR2 = mkFrame { stage = 3, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
+    readySlots = 0x2, ready = 0, left = 52, version = 31 }
+  local m2 = S.model(fR2, { playerNo = 1, activePairs = 1 })
+  local n2 = S.screen(m2, { canvas = { 1600, 900 } })
+  ok(m2.me.ready == false and m2.readyPersons == 1
+    and textOf(n2, 'mpReadyBadgeT1') == CFG.COPY.lobby.ready.selfReady
+    and textOf(n2, 'mpReadyRoleA1') == '★ 1号 · 旋转手 ×'
+    and textOf(n2, 'mpReadyRoleB1') == '▲ 2号 · 行动手 √',
+    '⑪-8 自己未准备 ⇒ 徽章「我准备好了」，逐人勾叉照常',
+    tostring(textOf(n2, 'mpReadyBadgeT1')))
+
+  -- 观战者不画可点徽章（P3），行与逐人勾叉照常
+  local mSpecR = S.model(fR4, { playerNo = 9, activePairs = 4, spectator = true })
+  local nSpecR = S.screen(mSpecR, { canvas = { 1600, 900 } })
+  ok(#byPrefix(nSpecR, 'mpReadyBadge') == 0 and #byPrefix(nSpecR, 'mpReadyRoleA') == 4
+    and #byPrefix(nSpecR, 'mpReadyRoleB') == 4 and mSpecR.me.slot == nil and mSpecR.me.ready == false,
+    '⑪-9 观战者 READY：不画可点徽章，但四行逐人勾叉照常',
+    #byPrefix(nSpecR, 'mpReadyBadge') .. '/' .. #byPrefix(nSpecR, 'mpReadyRoleA'))
+
+  -- 文案单一来源：改 config 即变（含 √/× 字形本身也走 COPY）
+  local cfg2 = deepCopy(CFG)
+  cfg2.COPY.lobby.ready.selfReady = 'SELF|cfg'
+  cfg2.COPY.lobby.ready.oneReady = 'ONE|cfg'
+  cfg2.COPY.lobby.ready.markOk = 'O'
+  cfg2.COPY.lobby.ready.markNo = 'X'
+  local S2r = LOBBY.new { config = cfg2, layers = LAY, kit = KITI, copy = cfg2.COPY }
+  local n2b = S2r.screen(S2r.model(fR2, { playerNo = 1, activePairs = 1 }), { canvas = { 1600, 900 } })
+  local n4b = S2r.screen(S2r.model(fR4, { playerNo = 3, activePairs = 4 }), { canvas = { 1600, 900 } })
+  ok(textOf(n2b, 'mpReadyBadgeT1') == 'SELF|cfg' and textOf(n4b, 'mpReadyBadgeT1') == 'ONE|cfg'
+    and textOf(n4b, 'mpReadyRoleA1') == '★ 1号 · 旋转手 O',
+    '⑪-10 逐人就绪文案全部走 config.COPY.lobby（selfReady/oneReady/markOk 改即变）',
+    tostring(textOf(n2b, 'mpReadyBadgeT1')))
+
+  -- 阶段扩到 7 段：RUN/SETTLE 不是大厅屏（screen 返回空表，模型仍报阶段名）
+  local mRun = S.model(mkFrame { stage = 6, slots = FULL, players = 8, version = 30 }, oBase)
+  local mSettle = S.model(mkFrame { stage = 7, slots = FULL, players = 8, version = 31 }, oBase)
+  ok(mRun.stageName == 'RUN' and #S.screen(mRun, { canvas = { 1600, 900 } }) == 0
+    and mSettle.stageName == 'SETTLE' and #S.screen(mSettle, { canvas = { 1600, 900 } }) == 0,
+    '⑪-11 stage 6/7（RUN/SETTLE）不画大厅屏（返回空表），阶段名仍可读')
+end
+t14Ready()
+
+----------------------------------------------------------------------------
+-- ⑫ 禁用态与可操作性视觉（T14 / P6）：灰掉 + 文字说明 + 不响应三态
+local function t14Disabled()
+  local function hitOf(nodes, id)
+    for i = 1, #nodes do
+      if nodes[i].tpl == 'hit' and nodes[i].hitId == id then return nodes[i] end
+    end
+  end
+  local function sat(c)
+    local _, r, g, b = chans(c)
+    return math.max(r, g, b) - math.min(r, g, b)
+  end
+
+  -- ① VOTE：players<4 ⇒ 对抗卡禁用（灰掉 + 「需 4 人」+ 不可点 + 不响应三态）
+  local fV2 = mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 }, players = 2,
+    coop = 1, pvp = 1, left = 12, version = 3 }
+  local mV2 = S.model(fV2, { playerNo = 1, activePairs = 1 })
+  local nV2 = S.screen(mV2, { canvas = { 1600, 900 } })
+  ok(mV2.pvpEnabled == false and S.model(fVote, oBase).pvpEnabled == true,
+    '⑫-1 pvpEnabled：players<4 ⇒ false；8 人 ⇒ true（模型暴露，P6）')
+  local desc2 = textOf(nV2, 'mpVoteDesc2') or ''
+  ok(desc2:find(CFG.COPY.lobby.vote.need4, 1, true) ~= nil,
+    '⑫-2 对抗卡描述追加「需 4 人」', desc2)
+  ok(hitOf(nV2, 'vote.pvp').hitEnabled == false and hitOf(nV2, 'vote.coop').hitEnabled == true,
+    '⑫-3 players<4 时对抗卡不可点、合作卡可点')
+  local card1, card2 = V.get(nV2, 'mpVoteCard1B').color, V.get(nV2, 'mpVoteCard2B').color
+  ok(sat(card1) >= sat(card2) + 12,
+    '⑫-4 禁用卡是灰底（饱和度明显低于合作卡）', sat(card1) .. '/' .. sat(card2))
+  local nV2h = S.screen(mV2, { canvas = { 1600, 900 }, hover = 'vote.pvp' })
+  local nV2p = S.screen(mV2, { canvas = { 1600, 900 }, press = 'vote.pvp' })
+  local nV2f = S.screen(mV2, { canvas = { 1600, 900 }, focus = 'vote.pvp' })
+  local changed = 0
+  for _, key in ipairs({ 'mpVoteCard2B', 'mpVoteAccent2', 'mpVoteName2', 'mpVoteDesc2',
+    'mpVoteCount2', 'mpVoteTrack2' }) do
+    local a, h, pr = V.get(nV2, key), V.get(nV2h, key), V.get(nV2p, key)
+    if a and h and ((a.color or a.fcolor) ~= (h.color or h.fcolor)) then changed = changed + 1 end
+    if a and pr and a.pos and pr.pos and a.pos[2] ~= pr.pos[2] then changed = changed + 1 end
+  end
+  ok(changed == 0, '⑫-5 禁用卡不响应 hover/press（颜色与位置都不动）', changed)
+  ok(#byPrefix(nV2f, 'mpHitRim') == 0, '⑫-6 禁用卡 focus 不画选中框')
+  local nV2c = S.screen(mV2, { canvas = { 1600, 900 }, hover = 'vote.coop' })
+  ok(V.get(nV2c, 'mpVoteCard1B').color ~= card1, '⑫-7 可点卡 hover 变色（对照组，证明检测口径有效）')
+
+  -- ② SEAT 合作 2 人局：第 2–4 对整行灰掉 + 槽内「本局不开放」+ 不可点
+  local fS2 = mkFrame { stage = 2, mode = 0, slots = { 1, 0, 0, 0, 0, 0, 0, 0 }, players = 2,
+    left = 22, version = 9 }
+  local mS2 = S.model(fS2, { playerNo = 1, activePairs = 1 })
+  local nS2 = S.screen(mS2, { canvas = { 1600, 900 } })
+  ok(countText(nS2, CFG.COPY.lobby.seat.closed) == 6,
+    '⑫-8 合作 2 人局：第 2–4 对共 6 个槽写「本局不开放」（P6）',
+    countText(nS2, CFG.COPY.lobby.seat.closed))
+  local row1, row2 = V.get(nS2, 'mpSeatRow1').color, V.get(nS2, 'mpSeatRow2').color
+  ok(row1 ~= row2 and LOBBY.lum(row2) < LOBBY.lum(row1) - 6,
+    '⑫-9 不开放的行整行灰掉（亮度明显低于本局行）',
+    string.format('%.1f/%.1f', LOBBY.lum(row1), LOBBY.lum(row2)))
+  ok(V.get(nS2, 'mpSeatChip2B').color ~= S.pairColor(2),
+    '⑫-10 不开放行的对标签也灰掉（不再用对色）')
+  local disabledSlots = 0
+  for slot = 3, 8 do if hitOf(nS2, 'seat.' .. slot).hitEnabled == false then disabledSlots = disabledSlots + 1 end end
+  ok(disabledSlots == 6, '⑫-11 不开放行的 6 个槽热区全部 hitEnabled=false', disabledSlots)
+  ok(hitOf(nS2, 'seat.2').hitEnabled == true, '⑫-12 本局内空槽可点（对照）')
+  local nS2h = S.screen(mS2, { canvas = { 1600, 900 }, hover = 'seat.8' })
+  ok(V.get(nS2h, 'mpSeatS4bB').color == V.get(nS2, 'mpSeatS4bB').color,
+    '⑫-13 禁用槽 hover 不变色')
+  local nS2f = S.screen(mS2, { canvas = { 1600, 900 }, focus = 'seat.8' })
+  ok(#byPrefix(nS2f, 'mpHitRim') == 0, '⑫-14 禁用槽 focus 不画选中框')
+  local nS2h2 = S.screen(mS2, { canvas = { 1600, 900 }, hover = 'seat.2' })
+  ok(V.get(nS2h2, 'mpSeatS1bB').color ~= V.get(nS2, 'mpSeatS1bB').color,
+    '⑫-15 本局空槽 hover 会变色（对照组）')
+  -- 已占 / 空 / 不开放 三档视觉可辨（P6：「已占=对色淡底+玩家号，空槽=灰底+空」）
+  local occC, empC = V.get(nS2, 'mpSeatS1aB').color, V.get(nS2, 'mpSeatS1bB').color
+  local closedC = V.get(nS2, 'mpSeatS2aB').color
+  ok(sat(occC) >= 35 and sat(empC) <= 10 and (sat(occC) - sat(empC)) >= 25,
+    '⑫-16 已占槽=对色淡底（高饱和）/ 空槽=灰底（近中性）',
+    sat(occC) .. '/' .. sat(empC))
+  ok(LOBBY.lum(closedC) < LOBBY.lum(empC) - 8,
+    '⑫-17 不开放槽比空槽更深（三档明度可比）',
+    string.format('%.1f<%.1f', LOBBY.lum(closedC), LOBBY.lum(empC)))
+
+  -- ③ 随机分配：无可分配空槽 ⇒ 灰掉 + 「无空槽」+ 不可点
+  local fFull = mkFrame { stage = 2, mode = 0, slots = FULL, players = 8, left = 20, version = 10 }
+  local mFull = S.model(fFull, { playerNo = 1, activePairs = 4 })
+  local nFull = S.screen(mFull, { canvas = { 1600, 900 } })
+  ok(mFull.emptySlots == 0 and textOf(nFull, 'mpSeatRandT') == CFG.COPY.lobby.seat.randomNone
+    and hitOf(nFull, 'seat.random').hitEnabled == false,
+    '⑫-18 无空槽 ⇒ 随机分配灰掉 +「无空槽」+ 不可点',
+    tostring(textOf(nFull, 'mpSeatRandT')))
+  local nFullH = S.screen(mFull, { canvas = { 1600, 900 }, hover = 'seat.random' })
+  ok(V.get(nFullH, 'mpSeatRandB').color == V.get(nFull, 'mpSeatRandB').color,
+    '⑫-19 禁用的随机按钮 hover 不变色')
+  local nSeatOpen = S.screen(mSeat, { canvas = { 1600, 900 } })
+  ok(mSeat.emptySlots == 2 and textOf(nSeatOpen, 'mpSeatRandT') == CFG.COPY.lobby.seat.randomBtn
+    and hitOf(nSeatOpen, 'seat.random').hitEnabled == true,
+    '⑫-20 有空槽 ⇒ 随机分配可点、文案「随机分配」（对照）')
+
+  -- ④ 对抗座位屏同理：本局对数外同样「本局不开放」+ 灰行
+  local fP2 = mkFrame { stage = 2, mode = 1, slots = { 0, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
+    coop = 0, pvp = 2, left = 24, version = 8 }
+  local mP2 = S.model(fP2, { playerNo = 2, activePairs = 1 })
+  local nP2 = S.screen(mP2, { canvas = { 1600, 900 } })
+  ok(countText(nP2, CFG.COPY.lobby.seat.closed) == 6,
+    '⑫-21 对抗 2 人局：第 2–4 对同样写「本局不开放」',
+    countText(nP2, CFG.COPY.lobby.seat.closed))
+  ok(V.get(nP2, 'mpSeatColRow2').color ~= V.get(nP2, 'mpSeatColRow1').color,
+    '⑫-22 对抗不开放行也灰掉（与可点行可辨）')
+end
+t14Disabled()
+
+----------------------------------------------------------------------------
+-- ⑬ 规则结果说明（T14 / P2）：平票→合作 / 人数不足→合作 / 多数决
+local function t14ModeNote()
+  local fTie = { stage = 3, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2, mode = 0,
+    readySlots = 0x3, ready = 1, left = 40, version = 20, coop = 1, pvp = 1 }
+  local mTie = S.model(mkFrame(fTie), { playerNo = 1, activePairs = 1 })
+  ok(mTie.modeNote == CFG.COPY.lobby.modeNote.tie and mTie.modeNoteKey == 'lobby.modeNote.tie',
+    '⑬-1 平票（1:1）⇒「平票 · 按合作开局」', tostring(mTie.modeNote))
+  ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
+    left = 20, version = 21, coop = 2, pvp = 0 }, { playerNo = 1 }).modeNote
+      == CFG.COPY.lobby.modeNote.forcedCoop,
+    '⑬-2 players<4 且 mode=0 ⇒「人数不足 4 人 · 本局按合作」')
+  ok(S.model(mkFrame { stage = 2, mode = 1, slots = FULL, players = 8, left = 20, version = 22,
+    coop = 2, pvp = 6 }, oBase).modeNote == CFG.COPY.lobby.modeNote.majorityPvp,
+    '⑬-3 多数决对抗 ⇒「多数决 · 对抗」')
+  ok(S.model(mkFrame { stage = 2, mode = 0, slots = FULL, players = 8, left = 20, version = 23,
+    coop = 6, pvp = 2 }, oBase).modeNote == CFG.COPY.lobby.modeNote.majorityCoop,
+    '⑬-4 多数决合作 ⇒「多数决 · 合作」')
+  -- 显示位置：SEAT/READY 眉标；COUNT 摘要行；VOTE 不显示（还没裁决）
+  local nTie = S.screen(mTie, { canvas = { 1600, 900 } })
+  local eyebrow = textOf(nTie, 'mpLobbyEyebrow') or ''
+  ok(eyebrow:find(CFG.COPY.lobby.modeNote.tie, 1, true) ~= nil,
+    '⑬-5 SEAT 眉标含规则说明', eyebrow)
+  local mCountTie = S.model(mkFrame { stage = 4, mode = 0, slots = { 1, 2 }, players = 2,
+    left = 3, version = 24, coop = 1, pvp = 1 }, { playerNo = 1, activePairs = 1 })
+  local nCountTie = S.screen(mCountTie, { canvas = { 1600, 900 } })
+  ok((textOf(nCountTie, 'mpCountSum') or ''):find(CFG.COPY.lobby.modeNote.tie, 1, true) ~= nil,
+    '⑬-6 COUNT 模式摘要行含规则说明', textOf(nCountTie, 'mpCountSum'))
+  local mVoteTie = S.model(mkFrame { stage = 1, slots = { 0, 0, 0, 0, 0, 0, 0, 0 },
+    players = 2, coop = 1, pvp = 1, left = 12, version = 25 }, { playerNo = 1, activePairs = 1 })
+  ok((textOf(S.screen(mVoteTie, { canvas = { 1600, 900 } }), 'mpLobbyEyebrow') or '')
+      :find(CFG.COPY.lobby.modeNote.tie, 1, true) == nil,
+    '⑬-7 VOTE 阶段还没裁决 ⇒ 眉标不写规则说明')
+  local cfgN = deepCopy(CFG)
+  cfgN.COPY.lobby.modeNote.tie = 'TIE|cfg'
+  local SNm = LOBBY.new { config = cfgN, layers = LAY, kit = KITI, copy = cfgN.COPY }
+  ok(SNm.model(mkFrame(fTie), { playerNo = 1 }).modeNote == 'TIE|cfg',
+    '⑬-8 modeNote 文案走 config.COPY.lobby.modeNote.tie（单一来源）')
+end
+t14ModeNote()
+
+----------------------------------------------------------------------------
+-- ⑭ P5 回归（T14 必修）：条件节点「后来才创建」时的 z 序 + 不遮字判据
+--   真机时序 = 首帧没读到 selfNo（无自己高亮）→ 后来读到（高亮节点**这一帧才建**）；
+--   render.apply 只增量创建、不重排已存在控件 ⇒ 新建件永远在已建件之上。
+--   所以"自己高亮"必须做成**不遮字**的形状（描边条），判据 = 与槽底/槽文字矩形零重叠。
+local function t14P5()
+  local PLAT = load('lua/tetris/platform.lua')
+  local RND = load('lua/tetris/render.lua')
+  local P = PLAT.new { mock = true, canvas = { 1600, 900 },
+    templates = { cell = { kind = 'image' }, stext = { kind = 'text' }, hit = { kind = 'cursor' } },
+    logSink = function() end }
+  local R = RND.new { platform = P, layers = LAY, log = function() end }
+  local SV = LOBBY.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY }
+  local fP2 = mkFrame { stage = 2, mode = 1, slots = { 0, 2, 0, 0, 0, 0, 0, 0 },
+    players = 2, coop = 0, pvp = 2, left = 24, version = 8 }
+  local function apply(o)
+    local nodes = SV.screen(SV.model(fP2, o), { canvas = { 1600, 900 } })
+    R.apply(nodes)
+    return nodes
+  end
+  apply { playerNo = nil, activePairs = 1 }        -- 阶段 1：selfNo 还没读到 ⇒ 无自己高亮
+  local before = R.live()
+  local nodes2 = apply { playerNo = 2, activePairs = 1 }  -- 阶段 2：读到 ⇒ 高亮本帧才创建
+  local after = R.live()
+  ok(after > before, '⑭-1 两阶段 apply 第二阶段新增节点（真机 P5 的时序成立）', before .. '->' .. after)
+
+  local function siblingIndex(ctl)
+    local p = ctl.__parent
+    for i = 1, #p.__children do if p.__children[i] == ctl then return i end end
+    return 0
+  end
+  local function ctlRect(ctl)
+    local x, y = ctl.anchoredPositionX or 0, ctl.anchoredPositionY or 0
+    local w, h = ctl.sizeDeltaX or 0, ctl.sizeDeltaY or 0
+    return x - w / 2, y - h / 2, x + w / 2, y + h / 2
+  end
+  -- 遮挡检测：文字矩形内 5 点采样，看有没有"更上层（后创建）的不透明 image 控件"压住
+  local function occludersOver(ctl)
+    if not ctl then return {} end
+    local parent = ctl.__parent
+    local idx = siblingIndex(ctl)
+    local x0, y0, x1, y1 = ctlRect(ctl)
+    local samples = { { (x0 + x1) / 2, (y0 + y1) / 2 } }
+    for _, fx in ipairs({ 0.25, 0.75 }) do
+      for _, fy in ipairs({ 0.25, 0.75 }) do
+        samples[#samples + 1] = { x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy }
+      end
+    end
+    local hits = {}
+    for i = idx + 1, #parent.__children do
+      local sib = parent.__children[i]
+      if sib.__kind == 'image' then
+        local v = sib.imageColor or 0
+        if v < 0 then v = v + 4294967296 end
+        if (v // 16777216) % 256 > 0 then
+          local sx0, sy0, sx1, sy1 = ctlRect(sib)
+          for s = 1, #samples do
+            local px, py = samples[s][1], samples[s][2]
+            if px >= sx0 and px <= sx1 and py >= sy0 and py <= sy1 then
+              hits[#hits + 1] = tostring(sib.name)
+              break
+            end
+          end
+        end
+      end
+    end
+    return hits
+  end
+
+  local textCtl = R.get('mpSeatS1bT')
+  ok(textCtl ~= nil and textCtl.text == string.format(CFG.COPY.lobby.seat.actFmt, 2),
+    '⑭-2 自己槽的文字控件存在且内容 =「▲ 2号」（P5 的直接症状就是它消失）',
+    textCtl and textCtl.text)
+  local ownKeys = { 'mpSeatOwnRim1bT', 'mpSeatOwnRim1bB', 'mpSeatOwnRim1bL', 'mpSeatOwnRim1bR' }
+  local textIdx = textCtl and siblingIndex(textCtl) or 0
+  local later, missing = 0, 0
+  for i = 1, #ownKeys do
+    local ctl = R.get(ownKeys[i])
+    if not ctl then missing = missing + 1
+    elseif siblingIndex(ctl) > textIdx then later = later + 1 end
+  end
+  ok(missing == 0 and later == 4,
+    '⑭-3 4 条自己高亮描边都是**后创建**（z 序在槽文字之上）——真机 P5 的危险时序被复现',
+    'missing=' .. missing .. ' later=' .. later)
+  local occ = occludersOver(textCtl)
+  ok(#occ == 0, '⑭-4 危险时序下槽文字仍无遮挡（后建件全在槽胶囊外侧）', table.concat(occ, ','))
+  local textNode = V.get(nodes2, 'mpSeatS1bT')
+  local bodyNode = V.get(nodes2, 'mpSeatS1bB')
+  local ovBad = 0
+  for i = 1, #nodes2 do
+    if tostring(nodes2[i].key or ''):sub(1, 12) == 'mpSeatOwnRim' then
+      if V.overlap(nodes2[i], textNode) > 0 or V.overlap(nodes2[i], bodyNode) > 0 then
+        ovBad = ovBad + 1
+      end
+    end
+  end
+  ok(ovBad == 0, '⑭-5 描边件与槽底/槽文字矩形零重叠（与 z 序无关的可执行判据）', ovBad)
+  ok(#byPrefix(nodes2, 'mpSeatOwnRim') == 4 and V.get(nodes2, 'mpSeatOwnRim1aT') == nil,
+    '⑭-6 自己高亮只有自己那一槽（4 条描边），别人的槽没有')
+
+  -- 判据自检 ①：把"后建的实心胶囊"种在文字上 ⇒ 遮挡检测必须抓到（否则 ⑭-4 是假绿）
+  local P2 = PLAT.new { mock = true, canvas = { 1600, 900 },
+    templates = { cell = { kind = 'image' }, stext = { kind = 'text' }, hit = { kind = 'cursor' } },
+    logSink = function() end }
+  local t = P2.inst('stext', P2.root)
+  P2.set(t, 'name', 'probeText')
+  P2.call(t, 'SetSizeDelta', 187, 34)
+  P2.call(t, 'SetAnchoredPosition', 0, 0)
+  local cover = P2.inst('cell', P2.root)
+  P2.set(cover, 'name', 'oldFilledPill')
+  P2.call(cover, 'SetSizeDelta', 100, 100)
+  P2.call(cover, 'SetAnchoredPosition', 0, 0)
+  P2.set(cover, 'imageColor', CFG.COL_CYAN)
+  local hits = occludersOver(t)
+  ok(#hits == 1 and hits[1] == 'oldFilledPill',
+    '⑭-7 判据自检：后建的实心胶囊压在文字上 ⇒ 遮挡检测能抓到', table.concat(hits, ','))
+  -- 判据自检 ②：旧版"更大一颗实心胶囊"的矩形必然与槽文字重叠（⑭-5 会红）
+  local fakePill = { key = 'oldPillB', pos = { textNode.pos[1], textNode.pos[2] },
+    size = { 200, 62 } }
+  ok(V.overlap(textNode, fakePill) > 0,
+    '⑭-8 判据自检：旧实心胶囊（200×62）与槽文字重叠 ⇒ ⑭-5 的几何判据会红')
+end
+t14P5()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))

@@ -185,3 +185,19 @@ view_lobby 1 条重要语义错、settle 操作带与 core_fx_run 无阻断问�
 
 复核后的数字：graph **433 节点 / 16 变量**，`verify-graph` **27/27**；`view_lobby_test` **92 断言**；
 `fx_run_test` **72 断言**；L0 **45/45**；10 张相关出图重跑**逐字节不变**（证明修复只在逻辑层、没动视觉）。
+
+
+---
+
+## 11 v1.1（2026-12-09 T14）
+
+- 产物：`examples/tetris-lobby/src/graph.ts` v1.1，编译后 **880 节点 / 21 图变量**（预算 2000），
+  `verify-graph` **31/31**；沙箱注入 80ms 后回读 880 节点。
+- 新信号 `tetris_mp_msg`（10 int）：沙箱副本已注册（id 1610612877–1610612880）；
+  **真实地图尚未注册**（需用户授权，命令见 HANDOFF §1.14.6）。
+- 规则/位布局改动见 `docs/multiplayer-server-data.md` §10 与 `multiplayer-rules-v1.md` §14.8；
+  白盒规格 = `tests-lua/mp_server_model.lua` + `tests-lua/mp_flow_sim_test.lua`（46 断言）。
+- 26/27/28 号复核问题（B1/B2/I1–I6）在 v1.1 里保持修好；新增：逐人就绪按人、SEAT 自动补齐、
+  PLAY 准备闸、RUN/SETTLE、<4 人强制合作、中继转发。
+- ⚠ 已知编译链限制：`monitorSignal` 的事件级出参（signalSourceEntity 等）当前未物化 pin，
+  身份仍走「客户端自报 seat + 服务端反查校验」；客户端 seat 改从 tetris_lobby_me 读。

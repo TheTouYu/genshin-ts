@@ -731,7 +731,7 @@ local COPY = {
   -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
   -- 由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
   -- 设计出处 = docs/multiplayer-rules-v1.md §14（四步流程与每屏要素）。
-  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 45 条键在 config.COPY 里全部存在」，
+  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 58 条键在 config.COPY 里全部存在」，
   -- 少一条就报红；改文案只改这一段，模块零改动。
   lobby = {
     title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
@@ -746,21 +746,35 @@ local COPY = {
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
       hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
+      need4 = '需 4 人',                       -- players<4 时对抗卡上的角标文字（P6）
     },
     seat = {
-      hint = '点空格认领 · 支持随机分配兜底',
-      randomBtn = '随机分配',
+      hint = '点空槽认领位置 · 自己的槽不能改 · 随机分配兜底',
+      randomBtn = '随机分配', randomNone = '无空槽',
       specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
       rotFmt = '★ %d号', actFmt = '▲ %d号',
       emptyRot = '★ 空', emptyAct = '▲ 空',
       fillFmt = '已就位 %d/%d 对',
+      -- ★旋转手 / ▲行动手 的键位帮助（P2/P8：用户 2026-12-09「下面增加帮助说明」）
+      help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · X 直落',
+      closed = '本局不开放',                   -- 超本局对数的槽内文字（P6）
       roleRot = '旋转手', roleAct = '行动手',
       pairFull = '两人齐', pairWait = '待补位',
     },
     ready = {
-      allFmt = '%d/%d 对已准备', hint = '按准备键就位 · 全员就绪后 3 秒开局',
+      allFmt = '%d/%d 对已准备',
+      hint = '点「我准备好了」· 一对两人都准备才算该对就绪 · 全员就绪后 3 秒开局',
       rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
       empty = '等待补位', yes = '已准备', no = '未准备',
+      oneReady = '一人已备',                   -- 徽章三态（P3）
+      selfReady = '我准备好了', selfCancel = '取消准备',   -- 自己那一行第一人称
+      markOk = '√', markNo = '×',              -- 逐人就绪勾/叉（GB2312 内字形，引擎字体必有）
+    },
+    modeNote = {
+      tie = '平票 · 按合作开局',               -- P2：平票→合作必须写在屏上
+      forcedCoop = '人数不足 4 人 · 本局按合作',
+      majorityCoop = '多数决 · 合作',
+      majorityPvp = '多数决 · 对抗',
     },
     count = {
       subFmt = '%d 秒后开局', hint = '倒计时结束 · 自动进入对局',

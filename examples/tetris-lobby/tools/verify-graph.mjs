@@ -52,14 +52,15 @@ ok(graphMeta.name === '_GSTS_lobby', '图名 = _GSTS_lobby（注入会把目标�
 ok(nodes.length >= 200 && nodes.length <= 1500,
   '节点数在 [200,1500] 预算区间（真机单图上限 2000）', nodes.length)
 
-// ---- 2 图变量（17 个 int，名字与语义一一对应）----
+// ---- 2 图变量（v1.1：21 个 int，名字与语义一一对应）----
 // voters = 本局投票人集合快照（2026-12-08 用户口径：投票窗口最多等 20s、不等设备）
+// readyLo/readyHi = 逐人就绪位（放 SEAT word 的 [25,29)）；who/whoSeen = 身份解析临时位/日志计数
 const EXPECT_VARS = ['stage', 'mode', 'coopVotes', 'pvpVotes', 'votedCount', 'readyMask',
   'readyCount', 'secsLeft', 'version', 'seatLo', 'seatHi', 'voteMap', 'seatsFilled',
-  'players', 'activePairs', 'fullPairs', 'voters']
+  'players', 'activePairs', 'fullPairs', 'voters', 'readyLo', 'readyHi', 'who', 'whoSeen']
 const varNames = variables.map((v) => v.name)
 const missingVar = EXPECT_VARS.filter((n) => !varNames.includes(n))
-ok(missingVar.length === 0, '图变量表齐全（17 个状态变量，含每拍重算的 fullPairs 与投票人快照 voters）', missingVar.join(','))
+ok(missingVar.length === 0, '图变量表齐全（21 个状态变量，含逐人就绪 readyLo/readyHi 与身份 who）', missingVar.join(','))
 ok(variables.every((v) => v.type === 'int'), '图变量全部是 int（位运算/计数口径）',
   variables.filter((v) => v.type !== 'int').map((v) => v.name + ':' + v.type).join(','))
 
@@ -74,12 +75,21 @@ ok(timerCalls.some((t) => t.name === 'tetris_lobby_boot' && t.loop === false),
 ok(timerCalls.some((t) => t.name === 'tetris_lobby_tick' && t.loop === true),
   'tick 定时器循环（loop=true，1Hz 心跳）', JSON.stringify(timerCalls))
 
-// ---- 4 写玩家变量：4 条，且都挂在「列表迭代循环」的迭代值上 ----
+// ---- 4 写玩家变量：4 条，且都挂在「写状态的那个玩家循环」的迭代值上 ----
+// v1.1 有多个 list_iteration_loop（票数重算 / 座位自动补齐 / 写变量 / 中继转发）；
+// 写变量循环 = 4 条 setCustomVariable 的实体入边共同指向的那个。
 const loops = byType('list_iteration_loop')
-ok(loops.length === 1, '1 个 list_iteration_loop（遍历在场玩家写状态）', loops.length)
-const loopNode = loops[0]
+ok(loops.length >= 3, '多个 list_iteration_loop（重算票数/自动补齐/写变量/中继转发）', loops.length)
 const sets = byType('set_custom_variable')
 ok(sets.length === 4, '4 条 setCustomVariable（me / state / seats / seats_hi）', sets.length)
+let loopNode = null
+if (sets.length > 0) {
+  const ids = sets.map((n) => (connArg(n, 0) || {}).node_id)
+  const uniq = [...new Set(ids)]
+  if (uniq.length === 1) loopNode = nodes.find((n) => n.id === uniq[0]) || null
+}
+ok(loopNode && loopNode.type === 'list_iteration_loop',
+  '4 条写变量的实体入边指向同一个玩家循环', loopNode && loopNode.type)
 const expectCustomNames = ['tetris_lobby_me', 'tetris_lobby_state', 'tetris_lobby_seats', 'tetris_lobby_seats_hi']
 const gotCustomNames = sets.map((n) => strArgs(n)[0]).sort()
 ok(JSON.stringify(gotCustomNames) === JSON.stringify([...expectCustomNames].sort()),
@@ -91,32 +101,45 @@ const allFromLoop = loopNode ? sets.every((n) => {
 ok(allFromLoop, '4 条写变量都作用在循环里的「玩家实体」（不是房间级/自身）',
   sets.map((n) => (connArg(n, 0) || {}).node_id).join(','))
 
-// ---- 5 定向推送：发客户端脚本信号，目标 = 循环里的玩家，参数 = version/stage ----
+// ---- 5 定向推送：两条发客户端脚本信号（大厅 push + 联机中继），目标都是玩家实体 ----
 const pushes = byType('send_signal_to_client_script')
-ok(pushes.length === 1, '1 条 sendSignalToClientScript（定向推送）', pushes.length)
-if (pushes[0]) {
-  const push = pushes[0]
-  ok(strArgs(push)[0] === 'tetris_lobby_push', '推送信号名 = tetris_lobby_push', strArgs(push)[0])
-  const target = connArg(push, 1)
-  ok(target && loopNode && target.node_id === loopNode.id, '推送目标 = 循环里的玩家实体（按人定向）',
-    JSON.stringify(target))
-  const p1 = connArg(push, 2)
-  const p2 = connArg(push, 3)
-  ok(p1 && p2 && p1.type === 'int' && p2.type === 'int', '推送两个 int 参数（version/stage）',
-    JSON.stringify([p1 && p1.type, p2 && p2.type]))
+const pushNames = pushes.map((n) => strArgs(n)[0])
+ok(pushes.length === 2, '2 条 sendSignalToClientScript（tetris_lobby_push + tetris_mp_msg）', pushNames.join(','))
+ok(pushNames.includes('tetris_lobby_push') && pushNames.includes('tetris_mp_msg'),
+  '推送信号名 = tetris_lobby_push / tetris_mp_msg', pushNames.join(','))
+{
+  const push = pushes.find((n) => strArgs(n)[0] === 'tetris_lobby_push')
+  if (push) {
+    const target = connArg(push, 1)
+    ok(target && loopNode && target.node_id === loopNode.id, '大厅 push 目标 = 写变量循环里的玩家实体',
+      JSON.stringify(target))
+    const p1 = connArg(push, 2)
+    const p2 = connArg(push, 3)
+    ok(p1 && p2 && p1.type === 'int' && p2.type === 'int', '推送两个 int 参数（version/stage）',
+      JSON.stringify([p1 && p1.type, p2 && p2.type]))
+  }
+  const relay = pushes.find((n) => strArgs(n)[0] === 'tetris_mp_msg')
+  if (relay) {
+    // args: [0]=信号名(str), [1]=目标玩家(entity conn), [2..11]=10 个参数（from/seq/kind + a..g）
+    const paramConns = (relay.args || []).slice(2).filter((a) => a.type === 'conn').length
+    ok(paramConns === 10, '中继信号 10 个参数（from/seq/kind + 7 载荷）', paramConns)
+    ok(connArg(relay, 1) !== null, '中继目标连接自循环里的玩家实体')
+  }
 }
-// ---- 6 收客户端动作：监听 tetris_lobby_action ----
+// ---- 6 收客户端动作 + 联机中继：监听两条信号 ----
 const monitors = byType('monitor_signal')
-ok(monitors.length === 1 && strArgs(monitors[0])[0] === 'tetris_lobby_action',
-  '监听信号 = tetris_lobby_action', monitors.map((n) => strArgs(n)[0]).join(','))
+const monitorNames = monitors.map((n) => strArgs(n)[0])
+ok(monitors.length === 2 && monitorNames.includes('tetris_lobby_action') && monitorNames.includes('tetris_mp_msg'),
+  '监听信号 = tetris_lobby_action + tetris_mp_msg', monitorNames.join(','))
 
 // ---- 7 位打包常量（与 core_seatwire.M.BITS 的 off 一一对应）----
 const shifts = new Set()
 const intConsts = new Set()
 for (const n of nodes) for (const v of intArgs(n)) intConsts.add(v)
 for (const n of byType('left_shift_operation')) for (const v of intArgs(n)) shifts.add(v)
-// state: mode<<3 coop<<4 pvp<<8 players<<12 ready<<16 secs<<20 version<<26；seats: stage<<16 version<<19
-const EXPECT_SHIFTS = [3, 4, 8, 12, 16, 19, 20, 26]
+// state: mode<<3 coop<<4 pvp<<8 players<<12 ready<<16 secs<<20 version<<26；
+// seats: stage<<16 version<<19，v1.1 逐人就绪位 ready<<25
+const EXPECT_SHIFTS = [3, 4, 8, 12, 16, 19, 20, 25, 26]
 const missingShift = EXPECT_SHIFTS.filter((s2) => !shifts.has(s2))
 ok(missingShift.length === 0, '位打包移位常量齐全（3/4/8/12/16/19/20/26）', missingShift.join(','))
 // seats_hi 的 half 标记是常量 1<<24 —— 编译器常量折叠后以字面量 16777216 出现（不是移位节点）
@@ -127,8 +150,11 @@ const printTexts = byType('print_string').map((n) => strArgs(n)[0])
 ok(printTexts.includes('lobby-boot') && printTexts.includes('lobby-tick'),
   '关键状态有 print 打点（lobby-boot / lobby-tick）', printTexts.slice(0, 4).join(','))
 ok(printTexts.includes('lobby->seat') && printTexts.includes('lobby->ready') &&
-  printTexts.includes('lobby->count') && printTexts.includes('lobby->play'),
-  '阶段迁移有打点（->seat/->ready/->count/->play）')
+  printTexts.includes('lobby->count') && printTexts.includes('lobby->play') &&
+  printTexts.includes('lobby->run') && printTexts.includes('lobby->settle'),
+  '阶段迁移有打点（->seat/ready/count/play/run/settle）')
+ok(printTexts.includes('lobby->seat-autofill') && printTexts.includes('lobby-force-coop'),
+  'v1.1 两条兜底有打点（SEAT 超时自动补齐 / <4 人强制合作）')
 // 2026-12-07 复核 B1 回归守卫：SEAT→READY 必须比较 fullPairs（两人齐的对数），
 // 不能再拿 seatsFilled（已占槽数）——两人各占不同对的旋转手槽时会误判。
 const gteNodes = byType('greater_than_or_equal_to')
@@ -153,7 +179,8 @@ ok(branchCount >= 20, '分支数 ≥20（阶段机 + 四类动作的守卫都在
 
 // ---- 9 客户端动作编码齐全（投票/认领/准备/强制开始/ACK 的打印点）----
 const actionPrints = ['lobby-vote', 'lobby-claim', 'lobby-ready-on', 'lobby-ready-off',
-  'lobby-force-start', 'lobby-ack', 'lobby-action-nobody']
+  'lobby-playready-on', 'lobby-playready-off', 'lobby-force-start', 'lobby-ack',
+  'lobby-action-nobody']
 const missingAction = actionPrints.filter((s) => !printTexts.includes(s))
 ok(missingAction.length === 0, '五类客户端动作都有处理分支（vote/claim/ready/force/ack）', missingAction.join(','))
 

@@ -447,6 +447,81 @@ PLAY 之后仍是本地占位对局。用户判定「测试不合格」，并点
 > **验收纪律（本轮新增，写死在这里）**：任何"大厅/流程"类交付，必须附**多客户端流程仿真器的全流程断言**
 > ＋ L1 用例 ＋ 真机一次；只有 L0/L1 单客户端通过**不算通过**（本轮就是这么错的）。
 
+### 1.14 2026-12-09 T14：多客户端流程仿真器 + 大厅语义 v1.1 + 真联机对局（本波 · 用户令「这个会话完成多人联机」）
+
+**结论先行**：P1/P3 先被仿真器**复现**再修掉；大厅全流程在仿真器与 L1 都跑通（含新的「对局屏准备闸」）；
+PLAY 之后不再是本地占位——接上了「主机权威 + 镜像跟随」的真联机合作对局（L1 主机/镜像两条用例通过）。
+**真机（L3）与真实地图写入尚未做**：需要用户授权（见 §1.14.5）。
+
+#### 1.14.1 用户令与失职点修复（本轮第一件事）
+- 用户 2026-12-09 令：「我要求这个会话完成多人联机！token 预算不限！」；上一轮失败根因见 §1.13。
+- 新增**验收闸门** `tests-lua/mp_flow_sim_test.lua`：一个进程里跑「服务端 1Hz 阶段机（白盒模型）
+  + N 个**真 scr_lobby** + 假传输」，先证明仿真器有判定力（v1 语义必须复现 P1/P3），再证明 v1.1 跑通。
+
+#### 1.14.2 大厅语义 v1.1（改了什么、为什么）
+| 项 | v1（真机打回的那版） | v1.1（本波） |
+|---|---|---|
+| 身份 | 客户端自报 seat，seat 来自结算图每 10s 补盖的 tetris_seat ⇒ 早期动作 `lobby-action-nobody` 被丢 | 客户端改读**大厅图每拍写的 tetris_lobby_me**（与大厅帧同源）；服务端仍用 seat 反查+在场校验 |
+| SEAT 超时 | 30s 没坐齐 → 回 VOTE（座位保留 ⇒ 投票↔选座死循环） | 30s 未齐 → **自动补齐**（未就座玩家按号升序填空槽）→ READY；补不齐才回 VOTE |
+| READY | **按对**置一个就绪位（2 人局一人按准备就开局 = P3） | **按人**：逐槽就绪位（SEAT word [25,29)），一对两人都确认才算该对就绪；屏上逐人 √/× |
+| PLAY(5) | = 直接开打（本地占位对局） | = **对局屏准备闸**：两屏已渲染、每人按「我准备好了」，全员准备好才进 RUN(6) |
+| 新阶段 | 无 | RUN(6) 正式开打；SETTLE(7) 结算（再来一局/回主页都回本局大厅 VOTE，设计 §14.5） |
+| 人数边界 | 无 | <4 人凑不出两队 ⇒ 投票结果强制合作（日志 `lobby-force-coop`，屏上 modeNote 说明） |
+| 中继 | 无 | 新信号 `tetris_mp_msg`（10 参 int）：客户端→服务端→其他玩家；kind=20=本局结束→SETTLE |
+
+**位布局 v1.1**：SINT 仍 31 位（stage 扩到 0..7、readyMask 保持"对级"汇总位）；逐人就绪位塞进
+SEAT word 的空闲高位 `[25,29)`（seatLo=槽1..4，seatHi=槽5..8），**不新增第 4 个 int**，版本栅栏天然覆盖。
+
+#### 1.14.3 真联机对局（PLAY 之后接了什么）
+- 角色：**行动手（role=1）= 主机**，本地跑完整模拟；**旋转手（role=0）= 镜像**，不本地模拟，按增量包渲染。
+- 协议真源 `lua/tetris/core_mp.lua`（10 参上限约束下的编解码：方块 28bit、盘面按行 2 int、
+  HUD 6 int、事件包、FULL/RESYNC 重同步）；控制器 `lua/tetris/scr_mp.lua`
+  （准备闸 / 主机差分发包 / 镜像应用 / 旋转手请求转发 / 结算 / 回大厅 reset）。
+- 视图 `lua/tetris/view_mpplay.lua`（748 行纯描述 + 63 断言）+ main.lua 接线（FN.MP.*、输入路由、
+  OnUpdate 跳过非主机模拟、信号注册、结算动作改走 AGAIN/BACK）。
+- **v1 对局范围**：2 人 1 对合作（行动手 + 旋转手共操一块 10 列盘 + AI 盘）。服务端
+  `MAX_PAIRS=1`：第 3 人起进观战席；对抗模式在 <4 人时强制合作，**PvP/4 人同盘多块本轮未做**。
+
+#### 1.14.4 本波证据（可复跑）
+| 层 | 命令 | 结果 |
+|---|---|---|
+| L0 | `node qxqy/run-l0.mjs` | **48/48 PASS（3.4s）**：mp_flow_sim **46** 断言（含 P1 复现：SEAT 超时≥2/never READY；P3 复现：一人准备→COUNT；v1.1 全流程 VOTE→…→SETTLE→VOTE） |
+|  |  | view_lobby **180** / view_mpplay **63** / scr_lobby **71** / core_seatwire 35 / 其余不变 |
+| 图结构 | `GSTS_BEYOND_LOCAL_ROOT=…\node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts --noinject` + `node examples/tetris-lobby/tools/verify-graph.mjs` | 编译通过；**verify-graph 31/31**；沙箱注入 80ms；回读 **880 节点 / 21 图变量**（预算 2000） |
+| L1 | `build.mjs` + `runner.mjs 96-lobby 98-mp 99-mp` | **3/3 用例**：96 大厅全流程（含准备闸→RUN→SETTLE，15 断言）、98 主机局（4）、99 镜像局（3） |
+| L2 | `shot-lobby4.mjs` / `shot-mpplay.mjs` | lobby4 五图（P5 修复前后对比 + 逐人就绪 + 禁用态）、mpplay 三图（准备闸两态+focus）；fits=false 0 |
+| L3 | **未跑**（需部署授权） | — |
+
+#### 1.14.5 尚未做 / 需要用户决策（部署授权）
+1. **真实地图写入必须用户确认**（红线）：本波需要一次写入三件事——
+   ① 服务端图 `_GSTS_lobby` 重新注入（448→**880 节点** / 21 图变量）；
+   ② 真实地图**注册新信号 `tetris_mp_msg`**（10 个 int 参数；沙箱已注册 id 1610612877–1610612880，
+      真实地图要按 inspect 结果另分配）；
+   ③ 客户端脚本部署（v6.74，新增 core_mp/scr_mp/view_mpplay 等模块）。
+   → 命令与顺序见 §1.14.6；**未获授权前不要动真实 .gil**。
+2. 真机双人验收（只能取主机日志）：重点看
+   `lobby-who-seat / lobby->seat-autofill / lobby->play / lobby->run / lobby->settle` 与客户端
+   `mp gate role=… / mp host start / mp mirror start / mp settle`。
+3. **联机同步的真机风险**（未验证）：中继信号的有序/可靠/延迟、10 参信号在客户端的参数解析、
+   镜像端 10Hz 级增量的观感、clearing 时的闪白在镜像端未接（只同步盘面）。
+4. 若真机发现镜像不同步：先看 `mp mirror resync req` 是否出现（seq 缺口触发 FULL 重同步）。
+
+#### 1.14.6 部署命令（待用户授权后执行）
+```bash
+cd <hostRoot>
+# 1) 真实地图注册中继信号（先 inspect 取占用 id，再 +100 起分配 4 个 id）
+node dist/src/cli/gsts.js assets:signals inspect --map-id 1073741834
+node dist/src/cli/gsts.js assets:signals register --map-id 1073741834 --write \
+  --name tetris_mp_msg \
+  --param from:int --param seq:int --param kind:int --param a:int --param b:int \
+  --param c:int --param d:int --param e:int --param f:int --param g:int \
+  --send-id <A> --monitor-id <A+1> --server-id <A+2> --client-script-id <A+3>
+# 2) 编译 + 注入服务端图
+node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts
+# 3) 部署客户端（v6.74；脚本数 +3：core_mp/scr_mp/view_mpplay）
+node workspace/tetris/qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
+```
+
 ---
 
 ## 2 状态快照（机器可读）
@@ -454,8 +529,8 @@ PLAY 之后仍是本地占位对局。用户判定「测试不合格」，并点
 
 ```json
 {
-  "stage": "lobby-failed-on-device (2026-12-09): 真机双人实测不合格——交互层通（hover/press/act/send 全有记录），但 SEAT 两次 30s 超时导致流程走不完；READY 按对不按人；PLAY 仍是本地占位。next=先造多客户端流程仿真器复现 P1/P3，再修",
-  "round": "2026-12-09 真机打回：详见 §1.13（P1–P8 七个问题 + 用户原话 + 用户要求 + 新验收纪律「流程类交付必须有仿真器全流程断言」）。我的失职点：L0/L1/L2 都只覆盖单客户端，从没让两个客户端把流程走完",
+  "stage": "code-ready-awaiting-user-deploy-auth (2026-12-09 T14): 多客户端流程仿真器 + 大厅语义 v1.1 + 真联机对局（主机权威/镜像跟随）全部落地并 L0/L1 通过；真实地图写入（服务端图 880 节点 + 新信号 tetris_mp_msg + 客户端 v6.74）待用户授权，真机 L3 未跑。详见 §1.14",
+  "round": "2026-12-09 T14（用户令「这个会话完成多人联机」）：P1/P3 先复现再修；L0 48/48、verify-graph 31/31、L1 96/98/99 三用例通过；L2 lobby4 五图 + mpplay 三图",
   "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
@@ -499,12 +574,12 @@ PLAY 之后仍是本地占位对局。用户判定「测试不合格」，并点
     "real_device_L3": false
   },
   "next": [
-    "⓪ **多客户端流程仿真器**（§1.13 的新验收闸门）：一个进程里跑 服务端阶段机 + N 个 scr_lobby + 假传输按 tick 交换，跑通 VOTE→SEAT→READY→COUNT→PLAY，并复现 P1（坐不满）/P3（一人准备）",
-    "① 修 P1/P3：服务端图座位与准备语义（**按人准备**、dup/跨轮保留口径、lobby-action-nobody 的 seat 来源）",
-    "② UI 修 P2/P5/P6/P7/P8：平票→合作的反馈、槽位渲染 bug、不可选项的视觉、own-slot 语义、『一对=一个方块』的解释 + 帮助说明与键位",
-    "③ PLAY 之后的对局屏（T11）+ 「我准备好了」；PLAY 目前仍是本地占位对局",
-    "④ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
-    "⑤ T3 联机最小闭环 + L3 时序/负载"
+    "⓪ **等用户授权后部署**：真实地图注册 tetris_mp_msg（10 int）→ 注入服务端图（880 节点）→ deploy.mjs 部署客户端 v6.74（命令见 §1.14.6）",
+    "① 真机双人验收（主机日志 + 客机画面）：门禁日志 §1.14.5 第 2 条；重点 SEAT 自动补齐 / 逐人就绪 / 准备闸 / RUN / 结算回大厅",
+    "② 联机同步真机验证（未验证风险）：中继有序/延迟、镜像增量观感、seq 缺口→mirror resync req→FULL 重同步",
+    "③ 已知未做：PvP 与 4 人同盘多块（v1 服务端 MAX_PAIRS=1，第 3 人起观战；对抗<4 人强制合作）",
+    "④ 后端缺口：ACK 重推 / 一人一槽守卫扩展 / 房主判定 / 掉线腾槽；镜像端消行闪白未接",
+    "⑤ 全量 L1（96+用例约 850s）与 L2 全量出图在部署前补跑"
   ],
   "decisions_20261207": [
     "文案单一来源：config.COPY.mp.pair 17 / mp.settle 3 / lobby 44，测试锁覆盖",
