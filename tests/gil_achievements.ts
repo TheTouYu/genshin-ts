@@ -660,6 +660,41 @@ check('CLI: 坏 spec 退出码 1 且 stderr 带 [error]', () => {
   fs.rmSync(fake.root, { recursive: true, force: true })
 })
 
+check('CLI: assets:giftboxes / assets:settlement not-supported（exit 1 + 明确错误码）', () => {
+  const fake = makeFakeSave()
+  for (const [command, code] of [
+    ['assets:giftboxes', 'E_GIFTBOX_WIRE_UNPROVEN'],
+    ['assets:settlement', 'E_SETTLEMENT_WIRE_UNPROVEN']
+  ] as const) {
+    let status = 0
+    let stdout = ''
+    try {
+      execFileSync(process.execPath, [TSX, GSTS, command, '--format', 'json'], {
+        cwd: REPO,
+        encoding: 'utf8',
+        env: fake.env,
+        stdio: ['ignore', 'pipe', 'pipe']
+      })
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string }
+      status = e.status ?? 1
+      stdout = e.stdout ?? ''
+    }
+    assert.equal(status, 1, command + ' must exit 1')
+    const report = JSON.parse(stdout.slice(stdout.indexOf('{'))) as {
+      supported: boolean
+      code: string
+      evidence: string[]
+      nextStep: string
+    }
+    assert.equal(report.supported, false)
+    assert.equal(report.code, code)
+    assert.ok(report.evidence.length >= 3, 'gap evidence must be listed')
+    assert.ok(report.nextStep.includes('编辑器'), 'next step must tell the user what to configure')
+  }
+  fs.rmSync(fake.root, { recursive: true, force: true })
+})
+
 console.log('')
 console.log(`SUMMARY pass=${PASSED.length} fail=${FAILED}`)
 if (FAILED > 0) process.exitCode = 1
