@@ -377,14 +377,22 @@ function normalizeNodePinValuesEditorWire(nodes: unknown[] | undefined): void {
       }
       if (cv.class !== 10000 || !cv.bConcreteValue) continue
       const isGetIn0 = gid === 18 && pinI1?.kind === 3 && (pinI1?.index ?? 0) === 0
-      // set_node_graph_variable(323)/set_custom_variable(22) 的 R<T> value pin 是显式赋值语义：
-      // 即使写 false/0 也必须保留 alreadySetVal，否则引擎按"未设置"回退默认（true）。
+      // 显式赋值语义的 R<T> value pin：即使写 bool false（bEnum.val=0），0 也是"已设置的值"
+      // 而非"未设置"——若按默认值零清 alreadySetVal，引擎按"未设置"回退 bool 默认 true。
+      // 证据：2026-09-01 rubik 复盘（set 族）；2026-12-09 足球 kit-listen 真机铁证
+      // `held.set(false)` → Set Local Variable InParam[1] 运行时写出 Boolean=1
+      // （set_local_variable 家族此前漏在保护名单外，真机日志 2026-12-09_11-49-45 帧 88/89）。
+      // - 323/22：set_node_graph_variable / set_custom_variable 的 value pin
+      // - 19：set_local_variable InParam[1]（局部变量写值）
+      // - 18：get_local_variable InParam[0]（局部变量创建默认值，故 bool 局部变量默认 false 同受影响）
       // 只对 InParam value pin 生效；OutParam（如 gid18 输出锚）不受影响。
       const isSetValuePin =
-        (gid === 323 || gid === 22) &&
-        pinI1?.kind === 3 &&
-        (pinI1?.index ?? 0) === (gid === 323 ? 1 : 2)
-      // isGetIn0 保留 gid18 默认锚语义（false 清空）；isSetValuePin 单独触发显式 bool false 保留
+        ((gid === 323 || gid === 22) &&
+          pinI1?.kind === 3 &&
+          (pinI1?.index ?? 0) === (gid === 323 ? 1 : 2)) ||
+        (gid === 19 && pinI1?.kind === 3 && (pinI1?.index ?? 0) === 1) ||
+        (gid === 18 && pinI1?.kind === 3 && (pinI1?.index ?? 0) === 0)
+      // isGetIn0 的零值清空语义仍管其它标量；isSetValuePin 单独触发显式 bool false 保留
       normalizePinInner(cv.bConcreteValue.value, isGetIn0, isSetValuePin)
       if (gid === 18 || gid === 19) {
         const vt = (cv.bConcreteValue.value as

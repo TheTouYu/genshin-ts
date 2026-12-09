@@ -26,6 +26,12 @@ import { loadGiaProto } from '../src/injector/proto.js'
 // 编辑器样本 pin value 常量（v10 图 1）
 const EDITOR_VALUE_FALSE =
   '08904e1001f20610120e080622070801a206020804d20600'
+// 显式 bool false（2026-12-09 修复）：编辑器零值形态（无 alreadySetVal）会被引擎当"未设置"
+// 回退 bool 默认 true——真机铁证：足球 kit-listen `held.set(false)` 运行时写 Boolean=1。
+// 故 set_local_variable(19) InParam[1] / get_local_variable(18) InParam[0] 的显式 false
+// 保留内层 alreadySetVal=1 + bEnum{val:0}（与 set_node_graph_variable 家族同形）。
+const EXPLICIT_BOOL_FALSE =
+  '08904e1001f2061412120806100122070801a206020804d206020800'
 // Set 非默认值形态（2026-08-29 治本修订）：编辑器「修改路径」实测写 alreadySetVal=1
 // （内层 f2）——用户把 Set 值改为 100 保存后 = {class, f2:1, itemType, payload}；无标记的
 // 非默认 int 会被编辑器保存按默认清零（1073741915 实测）。v10 样本 Set true 无 f2 是编辑器
@@ -153,12 +159,13 @@ try {
   const O = 4 // OutParam
 
   // Get：InParam[0] 默认 false（类型锚/初始值）== 编辑器；OutParam[1] 值同构
-  assert.equal(pinValueHex(getNode, E, 0), EDITOR_VALUE_FALSE, 'Get R<T> default false')
+  // Get InParam[0] 是局部变量创建默认值：bool false 必须显式置 0，否则引擎默认 true
+  assert.equal(pinValueHex(getNode, E, 0), EXPLICIT_BOOL_FALSE, 'Get R<T> default false (explicit 0)')
   assert.equal(pinValueHex(getNode, O, 1), EDITOR_VALUE_FALSE, 'Get R<T> out value')
 
   // Set：值 pin 与编辑器一致（false 空 payload / true 显式）
   const setVals = setNodes.map((n) => pinValueHex(n, E, 1)).sort()
-  assert.deepEqual(setVals, [EDITOR_VALUE_FALSE, EDITOR_VALUE_TRUE].sort(), 'Set values')
+  assert.deepEqual(setVals, [EXPLICIT_BOOL_FALSE, EDITOR_VALUE_TRUE].sort(), 'Set values')
 
   // 身份连线：每个 Set 的 E<1016> InParam[0] ← Get OutParam[0]
   for (const n of setNodes) {
