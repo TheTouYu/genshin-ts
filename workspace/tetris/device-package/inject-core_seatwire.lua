@@ -47,8 +47,9 @@
      version    [12,5)
 
  三、数值口径（全部来自设计 v7 §14）
-   投票 15s；准备 60s 超时回投票（N6）；开局倒计时 3s；轮询 1s。
-   平票 → 合作（N1）；15s 到只算已投的票，0 票 → 合作（N2）；奇数落单者进观战席（N5）。
+   投票 20s（2026-12-08 用户口径：窗口最多等 20s、不等设备，晚加载进来的不参与本局投票）；
+   准备 60s 超时回投票（N6）；开局倒计时 3s；轮询 1s。
+   平票 → 合作（N1）；20s 到只算已投的票，0 票 → 合作（N2）；奇数落单者进观战席（N5）。
 
  四、契约：Lua 5.3；纯函数；不 print；不 require 任何 tetris 模块；chunk 顶层只有表与函数。
  ========================================================================]]
@@ -66,7 +67,9 @@ M.STAGE = { VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5 }
 M.STAGE_NAME = { 'VOTE', 'SEAT', 'READY', 'COUNT', 'PLAY' }
 
 -- ===== 时限（秒）=====
-M.TIME = { VOTE = 15, SEAT = 30, READY = 60, COUNT = 3, POLL = 1 }
+-- ⚠ 改这里等于改规则：服务端图 examples/tetris-lobby/src/graph.ts 的 T_VOTE 必须同值，
+--   屏上文案 config.COPY.lobby.vote.hint 里的秒数也要同轮改（图/常量/文案三处不同步 = 屏上倒计时自相矛盾）。
+M.TIME = { VOTE = 20, SEAT = 30, READY = 60, COUNT = 3, POLL = 1 }
 
 -- ===== 位布局表（唯一真源）=====
 -- 每项 { off, width }，字段按 SINT / SEAT / ASSIGN 三张表分开。

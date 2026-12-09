@@ -369,8 +369,18 @@ main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 u
 一直跟随实时人数 ⇒ 又回到「晚加载把窗口拖长」的老问题。折中＝**第一票落下前跟随、落下即冻结**。
 已知副作用：有人在 VOTE 期间掉线时 `votedCount` 追不上 `voters`，会等满 20s 超时——这与 N2「时间到只算已投」一致，不引入死锁。
 
-**待用户确认（破坏性）**：① 把新图注入真实地图（`_GSTS_lobby` 433→448 节点）；② 部署客户端 v6.73（含 20 秒文案）。
-**两件必须同一轮做**，否则屏上写 20 秒、服务端仍按 15 秒判。
+**已执行（2026-12-09 11:15–11:17，用户确认「注入吧」）**
+
+| 步骤 | 结果 |
+|---|---|
+| 注入服务端图 | `GSTS_LOCALLOW_DIR=<LocalLow 根>` + `gsts --config examples/tetris-lobby/gsts.config.ts`（**不带 --noinject**）→ 69ms；回读 **_GSTS_lobby 448 节点**（`_GSTS_graph` 124 / 新建节点图 2 未动） |
+| 部署客户端 v6.73 | `deploy.mjs --device` → 48 模块更新；Save_Level 与 Temp 同 sha **57aa642b**；挂载 5 处；main_1/main_2 都到 `v6.73 · 12-09 11:01 1f4664c0` |
+| 补 main_1 内联 | deploy 只更新 discover 到的那条（=main_2），main_1 另跑一次 `assets:scripts update --name main_1 --write` |
+| 备份 | `.gsts/backups/1073741834.gil.2026-12-09T03-1*.bak` 多份；脚本登记 count 51 |
+
+⚠️ **CLI 与 deploy 的 `GSTS_LOCALLOW_DIR` 口径不同**（本轮实测）：编译器/CLI 要指到
+`C:/Users/Administrator/AppData/LocalLow`（它会自己拼 `miHoYo/原神/BeyondLocal`，指深了会变成
+`...原神\miHoYo\原神\BeyondLocal not found`）；`deploy.mjs` 要指到 `.../LocalLow/miHoYo/原神`。
 
 ---
 
@@ -417,6 +427,7 @@ main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 u
     "t10c_l1": "96-lobby-vote-to-play 11/11（回归）+ 新增 97-lobby-click 10/10（pointer move+down+up 真点击 → lobby act/send）；反向对照（故意写错断言）确认断言有判定力",
     "t10c_l2": "docs/shots/t2-mp/lobby3-*.png 10 张（vote/seat 各 normal/hover/press/focus + seat-randhover + ready-focus）；四态逐一肉眼看过",
     "t10c_deploy": "2026-12-08 23:0x 部署 v6.72 到真实地图 1073741834：Save/Temp 同 sha 70fd620d、scripts count=51、mounts=5、_GSTS_lobby 回读 433 节点、备份 4 份；main_1+main_2 两条主脚本都更新到 v6.72/MODULE_FP=38a8b507",
+    "t13_inject_deploy": "2026-12-09 11:15–11:17：注入新服务端图（_GSTS_lobby 433→448 节点，69ms）+ 部署客户端 v6.73；Save/Temp 同 sha 57aa642b、scripts 51、mounts 5、main_1+main_2 都到 v6.73 · 12-09 11:01 1f4664c0；_GSTS_graph 124 / 新建节点图 2 未动",
     "main_lua_untouched": false,
     "map_injected": true,
     "real_map_written": true,
@@ -424,7 +435,7 @@ main_1 另挂在 parentId=1073741840 下的两个容器上，本次**也手动 u
   },
   "next": [
     "⓪ T10c 真机 L3（已部署 v6.72，等一次试玩）：同一试玩周期里用 PC 鼠标与移动端手指各走一遍 VOTE→SEAT→READY→PLAY",
-    "① T13 增补（2026-12-09 源码就绪，见 §1.12）：VOTE 20s + voters 快照已改完并过 L0/verify-graph；**待用户确认**后「注入新图 448 节点 + 部署 v6.73」同一轮做",
+    "① T13 增补（2026-12-09 已注入+部署，见 §1.12）：VOTE 20s + voters 快照；真实地图 _GSTS_lobby 448 节点、客户端 v6.73；**待真机确认 20s 窗口与「第一票冻结」的实际观感**",
     "② T11 对局屏接线（view_fx / core_fx_run / view_pair；aura 底光并入整屏 apply）；PLAY 起的是本地占位对局",
     "③ T13 服务端图 v1 缺口：ACK 重推 / 一人一槽守卫 / 房主判定 / 掉线腾槽",
     "④ T3 联机最小闭环 + L3 时序/负载"

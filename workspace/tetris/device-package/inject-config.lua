@@ -745,7 +745,7 @@ local COPY = {
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
-      hint = '点模式卡投票 · 15 秒后按多数决开局', mine = '你的选择',
+      hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
     },
     seat = {
       hint = '点空格认领 · 支持随机分配兜底',
