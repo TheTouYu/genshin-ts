@@ -489,6 +489,10 @@ M.new = function(spec)
     if stage == 5 then          -- PLAY = 对局屏准备闸
       return S.beginGate()
     elseif stage == 6 then      -- RUN
+      -- 2026-12-09 真机第二轮：客户端 1Hz 轮询可能整段跳过 stage 5（COUNT 3s + PLAY 自动过闸时），
+      -- 只认 GATE 会让 phase 停在 IDLE ⇒ main.lua 每帧显示「正在同步座位与身份…」并 return，画面卡死。
+      -- 补齐：没进过 GATE 就先补一次 beginGate（能接住就继续 startRun）。
+      if S.phase == M.PHASE.IDLE then S.beginGate() end
       if S.phase == M.PHASE.GATE then return S.startRun() end
       return S.phase == M.PHASE.HOST or S.phase == M.PHASE.MIRROR
     elseif stage == 7 then      -- SETTLE（服务端确认后兜底展示）
