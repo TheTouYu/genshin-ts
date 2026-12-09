@@ -10,6 +10,7 @@ import { getClientOnCallInfo, isServerOnCall } from './matcher.js'
 import { isAssignmentLikeOperator } from './ops.js'
 import { transformGstsServerFunction, transformHandler } from './stmt.js'
 import { buildFeatureFlags, type EnumImportInfo, type Env, type TransformCtx } from './types.js'
+import { assertNoUnconvertedDslBranches } from './unconverted_branch_guard.js'
 import { makeDiagnosticProvenance } from './utils.js'
 
 function hasTopLevelDeclName(block: ts.Block, name: string): boolean {
@@ -835,6 +836,9 @@ export function transformToGs(sf: ts.SourceFile, ctx: TransformCtx): ts.SourceFi
 
   const res = ts.transform(sf, [transformer])
   const transformed = res.transformed[0]
+  // 编译期 fail-loud：helper / 手写循环回调里依赖 DSL 句柄的 plain if 会在 gs_to_ir 执行期恒真，
+  // 静默吞掉条件（2026-12-09 真机事故）。这里在 Stage 1 输出上做最后一道闸门。
+  assertNoUnconvertedDslBranches(sf, transformed)
   return needsEnumImportRef.value ? ensureEnumImport(transformed) : transformed
 }
 

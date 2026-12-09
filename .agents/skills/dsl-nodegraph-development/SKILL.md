@@ -301,7 +301,7 @@ print**；需要完整数据请用户按图开详情日志（Beyond_Debug_Log �
 | 数组字面量 | ✅ | `[c0, c1]` 作 entity_list 值（setNodeGraphVariable/setOrAdd value）；⚠️ **初始列表字面量最多 100 个元素**（2026-08-21 用户确认）——超过需拆成多个 ≤100 列表并用长列表复合（`long_list_get_vec3` for vec3_list / `long_list_get_int` for int_list，内部按 chunkSize 拆分/选择器相加） |
 | 局部变量列表字面量 | ⚠️ **server 静默丢值** | `f.initLocalVariable('int_list', [1,2,3])` / setLocalVariable 的列表字面量在 **server 图编译成功但值被丢弃**（只写空类型锚，`tests/assembly_dictionary_cases.ts` "List values have no literal form"）——server 列表值必须来自数据流（`f.assemblyList` 拼装列表节点）；**client 图支持列表字面量**（完整写入 bArray.entries，形态无编辑器样本未 verified）——server/client 不对称（2026-08-29 复盘实证，O-29-07） |
 | 字符串拼接 | ❓ | 未验证（用字面量/字典 key 替代） |
-| helper 函数 | ⚠️ | **被每个调用点内联**——分支×调用次数=节点爆炸 |
+| helper 函数 | ⚠️ 高危 | 被每个调用点内联（分支×调用次数=节点爆炸）；**helper 内 `if` 不做语句级转换**——分支必须显式 `f.doubleBranch(cond, onTrue, onFalse)`，否则条件恒 truthy 被吞；编译器报 `GSTS-DSL-PLAIN-IF-SWALLOWED`。详见 references/dsl-pitfalls.md §7 |
 
 ## 节点预算与膨胀模式
 
@@ -623,7 +623,7 @@ viewOrbitTrigger 复合内的 f.on 是非活跃残留——误改浪费一轮注
 同族自检：新增跨端链路/调快模式系数/改动画时长时，列出全部「等待型」定时器逐个核对
 容差 > 链路耗时；fast 系数只作用于纯计算定时器。
 
-## 定时器事件与图变量：三条真机语义（2026-12-09 大厅图铁证，必守）
+## 定时器事件与图变量：四条真机语义（2026-12-09 大厅图铁证，必守）
 
 > 来源：`workspace/tetris` 多人联机大厅图 `_GSTS_lobby` 真机首轮打回（日志 `2026-12-09_16-57-49_3669`）。
 > 复盘：`workspace/tetris/docs/retro-20261209-mp-t14-server-graph-gap.md`（含 frames 帧号证据）。
@@ -643,6 +643,13 @@ viewOrbitTrigger 复合内的 f.on 是非活跃残留——误改浪费一轮注
    每个分支各自读图变量；前一个分支 `f.set('stage', …)` 之后，后一个分支会**读到新值**并继续执行
    （实测同一记录里 VOTE→SEAT→READY 连续三跳）。
    ⇒ 阶段机需要单步迁移时，用 `else-if` 链/本地快照条件，或在每个迁移后加独立守卫；不要假设"本拍只看得到一个阶段"。
+
+4. **plain `if` 只在特定上下文被转换**（2026-12-09 第二轮真机打回的根因）：语句级 `if → f.doubleBranch`
+   只发生在事件 handler 体 / `gstsServer*` 体 / composite build / `f.doubleBranch`·`f.fork` 箭头 /
+   定时器与列表方法回调 / 手写 `f.listIterationLoop` 回调；**普通 helper 函数体不转换**——其 if 条件在
+   `gs_to_ir` 执行期拿到 IR 句柄恒 truthy ⇒ 只物化 then、条件整棵丢（2026-12-09 实测 21 个 if 全吞）。
+   ⇒ **helper 内分支一律显式 `f.doubleBranch(cond, onTrue, onFalse)`**；编译器已 fail-loud 报
+   `GSTS-DSL-PLAIN-IF-SWALLOWED`；条件只含编译期常量仍合法（误报可加 `// @gsts:allow-plain-if`）。
 
 **验收判据（服务端图改动后硬门禁）**：部署/注入后自己读真机日志 **f22 前 30 秒**：
 boot 之前不得有任何 tick/阶段迁移；boot 之后 tick≈1Hz、阶段顺序单调；frames 里 timerName 与执行图对得上。

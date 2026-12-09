@@ -78,10 +78,17 @@
 - **静态列表不可改**（官方 FAQ）：拼装列表（Assembly List）是静态的，只能查询；**变量里声明的列表**才能增删改。
 - 列表图变量声明：`[0n, 1n, 2n]`（bigint → int_list）或 `[entity(0), …]`（entity_list）；数字字面量会推断 float。
 
-## 7. 函数内联节点爆炸
+## 7. 函数内联节点爆炸 + helper 内 if 不转换
 
 - helper 函数被每个调用点展开：6 分支 × 4 块 × 5 段 = 2400 节点（超 2000 上限）。
 - 解法链：数据驱动合并分支（2400→498）→ **循环体只物化 1 次**（240）。
+- **helper 内的 `if` 不会被语句级转换**（2026-12-09 大厅事故）：`if → f.doubleBranch` 只发生在事件
+  handler 体、`gstsServer*` 函数体、composite build 体、`f.doubleBranch`/`f.fork` 箭头参数、定时器回调、
+  列表方法回调、手写 `f.listIterationLoop` 回调体；普通 helper 函数体不转。而 `gs_to_ir` 是**执行**
+  `.gs.ts` 建图，plain if 条件拿到 IR 句柄恒 truthy ⇒ 只物化 then 分支、条件整棵丢（实测 21 个 if 全吞）。
+  ⇒ helper 内分支一律显式 `f.doubleBranch(cond, onTrue, onFalse)`；编译器已 fail-loud
+  （`GSTS-DSL-PLAIN-IF-SWALLOWED`，带位置/函数/修法），条件只含编译期常量时仍合法。
+  详见 `docs/architecture/dsl-flow-trace.md` §2.2.1。
 
 ## 8. 字典图变量
 

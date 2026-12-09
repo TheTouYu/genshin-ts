@@ -127,6 +127,35 @@ f.doubleBranch(
 )
 ```
 
+### 2.2.1 `if` 拍平的边界：只有这些上下文才会被语句级转换（2026-12-09 事故后补）
+
+`if → f.doubleBranch` **不是全局行为**，只发生在 Stage 1 明确进入的上下文：
+
+| 会被语句级转换的上下文 | 入口 |
+| --- | --- |
+| `g.server(...).on(...)` / 客户端 `on(...)` 的 handler 体 | `index.ts` → `transformHandler` |
+| `gstsServer*` / 客户端 `gstsClient*` 顶层函数体 | `transformGstsServerFunction` |
+| `g.defineComposite(...).build` 体、`f.doubleBranch` / `f.fork` 的箭头参数 | `transformHandler` / `expr.ts` |
+| `setTimeout` / `setInterval` 回调、列表方法（`.forEach` 等）回调 | `expr.ts` / `list_methods.ts` |
+| **手写 `f.listIterationLoop(list, cb)` 的回调体**（2026-12-09 补齐） | `expr.ts` 的 `listIterationLoop` 分支 |
+
+**普通 helper 函数体不会被转换**（helper 只在构建期被调用，不进入 `transformHandler`）。
+而 Stage 2（见 §4）是**执行** `.gs.ts` 来建图：plain `if` 的条件拿到的是 IR 句柄对象（恒 truthy），
+于是只物化 then 分支、条件节点整棵丢失，且不会报任何错。
+
+真机事故（2026-12-09，`examples/tetris-lobby`）：21 个 plain if 落在 helper
+（`recomputePairs` 8 / `toggleReadyBit` 2 / `resolveWho` 3）与手写 `f.listIterationLoop` 回调（8）里，全部被吞；
+IR 的 `double_branch` 数恰好等于显式 `f.doubleBranch` 调用数（52）；真机表现为 `fullPairs` 恒 4、
+`coopVotes` 恒 +1、VOTE 一秒跳 SEAT（日志 `2026-12-09_20-32-09_3675`，f22 frames）。
+
+修法与护栏：
+
+- helper / 未覆盖回调里的分支一律显式写 `f.doubleBranch(cond, () => { ... }, () => { ... })`；
+- Stage 1 输出会扫描残留 plain if，条件依赖 DSL 句柄时抛 `GSTS-DSL-PLAIN-IF-SWALLOWED`，
+  消息带 `文件:行:列`、所在函数/回调与修法（实现：`src/compiler/ts_to_gs_transform/unconverted_branch_guard.ts`）；
+- 条件只用编译期 JS 值的 plain if 仍合法（构建期分支），不会误报；误报可用前置注释
+  `// @gsts:allow-plain-if` 显式声明。
+
 ### 2.3 `===` 运算符的变换
 
 打开 `src/compiler/ts_to_gs_transform/expr.ts` 第 2048 行：

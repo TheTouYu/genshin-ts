@@ -1608,6 +1608,36 @@ export function transformExpression(
     )
   }
 
+  // 手写 f.listIterationLoop(list, (item, breakLoop) => ...) 回调体：做语句级转换。
+  // 2026-12-09 大厅事故里 7/21 个被吞的 if 就在这种回调里——回调体原先完全不转换，
+  // plain if 会在 gs_to_ir 执行期拿到 IR 句柄（恒 truthy）⇒ 只物化 then 分支。
+  // 只转换用户手写调用（pos >= 0）：编译器生成的循环调用是合成节点，已在 loop lowering 里处理过。
+  if (
+    ts.isCallExpression(expr) &&
+    expr.pos >= 0 &&
+    isFMethodCall(env, expr, ['listIterationLoop']) &&
+    expr.arguments.length >= 2
+  ) {
+    const args = [...expr.arguments]
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i]
+      if (i >= 1 && (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg))) {
+        args[i] = transformHandler(env, context, arg, {
+          fIdent: env.fIdent,
+          evtIdent: env.evtIdent,
+          allowClientMutableOuterCaptures: env.graphDocumentType === 'client',
+          inheritOuterScope: true
+        })
+      } else {
+        args[i] = transformExpression(env, context, arg)
+      }
+    }
+    return withSameRange(
+      ts.factory.updateCallExpression(expr, expr.expression, expr.typeArguments, args),
+      expr
+    )
+  }
+
   if (
     ts.isCallExpression(expr) &&
     isFMethodCall(env, expr, ['multipleBranches']) &&

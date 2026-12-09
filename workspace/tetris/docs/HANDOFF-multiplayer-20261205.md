@@ -605,6 +605,8 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 - **部署**：graph 注入 84ms + 客户端 deploy；Save/Temp 同 sha `7d3c8aef…`→先 graph 注入后客户端 deploy 双址同 sha `078a879a…`；挂载 5 处；客户端戳 v6.75。
 - **未做/待裁**：① 用户口径「两个人也可以合作和对抗」与设计文档 Q2（对抗最少 4 人 2v2、不支持 1v1）冲突 ⇒ 2 人 1v1 需要改 scr_mp/view（每人自己的盘与全部操作），**待用户确认口径后再做**；② `npm run build` 被未跟踪目录 `examples/tetris-production/`（12-02 遗留）挡红，dist 未重建（lint 修复已进 src + tsx 测试通过，下次 clean build 生效）。
 
+
+- **2026-12-09 21:4x 编译器层已封口（子代理 dsl-if-gap）**：TS→GS 新增 Stage 1 残留分支守卫 `unconverted_branch_guard.ts`——条件依赖 DSL 句柄的 plain if 直接编译失败（`[error] GSTS-DSL-PLAIN-IF-SWALLOWED`，带 文件:行:列 / 所在函数 / 修法；逃生口 `// @gsts:allow-plain-if`）；手写 `f.listIterationLoop` 回调体现在做语句级转换（自动 if→doubleBranch）。回归证据：旧版 graph.ts 编译报 **13 处**（recomputePairs 8 / toggleReadyBit 2 / resolveWho 3，另 8 处循环回调被自动转换，21 = 13+8 对上事故账）；现役 tetris-lobby 编译 0 error、verify-graph 43/43、gsts.test.config 187 文件 0 误报。
 ---
 
 ## 2 状态快照（机器可读）
