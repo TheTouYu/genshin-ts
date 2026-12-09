@@ -1241,9 +1241,13 @@ local function t14ModeNote()
   ok(mTie.modeNote == CFG.COPY.lobby.modeNote.tie and mTie.modeNoteKey == 'lobby.modeNote.tie',
     '⑬-1 平票（1:1）⇒「平票 · 按合作开局」', tostring(mTie.modeNote))
   ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
-    left = 20, version = 21, coop = 2, pvp = 0 }, { playerNo = 1 }).modeNote
+    left = 20, version = 21, coop = 0, pvp = 2 }, { playerNo = 1 }).modeNote
       == CFG.COPY.lobby.modeNote.forcedCoop,
-    '⑬-2 players<4 且 mode=0 ⇒「人数不足 4 人 · 本局按合作」')
+    '⑬-2 对抗票多数但人数<4 被强制改判 ⇒「人数不足 4 人 · 本局按合作」')
+  ok(S.model(mkFrame { stage = 2, mode = 0, slots = { 1, 2, 0, 0, 0, 0, 0, 0 }, players = 2,
+    left = 20, version = 21, coop = 2, pvp = 0 }, { playerNo = 1 }).modeNote
+      == CFG.COPY.lobby.modeNote.majorityCoop,
+    '⑬-2b 合作票合法胜出 ⇒「多数决 · 合作」（不再误报「人数不足」）')
   ok(S.model(mkFrame { stage = 2, mode = 1, slots = FULL, players = 8, left = 20, version = 22,
     coop = 2, pvp = 6 }, oBase).modeNote == CFG.COPY.lobby.modeNote.majorityPvp,
     '⑬-3 多数决对抗 ⇒「多数决 · 对抗」')

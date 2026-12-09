@@ -131,4 +131,27 @@ function node(id: number, type = 'print_string'): any {
   )
 }
 
-console.log('ir_lint_dangling_exec_test: PASS (7 scenarios)')
+
+// ===== 场景 8：嵌套 if 的 join 含外层分支自身的假出口 → 合法汇聚不告警（2026-12-09 回归） =====
+// 真机大厅图动作 handler 形状：外层 if 的假出口、内层 if 的假出口、内层真体尾 三源汇聚到 TAIL。
+// 旧 branchAncestors 不把分支自身计入祖先 ⇒ isBranchJoin 证明失败 ⇒ 误报。
+{
+  const nodes = [
+    node(1, 'double_branch'),   // H（外层 if）
+    node(2, 'double_branch'),   // K（内层 if）
+    node(3, 'print_string'),    // B（K 真体）
+    node(4, 'double_branch')    // TAIL（H.si1 + K.si1 + B.si0 汇聚）
+  ]
+  const edges = edgesOf([
+    [1, [{ node_id: 2, source_index: 0 }, { node_id: 4, source_index: 1 }]], // H: true→K, false→TAIL
+    [2, [{ node_id: 3, source_index: 0 }, { node_id: 4, source_index: 1 }]], // K: true→B, false→TAIL
+    [3, [{ node_id: 4, source_index: 0 }]]                                   // B → TAIL
+  ])
+  const diags = lintExecGraphForDangling(nodes, edges, { graphName: 'nested-if-self-branch-join-test' })
+  assert.equal(
+    diags.filter((d) => d.code === 'GSTS-DUPLICATE-EXEC-INPUT').length, 0,
+    'nested if join including the outer branch is a legal mutually-exclusive join'
+  )
+}
+
+console.log('ir_lint_dangling_exec_test: PASS (8 scenarios)')

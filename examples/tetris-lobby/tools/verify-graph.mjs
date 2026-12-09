@@ -184,6 +184,49 @@ const actionPrints = ['lobby-vote', 'lobby-claim', 'lobby-ready-on', 'lobby-read
 const missingAction = actionPrints.filter((s) => !printTexts.includes(s))
 ok(missingAction.length === 0, '五类客户端动作都有处理分支（vote/claim/ready/force/ack）', missingAction.join(','))
 
+// ---- 10 条件门禁（2026-12-09 真机第二轮回归）：所有「增量写入」必须被 double_branch 门控 ----
+// 根因：helper 与 listIterationLoop 回调里的普通 if 不会被 TS→GS 做语句级转换；gs_to_ir 是执行
+// gs 代码建图，plain if 的条件是 IR 句柄对象（恒 truthy）⇒ 只物化 then 分支，fullPairs/coopVotes
+// 等全部变成「无条件累加」，真机表现为 VOTE 一秒跳 SEAT、COUNT 立刻弹出。
+// 判据：凡是「读同名变量 + 常量 → 设回同名变量」的 increment 节点，控制前驱链上必须有 branch。
+const predsByTarget = new Map()
+for (const n of nodes) {
+  for (const nx of (Array.isArray(n.next) ? n.next : [])) {
+    const tid = typeof nx === 'number' ? nx : nx.node_id
+    if (!predsByTarget.has(tid)) predsByTarget.set(tid, [])
+    predsByTarget.get(tid).push(n)
+  }
+}
+const settersOf = (name) => nodes.filter((n) => n.type === 'set_node_graph_variable' && strArgs(n)[0] === name)
+const isIncrement = (n) => connArg(n, 1) !== null
+function gatedByBranch(n, depth) {
+  let frontier = predsByTarget.get(n.id) || []
+  for (let d = 0; d < depth && frontier.length > 0; d++) {
+    if (frontier.some((p) => p.type === 'double_branch')) return true
+    const next = []
+    for (const p of frontier) next.push(...(predsByTarget.get(p.id) || []))
+    frontier = next
+  }
+  return false
+}
+const fullPairsIncs = settersOf('fullPairs').filter(isIncrement)
+const coopIncs = settersOf('coopVotes').filter(isIncrement)
+const pvpIncs = settersOf('pvpVotes').filter(isIncrement)
+const maskIncs = settersOf('readyMask').filter(isIncrement)
+const countIncs = settersOf('readyCount').filter(isIncrement)
+ok(fullPairsIncs.length > 0 && fullPairsIncs.every((n) => gatedByBranch(n, 1)),
+  'fullPairs 的每个增量都有 branch 门控（防 helper-if 静默失效）', fullPairsIncs.length)
+ok(coopIncs.length > 0 && coopIncs.every((n) => gatedByBranch(n, 2)),
+  'coopVotes 的每个增量都有 branch 门控', coopIncs.length)
+ok(pvpIncs.length > 0 && pvpIncs.every((n) => gatedByBranch(n, 2)),
+  'pvpVotes 的每个增量都有 branch 门控', pvpIncs.length)
+ok(maskIncs.length > 0 && maskIncs.every((n) => gatedByBranch(n, 1)) &&
+  countIncs.length > 0 && countIncs.every((n) => gatedByBranch(n, 2)),
+  'readyMask/readyCount 的每个增量都有 branch 门控', maskIncs.length + '+' + countIncs.length)
+const voteMapGets = nodes.filter((n) => n.type === 'get_node_graph_variable' && strArgs(n)[0] === 'voteMap')
+ok(voteMapGets.length >= 2,
+  'voteMap 有 ≥2 个读点（tick 票数重算 + 投票动作），tick 重算没被静默丢', voteMapGets.length)
+
 // ---- 汇总 ----
 console.log('\n' + (fail === 0 ? 'VERIFY PASS' : 'VERIFY FAIL') + '  ' + pass + ' passed, ' + fail + ' failed'
   + (fail > 0 ? '  :: ' + failures.join(' | ') : ''))

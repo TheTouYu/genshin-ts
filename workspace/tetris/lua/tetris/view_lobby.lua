@@ -797,7 +797,7 @@ M.new = function(spec)
     local modeNoteKey
     if totalVotes > 0 and (tonumber(votes.coop) or 0) == (tonumber(votes.pvp) or 0) then
       modeNoteKey = M.COPY_KEY.modeNote.tie
-    elseif players < M.MIN_PVP_PLAYERS and mode == 0 then
+    elseif players < M.MIN_PVP_PLAYERS and (tonumber(votes.pvp) or 0) > (tonumber(votes.coop) or 0) then
       modeNoteKey = M.COPY_KEY.modeNote.forcedCoop
     elseif mode == 1 then
       modeNoteKey = M.COPY_KEY.modeNote.majorityPvp

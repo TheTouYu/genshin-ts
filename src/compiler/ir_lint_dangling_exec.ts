@@ -181,6 +181,11 @@ export function lintExecGraphForDangling(
   //   已知近似（与原实现一致）：不区分祖先的两臂——同臂共享祖先的来源原本也会被放过。
   const branchAncestors = (nodeId: number): Set<number> => {
     const acc = new Set<number>()
+    // 2026-12-09：分支节点自身也算祖先。一支的出口是否执行由该分支决定；嵌套 if 的 join 常见形状
+    // 是「外层假出口 + 内层假出口 + 内层真体尾」三源汇聚，外层分支作为来源时若不算自己为祖先，
+    // isBranchJoin 证明失败 → 误报（真机大厅图 resolveWho 内联后的动作 handler 实测形状）。
+    const selfType = nodeTypeById.get(nodeId)
+    if (selfType === 'double_branch' || selfType === 'multiple_branches') acc.add(nodeId)
     const seen = new Set<number>([nodeId])
     const queue: number[] = [nodeId]
     while (queue.length > 0) {

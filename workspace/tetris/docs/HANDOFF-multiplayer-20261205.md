@@ -592,6 +592,19 @@ v6.74 客户端 + 大厅图 v1.1 **都已部署真实地图**；首轮真机暴�
 #### 1.15.6 已知未做（不影响本轮重测）
 PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜像端消行闪白；ACK 重推/房主判定/掉线腾槽。
 
+#### 1.15.7 2026-12-09 20:3x 真机第二轮：大厅仍跳票 → 根因是 **DSL helper/循环回调里的 if 被静默吞掉**（已修 + 重注入）
+
+- **真机现象（用户打回）**：PC 端大厅一出现就是「即将开始 / 第 4 步 / 4」，投票环节没出现；移动端还在加载就已经进 COUNT。
+- **f22 铁证**（日志 `2026-12-09_20-32-09_3675`）：定时器门禁**已生效**——boot@4s 正常、tick 从 5s 起 1Hz、其他图 timer（`tetris_boot`）不再触发 tick（rec228 两个 Equal 都 false，无副作用）。但**第一拍 tick@5s** 就 `coopVotes=1 → votedCount=1 → voters=1 → allVoted=true → lobby->seat`，SEAT 同拍 `fullPairs=4`（seatLo 实际 0）→ `->ready`，然后 `->count@6s / ->play@8s / ->run@9s`，4→9 秒走完整个大厅。
+- **f21 frames 铁证**：recomputePairs 的 8 个 if 体、投票重算的 if 体**无条件依次执行**，条件节点一个都不在图里 ⇒ 判定恒真。
+- **根因（通用 DSL 缺口）**：TS→GS 只对 gstsServer* 函数体 / 事件 handler 体 / `f.doubleBranch|fork` 的箭头参数做语句级 if 转换；**普通 helper 函数、`f.listIterationLoop` 等回调体里的 plain `if` 不转换**。而 gs_to_ir 是**执行 gs 代码建图**，plain if 的条件是 IR 句柄对象（恒 truthy）⇒ 只物化 then 分支。IR 计数铁证：source 73 if → gs.ts 21 plain if + 52 doubleBranch → IR 恰好 52 个 double_branch（plain if 贡献 0）。
+- **修复**：21 个 plain if 全部改写为显式 `f.doubleBranch(cond, onTrue, onFalse)`；动作身份解析从 helper 内联回 handler（helper 分支的 join 会得到多条同出口入边）；`recomputePairs` 的动作处理器调用点从 7 处收敛为末尾 1 处（否则每调用点展开一份 8 分支 → 图 1700 节点，逼近 2000 上限）。
+- **防回归**：verify-graph 新增 5 条断言（fullPairs/coopVotes/pvpVotes/readyMask/readyCount 的每个 increment 必须有 branch 门控；voteMap 读点 ≥2）→ **36/36**；`ir_lint_dangling_exec` 误报修正（branchAncestors 把分支自身计入祖先，嵌套 if 的 join 不再误报）+ 新增场景 8 测试（8/8）。
+- **节点预算**：IR **1065 节点 / 95 double_branch**（部署前 907）；真机回读 `_GSTS_lobby nodes=1065`。
+- **客户端**：modeNote `forcedCoop` 改为**只在「对抗票多数但人数<4 被强制改判」时显示**（合作票合法胜出显示「多数决 · 合作」）；BUILD_TAG → **v6.75**；L0 48/48。
+- **部署**：graph 注入 84ms + 客户端 deploy；Save/Temp 同 sha `7d3c8aef…`→先 graph 注入后客户端 deploy 双址同 sha `078a879a…`；挂载 5 处；客户端戳 v6.75。
+- **未做/待裁**：① 用户口径「两个人也可以合作和对抗」与设计文档 Q2（对抗最少 4 人 2v2、不支持 1v1）冲突 ⇒ 2 人 1v1 需要改 scr_mp/view（每人自己的盘与全部操作），**待用户确认口径后再做**；② `npm run build` 被未跟踪目录 `examples/tetris-production/`（12-02 遗留）挡红，dist 未重建（lint 修复已进 src + tsx 测试通过，下次 clean build 生效）。
+
 ---
 
 ## 2 状态快照（机器可读）

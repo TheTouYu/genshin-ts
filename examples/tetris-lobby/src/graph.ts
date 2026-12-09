@@ -86,7 +86,12 @@ function clearReady(f: any) {
   f.set('readyCount', 0n)
 }
 
-// 重算 fullPairs（两人齐的对数）与 readyMask/readyCount（两人都确认的对数）
+// 重算 fullPairs（两人齐的对数）与 readyMask/readyCount（两人都确认的对数）。
+// ⚠ 2026-12-09 真机第二轮实证：**helper 里的普通 if 不会被 TS→GS 做语句级转换**（只有 gstsServer*
+// 函数体、事件 handler 体、f.doubleBranch/fork 的箭头参数会转）；而 gs_to_ir 是执行 gs 代码建图，
+// plain if 的条件拿到的是 IR 句柄对象（恒 truthy）⇒ 只物化 then 分支、条件整棵丢失。
+// 真机表现：fullPairs 恒 4、coopVotes 恒 +1、VOTE 一秒跳 SEAT、COUNT 立刻出现（20:32 日志实锤）。
+// ⇒ helper 内分支一律写显式 f.doubleBranch(cond, onTrue, onFalse)；f.listIterationLoop 回调同理。
 function recomputePairs(f: any) {
   f.set('fullPairs', 0n)
   f.set('readyMask', 0n)
@@ -96,88 +101,105 @@ function recomputePairs(f: any) {
   const rl = f.get('readyLo')
   const rh = f.get('readyHi')
   // 对 1
-  if (f.logicalAndOperation(
+  f.doubleBranch(
+    f.logicalAndOperation(
+      f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(lo, 15n), 0n),
+        f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 4n), 15n), 0n)),
+      f.logicalAndOperation(f.equal(f.bitwiseAnd(rl, 1n), 1n), f.equal(f.bitwiseAnd(rl, 2n), 2n))),
+    () => {
+      f.set('readyMask', f.addition(f.get('readyMask'), 1n))
+      f.set('readyCount', f.addition(f.get('readyCount'), 1n))
+    },
+    () => {}
+  )
+  f.doubleBranch(
     f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(lo, 15n), 0n),
       f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 4n), 15n), 0n)),
-    f.logicalAndOperation(f.equal(f.bitwiseAnd(rl, 1n), 1n), f.equal(f.bitwiseAnd(rl, 2n), 2n)))) {
-    f.set('readyMask', f.addition(f.get('readyMask'), 1n))
-    f.set('readyCount', f.addition(f.get('readyCount'), 1n))
-  }
-  if (f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(lo, 15n), 0n),
-    f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 4n), 15n), 0n))) {
-    f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
-  }
+    () => {
+      f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+    },
+    () => {}
+  )
   // 对 2
-  if (f.logicalAndOperation(
+  f.doubleBranch(
+    f.logicalAndOperation(
+      f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 8n), 15n), 0n),
+        f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 12n), 15n), 0n)),
+      f.logicalAndOperation(f.equal(f.bitwiseAnd(rl, 4n), 4n), f.equal(f.bitwiseAnd(rl, 8n), 8n))),
+    () => {
+      f.set('readyMask', f.addition(f.get('readyMask'), 2n))
+      f.set('readyCount', f.addition(f.get('readyCount'), 1n))
+    },
+    () => {}
+  )
+  f.doubleBranch(
     f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 8n), 15n), 0n),
       f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 12n), 15n), 0n)),
-    f.logicalAndOperation(f.equal(f.bitwiseAnd(rl, 4n), 4n), f.equal(f.bitwiseAnd(rl, 8n), 8n)))) {
-    f.set('readyMask', f.addition(f.get('readyMask'), 2n))
-    f.set('readyCount', f.addition(f.get('readyCount'), 1n))
-  }
-  if (f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 8n), 15n), 0n),
-    f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(lo, 12n), 15n), 0n))) {
-    f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
-  }
+    () => {
+      f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+    },
+    () => {}
+  )
   // 对 3
-  if (f.logicalAndOperation(
+  f.doubleBranch(
+    f.logicalAndOperation(
+      f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(hi, 15n), 0n),
+        f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 4n), 15n), 0n)),
+      f.logicalAndOperation(f.equal(f.bitwiseAnd(rh, 1n), 1n), f.equal(f.bitwiseAnd(rh, 2n), 2n))),
+    () => {
+      f.set('readyMask', f.addition(f.get('readyMask'), 4n))
+      f.set('readyCount', f.addition(f.get('readyCount'), 1n))
+    },
+    () => {}
+  )
+  f.doubleBranch(
     f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(hi, 15n), 0n),
       f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 4n), 15n), 0n)),
-    f.logicalAndOperation(f.equal(f.bitwiseAnd(rh, 1n), 1n), f.equal(f.bitwiseAnd(rh, 2n), 2n)))) {
-    f.set('readyMask', f.addition(f.get('readyMask'), 4n))
-    f.set('readyCount', f.addition(f.get('readyCount'), 1n))
-  }
-  if (f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(hi, 15n), 0n),
-    f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 4n), 15n), 0n))) {
-    f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
-  }
+    () => {
+      f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+    },
+    () => {}
+  )
   // 对 4
-  if (f.logicalAndOperation(
+  f.doubleBranch(
+    f.logicalAndOperation(
+      f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 8n), 15n), 0n),
+        f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 12n), 15n), 0n)),
+      f.logicalAndOperation(f.equal(f.bitwiseAnd(rh, 4n), 4n), f.equal(f.bitwiseAnd(rh, 8n), 8n))),
+    () => {
+      f.set('readyMask', f.addition(f.get('readyMask'), 8n))
+      f.set('readyCount', f.addition(f.get('readyCount'), 1n))
+    },
+    () => {}
+  )
+  f.doubleBranch(
     f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 8n), 15n), 0n),
       f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 12n), 15n), 0n)),
-    f.logicalAndOperation(f.equal(f.bitwiseAnd(rh, 4n), 4n), f.equal(f.bitwiseAnd(rh, 8n), 8n)))) {
-    f.set('readyMask', f.addition(f.get('readyMask'), 8n))
-    f.set('readyCount', f.addition(f.get('readyCount'), 1n))
-  }
-  if (f.logicalAndOperation(f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 8n), 15n), 0n),
-    f.greaterThan(f.bitwiseAnd(f.rightShiftOperation(hi, 12n), 15n), 0n))) {
-    f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
-  }
+    () => {
+      f.set('fullPairs', f.addition(f.get('fullPairs'), 1n))
+    },
+    () => {}
+  )
 }
 
 // 逐人准备位翻转：bit 是 2^n；置位/清位都写同一个变量。recomputePairs 由调用方收尾。
 function toggleReadyBit(f: any, cur: any, bit: any, varName: string, onLog: string, offLog: string) {
-  // 写成两个独立 if（不是 if/else）：DSL 的 helper 内 else 分支曾出现"on 侧 print 没进 IR"
-  // （2026-12-09 verify-graph 抓到的静默丢分支），两个独立 if 行为等价且两边都稳定物化。
-  if (f.equal(f.bitwiseAnd(cur, bit), bit)) {
-    f.set(varName, f.subtraction(cur, bit))
-    f.printString(offLog)
-  }
-  if (f.logicalNotOperation(f.equal(f.bitwiseAnd(cur, bit), bit))) {
-    f.set(varName, f.addition(cur, bit))
-    f.printString(onLog)
-  }
-}
-
-// 动作发送者身份：客户端自报 seat（1..15 引擎玩家号），服务端反查实体并校验在场。
-// 为什么不用 monitorSignal 的 signalSourceEntity 事件字段：当前编译链没有给 monitor_signal
-// 物化事件级出参 pin（IR 里该 pin 不存在，ir_to_gia 直接报 ordinary data edge pin missing；
-// 2026-12-09 实测）。要用它需要先在编辑器做一次差分确认节点真实 pin 布局，属于知识缺口。
-// 所以身份链仍走 seat —— 但 v1.1 让**客户端从 tetris_lobby_me 读自己的号**（大厅图每拍写，
-// 与大厅帧同源），不再依赖结算图每 10s 补盖的 tetris_seat。这就是真机早期动作被丢的根因。
-function resolveWho(f: any, seatParam: any) {
-  f.set('who', 0n)
-  if (f.logicalAndOperation(f.greaterThan(seatParam, 0n), f.lessThanOrEqualTo(seatParam, 16n))) {
-    if (f.queryIfEntityIsOnTheField(
-      f.queryEntityByGuid(f.getPlayerGuidByPlayerId(seatParam)))) {
-      f.set('who', seatParam)
-      if (f.lessThan(f.get('whoSeen'), 3n)) {
-        f.set('whoSeen', f.addition(f.get('whoSeen'), 1n))
-        f.printString('lobby-who-seat')
-      }
-    }
-  }
-  return f.get('who')
+  f.doubleBranch(
+    f.equal(f.bitwiseAnd(cur, bit), bit),
+    () => {
+      f.set(varName, f.subtraction(cur, bit))
+      f.printString(offLog)
+    },
+    () => {}
+  )
+  f.doubleBranch(
+    f.logicalNotOperation(f.equal(f.bitwiseAnd(cur, bit), bit)),
+    () => {
+      f.set(varName, f.addition(cur, bit))
+      f.printString(onLog)
+    },
+    () => {}
+  )
 }
 
 const graph = g
@@ -291,16 +313,31 @@ const graph = g
       f.set('coopVotes', 0n)
       f.set('pvpVotes', 0n)
       f.listIterationLoop(players, (p: any) => {
+        // 循环回调体不做语句级 if 转换 ⇒ 显式 f.doubleBranch（否则判定恒真，见 recomputePairs 头注）
         const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
-        if (f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 16n))) {
-          const sh = f.multiplication(f.subtraction(pid, 1n), 2n)
-          const v = f.bitwiseAnd(f.rightShiftOperation(f.get('voteMap'), sh), 3n)
-          if (f.equal(v, 1n)) {
-            f.set('coopVotes', f.addition(f.get('coopVotes'), 1n))
-          } else if (f.equal(v, 2n)) {
-            f.set('pvpVotes', f.addition(f.get('pvpVotes'), 1n))
-          }
-        }
+        f.doubleBranch(
+          f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 16n)),
+          () => {
+            const sh = f.multiplication(f.subtraction(pid, 1n), 2n)
+            const v = f.bitwiseAnd(f.rightShiftOperation(f.get('voteMap'), sh), 3n)
+            f.doubleBranch(
+              f.equal(v, 1n),
+              () => {
+                f.set('coopVotes', f.addition(f.get('coopVotes'), 1n))
+              },
+              () => {
+                f.doubleBranch(
+                  f.equal(v, 2n),
+                  () => {
+                    f.set('pvpVotes', f.addition(f.get('pvpVotes'), 1n))
+                  },
+                  () => {}
+                )
+              }
+            )
+          },
+          () => {}
+        )
       })
       f.set('votedCount', f.addition(f.get('coopVotes'), f.get('pvpVotes')))
 
@@ -371,18 +408,35 @@ const graph = g
           // v1.1：N3 的服务端兜底 —— 未就座玩家按玩家号升序填空槽，能补则进 READY
           f.listIterationLoop(players, (p: any) => {
             const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
-            if (f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 15n))) {
-              const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
-              const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
-              if (f.logicalNotOperation(f.logicalOrOperation(
-                f.equal(pid, s1), f.equal(pid, s2)))) {
-                if (f.equal(f.bitwiseAnd(f.get('seatLo'), 15n), 0n)) {
-                  f.set('seatLo', f.addition(f.get('seatLo'), pid))
-                } else if (f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), 0n)) {
-                  f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(pid, 4n)))
-                }
-              }
-            }
+            f.doubleBranch(
+              f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 15n)),
+              () => {
+                const s1 = f.bitwiseAnd(f.get('seatLo'), 15n)
+                const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
+                f.doubleBranch(
+                  f.logicalNotOperation(f.logicalOrOperation(f.equal(pid, s1), f.equal(pid, s2))),
+                  () => {
+                    f.doubleBranch(
+                      f.equal(f.bitwiseAnd(f.get('seatLo'), 15n), 0n),
+                      () => {
+                        f.set('seatLo', f.addition(f.get('seatLo'), pid))
+                      },
+                      () => {
+                        f.doubleBranch(
+                          f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n), 0n),
+                          () => {
+                            f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(pid, 4n)))
+                          },
+                          () => {}
+                        )
+                      }
+                    )
+                  },
+                  () => {}
+                )
+              },
+              () => {}
+            )
           })
           recomputePairs(f)
           if (f.greaterThanOrEqualTo(f.get('fullPairs'), f.get('activePairs'))) {
@@ -518,7 +572,24 @@ const graph = g
   .onSignal(Signal.tetris_lobby_action, (evt: any, f: any) => {
     const kind = evt.params.kind
     const arg = evt.params.arg
-    const who = resolveWho(f, evt.params.seat)
+    // 动作发送者身份（原 resolveWho 内联）：客户端自报 seat（1..15 引擎玩家号）→ 反查实体 → 校验在场。
+    // 为什么不用 monitorSignal 的 signalSourceEntity 事件字段：当前编译链没有给 monitor_signal 物化
+    // 事件级出参 pin（IR 里该 pin 不存在，ir_to_gia 直接报 ordinary data edge pin missing；2026-12-09 实测）。
+    // 身份链仍走 seat —— 但 v1.1 让客户端从 tetris_lobby_me 读自己的号（大厅图每拍写，与大厅帧同源）。
+    // ⚠ 必须内联在 handler 里（不在 helper 里）：helper 内分支的 join 会在调用点得到多条同出口入边
+    // （GSTS-DUPLICATE-EXEC-INPUT 告警）；handler 体是转换作用域，join 由编译器生成，干净。
+    const seatP = evt.params.seat
+    f.set('who', 0n)
+    if (f.logicalAndOperation(f.greaterThan(seatP, 0n), f.lessThanOrEqualTo(seatP, 16n))) {
+      if (f.queryIfEntityIsOnTheField(f.queryEntityByGuid(f.getPlayerGuidByPlayerId(seatP)))) {
+        f.set('who', seatP)
+        if (f.lessThan(f.get('whoSeen'), 3n)) {
+          f.set('whoSeen', f.addition(f.get('whoSeen'), 1n))
+          f.printString('lobby-who-seat')
+        }
+      }
+    }
+    const who = f.get('who')
     if (f.equal(who, 0n)) {
       f.printString('lobby-action-nobody')
     } else {
@@ -561,7 +632,6 @@ const graph = g
           if (f.logicalAndOperation(ok,
             f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), off), 15n), 0n))) {
             f.set('seatLo', f.addition(f.get('seatLo'), f.leftShiftOperation(who, off)))
-            recomputePairs(f)
             bumpVersion(f)
             f.printString('lobby-claim')
           } else {
@@ -572,7 +642,6 @@ const graph = g
           if (f.logicalAndOperation(ok,
             f.equal(f.bitwiseAnd(f.rightShiftOperation(f.get('seatHi'), off), 15n), 0n))) {
             f.set('seatHi', f.addition(f.get('seatHi'), f.leftShiftOperation(who, off)))
-            recomputePairs(f)
             bumpVersion(f)
             f.printString('lobby-claim')
           } else {
@@ -587,10 +656,8 @@ const graph = g
           const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
           if (f.equal(who, s1)) {
             toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
-            recomputePairs(f)
           } else if (f.equal(who, s2)) {
             toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-ready-on', 'lobby-ready-off')
-            recomputePairs(f)
           } else {
             f.printString('lobby-ready-ignored')
           }
@@ -606,10 +673,8 @@ const graph = g
           const s2 = f.bitwiseAnd(f.rightShiftOperation(f.get('seatLo'), 4n), 15n)
           if (f.equal(who, s1)) {
             toggleReadyBit(f, f.get('readyLo'), 1n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
-            recomputePairs(f)
           } else if (f.equal(who, s2)) {
             toggleReadyBit(f, f.get('readyLo'), 2n, 'readyLo', 'lobby-playready-on', 'lobby-playready-off')
-            recomputePairs(f)
           } else {
             f.printString('lobby-playready-ignored')
           }
@@ -658,6 +723,8 @@ const graph = g
       if (f.equal(kind, KIND_ACK)) {
         f.printString('lobby-ack')
       }
+      // 动作全部处理完后统一重算一次（座位/就绪位可能被改动）；tick 每拍还会再算一次。
+      recomputePairs(f)
     }
   })
 
@@ -682,9 +749,13 @@ const graph = g
     }
     f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
       const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
-      if (f.logicalNotOperation(f.equal(pid, from))) {
-        f.sendSignalToClientScript('tetris_mp_msg', p, from, seq, kind, a, b, c, d, e, h, i)
-      }
+      f.doubleBranch(
+        f.logicalNotOperation(f.equal(pid, from)),
+        () => {
+          f.sendSignalToClientScript('tetris_mp_msg', p, from, seq, kind, a, b, c, d, e, h, i)
+        },
+        () => {}
+      )
     })
   })
 
