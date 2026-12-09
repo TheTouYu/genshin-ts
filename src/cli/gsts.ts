@@ -40,6 +40,7 @@ import { runAssetsLevelVariables } from './assets_level_variables.js'
 import { runAssetsPrefabs } from './assets_prefabs.js'
 import { runAssetsCreations } from './assets_creations.js'
 import { runAssetsAchievements } from './assets_achievements.js'
+import { runAssetsUnproven } from './assets_outer_unproven.js'
 import { runAssetsFactions } from './assets_factions.js'
 import { runAssetsAux } from './assets_aux.js'
 import { runAssetsGadgets } from './assets_gadgets.js'
@@ -2157,6 +2158,44 @@ async function main() {
         ? await loadGstsConfig(projectConfigPath, { profile: 'project' })
         : undefined
       await runAssetsAchievements(args, projectConfig)
+    })
+
+  program
+    .command('assets:giftboxes')
+    .description(
+      'read/write level giftboxes (奇域礼盒) - not-supported until a configured wire sample exists'
+    )
+    .option('--format <format>', 'output format: text or json')
+    .allowUnknownOption(true)
+    .allowExcessArguments(true)
+    .action(async () => {
+      const commandIndex = process.argv.indexOf('assets:giftboxes')
+      const args = process.argv.slice(commandIndex + 1).filter((arg) => arg !== '--')
+      const opts = program.opts<GlobalOptions>()
+      const projectConfigPath = opts.config ? path.resolve(opts.config) : undefined
+      const projectConfig = projectConfigPath
+        ? await loadGstsConfig(projectConfigPath, { profile: 'project' })
+        : undefined
+      await runAssetsUnproven('giftboxes', args, projectConfig)
+    })
+
+  program
+    .command('assets:settlement')
+    .description(
+      'read/write level settlement settings (关卡结算设置) - not-supported until a configured wire sample exists'
+    )
+    .option('--format <format>', 'output format: text or json')
+    .allowUnknownOption(true)
+    .allowExcessArguments(true)
+    .action(async () => {
+      const commandIndex = process.argv.indexOf('assets:settlement')
+      const args = process.argv.slice(commandIndex + 1).filter((arg) => arg !== '--')
+      const opts = program.opts<GlobalOptions>()
+      const projectConfigPath = opts.config ? path.resolve(opts.config) : undefined
+      const projectConfig = projectConfigPath
+        ? await loadGstsConfig(projectConfigPath, { profile: 'project' })
+        : undefined
+      await runAssetsUnproven('settlement', args, projectConfig)
     })
 
   program
