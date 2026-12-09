@@ -507,6 +507,10 @@ SEAT word 的空闲高位 `[25,29)`（seatLo=槽1..4，seatHi=槽5..8），**不
 4. 若真机发现镜像不同步：先看 `mp mirror resync req` 是否出现（seq 缺口触发 FULL 重同步）。
 
 #### 1.14.6 部署命令（待用户授权后执行）
+
+**一键脚本（推荐）**：`node qxqy/deploy-mp-t14.mjs --check` 只读检查（打印将注册的信号 id 与三步计划）；
+用户确认后 `node qxqy/deploy-mp-t14.mjs --yes` 自动完成「注册 tetris_mp_msg → 编译注入 880 节点图 →
+verify-graph 31/31 → deploy.mjs --device 部署客户端 v6.74」（CLI 每步自动备份 .gil）。下面是手工等价命令。
 ```bash
 cd <hostRoot>
 # 1) 真实地图注册中继信号（先 inspect 取占用 id，再 +100 起分配 4 个 id）
