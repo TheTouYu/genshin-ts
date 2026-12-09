@@ -322,6 +322,16 @@ const graph = g
       // ===== 每拍重算「两人齐」/「两人都准备」的对数 =====
       recomputePairs(f)
 
+      // ===== 阶段不变量：READY/COUNT 里座位表若不满（掉线/持久化残留）→ 退回 SEAT =====
+      if (f.logicalAndOperation(
+        f.logicalOrOperation(f.equal(f.get('stage'), S_READY), f.equal(f.get('stage'), S_COUNT)),
+        f.lessThan(f.get('fullPairs'), f.get('activePairs')))) {
+        f.set('stage', S_SEAT)
+        f.set('secsLeft', T_SEAT)
+        clearReady(f)
+        bumpVersion(f)
+        f.printString('lobby-seats-lost->seat')
+      }
       // ===== 阶段机（先判能不能进，再看倒计时）=====
       const stage = f.get('stage')
       const left = f.get('secsLeft')
