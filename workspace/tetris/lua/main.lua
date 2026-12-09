@@ -6502,7 +6502,7 @@ function OnStart()
       local sig = game.ServerSignal('tetris_lobby_action')
       sig:AddInt(math.floor(tonumber(kind) or 0))
       sig:AddInt(math.floor(tonumber(arg) or 0))
-      pcall(function() sig:AddInt(FN.seatOrUnknown()) end)
+      pcall(function() sig:AddInt(FN.lobbySelf() or FN.seatOrUnknown()) end)
       sig:SendSignal()
     end)
     if ok then
@@ -6627,8 +6627,17 @@ function OnStart()
     -- v1.1 联机对局：stage>=5 交给 scr_mp（准备闸 5 / 开打 6 / 结算 7），大厅屏让位
     if FN.MP and FN.MP.S then
       if st >= 5 then
-        if LB.live then FN.lobbyClose('mp') end
-        pcall(FN.MP.S.onStage, st)
+        -- 阶段钩子**接住才收大厅**：接不住（还没读到座位/身份）时给等待提示并下一帧重试，
+        -- 不能像 v1.1 首版那样直接关屏 —— 那在真机上表现为「闪一下什么都不剩」。
+        local okCall, handled = pcall(FN.MP.S.onStage, st)
+        if not okCall then print('mp stage hook err :: ' .. tostring(handled)) end
+        if okCall and handled then
+          if LB.live then FN.lobbyClose('mp') end
+        else
+          setText(botBanner, '正在同步座位与身份…')
+          trySet(botBanner, 'fontSize', 22)
+          bannerTimer = 0
+        end
         return
       elseif FN.MP.S.active() then
         pcall(FN.MP.S.onStage, st)   -- 回到 1..4 = 回大厅：MP reset，随后自动开大厅

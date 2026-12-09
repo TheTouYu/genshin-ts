@@ -216,6 +216,11 @@ const graph = g
 
   // 2 定时器：boot 初始化 + 1Hz 心跳；tick 推阶段机 + 写变量 + 定向推送
   .on('whenTimerIsTriggered', (evt: any, f: any) => {
+    // ⚠ 定时器事件是**实体级派发**：同实体上还挂着结算图（tetris_boot / tetris_seat_stamp / tetris_grace），
+    // 它的定时器事件也会进到这里。v1.1 首版写成 if(boot) else{tick}，于是启动 3 秒的 boot 之前，
+    // 结算图的定时器就把 tick 分支跑起来，用上一局残留的满座状态直接跳票/坐满（真机 2026-12-09 17:0x
+    // 日志铁证：rec230 的 timerName=tetris_boot 却执行了 tick，fullPairs 读到旧值 4 → 一跳 ready）。
+    // 现在只认**本图自己的两个定时器名**，其它名字一律不处理。
     if (f.equal(evt.timerName, new str(TIMER_BOOT))) {
       // 进关=新会话：座位/准备/投票全部清零（跨局保留由切局逻辑处理，不跨进关）
       f.set('stage', S_VOTE)
@@ -238,7 +243,8 @@ const graph = g
       f.set('version', 1n)
       f.printString('lobby-boot')
       f.startTimer(f.getSelfEntity(), TIMER_TICK, true, [TICK_SEC])
-    } else {
+    }
+    if (f.equal(evt.timerName, new str(TIMER_TICK))) {
       const players = f.getListOfPlayerEntitiesOnTheField()
       const nPlayers = f.getListLength(players)
       f.set('players', nPlayers)
@@ -256,6 +262,11 @@ const graph = g
         }
       }
 
+      // ===== 未用槽清零（v1.1：MAX_PAIRS=1，槽 3..8 永不放人）=====
+      // 为什么必须每拍清：图变量会随关卡存档持久化，上一版 8 人测试留下的 seatHi/高半槽会
+      // 让 recomputePairs 把这些"幽灵座"算成满对 ⇒ fullPairs 直接顶到 4（真机日志实测过）。
+      f.set('seatHi', 0n)
+      f.set('seatLo', f.bitwiseAnd(f.get('seatLo'), 255n))
       // ===== 座位存在性清理：座上的玩家不在场 → 腾槽 + 清就绪位 =====
       const p1 = f.bitwiseAnd(f.get('seatLo'), 15n)
       if (f.greaterThan(p1, 0n)) {

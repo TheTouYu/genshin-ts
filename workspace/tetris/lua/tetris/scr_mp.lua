@@ -119,7 +119,17 @@ M.new = function(spec)
     if S.phase == M.PHASE.GATE then return end
     local r = S.refreshRole()
     if not r then
-      log('mp gate: 角色未解析（还没读到座位/身份）')
+      -- 角色解析失败时给出**数字证据**（真机 f23 只有这里能看到服务端座位表）：
+      -- me / slots 是排障第一现场；节流 1s 防每帧刷屏。
+      local now = nowFn()
+      if not S.lastRoleLogT or now - S.lastRoleLogT >= 1 then
+        S.lastRoleLogT = now
+        local fr = env.frame and env.frame() or {}
+        local sl = fr.slots or {}
+        log('mp gate: 角色未解析 me=' .. tostring(env.selfId and env.selfId() or nil)
+          .. ' st=' .. tostring(fr.stage) .. ' players=' .. tostring(fr.players)
+          .. ' slots=' .. tostring(sl[1] or 0) .. ',' .. tostring(sl[2] or 0))
+      end
       return false
     end
     S.phase = M.PHASE.GATE
@@ -474,16 +484,21 @@ M.new = function(spec)
   end
 
   -- 阶段钩子（main 的 lobbyTick 调）
+  -- 返回 true = 这一阶段真的接住了（main 据此决定要不要收大厅/提示等待）
   function S.onStage(stage)
     if stage == 5 then          -- PLAY = 对局屏准备闸
-      S.beginGate()
+      return S.beginGate()
     elseif stage == 6 then      -- RUN
-      S.startRun()
+      if S.phase == M.PHASE.GATE then return S.startRun() end
+      return S.phase == M.PHASE.HOST or S.phase == M.PHASE.MIRROR
     elseif stage == 7 then      -- SETTLE（服务端确认后兜底展示）
       S.settle(0)
+      return true
     elseif stage >= 1 and stage <= 4 then
       if S.phase ~= M.PHASE.IDLE then S.reset('back-to-lobby-stage' .. stage) end
+      return true
     end
+    return false
   end
 
   -- 调试/测试用快照

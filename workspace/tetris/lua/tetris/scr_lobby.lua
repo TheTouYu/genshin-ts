@@ -376,6 +376,17 @@ M.new = function(spec)
     end
     frame = f
     accepts = accepts + 1
+    -- v1.1 诊断锚（真机 f23 唯一可读的服务端状态）：每版本一行，数字全部可读。
+    -- 2026-12-09 17:0x 那次「闪一下/单机」就是靠这类行 + 服务端 f22 才定位到定时器串台。
+    if frame.version ~= lastVer then
+      local s1 = (frame.slots and frame.slots[1]) or 0
+      local s2 = (frame.slots and frame.slots[2]) or 0
+      local r1 = (frame.pairs and frame.pairs[1]) or {}
+      log('lobby frame v=' .. tostring(frame.version) .. ' st=' .. tostring(frame.stage)
+        .. ' players=' .. tostring(frame.players) .. ' slots=' .. tostring(s1) .. ',' .. tostring(s2)
+        .. ' ready=' .. tostring(r1.rotReady and 1 or 0) .. tostring(r1.actReady and 1 or 0)
+        .. ' mode=' .. tostring(frame.mode) .. ' left=' .. tostring(math.floor((frame.left or 0) + 0.5)))
+    end
     if frame.version ~= lastVer then
       local prev = lastVer
       lastVer = frame.version
