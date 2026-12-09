@@ -23,7 +23,7 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 
 - 游戏存档：`%LOCALAPPDATA%Low\miHoYo\原神\BeyondLocal\<uid>\`——地图 `<uid>\Beyond_Local_Save_Level\<mapId>\<mapId>.gil`，
   Temp `<uid>\Temp\<mapId>.gil`（写完必须手动 Copy，两份要同 SHA）；日志 `<uid>\Beyond_Debug_Log\`。本机 uid=`110170759`。
-- 模拟器根：`H:\@home\h\miliastra-beyond-simulator`；Web 端口 4173，存档列表扫 workspace 下带 `qxqy-simulator-save` 的 `.json`（按 mtime 最新 50）。
+- 模拟器根：`<simRoot>`；Web 端口 4173，存档列表扫 workspace 下带 `qxqy-simulator-save` 的 `.json`（按 mtime 最新 50）。
 - 探针范式（`node --import "file:///…/hooks.mjs" probe.mjs`，`openPlay(canvas)` + `p.get({view:true,inspect:true})`）：
   - **SAVE 新鲜度断言**：`SAVE` 的 mtime 必须晚于 `lua/` 最新改动，否则先跑 `sync-save.mjs`；改完 Lua 不重跑 = 测的是旧代码（v6.64 踩过）。
   - 画布预设：`pc-16-9 1600×900` / `pc-21-9 2100×900` / `pc-3440-1440` / `mobile-16-9 1280×720` / `mobile-19.5-9 1560×720` / `mobile-4-3 1280×960` / `mobile-2400-1080`；
@@ -103,6 +103,17 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 | 参照帧 | — | 参照图/帧可能是旧版本（v6.47 vs v6.64 差 225 控件/18 用时控件/toast 整屏） | 参照件必须带 build tag+`MODULE_FP`，与 oracle 同构建 |
 | Windows CLI | — | `if (import.meta.url === "file://"+argv[1])` 在 Win 恒假 ⇒ 脚本 0.6s 空转 exit 0 | 成功=exit 0 ∧ 关键 stdout 行 ∧ 产物 mtime/sha |
 
+### 模拟器证明不了的第三类：服务端节点图的运行时行为（2026-12-09 实测）
+
+模拟器/L1 **不执行服务端节点图**——`gsts` 编译出的 server nodes 只是 GIA 资产；`runCase` 用例里的"服务端帧"
+是用 `serverSet` 手造进客户端的。`playerCount` 虽然能设 1–8，但那是多客户端**画面**，不是多客户端**流程**
+（没有真实信号路由/服务端图调度）。因此：
+
+- **多客户端流程**（大厅投票/选座/准备/开局/结算、联机对局）**只能在真机验证**；模拟器全绿≠流程能跑。
+- 服务端图的两条引擎语义（timer 事件按实体广播、图变量跨会话持久化）在模拟器里**不存在**，
+  真机 bug 只能靠 **f22 日志**抓；部署后先读 f22 前 30 秒（见 `lua-2d-ui-game-build` 模块 24）。
+- 模拟器能给的只有：客户端读帧/开屏/按键/关屏的接线（L1）与描述层视觉（L2）；报告里按层标注。
+
 **排查第一步**（真机"有画面但不动"）：`python3 .agents/skills/debug-log-investigator/scripts/gia_log.py <最新.gia> records | grep "'lua'"` —— 先确认 OnStart 走没走完（最后那句 print 在不在），再看具体报错。
 
 ## 变更记录
@@ -110,3 +121,4 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 | 日期 | 变更 |
 |---|---|
 | 2026-10-17 | 首版：把模拟器 2D 能力纳入我方能力体系（能力面来自插件 `skill.md` 盘点 + 节点图/资产技能交叉核对） |
+| 2026-12-09 | 补「模拟器证明不了的第三类」：不执行服务端节点图 / 多客户端流程只能真机 / 部署后读 f22 前 30 秒（来源：tetris 多人联机真机首轮打回） |
