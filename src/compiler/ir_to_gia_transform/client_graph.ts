@@ -1308,6 +1308,23 @@ function normalizeClientNodesEditorWire(nodes: ClientGiaNode[]): void {
         (innerVal.bVector?.val !== undefined &&
           (nonZero(innerVal.bVector.val.x) || nonZero(innerVal.bVector.val.y) || nonZero(innerVal.bVector.val.z)))
       if (hasNonDefault) continue
+      // 显式赋值语义的值 pin：bool false（bEnum.val=0）也是"已设置"，不能按默认零清
+      // alreadySetVal + payload——引擎把内层 alreadySetVal=0 当作"未设置"，bool 回退
+      // 默认 true（2026-09-01 rubik 复盘 + 2026-12-09 足球真机铁证；服务端同族修复
+      // commit 52535793 覆盖 set_local_variable(19)/get_local_variable(18)）。
+      // 客户端形态：200081 Set 的 InParam[1] 是值 pin（InParam[0] 是变量名 str）；
+      // 200082 Get 只有 InParam[0]=变量名，客户端没有默认值锚，故只覆盖 Set 值 pin。
+      // 保留形态 = 内层 alreadySetVal=1 + bEnum{val:0}（与编辑器 true 形态同构，仅 val 不同）。
+      const isLocalVariableValuePin =
+        gid === 200081 && pin.i1?.kind === PIN_KIND_IN_PARAM && (pin.i1?.index ?? 0) === 1
+      const isExplicitBoolFalse =
+        isLocalVariableValuePin &&
+        innerVal.bEnum != null &&
+        (innerVal.bEnum.val === 0 || innerVal.bEnum.val === false)
+      if (isExplicitBoolFalse) {
+        inner.alreadySetVal = true
+        continue
+      }
       delete inner.alreadySetVal
       const cls = inner.class
       if (cls === 2) inner.bInt = {}

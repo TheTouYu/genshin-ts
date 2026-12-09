@@ -108,7 +108,7 @@
   ],
   "scripts": {
     "pretest": "node scripts/clean-tests.mjs",
-    "test": "npm run build && tsx scripts/generate-node-gia-tests.ts && tsx scripts/generate-enum-gia-tests.ts && node ./bin/gsts.mjs -c gsts.test.config.ts --noinject && tsx scripts/nodegraph/assert-enum-combinations.ts && tsx scripts/composite-health-check.ts --scan dist/tests && tsx tests/bool_false_literal_gia_test.ts",
+    "test": "npm run build && tsx scripts/generate-node-gia-tests.ts && tsx scripts/generate-enum-gia-tests.ts && node ./bin/gsts.mjs -c gsts.test.config.ts --noinject && tsx scripts/nodegraph/assert-enum-combinations.ts && tsx scripts/composite-health-check.ts --scan dist/tests && tsx tests/bool_false_literal_gia_test.ts && tsx tests/bool_false_literal_gia_client_test.ts",
     "quicktest": "npm run build && node ./bin/gsts.mjs -c gsts.test.config.ts --noinject",
     "test:eslint": "tsx tests/eslint/node-graph-rules.test.ts",
     "health:composite": "tsx scripts/composite-health-check.ts --scan dist/tests",
