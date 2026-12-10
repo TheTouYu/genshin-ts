@@ -49,7 +49,7 @@ M.LAYER = { body = 'panel', content = 'card', chrome = 'toast', hit = 'modal', d
 M.ROLE = { body = 'winBody', chrome = 'winChrome', min = 'winMin', hit = 'winHit',
   dock = 'dock', dockHit = 'hit' }
 -- 两档透明度（统一可调）：指针在窗内 = hot，出界 = idle（2026-12-11 用户：出界统一 0.8）。
-M.ALPHA = { hot = 0.9, idle = 0.8, chrome = 0.95 }
+M.ALPHA = { hot = 0.9, idle = 0.7, chrome = 0.95 }
 M.CHROME = {
   rim = 3, topBarW = 880, topBarH = 8, topGap = 9,
   minW = 42, minH = 26, minInsetX = 28, minInsetY = 30, minFont = 18,
@@ -169,6 +169,7 @@ M.new = function(spec)
   function S.active() return S.activeId end
   function S.alphaOf(id)
     local def = S.windows[id]
+    if def and def.dim == false then return 1 end
     local a = (def and def.alpha) or M.ALPHA
     local inside = S.winHoverMap[id] == true
     if not inside then
@@ -274,19 +275,25 @@ M.new = function(spec)
     out[#out + 1] = drop
     -- 窗口主体：暖色底（0.7/0.9 在浅色桌面上可辨）+ 圆角（四角圆与中段重叠，alpha 下会有
     -- 极轻角斑；§14.13.6 用户允许「极轻接缝」）。若后续要求零接缝，改回单件直角矩形。
+    -- chrome=false 的「覆盖层窗口」（准备闸等按 v2.0 明确不要大卡片的层）不画 body/frame，
+    -- 只由 shell 管 open/minimize/restore/dock。
+    local chromeOn = def.chrome ~= false
+    local dimOn = def.dim ~= false
     local bodyColor = M.withAlpha(M.mix(card, goldDeep, 0.32), alpha)
     local rr = M.CHROME.cornerR * k
     local bodyW = w - 2 * rr
     local barH = h - 2 * rr
-    out[#out + 1] = shape('win.' .. id .. '.body', 0, 0, bodyW, h, bodyColor, nil,
-      M.LAYER.body, M.ROLE.body, 'win.body', true)
-    if barH > 0 then
+    if chromeOn then
+      out[#out + 1] = shape('win.' .. id .. '.body', 0, 0, bodyW, h, bodyColor, nil,
+        M.LAYER.body, M.ROLE.body, 'win.body', true)
+    end
+    if chromeOn and barH > 0 then
       out[#out + 1] = shape('win.' .. id .. '.bodyL', -bodyW / 2 - rr / 2, 0, rr, barH,
         bodyColor, nil, M.LAYER.body, M.ROLE.body, 'win.body', true)
       out[#out + 1] = shape('win.' .. id .. '.bodyR', bodyW / 2 + rr / 2, 0, rr, barH,
         bodyColor, nil, M.LAYER.body, M.ROLE.body, 'win.body', true)
     end
-    if rr > 0 then
+    if chromeOn and rr > 0 then
       local cy = h / 2 - rr
       out[#out + 1] = shape('win.' .. id .. '.cTL', -(w / 2 - rr), cy, 2 * rr, 2 * rr,
         bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
@@ -313,7 +320,7 @@ M.new = function(spec)
       local n = nodes[i]
       n.key = 'win.' .. id .. '.' .. tostring(n.key or n.name or ('n' .. i))
       n.name = n.key
-      if not n.noDim then
+      if dimOn and not n.noDim then
         if n.color ~= nil then n.color = M.withAlpha(n.color, alpha) end
         if n.fcolor ~= nil then n.fcolor = M.withAlpha(n.fcolor, alpha) end
       end
@@ -329,21 +336,23 @@ M.new = function(spec)
       n.chrome = true
       out[#out + 1] = n
     end
-    chrome('rimT', 0, halfH + rim / 2, w + rim, rim, bezel)
-    chrome('rimB', 0, -halfH - rim / 2, w + rim, rim, bezel)
-    chrome('rimL', -halfW - rim / 2, 0, rim, h, bezel)
-    chrome('rimR', halfW + rim / 2, 0, rim, h, bezel)
-    chrome('topBar', 0, halfH - M.CHROME.topGap * k, M.CHROME.topBarW * k,
-      M.CHROME.topBarH * k, gold)
     local minX = halfW - M.CHROME.minInsetX * k
     local minY = halfH - M.CHROME.minInsetY * k
     local minW, minH = M.CHROME.minW * k, M.CHROME.minH * k
-    chrome('minB', minX, minY, minW, minH, bezel)
-    local minT = label('win.' .. id .. '.minT', minX, minY, minW, '—',
-      math.max(12, math.floor(M.CHROME.minFont * k + 0.5)), M.withAlpha(ink, ca),
-      M.LAYER.chrome, M.ROLE.min, 'win.min')
-    minT.chrome = true
-    out[#out + 1] = minT
+    if chromeOn then
+      chrome('rimT', 0, halfH + rim / 2, w + rim, rim, bezel)
+      chrome('rimB', 0, -halfH - rim / 2, w + rim, rim, bezel)
+      chrome('rimL', -halfW - rim / 2, 0, rim, h, bezel)
+      chrome('rimR', halfW + rim / 2, 0, rim, h, bezel)
+      chrome('topBar', 0, halfH - M.CHROME.topGap * k, M.CHROME.topBarW * k,
+        M.CHROME.topBarH * k, gold)
+      chrome('minB', minX, minY, minW, minH, bezel)
+      local minT = label('win.' .. id .. '.minT', minX, minY, minW, '—',
+        math.max(12, math.floor(M.CHROME.minFont * k + 0.5)), M.withAlpha(ink, ca),
+        M.LAYER.chrome, M.ROLE.min, 'win.min')
+      minT.chrome = true
+      out[#out + 1] = minT
+    end
     -- 热区：整窗热区先（位于内容热区之下，只负责空白区）；最小化键最后
     local function hitNode(key, hitId, x, y, hw, hh)
       return { key = 'win.' .. id .. '.' .. key, name = 'win.' .. id .. '.' .. key,
@@ -360,8 +369,12 @@ M.new = function(spec)
           end,
         } }
     end
-    table.insert(out, 3, hitNode('hit', def.hitIds.window, 0, 0, w, h))
-    out[#out + 1] = hitNode('minHit', def.hitIds.minimize, minX, minY, minW, minH)
+    if def.hit ~= false then
+      table.insert(out, 3, hitNode('hit', def.hitIds.window, 0, 0, w, h))
+    end
+    if chromeOn then
+      out[#out + 1] = hitNode('minHit', def.hitIds.minimize, minX, minY, minW, minH)
+    end
     return out
   end
 
@@ -373,7 +386,8 @@ M.new = function(spec)
     local items = { { id = 'home', label = cfgGet('dock.home') } }
     for _, id in ipairs(S.order) do
       local d = S.windows[id]
-      if d and d.dock ~= false then
+      -- §14.13.5：dock 显示**当前打开的窗口**；alwaysDock 的常驻入口（大厅）例外。
+      if d and d.dock ~= false and (d.alwaysDock == true or S.isOpen(id)) then
         local badge = nil
         if d.badge then
           local ok, v = pcall(d.badge)
@@ -438,7 +452,7 @@ M.new = function(spec)
     if id and not S.isMinimized(id) then
       local def = S.windows[id]
       local alpha = S.alphaOf(id)
-      sigParts[#sigParts + 1] = string.format('%.2f', alpha)
+      if def.dim ~= false then sigParts[#sigParts + 1] = string.format('%.2f', alpha) end
       if def.sig then
         local ok, v = pcall(def.sig)
         sigParts[#sigParts + 1] = ok and tostring(v) or 'sigErr'

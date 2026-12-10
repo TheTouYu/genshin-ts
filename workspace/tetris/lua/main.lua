@@ -2488,6 +2488,8 @@ FN.stageWanted = function()
   -- v11 boot 窗（§14.13.1）：进关 1.0–1.5s 只显示「正在进入房间…」，不建标题展台
   if FN.SHELL and not FN.SHELL.bootDone then return false end
   if guideStage ~= 0 then return false end          -- 非标题页：展台从不该在
+  -- 联机对局（准备闸/RUN/结算）不是桌面：标题展台必须收走（否则会在闸后面重建成"主页"）
+  if FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active() then return false end
   -- v11（§14.13.2）：房间态**标题展台必须留着**——它就是大厅窗口下面的「桌面」
   -- （旧 v6.68 规则「大厅开着拆展台」已废：拆完只剩棋盘+HUD，用户看图「这不是主页，像游玩页」）。
   if helpOpen then return false end                 -- 说明层
@@ -6340,9 +6342,12 @@ function OnStart()
             return CANVAS_W or 1600, CANVAS_H or 900, IS_MOBILE and 'mobile' or 'pc'
           end,
           dockVisible = function()
-            local mp = FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active()
             if FN.SHELL and not FN.SHELL.bootDone then return false end   -- boot 窗只留一行字
-            return ((guideStage == 0) or (FN.LOBBY and FN.LOBBY.live)) and not mp
+            -- 联机对局（准备闸/RUN）不是桌面：dock 会让位（闸期底部还有操作说明）
+            if FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active() then return false end
+            -- ⚠ 准备闸/确认条是**底部/顶部覆盖条**（v2.0）：dock 常驻会在闸期盖住底部操作说明，
+            -- 所以对局中暂不显示 dock（等设计裁决 dock 与覆盖条的避让方式）。
+            return ((guideStage == 0) or (FN.LOBBY and FN.LOBBY.live))
           end,
           dockActive = function()
             if helpOpen then return 'help' end
@@ -6373,9 +6378,9 @@ function OnStart()
         })
         LB.SH.register('lobby', {
           title = (CFG.COPY and CFG.COPY.dock and CFG.COPY.dock.lobby) or '大厅',
-          size = { w = 960, h = 560 },
+          size = { w = 960, h = 560 }, alwaysDock = true,
           hitIds = { window = 'win', minimize = 'win.min' },
-          alpha = { hot = 0.9, idle = 0.8 },
+          alpha = { hot = 0.9, idle = 0.7 },
           build = function(ctx)
             LB.S.setCanvas(ctx.canvas[1], ctx.canvas[2])
             LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')
@@ -6403,6 +6408,14 @@ function OnStart()
           onMinimize = function() print('lobby minimize') end,
           onRestore = function() print('lobby restore') end,
           onActivate = function(id) return LB.S.activate(id) end,
+        })
+        -- §14.13.5/§14.13.6：对局屏准备闸 = 覆盖层窗口（v2.0 明确不要大卡片 ⇒ chrome=false/
+        -- dim=false/hit=false），只由 shell 管 open/minimize/restore + dock 条目。
+        LB.SH.register('gate', {
+          title = '准备闸', size = { w = 1280, h = 720 }, chrome = false, dim = false, hit = false,
+          dock = false,   -- 覆盖条与 dock 底部重叠（见 dockVisible 注释），暂不进 dock
+          build = function(ctx) return FN.mpGateNodes(ctx) end,
+          sig = function() return tostring(FN.MP.gateSig or '') end,
         })
         print('v11 shell assembled (shell + view_dock)')
       else
@@ -6713,32 +6726,40 @@ function OnStart()
     pcall(showGameOver, title)
     print('mp settle result=' .. tostring(r) .. ' pvp=' .. tostring(pvp) .. ' title=' .. tostring(title))
   end
-  FN.mpRenderGate = function(model)
+  -- 准备闸内容（纯描述；shell 的 gate 窗口 build 调它）
+  FN.mpGateNodes = function(ctx)
     local V = FN.MP and FN.MP.V
-    if not (V and RENDER_M and PT) then
-      -- 视图模块缺失时的降级：只写底栏提示（不建控件，不崩）
-      setText(botBanner, '对局屏准备中 · 按 回车 / Z 表示「我准备好了」')
-      return
-    end
-    if not FN.MP.gateR then
-      FN.MP.gateR = RENDER_M.new { platform = PT, layers = VIEW_LAYERS_M,
-        log = function(m) print(m) end }
-    end
+    if not V then return {} end
     if not FN.MP.gateV then
       FN.MP.gateV = V.new { config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT,
         copy = CFG.COPY }
     end
-    local nodes = FN.MP.gateV.gate(model, {
-      canvas = { W = CANVAS_W or 1600, H = CANVAS_H or 900 },
+    local model = FN.MP.gateModel or {}
+    local cv = (ctx and ctx.canvas) or {}
+    return FN.MP.gateV.gate(model, {
+      canvas = { W = cv[1] or CANVAS_W or 1600, H = cv[2] or CANVAS_H or 900 },
       device = IS_MOBILE and 'mobile' or 'pc',
       onActivate = function(id)
         if FN.MP.S then FN.MP.S.toggleReady() end
       end,
     })
-    FN.MP.gateR.apply(nodes)
+  end
+  FN.mpRenderGate = function(model)
+    local V = FN.MP and FN.MP.V
+    if not (V and FN.LOBBY and FN.LOBBY.SH) then
+      setText(botBanner, '对局屏准备中 · 按 回车 / Z 表示「我准备好了」')
+      return
+    end
+    FN.MP.gateModel = model
+    local m = model or {}
+    FN.MP.gateSig = table.concat({ tostring(m.myReady), tostring(m.mateReady),
+      tostring(m.role), tostring(m.players), tostring(m.mode), tostring(m.pairTag) }, '|')
+    FN.LOBBY.SH.open('gate')
   end
   FN.mpCloseGate = function()
-    if FN.MP and FN.MP.gateR then pcall(FN.MP.gateR.clear) end
+    if FN.LOBBY and FN.LOBBY.SH and FN.LOBBY.SH.isOpen('gate') then
+      FN.LOBBY.SH.close('gate')
+    end
   end
 
   -- ===== v2.1 回大厅双方确认面板（view_mpvote）=====
@@ -8131,7 +8152,13 @@ function OnUpdate(dt)
   if FN.lobbyTick then pcall(FN.lobbyTick, d) end
   -- v11 桌面壳 dock：在 lobbyTick 之后画（窗口刚重建时 dock 最后重建 ⇒ 永远压在窗口之上）
   -- v11 桌面 API：窗口 + dock 的绘制/置顶/hover 聚合全在 shell.tick（必须在大厅 open/close 之后）
-  if FN.LOBBY and FN.LOBBY.SH then pcall(FN.LOBBY.SH.tick, d) end
+  if FN.LOBBY and FN.LOBBY.SH then
+    local okT, errT = pcall(FN.LOBBY.SH.tick, d)
+    if not okT and not FN.shTickErr then
+      FN.shTickErr = true
+      print('shell tick err :: ' .. tostring(errT))
+    end
+  end
   -- v2.1 回大厅确认面板 tick（读 leavePending 位 → 显示/收起；必须在 lobbyTick 之后：
   -- lobbyTick 在 stage>=5 会早退，面板 tick 不能跟着被跳过）
   if FN.mpVoteTick then pcall(FN.mpVoteTick) end
