@@ -42,9 +42,11 @@ M.ROLE = {
 }
 
 -- ===== 版面（设备像素；k 缩放）=====
-M.BAR = { H = 50, PAD = 12, ITEM_H = 36, GAP = 10, BOTTOM = 10, R = 18 }
-M.ITEM = { W = 132 }
-M.FONT = { label = 16, hint = 13, badge = 12 }
+-- 2026-12-11 用户裁决：四个按钮做成**圆形**（椭圆不好看）。圆内放两字标签（15 号设计）。
+M.ITEM = { D = 52 }
+M.BAR = { PAD = 8, GAP = 14, BOTTOM = 8,
+  H = M.ITEM.D + 2 * 8 }           -- 条高 = 圆径 + 上下留白（贴底，不压窗口下沿）
+M.FONT = { label = 15, badge = 12 }
 M.BADGE = { D = 20 }
 M.DOT = { D = 8 }
 
@@ -161,8 +163,8 @@ M.new = function(spec)
     if k < 1 then k = 1 elseif k > 2 then k = 2 end
     local B, IT = M.BAR, M.ITEM
     local barH = math.floor(B.H * k + 0.5)
-    local itemH = math.floor(B.ITEM_H * k + 0.5)
-    local itemW = math.floor(IT.W * k + 0.5)
+    local itemD = math.floor(IT.D * k + 0.5)
+    local itemH, itemW = itemD, itemD
     local gap = math.floor(B.GAP * k + 0.5)
     local pad = math.floor(B.PAD * k + 0.5)
     -- items 由 shell 注入（桌面 API：条目来自注册表 + badge）；缺省 = 固定四项（纯描述测试走这条）
@@ -211,16 +213,15 @@ M.new = function(spec)
         bg = M.mix(bg, COL.accent, 0.28)
       end
       local lay = 'dock.' .. id
-      -- 圆角（用户 2026-12-11）：单件椭圆 = 胶囊按钮；dock 不透明，椭圆没有 alpha 接缝，
-      -- 也不额外吃节点（实例预算已逼近 430，见 shell.lua 头注释）。
-      out[#out + 1] = shape('dockItem' .. i .. 'B', x, itemY, itemW - 6 * k, itemH, bg,
+      -- 圆形按钮（用户 2026-12-11）：单件 circle，直径 = 圆径；dock 不透明 ⇒ 无 alpha 接缝、不额外吃节点。
+      out[#out + 1] = shape('dockItem' .. i .. 'B', x, itemY, itemD, itemD, bg,
         'circle', M.LAYER.bar, M.ROLE.item, lay, true)
-      out[#out + 1] = label('dockLabel' .. i, x, itemY, itemW - 20 * k,
+      out[#out + 1] = label('dockLabel' .. i, x, itemY, itemD - 10 * k,
         it.label or S.copy(M.COPY_KEY[id] or '') or '', fLabel, on and COL.bar or COL.ink,
         M.LAYER.text, M.ROLE.label, lay)
       if it.badge ~= nil and tostring(it.badge) ~= '' then
-        local bx = x + itemW / 2 - 8 * k
-        local by = itemY + itemH / 2 + 2 * k
+        local bx = x + itemD / 2 - 6 * k
+        local by = itemY + itemD / 2 - 2 * k
         local d = math.floor(M.BADGE.D * k + 0.5)
         out[#out + 1] = shape('dockBadge' .. i, bx, by, d, d, COL.goldDeep, 'circle',
           M.LAYER.bar, M.ROLE.badge, lay)
@@ -229,8 +230,8 @@ M.new = function(spec)
       end
       if it.minimized then
         local d = math.floor(M.DOT.D * k + 0.5)
-        out[#out + 1] = shape('dockRestore' .. i, x - itemW / 2 + 12 * k,
-          itemY + itemH / 2 - 10 * k, d, d, COL.accent, 'circle',
+        out[#out + 1] = shape('dockRestore' .. i, x - itemD / 2 + 10 * k,
+          itemY + itemD / 2 - 10 * k, d, d, COL.accent, 'circle',
           M.LAYER.bar, M.ROLE.dot, lay)
       end
       hits[#hits + 1] = { id = id, key = 'dockHit' .. i, x = x, y = itemY,

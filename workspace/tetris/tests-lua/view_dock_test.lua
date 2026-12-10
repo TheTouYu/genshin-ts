@@ -182,7 +182,7 @@ local b16, b12 = barOf(n16), barOf(n12)
 ok(b16 and near(b16.pos[2] - b16.size[2] / 2, -450 + 10 * 1.25, 0.7),
   '④-1 1600×900：dock 底边贴近画布下沿（bar 底 = -H/2 + BOTTOM×k = -437.5）',
   tostring(b16 and (b16.pos[2] - b16.size[2] / 2)))
-ok(b16 and b12 and near((b16.size[1] + 2 * 63 / 2) / (b12.size[1] + 2 * 50 / 2), 1.25, 0.01),
+ok(b16 and b12 and near((b16.size[1] + b16.size[2]) / (b12.size[1] + b12.size[2]), 1.25, 0.01),
   '④-2 尺寸随 k 缩放（1600×900/1280×720 ≈ 1.25）',
   tostring(b16 and b16.size[1]) .. '/' .. tostring(b12 and b12.size[1]))
 local belowBad = 0

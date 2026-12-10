@@ -102,9 +102,9 @@ s.playKey('KeyboardCraftspersonKey6Up', { observe: false }); step(4)
 console.log('CHECK anykey ' + JSON.stringify(marks().slice(bGate2).filter((l) => /solo blocked/.test(l))))
 // 判据 D：点 dock「大厅」还原（最小化 → dock → 窗口回来）
 const bRestore = marks().length
-s.playPointer('move', 711, 44, { observe: false }); step(2)
-s.playPointer('down', 711, 44, { observe: false }); step(1)
-s.playPointer('up', 711, 44, { observe: false }); step(6)
+s.playPointer('move', 759, 53, { observe: false }); step(2)
+s.playPointer('down', 759, 53, { observe: false }); step(1)
+s.playPointer('up', 759, 53, { observe: false }); step(6)
 console.log('CHECK dock restore ' + JSON.stringify(marks().slice(bRestore).filter((l) => /lobby restore|lobby act|dock/.test(l))))
 // 判据 E：服务端推进到 COUNT(4) ⇒ 自动还原
 s.playPointer('down', ...dpx(452, 250), { observe: false }); step(1)
