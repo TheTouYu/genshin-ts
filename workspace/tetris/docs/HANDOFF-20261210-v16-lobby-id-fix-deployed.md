@@ -52,6 +52,6 @@
 2. **20:33 那局 2 人但门闩不开**：f22 `lobby-wait-ack` ×1 + 客户端读数里 `waiting=1`、left 冻结在 20 ⇒ 服务端在等全员 ACK；而客户端**一条 `lobby frame` 都没打**（控制器没跑起来）。
 3. **根因**：`lua/main.lua` 装配 `selfNo = function() FN.lobbySelf() end`（**缺 return**）⇒ `scr_lobby.S.tick` 第 403 行 `tonumber(selfNo())` 变成 `tonumber()` 无参 ⇒ 抛 `bad argument #1 to 'tonumber'` ⇒ 被 `FN.lobbyTick` 的**裸 pcall 静默吞掉**。后果：大厅屏永不重建、ACK 永不发出、服务端等 60 s 才兜底放行。
 4. **复现/验证**（用户要求的「照代码跑真机数值」）：`.scratch/repro-ack.lua` 用 20:33 真值三字（88088577 / 589824 / 554237952）跑真实控制器 ⇒ 修前抛错；修后同帧输出 `send=1 [9(1)]` + `lobby frame v=1 st=1 players=2 wait=1`。
-5. **为什么「反复」**：这行在 `c1e8569b`（v2.1）里是带 return 的，18:26 那局也因此正常；之后**工作树里的一版被回退/覆盖**（本轮排查时的 `git checkout HEAD --` 恢复链）把它带回坏版本，而它没被任何自动化测试盖到 ⇒ v6.83 又把坏版本部署了一次。
+5. **为什么「反复」**（已核实）：这行**从 v2.1（`c1e8569b`）起在提交里就是坏的**（`c1e8569b/a8cc8840/b40c54a6/e76e5d90` 四个提交全部 grep 命中 0 次带 return 的写法）。本会话早先我在**工作树里**修过它，18:26 那局因此正常；但这处修复**从未提交**，随后为排查「你落 P5」执行的 `git checkout HEAD -- lua/main.lua` 恢复把它抹掉 ⇒ v6.83 又把坏版本发了一次。教训：只活在工作树的修复 = 没修。
 6. **三处修 + 一条放开**（v6.84，commit `43b6a83f`）：① selfNo 补 `return`；② 控制器防御 `tonumber(selfNo() or 0)`；③ `pcall(LB.S.tick)` 改为把错误打进 f23 的 pcall（前 3 次 `lobby tick err ::`）；④ 等移动端时先按键（`guideStage==1`）不再永久堵死自动开厅。新增 `scr_lobby_test` ⑭ 三条注入契约回归（87 断言）。
 7. 部署：客户端 **v6.84 · 12-10 20:39 43b6a83f**、挂载 5 处、Save=Temp 同一份；A/B/结算图 913/590/124 未动。
