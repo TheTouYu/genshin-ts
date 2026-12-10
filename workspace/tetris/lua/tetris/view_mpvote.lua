@@ -163,9 +163,14 @@ M.new = function(spec)
   S.C = C
 
   local TH = cfg.THEME or {}
+  local UCOL = (cfg.NUM and cfg.NUM.UI_COL) or {}
   local COL = {
     card = TH.card or C(255, 255, 255, 255),
+    panel = TH.panel or C(255, 253, 251, 255),
     gold = TH.gold or C(255, 232, 200, 138),
+    goldDeep = TH.goldDeep or C(255, 185, 138, 60),
+    bezel = TH.bezel or C(255, 226, 213, 184),
+    edge = TH.cardEdge or C(255, 231, 213, 174),
     ink = TH.textMain or C(255, 62, 74, 99),
     sub = TH.textSub or C(255, 74, 84, 100),
     dim = TH.textDim or C(255, 86, 95, 108),
@@ -173,9 +178,23 @@ M.new = function(spec)
     green = cfg.COL_GREEN or C(255, 90, 220, 110),
     red = cfg.COL_RED or C(255, 240, 80, 90),
     gray = cfg.COL_GRAY or C(255, 146, 158, 178),
+    btnBg = UCOL.btnBg or C(255, 234, 245, 252),
   }
-  COL.band = M.mix(COL.card, COL.gold, 0.14)
-  COL.track = M.mix(COL.card, COL.dim, 0.24)
+  -- v2.5（用户「不要这个金色和黄色」）：**彻底去金/黄**。强调色改用对局屏外框的青蓝
+  -- （MODE_THEME.coop.frame = 78,157,190）——通知条与对局盘同源；绿/红只留给投票进度与"同意"。
+  local MODE_TH = cfg.MODE_THEME or {}
+  COL.accent = (MODE_TH.coop and MODE_TH.coop.frame) or C(255, 78, 157, 190)  -- 青蓝
+  COL.accentSoft = M.mix(COL.card, COL.accent, 0.20)        -- 淡青：进度胶囊/竖线底（太淡会看不出胶囊边界）
+  COL.accentDeep = M.mix(COL.accent, COL.ink, 0.30)         -- 深青：徽章底
+  COL.band = COL.accentSoft                                 -- 进度胶囊底（去米金）
+  COL.track = M.mix(COL.card, COL.dim, 0.22)                -- 进度底：淡灰蓝
+  COL.accentBg = COL.accent                                 -- 徽章底：实心青蓝
+  COL.accentBgWait = COL.accentSoft                         -- wait 态徽章：淡青
+  COL.accentInk = COL.white                                 -- 徽章字：白
+  COL.fillYes = M.mix(COL.green, COL.ink, 0.35)             -- 同意条：深草绿
+  COL.fillNo = M.mix(COL.red, COL.ink, 0.30)                -- 拒绝条：深玫红
+  COL.btnYes = M.mix(COL.btnBg, COL.green, 0.58)            -- 同意按钮：淡草绿
+  COL.btnNo = COL.btnBg                                     -- 拒绝按钮：淡蓝（主题控件底）
   S.COLOR = COL
 
   local function copy(path)
@@ -242,10 +261,10 @@ M.new = function(spec)
     return out
   end
 
-  local function btnColor(st, accent)
-    local base = M.mix(COL.card, accent, 0.45)
+  -- 按钮三态：底色是主题派生的淡底（btnYes/btnNo），悬停向模式色微提亮、按下压深
+  local function btnColor(st, base, accent)
     if st == M.STATE.PRESS then return M.mix(base, COL.ink, 0.14) end
-    if st == M.STATE.HOVER then return M.mix(base, accent, 0.30) end
+    if st == M.STATE.HOVER then return M.mix(base, accent, 0.18) end
     return base
   end
 
@@ -298,17 +317,20 @@ M.new = function(spec)
     -- ① 通栏条（A 稿）：全宽贴边、直角 —— 系统级通知形态
     push(rrect('mpVoteBar', 0, px(LAY.barY), px(LAY.barW), px(LAY.barH), px(LAY.barR), COL.card,
       M.LAYER.bar, M.ROLE.bar, 'bar', false))
+    -- 条底描边：对局屏青蓝（去金），让这条通知看起来是游戏里的卡片而不是系统弹窗
+    out[#out + 1] = sh('mpVoteBarEdge', 0, LAY.barY - LAY.barH / 2, LAY.barW, 2, COL.accent,
+      nil, M.ROLE.bar, 'barEdge')
     -- ② 左：金色圆形徽章（!）+ 标题 + 副标题 + 竖分隔线
-    local accentCol = ask and COL.gold or COL.gray
+    local accentCol = ask and COL.accent or COL.accentSoft
     out[#out + 1] = sh('mpVoteBadge', LAY.badgeDX, LAY.barY, LAY.badgeD, LAY.badgeD,
-      M.mix(COL.card, accentCol, 0.55), 'circle', M.ROLE.accent, 'badge', true)
+      (ask and COL.accentBg or COL.accentBgWait), 'circle', M.ROLE.accent, 'badge', true)
     out[#out + 1] = lbl('mpVoteBadgeT', LAY.badgeDX, LAY.barY, LAY.badgeD, '!',
-      M.FONT.badge, COL.ink, M.ROLE.accent, 'badge')
+      M.FONT.badge, COL.accentInk, M.ROLE.accent, 'badge')
     out[#out + 1] = lbl('mpVoteTitle', LAY.titleX, LAY.barY + LAY.titleDY, LAY.titleW, title,
       M.FONT.title, COL.ink, M.ROLE.title, 'title')
     out[#out + 1] = lbl('mpVoteDesc', LAY.descX, LAY.barY + LAY.descDY, LAY.descW, desc,
       M.FONT.desc, COL.sub, M.ROLE.desc, 'desc')
-    out[#out + 1] = sh('mpVoteSep', LAY.sepX, LAY.barY, LAY.sepW, LAY.sepH, COL.track,
+    out[#out + 1] = sh('mpVoteSep', LAY.sepX, LAY.barY, LAY.sepW, LAY.sepH, COL.accentSoft,
       nil, M.ROLE.desc, 'sep')
     -- ③ 中：米色进度胶囊（同意/拒绝 + 双色条 + 50% 白色刻线）
     if showProg then
@@ -327,13 +349,13 @@ M.new = function(spec)
           local fw = math.max(2, LAY.progW * aFrac)
           local fx = LAY.progX - LAY.progW / 2 + fw / 2
           out[#out + 1] = sh('mpVoteProgFill', fx, LAY.barY + LAY.progBarDY, fw, LAY.progH,
-            COL.green, nil, M.ROLE.progressBar, 'progressBar')
+            COL.fillYes, nil, M.ROLE.progressBar, 'progressBar')
         end
         if rFrac > 0 then
           local fw = math.max(2, LAY.progW * rFrac)
           local fx = LAY.progX + LAY.progW / 2 - fw / 2
           out[#out + 1] = sh('mpVoteProgRej', fx, LAY.barY + LAY.progBarDY, fw, LAY.progH,
-            COL.red, nil, M.ROLE.progressBar, 'progressBar')
+            COL.fillNo, nil, M.ROLE.progressBar, 'progressBar')
         end
         -- 50% 刻线（A 稿细节：白色细线标出"过半"位置，一眼看出还差几票）
         out[#out + 1] = sh('mpVoteProgHalf', LAY.progX, LAY.barY + LAY.progBarDY, 3, 12,
@@ -342,14 +364,14 @@ M.new = function(spec)
     end
 
     -- ④ 按钮（右对齐；ask 两颗「拒绝/同意」，wait 一颗「取消请求」）
-    local function button(key, hitId, x, label, accent)
+    local function button(key, hitId, x, label, base, accent)
       local st = M.STATE.NORMAL
       if o.press ~= nil and o.press == hitId then st = M.STATE.PRESS
       elseif o.hover ~= nil and o.hover == hitId then st = M.STATE.HOVER end
       local dy = (st == M.STATE.PRESS) and -M.HIT.PRESS_DY or 0
       -- ⚠ pill() 是原始几何工厂（不 px）：尺寸/位置都要调用方先 px，否则按钮会向中心缩并贴在一起。
       push(pill('mpVoteBtn' .. key, px(x), px(LAY.barY + dy), px(LAY.btnW), px(LAY.btnH),
-        btnColor(st, accent), M.LAYER.bar, M.ROLE.button, 'btn' .. key))
+        btnColor(st, base, accent), M.LAYER.bar, M.ROLE.button, 'btn' .. key))
       out[#out + 1] = lbl('mpVoteBtnT' .. key, x, LAY.barY + dy, LAY.btnW - 14, label,
         M.FONT.btn, COL.ink, M.ROLE.buttonText, 'btn' .. key)
       local hw, hh = hitBox(LAY.btnW, LAY.btnH)
@@ -380,11 +402,11 @@ M.new = function(spec)
       if ask then
         local yesX = LAY.btnEdge - LAY.btnW / 2
         local noX = yesX - LAY.btnW - LAY.btnGap
-        button('No', M.HIT.NO, noX, model.no or copy(M.COPY_KEY.no) or '拒绝', COL.gray)
-        button('Yes', M.HIT.YES, yesX, model.yes or copy(M.COPY_KEY.yes) or '同意', COL.green)
+        button('No', M.HIT.NO, noX, model.no or copy(M.COPY_KEY.no) or '拒绝', COL.btnNo, COL.gray)
+        button('Yes', M.HIT.YES, yesX, model.yes or copy(M.COPY_KEY.yes) or '同意', COL.btnYes, COL.green)
       else
         button('Yes', M.HIT.YES, LAY.btnEdge - LAY.btnW / 2,
-          model.yes or copy(M.COPY_KEY.cancel) or '取消请求', COL.gray)
+          model.yes or copy(M.COPY_KEY.cancel) or '取消请求', COL.btnNo, COL.gray)
       end
     end
 
