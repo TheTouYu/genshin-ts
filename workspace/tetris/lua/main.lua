@@ -2656,7 +2656,10 @@ TITLEV.opts = function()
     active = TITLEV.sel, hover = TITLEV.hover, pressed = TITLEV.press,
     -- stage.mode ⇒ 模式名大字（MS.focusLock 的 0.5s 动画窗 = pendingMode 期）
     stage = { on = true, visible = true, mode = TITLEV.pendingMode },
-    hints = MS.hintText,
+    -- v11：底注已收进 dock 上方（§14.13.2）⇒ 桌面（boot 之后）标题页不再画自己那份底部提示；
+    -- 同理藏掉底部的旅行者手记（它和 dock 条/底注叠在一起）。
+    hints = (FN.SHELL and FN.SHELL.bootDone) and { '', '', '' } or MS.hintText,
+    note = (FN.SHELL and FN.SHELL.bootDone) and '' or nil,
     noteIdx = TITLEV.noteIdx,
     buildTag = BUILD_TAG,
     onPick = function(i) sfx(SFX.hover, true) MS.pressCard(i) end,   -- 按下即高亮（触屏反馈通道）
