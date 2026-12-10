@@ -567,6 +567,44 @@ v4 §10 的 8 条已全部有结论；原「垃圾行与活动块的交互」已
 - 窗口收起（最小化）时：数字键 1–4 / 「任意键 = 休闲」不触发游戏动作，只做 dock/桌面自己的交互。
 - 以后新增任何满屏面板，默认按窗口接入 dock；不接入要在设计文档里写明理由。
 
+
+### 14.13.6 桌面 API：窗口管理抽象成一层（2026-12-11 用户要求）
+
+> 用户原话：「这个我们不能抽象出来，做真桌面嘛？之后别的窗口也做这个最小化，看桌面，
+> 就像调用桌面 api 一样简单。而不是从头再来。」
+
+**结论：不再给每个屏单独写窗口/最小化/透明度，抽成 `lua/tetris/shell.lua` + 一份注册契约。**
+
+```lua
+local Sh = Shell.new{ platform = PT, render = RENDER, layers = LAYERS, config = CFG }
+
+-- 注册：一个满屏层 = 一个窗口；build 只返回「内容节点」（窗框/chrome/最小化键由 shell 画）
+Sh.register("lobby", {
+  title = "大厅",
+  build = function() return nodes end,          -- 纯描述，view_* 产出
+  badge = function() return players end,        -- dock 角标（0 = 不显示）
+  alpha = { hot = 0.9, idle = 0.7 },            -- 指针在窗内/出界
+  onOpen = fn, onClose = fn,
+})
+
+Sh.open("lobby")      -- 建窗 + 置顶（桌面之上）
+Sh.minimize("lobby")  -- 收进 dock，状态不销毁
+Sh.restore("lobby")   -- 还原
+Sh.close("lobby")     -- 真关（销毁）
+Sh.toggle("lobby")    -- 最小化/还原 二态切换
+Sh.isOpen / Sh.isMinimized / Sh.active()
+Sh.tick(dt)           -- hover 聚合、关键阶段自动还原、dock 渲染
+```
+
+- **职责边界**：`view_*` 只产出内容节点；窗框/顶部条/最小化键/透明度/dock 全在 shell。
+  新屏接入 = `register` + `open`，不再复制窗口代码。
+- **桌面**（标题页 + AI 自演棋盘）不归 shell 管，shell 只保证「窗口在桌面之上」；
+  `desktop.ensure` 由调用方提供（房间态必须保住标题展台，见 §14.13.1）。
+- **z 序**：窗口节点统一前缀 `win.<id>.`，open/restore 时整窗 `SetAsLastSibling`。
+- **迁移顺序**：大厅（4 屏共用 1 窗）→ 对局准备闸 → 结算 → 说明 → 角色档案。
+  未迁移的屏维持现状，迁移一个删一段旧接线（不留两套）。
+- **验收**：shell 单测（注册/打开/最小化/还原/角标/alpha 两档/z 序策略）+ L2 三图（0.9/0.7/最小化）
+  + 截图像素判据（桌面标题区必须存在）。
 ## 14.14 v11 位置申请：两个位置随意选，被占就向对方申请（2026-12-11 用户裁决）
 
 > 用户原话：「这两个位置是可以随意选择的，如果队友已经选了这个位置了，就复用组件，弹出通知，
