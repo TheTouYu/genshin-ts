@@ -5,7 +5,7 @@
 
  设计真源：docs/multiplayer-rules-v1.md §14.13.2（2026-12-11 用户裁决）
    · dock 常驻底部：主页 / 大厅 / 角色 / 说明；「大厅」带角标（房间人数）。
-   · 原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」挪到 dock 上方一行小字。
+   · 底注文案已移除；导航贴底放在中央棋盘左侧。
    · 大厅窗口最小化「收进底部 dock」⇒ minimized 时大厅项加一个回收圆点。
 
  本文件钉住：① 四项文案/顺序/单一来源；② 四个热区 hitId 与五事件回调；
@@ -227,6 +227,25 @@ ok(item2 and item2.layer == 'toast' and item2.image and item2.image.s == 'circle
 ----------------------------------------------------------------------------
 -- ⑥ 纯模块纪律（assemble/出图脚本的 A2–A3 判据 + 模块边界）
 ----------------------------------------------------------------------------
+-- 真实棋盘宽由 config.PITCH 推导，避免仅比较两份相同的布局常量。
+local boardHalf = (CFG.COLS * CFG.PITCH + 6) / 2
+local geometryBad = 0
+for _, cv in ipairs({ {1280,720}, {1600,900}, {2400,1080}, {3080,900} }) do
+  local k = CFG.viewScale(cv[1], cv[2])
+  for count = 3, 6 do
+    local items = {}
+    for i = 1, count do items[i] = { id = 'item' .. i, label = '入口' } end
+    local nodes = D.screen { canvas = cv, items = items }
+    for _, n in ipairs(nodes) do
+      local x0, y0, x1 = rect(n)
+      if x0 < -cv[1] / 2 or y0 < -cv[2] / 2 or x1 > -boardHalf * k then
+        geometryBad = geometryBad + 1
+      end
+    end
+  end
+end
+ok(geometryBad == 0, '⑦ 多画布 × 3–6 入口：dock 在画布内且与中央棋盘分离', geometryBad)
+
 local src = assert(io.open(ROOT .. '/lua/tetris/view_dock.lua', 'r')):read('a')
 ok(src:find('return%s+M%s*$') ~= nil, '⑥-1 模块以 return M 结尾（assemble.mjs A2）')
 ok(src:find('require%s*%(') == nil, '⑥-2 模块里没有 require(（纯描述）')

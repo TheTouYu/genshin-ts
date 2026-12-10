@@ -13,7 +13,7 @@
      时给该字段加一个小圆点，与角标分开：角标=人数，圆点=窗口已收起）。
 
  几何口径（设备像素，不是设计单位）：
-   · 条宽 = 4×itemW + 3×gap + 2×pad，水平居中；y = -H/2 + barH/2 + 10k —— 贴着画布下沿，
+   · 条宽随入口数量计算，右沿与中央棋盘保持 config.HOME_LAYOUT.dock.boardGap；y 贴底，
      换画布/设备只跟着 k 缩放（k = clamp(min(W/1280, H/720), 1, 2)，与 view_lobby 同一条公式）。
    · 为什么不用设计单位再乘 k 摆位：dock 的价值就是「永远贴边」，贴边量必须由画布高决定，
      不能由 1280×720 的板心决定。
@@ -181,7 +181,10 @@ M.new = function(spec)
     local barW = itemW * #items + gap * (#items - 1) + pad * 2
     local barY = math.floor(-H / 2 + barH / 2 + B.BOTTOM * k + 0.5)
     local itemY = barY
-    local startX = -barW / 2 + pad + itemW / 2
+    local layout = cfg.HOME_LAYOUT.dock
+    local boardHalfWidth = (cfg.COLS * cfg.PITCH + 6) / 2
+    local barX = -(boardHalfWidth + layout.boardGap) * k - barW / 2
+    local startX = barX - barW / 2 + pad + itemW / 2
     local step = itemW + gap
     local fLabel = S.fontOf(M.FONT.label, k)
     local fBadge = S.fontOf(M.FONT.badge, k)
@@ -190,14 +193,14 @@ M.new = function(spec)
     -- 底条 = 中段矩形 + 两端整圆（胶囊）。dock 是**不透明**常驻件，圆与中段的重叠
     -- 在实心上不会露缝（半透明才叠出端帽深色斑，见 view_lobby 的 pill 注释）。
     local bodyW = math.max(2, barW - barH)
-    out[#out + 1] = shape('dockBarB', 0, barY, bodyW, barH, COL.bar, nil,
+    out[#out + 1] = shape('dockBarB', barX, barY, bodyW, barH, COL.bar, nil,
       M.LAYER.bar, M.ROLE.bar, 'dockBar', true)
-    out[#out + 1] = shape('dockBarL', -bodyW / 2, barY, barH, barH, COL.bar, 'circle',
+    out[#out + 1] = shape('dockBarL', barX - bodyW / 2, barY, barH, barH, COL.bar, 'circle',
       M.LAYER.bar, M.ROLE.bar, 'dockBar', true)
-    out[#out + 1] = shape('dockBarR', bodyW / 2, barY, barH, barH, COL.bar, 'circle',
+    out[#out + 1] = shape('dockBarR', barX + bodyW / 2, barY, barH, barH, COL.bar, 'circle',
       M.LAYER.bar, M.ROLE.bar, 'dockBar', true)
     -- 顶部细边（桌面壳收口）
-    out[#out + 1] = shape('dockEdge', 0, barY + barH / 2 - 1.5 * k, barW - 8 * k, 2 * k,
+    out[#out + 1] = shape('dockEdge', barX, barY + barH / 2 - 1.5 * k, barW - 8 * k, 2 * k,
       COL.edge, nil, M.LAYER.bar, M.ROLE.bar, 'dockBar', true)
 
     local hits = {}

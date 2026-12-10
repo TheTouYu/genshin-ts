@@ -1084,6 +1084,11 @@ function M.viewScale(W, H, isMobile)  -- isMobile 保留形参（调用处已传
   if s < 1 then return 1 elseif s > 2 then return 2 end
   return s
 end
+-- 主页标题与桌面导航共用设计单位，视图只负责按各自入口缩放一次。
+M.HOME_LAYOUT = {
+  title = { width = 260, font = 30, height = 54, topInset = 30, ruleWidth = 112 },
+  dock = { boardGap = 24 },
+}
 M.TPL_GUIDS, M.NUM, M.C = TPL_GUIDS, NUM, C
 M.SHAPES, M.BAG = SHAPES, BAG
 M.THEME, M.MODE_INFO, M.MODE_TITLE, M.MODE_THEME = THEME, MODE_INFO, MODE_TITLE, MODE_THEME

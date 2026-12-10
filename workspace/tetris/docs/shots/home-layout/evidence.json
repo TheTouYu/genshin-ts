@@ -1,0 +1,41 @@
+[
+  {
+    "canvasId": "pc-16-9",
+    "width": 1600,
+    "height": 900,
+    "fitsBad": [],
+    "title": [
+      {
+        "text": "方块大战",
+        "fontSize": 38
+      }
+    ],
+    "nodes": 372
+  },
+  {
+    "canvasId": "mobile-16-9",
+    "width": 1280,
+    "height": 720,
+    "fitsBad": [],
+    "title": [
+      {
+        "text": "方块大战",
+        "fontSize": 30
+      }
+    ],
+    "nodes": 477
+  },
+  {
+    "canvasId": "mobile-2400-1080",
+    "width": 2400,
+    "height": 1080,
+    "fitsBad": [],
+    "title": [
+      {
+        "text": "方块大战",
+        "fontSize": 45
+      }
+    ],
+    "nodes": 477
+  }
+]

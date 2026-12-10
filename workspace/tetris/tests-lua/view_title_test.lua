@@ -632,8 +632,17 @@ ok(not byKey(noTag, 'menuBuildTag') and #noTag == 99,
 ok(byKey(pc, 'menuBuildTag').text == 'v6 · tetris' and byKey(pc, 'menuSub').text
   == TITLEM.SUB.text, 'G12 缺省水印与品牌标文案')
 
+for _, cv in ipairs({ {1280,720}, {1600,900}, {2400,1080} }) do
+  local nodes = T.title { canvas = cv }
+  local title = byKey(nodes, 'menuBig')
+  ok(title.size[1] == cfg.HOME_LAYOUT.title.width
+    and near(title.pos[2], cv[2] / 2 - cfg.HOME_LAYOUT.title.topInset)
+    and title.pos[2] + title.size[2] / 2 <= cv[2] / 2,
+    'G13a 紧凑标题宽度来自配置且完整落在画布内 ' .. cv[1] .. '×' .. cv[2])
+end
+
 local dflt = T.title()
-ok(#dflt == 100 and byKey(dflt, 'menuBig').font == 52,
+ok(#dflt == 100 and byKey(dflt, 'menuBig').font == cfg.HOME_LAYOUT.title.font,
   'G13 无 opts 调用可用（缺省 1600×900 / pc / 常态，100 节点）', #dflt)
 ok(T.count(BASE) == #pc and T.count() == 100, 'G14 count(opts) 与 #title(opts) 一致（接线日志读数）')
 
@@ -723,8 +732,8 @@ ok(wrapMsg == nil, 'H2 没有一条文字折成 ≥2 行（折行=被裁的前�
 
 local okBig, msgBig = assertTextFits(R1, pc, { 'menuBig' })
 local bigLay = layOf0(R1, 'menuBig')
-ok(okBig and near(bigLay.requiredHeight, 79.4, 0.6),
-  'H3 menuBig 52 号 @660×87：fits=true，引擎算需高 79.4（框 87 留 7.6 余量）', msgBig)
+ok(okBig and near(bigLay.requiredHeight, cfg.HOME_LAYOUT.title.font * 1.45 + 4, 0.6),
+  'H3 紧凑主页标题真实渲染 fits=true', msgBig)
 
 local _, RHover = throughRender(T.title { canvas = { 1600, 900 }, device = 'pc', hover = 1 })
 local okHover, msgHover = assertTextFits(RHover, T.title { canvas = { 1600, 900 }, device = 'pc', hover = 1 },

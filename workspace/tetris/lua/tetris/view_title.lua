@@ -86,11 +86,8 @@ M.STAGE = {
 
 -- 标题横幅 + 大字
 M.BANNER = {
-  w = 580, hPad = 20,
-  fsWide = 52, fsNarrow = 44, hthr = 400,       -- halfH > 400 ⇒ 52 号（现网 titleSize）
-  yMid = 0.5, yDy = 2, yTopInset = 48,          -- y = min(winTop+(halfH-winTop)*0.5+2, halfH-48)
-  ruleW = 150, ruleH = 3, ruleDy = 6,           -- menuBannerRule
-  bigW = 660, bigHPad = 12,                     -- menuBig：框高 = ⌊字号×1.45+12⌋
+  ruleH = 3, ruleDy = 6,                       -- menuBannerRule
+  bigHPad = 12,                               -- menuBig：框高 = ⌊字号×1.45+12⌋
   bigDefault = '方块大战',
   focusW = 720, focusH = 100, focusFs = 26,     -- MS.focusLock：模式名大字（动画窗 0.5s）
 }
@@ -386,16 +383,17 @@ M.new = function(spec)
 
       -- ===== ② 标题横幅 + 大字（hud 层：压在展台墙上）=====
       local BN = M.BANNER
-      local titleSize = (halfH > BN.hthr) and BN.fsWide or BN.fsNarrow
-      local titleY = math.min(winTop + (halfH - winTop) * BN.yMid + BN.yDy, halfH - BN.yTopInset)
-      local bannerH = titleSize + BN.hPad
-      pill('menuBanner', M.ROLE.banner, M.LAYER.hud, 0, titleY, BN.w, bannerH,
+      local layout = cfg.HOME_LAYOUT.title
+      local titleSize = layout.font
+      local titleY = halfH - layout.topInset
+      local bannerH = layout.height
+      pill('menuBanner', M.ROLE.banner, M.LAYER.hud, 0, titleY, layout.width, bannerH,
         K.over(wall, gold, 0.34))
       shape('menuBannerRule', M.ROLE.rule, M.LAYER.hud, 0, titleY - bannerH / 2 + BN.ruleDy,
-        BN.ruleW, BN.ruleH, goldDeep)
+        layout.ruleWidth, BN.ruleH, goldDeep)
       -- 大字：常态 = 游戏名（可被 stage.title 覆盖）；stage.mode ⇒ MS.focusLock 的模式名大字
       local bigText = (type(stageOpt.title) == 'string') and stageOpt.title or BN.bigDefault
-      local bigFs, bigW, bigH = titleSize, BN.bigW, math.floor(titleSize * 1.45 + BN.bigHPad)
+      local bigFs, bigW, bigH = titleSize, layout.width, math.floor(titleSize * 1.45 + BN.bigHPad)
       local bigY, bigColor = titleY, goldDeep
       if stageOpt.mode ~= nil then
         local idx = indexOf(stageOpt.mode)
