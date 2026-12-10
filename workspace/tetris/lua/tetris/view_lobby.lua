@@ -93,7 +93,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.4-lobby'
+M.VERSION = 'v1.5-window'
 
 -- ===== 阶段号（= core_seatwire.M.STAGE 的逐值副本；测试对拍，别在这里改单边）=====
 -- v1.1：seatwire 扩到 7 段（PLAY=对局屏准备闸、RUN=正式开打、SETTLE=结算）。大厅只画 1–4；
@@ -150,6 +150,28 @@ M.FRAME = {
   titleY = 226, eyebrowY = 176, ruleY = 146, ruleW = 820,
   footY = -232,
 }
+
+-- ===== v11 桌面壳：大厅 = 浮在主页上的窗口（§14.13.2）=====
+-- 两档透明度由**指针是否在窗口矩形内**决定（main 聚合整窗热区 + 子热区 Enter/Exit），
+-- 只换颜色不重建控件（render 的 setIfChanged 会按字段 diff）。
+-- chrome（边框/顶部条/右上最小化键）恒实心 ≈0.95：0.7 时窗口边界仍可辨。
+-- 右上「—」最小化：hitId='win.min'（控制器收进 dock；dock 点击还原 / COUNT 起自动还原）。
+M.WIN = {
+  alphaIn = 0.9, alphaOut = 0.7, alphaChrome = 0.95,
+  -- 右上「—」：x 落在标题框（±420）之外、卡内（±480）之内 ⇒ 与标题零重叠
+  minW = 42, minH = 26, minX = 452, minY = 250, minFont = 18,
+}
+
+-- 颜色 alpha 缩放（保留 RGB，只改 A；窗口两档透明度唯一的取值入口）
+M.withAlpha = function(color, factor)
+  if color == nil then return nil end
+  local v = tonumber(color) or 0
+  if v < 0 then v = v + 4294967296 end
+  local a = math.floor(v / 16777216) % 256
+  local na = math.floor(a * (tonumber(factor) or 1) + 0.5)
+  if na < 0 then na = 0 elseif na > 255 then na = 255 end
+  return na * 16777216 + (v % 16777216)
+end
 
 -- VOTE 屏（两张模式卡 + 倒计时胶囊）
 M.VOTE = {
@@ -242,6 +264,13 @@ M.parseId = function(id)
   if a == 'ready' then
     local n = tonumber(b)
     if n then return 'ready', math.floor(n) end
+  end
+  -- v11 窗口壳：win = 整窗（hover 聚合用，不产生动作；无后缀，先于正则分支）；
+  -- win.min = 右上「—」
+  if s == 'win' then return 'win', 0 end
+  if a == 'win' then
+    if b == 'min' then return 'min', 0 end
+    return 'win', 0
   end
   return nil
 end
@@ -652,40 +681,28 @@ M.new = function(spec)
   end
   S.label = label
 
-  -- 胶囊 = 中段矩形 + 两端整圆（引擎没有圆角矩形图元；view_settle/view_pair 已闭合）
+  -- 胶囊 = **单件椭圆**（v11）。为什么不再用「中段矩形 + 两端整圆」：
+  -- 那两个圆与中段的重叠宽度是 h/2 —— 不透明时看不出来，半透明时 alpha 叠加
+  -- （1-(1-a)² 在 a=0.7 时是 0.91）会让两端出现两颗明显更实的端帽。
+  -- 单件椭圆与胶囊同族（两端圆、中段略鼓），且只有一个 key ⇒ 两档透明度零接缝。
   local function pill(key, x, y, w, h, color, layer, role, layout)
-    local body = math.max(2, w - h)
-    return {
-      shape(key .. 'B', x, y, body, h, color, nil, layer, role, layout),
-      shape(key .. 'L', x - body / 2, y, h, h, color, 'circle', layer, role, layout),
-      shape(key .. 'R', x + body / 2, y, h, h, color, 'circle', layer, role, layout),
-    }
+    return { shape(key .. 'B', x, y, w, h, color, 'circle', layer, role, layout) }
   end
   S.pill = pill
 
-  -- 圆角矩形 = 中段 + 左右竖条 + 四角圆（共 7 节点；K.rrect 同款几何）
+  -- 圆角矩形 = **三段不重叠矩形**（v11）。为什么删掉四角圆：
+  -- 四角圆与中段/侧条互相重叠（四分之一圆面积），半透明时叠出四个更实的角斑。
+  -- 半透明窗口内的一切「底」都必须是单件或互不重叠的拼装 ⇒ 本函数退化为直角卡片，
+  -- 圆角改由窗口边框的视觉语言承担（chrome 恒实心，见 M.WIN）。
+  -- 头段的 bodyW = w-2r 保持不变（既有测试按它量卡面尺寸）。
   local function rrect(key, x, y, w, h, r, color, layer, role, layout, container)
     r = math.max(0, math.min(r or 18, math.min(w, h) / 2))
-    local gap = 0.5
     local bodyW = math.max(0, w - 2 * r)
-    local barH = math.max(0, h - 2 * r)
-    local cy = math.max(0, h / 2 - r)
     local out = { shape(key .. 'B', x, y, bodyW, h, color, nil, layer, role, layout, container) }
-    if barH > 0 then
-      out[#out + 1] = shape(key .. 'LB', x - bodyW / 2 - r / 2 + gap / 2, y, r + gap, barH,
-        color, nil, layer, role, layout, container)
-      out[#out + 1] = shape(key .. 'RB', x + bodyW / 2 + r / 2 - gap / 2, y, r + gap, barH,
-        color, nil, layer, role, layout, container)
-    end
     if r > 0 then
-      local d = 2 * r + gap
-      out[#out + 1] = shape(key .. 'CTL', x - (w / 2 - r), y + cy, d, d, color, 'circle',
+      out[#out + 1] = shape(key .. 'LB', x - bodyW / 2 - r / 2, y, r, h, color, nil,
         layer, role, layout, container)
-      out[#out + 1] = shape(key .. 'CTR', x + (w / 2 - r), y + cy, d, d, color, 'circle',
-        layer, role, layout, container)
-      out[#out + 1] = shape(key .. 'CBL', x - (w / 2 - r), y - cy, d, d, color, 'circle',
-        layer, role, layout, container)
-      out[#out + 1] = shape(key .. 'CBR', x + (w / 2 - r), y - cy, d, d, color, 'circle',
+      out[#out + 1] = shape(key .. 'RB', x + bodyW / 2 + r / 2, y, r, h, color, nil,
         layer, role, layout, container)
     end
     return out
@@ -965,6 +982,10 @@ M.new = function(spec)
     local out = {}
     local stage = math.floor(tonumber(model.stage) or 0)
     if stage <= 0 or stage >= M.STAGE.PLAY or stage > 4 then return out end
+    -- v11 最小化：窗口整体收进 dock ⇒ 返回空表（render 会销毁本帧不在列表里的 key，
+    -- 还原时按同一份描述整屏重建；这条路径比 SetVisible(false) 可靠——运行时实例的
+    -- 隐藏语义在真机/模拟器都踩过「藏不住」）。
+    if o.minimized then return out end
     local stageKey = M.STAGE_KEY[stage]
     local cv = o.canvas or {}
     local W = tonumber(cv.W or cv[1]) or 1600
@@ -1008,6 +1029,12 @@ M.new = function(spec)
       rims[#rims + 1] = { id = id, x = x, y = y, w = w, h = h, accent = accent,
         enabled = enabled ~= false }
     end
+    -- 窗口级热区（v11）：整窗矩形，**先入 hits ⇒ 先创建 ⇒ 位于子热区之下**（探针实测：
+    -- 重叠时上层独占事件，窗口热区若压在上面会吞掉模式卡/座位卡的点击）。它只负责 hover 聚合：
+    -- 指针在窗内空白区 = 整窗 Enter；在子热区上 = 子 Enter（控制器把「整窗 ∪ 任一子」算窗内）。
+    addHit('win', 'mpWinHit', 0, 0, M.CARD.W, M.CARD.H, true, nil, 0, 0)
+    addHit('win.min', 'mpWinMinHit', M.WIN.minX, M.WIN.minY, M.WIN.minW, M.WIN.minH,
+      true, nil, 0, 0)
 
     local function px(v) return v * k end
     local function sh(key, x, y, w, h, color, shp, role, layout, container)
@@ -1036,6 +1063,16 @@ M.new = function(spec)
       M.ROLE.card, 'card', true)
     out[#out + 1] = sh('mpLobbyRule', 0, F.ruleY, F.ruleW, 2, COL.goldDeep, nil,
       M.ROLE.rule, 'rule', true)
+    -- 右上「—」最小化键（chrome：两档透明度下恒实心）。hitId='win.min' 由 scr_lobby 收口。
+    local WIN = M.WIN
+    local minB = sh('mpWinMinB', WIN.minX, WIN.minY, WIN.minW, WIN.minH, COL.bezel, nil,
+      M.ROLE.card, 'win', true)
+    minB.chrome = true
+    out[#out + 1] = minB
+    local minT = lbl('mpWinMinT', WIN.minX, WIN.minY, WIN.minW,
+      '—', WIN.minFont, COL.ink, M.ROLE.card, 'win')
+    minT.chrome = true
+    out[#out + 1] = minT
     out[#out + 1] = lbl('mpLobbyTitleT', 0, F.titleY, 840,
       S.copy(M.COPY_KEY.title[stageKey]) or '', M.FONT.title, COL.ink, M.ROLE.title, 'title')
     -- 眉标：阶段步数 ·（非投票屏：你的位置）·（规则结果）
@@ -1052,6 +1089,14 @@ M.new = function(spec)
     end
     out[#out + 1] = lbl('mpLobbyEyebrow', 0, F.eyebrowY, 940, eyebrow, M.FONT.eyebrow,
       COL.dim, M.ROLE.eyebrow, 'eyebrow')
+    -- chrome 恒实心（边框 / 顶部条 / 描金线 / 最小化键）：两档透明度只作用于窗口内容
+    for i = 1, #out do
+      local key = tostring(out[i].key or '')
+      if key == 'mpLobbyRimT' or key == 'mpLobbyRimB' or key == 'mpLobbyRimL'
+        or key == 'mpLobbyRimR' or key == 'mpLobbyTopBar' or key == 'mpLobbyRule' then
+        out[i].chrome = true
+      end
+    end
 
     -- ===== 卡内正文（四屏各自的结构；共用卡不在这里重复）=====
 
@@ -1557,6 +1602,19 @@ M.new = function(spec)
       }
     end
 
+    -- ===== v11 窗口两档透明度：只改颜色（A 通道），不增删控件 =====
+    -- o.windowAlpha 缺省 nil ⇒ 旧行为（不透明；纯描述测试默认走这条，颜色断言逐值不变）。
+    -- chrome 恒 0.95；其余按 windowAlpha（0.9 = 指针在窗内 / 0.7 = 出界）。
+    local wa = tonumber(o.windowAlpha)
+    if wa then
+      if wa < 0 then wa = 0 elseif wa > 1 then wa = 1 end
+      for i = 1, #out do
+        local n = out[i]
+        local f = n.chrome and M.WIN.alphaChrome or wa
+        if n.color ~= nil then n.color = M.withAlpha(n.color, f) end
+        if n.fcolor ~= nil then n.fcolor = M.withAlpha(n.fcolor, f) end
+      end
+    end
     return out
   end
 

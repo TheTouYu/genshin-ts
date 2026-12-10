@@ -20,7 +20,8 @@ local function ready(mode, key, dual)
   local e=shim.new{save=save,project_root='.',source_mode=os.getenv('TETRIS_TEST_SOURCE') or 'repo'}
   e.canvas.w,e.canvas.h=3080,900
   assert(not e:load_main())
-  for i=1,18 do e:step(1/60) end
+  -- v11 桌面壳 boot 窗：进关 1.2s 内不建标题菜单，键位也被拦（§14.13.1）。先跑过 boot 窗。
+  for i=1,100 do e:step(1/60) end
   e:key('KeyboardCraftspersonKey'..mode..'Down')
   for i=1,80 do e:step(1/60) end
   e:key(key)

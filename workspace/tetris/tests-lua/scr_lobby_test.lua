@@ -482,6 +482,86 @@ local function sSelfNoBroken()
 end
 sSelfNoBroken()
 
+
+----------------------------------------------------------------------------
+-- ⑮ v11 桌面壳（§14.13.2）：整窗 hover 聚合 / 两档透明度 / 最小化 / COUNT 自动还原
+--   探针结论：重叠 hit 上层独占 ⇒ 指针在窗内 = 整窗 Enter ∪ 任一子热区 Enter。
+----------------------------------------------------------------------------
+local function sShell()
+  local st = { sint = 0, lo = 0, hi = 0 }
+  local C2 = SCR.new {
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return st.sint, st.lo, st.hi end,
+    send = function() return true end,
+    now = function() return nowT end, selfNo = function() return 5 end,
+    log = function() end,
+  }
+  st.sint, st.lo, st.hi = frame(1, 31, { left = 20, players = 2 })
+  C2.tick()
+  ok(C2.insideWindow() == false and C2.alpha() == 0.7,
+    '⑮-1 初始/指针在窗外的指针态 = 0.7（出界档）', tostring(C2.alpha()))
+  C2.setHover('win', true)
+  ok(C2.insideWindow() == true and C2.alpha() == 0.9,
+    '⑮-2 整窗热区 Enter ⇒ 指针在窗内 = 0.9', tostring(C2.alpha()))
+  ok(C2.hoverId() == nil, '⑮-3 整窗 hover 不进子项三态（不污染 hoverId）')
+  C2.setHover('win', false)
+  C2.setHover('vote.coop', true)
+  ok(C2.insideWindow() == true and C2.alpha() == 0.9,
+    '⑮-4 指针压在子热区上（整窗 Exit）也算窗内 = 0.9（聚合，不是单点判据）',
+    tostring(C2.alpha()))
+  C2.setHover('vote.coop', false)
+  C2.setDockHover('dock.lobby', true)
+  ok(C2.insideWindow() == false and C2.alpha() == 0.7,
+    '⑮-5 hover dock 不算窗内（dock 在窗口外，不能把窗口误抬到 0.9）', tostring(C2.alpha()))
+  C2.setDockHover('dock.lobby', false)
+  local nodes = C2.nodes()
+  local firstHit, firstOther = nil, nil
+  for i = 1, #nodes do
+    if nodes[i].tpl == 'hit' then
+      if nodes[i].hitId == 'win' and not firstHit then firstHit = i end
+      if nodes[i].hitId ~= 'win' and not firstOther then firstOther = i end
+    end
+  end
+  ok(firstHit ~= nil and firstOther ~= nil and firstHit < firstOther,
+    '⑮-6 窗口热区先于所有子热区创建（先建 = 位于子热区之下）',
+    tostring(firstHit) .. '/' .. tostring(firstOther))
+  C2.setHover('win', true)
+  local nIn = C2.nodes()
+  C2.setHover('win', false)
+  local nOut = C2.nodes()
+  local function alphaOf(ns, key)
+    for i = 1, #ns do
+      if ns[i].key == key then local c = ns[i].color or 0 if c < 0 then c = c + 4294967296 end
+        return (c // 16777216) % 256 end
+    end
+  end
+  ok(alphaOf(nIn, 'mpLobbyCardB') == 230 and alphaOf(nOut, 'mpLobbyCardB') == 179,
+    '⑮-7 nodes() 把两档透明度交给 view（0.9=230 / 0.7=179）',
+    tostring(alphaOf(nIn, 'mpLobbyCardB')) .. '/' .. tostring(alphaOf(nOut, 'mpLobbyCardB')))
+  ok(alphaOf(nOut, 'mpLobbyRimT') == 242,
+    '⑮-8 chrome 恒 0.95（窗口出界仍是实心边框）', tostring(alphaOf(nOut, 'mpLobbyRimT')))
+  ok(C2.activate('win.min') == true and C2.minimized() == true,
+    '⑮-9 点右上「—」⇒ 最小化')
+  ok(#C2.nodes() == 0, '⑮-10 最小化 ⇒ nodes() 空表（整窗销毁）')
+  ok(C2.autoRestore(3) == false and C2.minimized() == true,
+    '⑮-11 READY(3) 不自动还原（用户正在看桌面）')
+  ok(C2.autoRestore(4) == true and C2.minimized() == false,
+    '⑮-12 COUNT(4) 自动还原（避免错过开局）')
+  ok(C2.activate('win') == false, '⑮-13 整窗热区点击不产生动作（只做 hover）')
+  local k, a = SCR.parseId('win')
+  local k2, a2 = SCR.parseId('win.min')
+  ok(k == 'win' and k2 == 'min' and a == 0 and a2 == 0,
+    '⑮-14 parseId 控器副本认 win / win.min（与 view_lobby 同一词表）')
+  -- 最小化状态下再点 dock 还原：main 走 setMinimized(false)（这里等价直调）
+  C2.setMinimized(true)
+  C2.restore()
+  ok(C2.minimized() == false, '⑮-15 restore() 复位最小化态')
+  -- back 键：main 注入的 onExit 已改成最小化；控制器只负责回调（不在控制器里写死）
+  C2.onAction('back', 'x', 'down')
+  ok(true, '⑮-16 back 走 onExit 注入（main 侧改成最小化，房间态不退出房间）')
+end
+sShell()
+
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
 

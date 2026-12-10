@@ -294,7 +294,14 @@ local TITLEV = { M = nil, KIT_M = nil, KIT = nil, S = nil, R = nil, live = false
 -- 动作编码」四件有状态的事，塞进 OnStart 只会再多一处不可复现的状态。
 -- 数据 = 服务端 1Hz 写进玩家实体的 3 个 int（位布局唯一真源 core_seatwire）；读写走 FN.lobby* 注入。
 FN.LOBBY = { live = false, M = nil, SW = nil, SCR = nil, VIEW = nil, R = nil, S = nil,
-  nowT = 0, poll = 0, sig = nil, opens = 0 }
+  nowT = 0, poll = 0, sig = nil, opens = 0,
+  -- v11 桌面壳：底部 dock（纯描述 + 独立 render 实例）+ 增量签名
+  DOCKV = nil, DOCK = nil, DOCKR = nil, dockSig = nil, dockOn = false }
+-- v11 桌面壳（§14.13.1）：boot 窗 + 房间态门闩。全部挂表（main chunk 贴 200 local 硬限）。
+-- bootDur = 1.2s（规则给的是 1.0–1.5s，取中）；服务端大厅图 BOOT_SEC=3 ⇒ 3 秒前读到的
+-- stage 仍是 0/空，按规则「stage=0 或读不到 = 单机」处理；残窗与取舍见本轮报告。
+FN.SHELL = { t = 0, bootDur = 1.2, bootDone = false, pendingMenu = false,
+  stage = 0, players = 0, waiting = false, room = false, homeCleared = false }
 -- v6.5 预览列：`view_preview` 纯描述 + **独立** render 实例 R（理由同 SETTLEV/TITLEV：
 -- 绝不复用棋盘 BR——BR 每帧只喂棋盘那 200 个 key，喂它别的东西会把棋盘当场销毁）。
 -- 12 颗格子（下下块 8 + 暂存 4）每帧重算描述交给 render 做 diff：值没变就不写控件。
@@ -555,6 +562,7 @@ TITLEV.KIT_M = loadModule('view_kit')     -- 标题屏共用的控件工厂（�
 FN.LOBBY.M = loadModule('view_lobby')      -- 大厅四屏纯描述（VOTE/SEAT/READY/COUNT）
 FN.LOBBY.SW = loadModule('core_seatwire')  -- 位布局/阶段机/版本栅栏唯一真源
 FN.LOBBY.SCR = loadModule('scr_lobby')     -- 客户端控制器（纯逻辑，无引擎）
+FN.LOBBY.DOCKV = loadModule('view_dock')   -- v11 桌面壳底部 dock（常驻：主页/大厅/角色/说明）
 -- v1.1 联机对局（T14）：线协议 core_mp + 对局控制器 scr_mp + 准备闸视图 view_mpplay
 FN.MP = { M = loadModule('core_mp'), S = nil, V = loadModule('view_mpplay'),
   -- v2.1：回大厅双方确认面板（view_mpvote）；面板状态由服务端 seatHi.bit30 单一驱动。
@@ -1693,6 +1701,18 @@ end
 
 local function startIfWaiting()
   if guideStage ~= 0 then return end
+  -- v11 桌面壳门闩（§14.13.1）：boot 窗里先别开局；房间态一律不开单机、只弹通知。
+  local SH = FN.SHELL
+  if SH then
+    if not SH.bootDone then
+      if FN.mpPrompt then FN.mpPrompt('正在进入房间…', 2) end
+      return
+    end
+    if SH.room then
+      if FN.roomBlock then FN.roomBlock('startIfWaiting') end
+      return
+    end
+  end
   if pendingMode then return end       -- v2.1 ②：模式名动画窗独占（0.5s），任意键不打断
   if helpOpen then toggleHelp() return end   -- v2.1 ③：说明层开着时任意键=先关层不开局
   guideStage = 1
@@ -2564,6 +2584,18 @@ end
 
 menuSelectMode = function(i)
   if guideStage ~= 0 or pendingMode then return end
+  -- v11 桌面壳门闩（§14.13.1）：房间态下 1–4 模式卡/数字键只弹通知，不选模式
+  local SH = FN.SHELL
+  if SH then
+    if not SH.bootDone then
+      if FN.mpPrompt then FN.mpPrompt('正在进入房间…', 2) end
+      return
+    end
+    if SH.room then
+      if FN.roomBlock then FN.roomBlock('mode' .. tostring(i)) end
+      return
+    end
+  end
   if FN.overlayOpen() then
     print('menu blocked by overlay')
     return
@@ -4938,6 +4970,7 @@ FN.exitToMenu = function()
   end
   guideStage = 0
   demoLoopReset()                         -- 复位主盘演出与横幅（含模式菜单文案）
+  if FN.SHELL then FN.SHELL.homeCleared = false end   -- v11：让 shellTick 再收一次底注（dock 上方已有）
   pcall(function() applyModeTheme('casual') end)   -- v2.7 ⑦：回标题=主题复位
   print('mode menu')                      -- 回菜单锚
 end
@@ -6265,7 +6298,8 @@ function OnStart()
         send = function(kind, arg) return FN.lobbySendAction(kind, arg) end,
         now = function() return LB.nowT end,
         selfNo = function() return FN.lobbySelf() end,
-        onExit = function() FN.lobbyExit() end,
+        -- v11：房间态不能退出房间 ⇒ 大厅的「返回」= 收进 dock（§14.13.2 最小化）
+        onExit = function() FN.lobbyMinimize('back') end,
         -- v2.1：点击被拒时的可见反馈（真机「点了没反应」的直接修复：旧实现只写 log）
         onHint = function(msg) FN.mpPrompt(msg, 2) end,
         -- T10c：三态音效放在接线层（view 只出描述、控制器只持状态）。
@@ -6285,6 +6319,15 @@ function OnStart()
         end,
         log = function(m) print(m) end,
       })
+      -- v11 桌面壳：底部 dock（常驻主页/大厅/角色/说明）。独立 render 实例 ⇒ 永远压在
+      -- 大厅窗口之上（窗口最小化后只剩 dock 能点回来）。
+      if LB.DOCKV then
+        LB.DOCK = LB.DOCKV.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT })
+        LB.DOCKR = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+        print('v11 dock assembled (view_dock)')
+      else
+        print('v11 dock MISSING（view_dock）')
+      end
       print('v6.68 lobby assembled (view_lobby + scr_lobby)')
     else
       print('v6.68 lobby MISSING（view_lobby/core_seatwire/scr_lobby）')
@@ -6861,21 +6904,15 @@ function OnStart()
       tostring(m.me and m.me.spectator or 0),
       tostring(LB.S.hoverId and LB.S.hoverId() or nil),   -- T10c 三态：不进签名就不会重放
       tostring(LB.S.pressId and LB.S.pressId() or nil),
+      -- v11 桌面壳：两档透明度 + 最小化也进签名（只变颜色 → render 字段级 diff，不重建控件）
+      tostring(LB.S.minimized and LB.S.minimized() or false),
+      string.format('%.2f', (LB.S.alpha and LB.S.alpha()) or 1),
     }, '|')
     if sig == LB.sig then return end
     LB.sig = sig
     local nodes = LB.S.nodes()
-    -- 大厅是**整屏菜单**：先铺一层不透明底色，把底下的棋盘/结算键/技能区/预览列盖住。
-    -- 为什么在 main 层加而不是改 view_lobby：view_lobby 是四屏共用卡（其它出图脚本按它的节点集
-    -- 写断言），整屏底色属于「这一屏挂在哪」的接线问题，不该塞进纯描述。
-    -- 层用 panel(50)：高于 hud(40)（结算键/技能区都在 hud），低于 card(60)（卡内内容）。
-    -- 底色**强制不透明**：THEME.scrim 自带 236 的 alpha，半透明会把棋盘格与「结算·剩」透出来
-    -- （出图实测：卡四周有绿色网格鬼影）。view_settle 的教训同款——真机半透明不可靠，预混再上。
-    local sc = (CFG and CFG.THEME and CFG.THEME.scrim) or 0
-    local scr = { key = 'mpLobbyScrim', name = 'mpLobbyScrim', layer = 'panel', tpl = 'cell',
-      pos = { 0, 0 }, size = { (CANVAS_W or 1600) + 240, (CANVAS_H or 900) + 240 },
-      color = 4278190080 + (sc % 16777216), seq = -1 }
-    table.insert(nodes, 1, scr)
+    -- v11：**不再铺整屏不透明底**（§14.13.2 大厅 = 浮在主页上的窗口）。标题屏保留在下面当桌面，
+    -- 窗口按指针位置 0.9/0.7；最小化时 nodes 为空 ⇒ render 销毁整窗（dock 负责还原）。
     -- ⚠ render 的接口是 R.apply(list)（点号，单参），不要写成 pcall(R.apply, R, nodes)——
     -- 那会把 R 自己当 list，创建 0 个控件且不报错（2026-12-07 T10 实测踩过）。
     local ok, err = pcall(LB.R.apply, nodes)
@@ -6905,7 +6942,15 @@ function OnStart()
     local LB = FN.LOBBY
     if not (LB and LB.S and LB.R) then return false end
     if LB.live then return true end
-    if TITLEV.close then TITLEV.close() end        -- 先收标题（实例上限 430 是全工程总账，先清后建）
+    -- v11（§14.13.1「中途来人」）：本地单机局/引导正在跑 + 房间出现 ⇒ **收局回标题**再进房间态；
+    -- 标题页保留下来当桌面背景（AI 自演继续跑 = 「看到主页的方块自己动」）。
+    if guideStage ~= 0 then
+      print('lobby open: local game -> title (guideStage=' .. tostring(guideStage) .. ')')
+      pcall(FN.exitToMenu)
+    end
+    -- 大厅开启时**不关标题屏**（旧行为 TITLEV.close 已删）：没建过就先建出来当桌面。
+    if not TITLEV.live and buildMenuCards then pcall(buildMenuCards) end
+    LB.S.setMinimized(false)
     LB.R.clear()
     LB.S.live = true
     LB.nowT = 0
@@ -6925,7 +6970,10 @@ function OnStart()
     if not (LB and LB.R) then return end
     if not LB.live then return end
     LB.R.clear()
-    if LB.S then LB.S.live = false end
+    if LB.S then
+      LB.S.live = false
+      LB.S.setMinimized(false)          -- 关厅后清最小化（下一间房从展开态开始）
+    end
     LB.live = false
     LB.sig = nil
     LB.hitLogged = nil
@@ -6964,6 +7012,13 @@ function OnStart()
     end
     local m = LB.S.model()
     local st = (m and m.stage) or 0
+    -- v11：COUNT(4) 起自动还原最小化的窗口（避免错过开局）。scr_lobby.tick 已经做过一次；
+    -- 这里兜一层：即使本拍没拿到新快照（栅栏丢弃），只要模型停在 4/5 也不会漏还原。
+    if st >= 4 and LB.S.minimized and LB.S.minimized() then
+      LB.S.setMinimized(false)
+      LB.sig = nil
+      print('lobby restore auto stage=' .. tostring(st))
+    end
     -- v1.1 联机对局：stage>=5 交给 scr_mp（准备闸 5 / 开打 6 / 结算 7），大厅屏让位
     if FN.MP and FN.MP.S then
       if st >= 5 then
@@ -6973,6 +7028,8 @@ function OnStart()
         if not okCall then print('mp stage hook err :: ' .. tostring(handled)) end
         if okCall and handled then
           if LB.live then FN.lobbyClose('mp') end
+          -- v11：进入联机对局后收起桌面（标题屏只作为大厅窗口期的桌面背景）
+          if TITLEV.live and TITLEV.close then pcall(TITLEV.close) end
           -- v1.3：多人局右上角按钮 = 请求回大厅（不可单人直点；双方同意才回大厅）
           if FN.homeLabel then FN.homeLabel('请求回大厅') end
         else
@@ -6987,11 +7044,10 @@ function OnStart()
       end
     end
     if not LB.live then
-      -- 自动开屏：2 人以上 + 阶段在 VOTE..COUNT + 玩家还没进局（进局后不抢屏）
-      -- v6.84：guideStage==1（等移动端的 20~40s 里先按了键、本地局面已开）也允许弹厅。
-      -- 真机两次都是「大厅没开 + 玩家开始本地玩 ⇒ 整局再也开不出大厅」的叠加。
-      if st >= 1 and st <= 4 and (m.players or 0) >= 2
-        and (guideStage == 0 or guideStage == 1) and not pendingMode
+      -- v11 房间态：阶段 ∈ 1..4 ⇒ 哪怕 players=1 也开窗（VOTE 走「等待队友进入房间…」）。
+      -- 本地单机局/引导正在跑也开（lobbyOpen 内部收局回标题，§14.13.1「中途来人」）。
+      -- boot 窗期间不抢屏（§14.13.1：进关 1.0–1.5s 只显示「正在进入房间…」）。
+      if st >= 1 and st <= 4 and not (FN.SHELL and FN.SHELL.pendingMenu)
         and not helpOpen and not (ROSTER and ROSTER.on)
         and not (UI4 and UI4.noteOn) and not (CHGV and CHGV.open) then
         FN.lobbyOpen()
@@ -7016,6 +7072,146 @@ function OnStart()
       return
     end
     FN.lobbyApply()
+  end
+  -- ===== v11 桌面壳（§14.13）：boot 窗 / 房间态门闩 / dock / 最小化 =====
+  -- 房间态判定唯一入口：服务端大厅阶段 1..4 = 房间（stage=0 或读不到 = 单机）。
+  -- 数据来自 scr_lobby 已解好的帧（0.25s 轮询 + 版本栅栏），不另开一条读变量链。
+  FN.roomState = function()
+    local LB = FN.LOBBY
+    local f = LB and LB.S and LB.S.frame()
+    local SH = FN.SHELL
+    SH.stage = (f and tonumber(f.stage)) or 0
+    SH.players = (f and tonumber(f.players)) or 0
+    SH.waiting = (f and f.waiting == 1) or false
+    SH.room = SH.stage >= 1 and SH.stage <= 4
+    return SH
+  end
+  -- 单机拦截：房间态下 1–4 卡 / 数字键 / 任意键一律只弹通知（§14.13.1）
+  FN.roomBlock = function(why)
+    FN.mpPrompt('为了大家的体验，单人游玩请单独重开', 3)
+    print('solo blocked room stage=' .. tostring(FN.SHELL.stage) .. ' via=' .. tostring(why or ''))
+  end
+  FN.lobbyMinimize = function(why)
+    local LB = FN.LOBBY
+    if not (LB and LB.S and LB.live) then return false end
+    LB.S.setMinimized(true)
+    LB.sig = nil
+    print('lobby minimize ' .. tostring(why or ''))
+    return true
+  end
+  FN.lobbyRestore = function(why)
+    local LB = FN.LOBBY
+    if not (LB and LB.S) then return false end
+    if not LB.live then return FN.lobbyOpen() end
+    LB.S.setMinimized(false)
+    LB.sig = nil
+    print('lobby restore ' .. tostring(why or ''))
+    return true
+  end
+  -- dock 动作（view_dock 的四个 hitId 的唯一消费者）
+  FN.dockAct = function(id)
+    local LB = FN.LOBBY
+    if not (LB and LB.S) then return false end
+    if id == 'dock.lobby' then
+      if LB.live then
+        if LB.S.minimized() then return FN.lobbyRestore('dock') end
+        return FN.lobbyMinimize('dock')
+      end
+      if FN.SHELL and FN.SHELL.room then return FN.lobbyOpen() end
+      FN.mpPrompt('还没有房间 · 等队友进房间后这里会自动亮起', 2)
+      return false
+    end
+    if id == 'dock.home' then
+      -- 房间态不能退出房间（§14.13.1）：大厅开着 = 收进 dock，桌面（主页）浮上来
+      if LB.live then return FN.lobbyMinimize('home') end
+      if guideStage ~= 0 then pcall(FN.exitToMenu) end
+      return true
+    end
+    if id == 'dock.roster' then
+      if FN.rosterToggle then pcall(FN.rosterToggle) end
+      return true
+    end
+    if id == 'dock.help' then
+      if toggleHelp then pcall(toggleHelp) end
+      return true
+    end
+    return false
+  end
+  -- dock 每帧：只在桌面壳（主页/大厅/角色/说明）常驻；对局中收起（棋盘与手机拇指簇要净空）。
+  -- 签名增量 apply：值没变就不写控件（与大厅同一套纪律）。
+  FN.dockRender = function()
+    local LB = FN.LOBBY
+    if not (LB and LB.DOCK and LB.DOCKR and LB.S) then return end
+    local mpOn = FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active()
+    local show = ((guideStage == 0) or LB.live) and not mpOn
+    if not show then
+      if LB.dockOn then
+        LB.dockOn = false
+        LB.dockSig = nil
+        LB.DOCKR.clear()
+        print('dock hidden (game)')
+      end
+      return
+    end
+    LB.dockOn = true
+    -- 标题页重建（buildMenuCards → MS_EPOCH++）会把整屏控件**重新创建一遍**，创建序在 dock 之后
+    -- ⇒ 标题的卡片/装饰会压住 dock（含底注胶囊）。检测到新 epoch 就把 dock 清掉重建，让它回到最上。
+    local ep = MS_EPOCH or 0
+    if LB.dockEpoch ~= ep then
+      LB.dockEpoch = ep
+      LB.DOCKR.clear()
+      LB.dockSig = nil
+    end
+    local S = LB.S
+    local active = 'home'
+    if helpOpen then active = 'help'
+    elseif ROSTER and ROSTER.on then active = 'roster'
+    elseif LB.live then active = 'lobby' end
+    local SH = FN.SHELL
+    local badge = (SH and SH.room and tostring(SH.players)) or nil
+    local sig = table.concat({ tostring(active), tostring(badge), tostring(S.minimized()),
+      tostring(S.dockHoverId and S.dockHoverId() or nil),
+      tostring(S.dockPressId and S.dockPressId() or nil),
+      tostring(CANVAS_W), tostring(CANVAS_H), IS_MOBILE and 'm' or 'p' }, '|')
+    if sig == LB.dockSig then return end
+    LB.dockSig = sig
+    local nodes = LB.DOCK.screen({
+      canvas = { CANVAS_W or 1600, CANVAS_H or 900 },
+      device = IS_MOBILE and 'mobile' or 'pc',
+      active = active, badge = badge, minimized = S.minimized(),
+      hover = S.dockHoverId(), press = S.dockPressId(),
+      onHover = function(id, on) S.setDockHover(id, on) end,
+      onPress = function(id, on) S.setDockPress(id, on) end,
+      onActivate = function(id) FN.dockAct(id) end,
+    })
+    local ok, err = pcall(LB.DOCKR.apply, nodes)
+    if not ok then print('dock apply fail :: ' .. tostring(err)) end
+  end
+  -- 每帧桌面壳：boot 窗到点 → 建标题菜单；房间态；dock 重绘。放在 lobbyTick **之前**。
+  FN.shellTick = function(d)
+    local SH = FN.SHELL
+    if not SH then return end
+    SH.t = (SH.t or 0) + d
+    if not SH.bootDone then
+      if SH.t >= SH.bootDur then
+        SH.bootDone = true
+        if SH.pendingMenu then
+          SH.pendingMenu = false
+          pcall(FN.exitToMenu)      -- 落到真正的标题页（菜单卡/横幅/AI 自演一起就位）
+        end
+        print('shell boot done t=' .. string.format('%.2f', SH.t))
+      end
+    end
+    FN.roomState()
+    FN.dockRender()
+    -- §14.13.2：原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」收进 dock 上方
+    -- ⇒ 主页/大厅的 service botBanner 不再写同一句（否则与 dock 上方那行重复、还压 dock 条）。
+    -- 只清一次：demoLoopReset / exitToMenu 每次重建标题页时会重新写回，由它们复位标记。
+    if FN.LOBBY.dockOn and guideStage == 0 and not SH.homeCleared then
+      SH.homeCleared = true
+      setText(botBanner, '')
+    end
+    if not FN.LOBBY.dockOn then SH.homeCleared = false end
   end
   -- v6.4 档案页 v2 注入面回填（ROSTER_ENV 在 chunk 期就建好了，但 PT/RENDER_M 到这里才存在）
   -- 缺任一字段 ⇒ roster.lua 自动回落旧实现并打 `roster v2 skip :: …`（游戏不会坏，只是没换新版式）。
@@ -7150,9 +7346,10 @@ function OnStart()
   setText(hint, '键盘操作')
   setText(topBanner, '方块大战')
   -- v2.1 ②：大视觉卡片承载模式选择；botBanner 呼吸提示改短句+H 说明入口
-  setText(botBanner, CFG.copyOf('title', IS_MOBILE))
-  local okCards, errCards = pcall(buildMenuCards)
-  if not okCards then print('menu cards error :: ' .. tostring(errCards)) end
+  -- v11 桌面壳 boot 窗（§14.13.1）：进关 1.2s 不建标题菜单，只显示一行「正在进入房间…」
+  -- （避免先闪单机标题）。到点由 FN.shellTick → FN.exitToMenu 建真正的标题页。
+  setText(botBanner, '正在进入房间…')
+  FN.SHELL.t, FN.SHELL.bootDone, FN.SHELL.pendingMenu = 0, false, true
   pcall(HUD_INST.build)   -- v2.8 ⑤：HUD 实例层（压在背景池之上）
   -- v2.9 ③：标题页藏 HUD 实例（左下角漏「等级 1 已填 0」——stage0 只看展台）
   -- v3.5 ④：含 hudNext/横幅/提示走统一 hideAll（真机 SetVisible(false) 对运行时实例不一定生效
@@ -7254,6 +7451,8 @@ function OnStart()
         return
       end
       startIfWaiting()
+      -- v11：被门闩拦下的键不要再落到演示盘上（guideStage 仍是 0 = 没开局）
+      if guideStage == 0 then return end
       if guideStage == 3 and GK.phase == 'keys' then
         readyPlayer(keyName)
         return
@@ -7317,6 +7516,9 @@ function OnStart()
       return
     end
     startIfWaiting()
+    -- v11 房间态门闩：被拦下（guideStage 仍是 0）时不能落到函数末尾的 newGame ——
+    -- 否则「房间态禁单机」会被一颗 R 键绕过。
+    if guideStage == 0 then return end
     if guideStage == 2 then guideStage = 1 setText(hint, '') end
     -- v2.7（用户反馈⑥）：**结算态 R = 同一模式再开一局**（全模式统一，与结算页文案一致）。
     -- 旧语义「非 casual 的 R = 回标题菜单」已废弃——回标题统一走 [V]。
@@ -7659,6 +7861,14 @@ function OnStart()
     -- v6.68 多人大厅是**模态**：开着时所有已绑定动作都先给大厅，且无论它认不认都吃掉。
     -- 为什么必须全吃：未识别键会落到 anyKey 兜底 ⇒ startIfWaiting() 直接从大厅开一局。
     if FN.LOBBY and FN.LOBBY.live and FN.LOBBY.S then
+      -- v11 房间态（§14.13.1）：窗口**收进 dock**（桌面态）时，数字键 1–4 与任意键都是「单机入口」，
+      -- 一律只弹「为了大家的体验，单人游玩请单独重开」；窗口展开时按键归大厅
+      -- （1/2=投票、3=催开、方向键/确认=选座位——既有 T10c 语义不变）。
+      if FN.LOBBY.S.minimized and FN.LOBBY.S.minimized()
+        and (action:match('^mode%d$') or action == 'anyKey') then
+        if FN.roomBlock then FN.roomBlock('key ' .. tostring(action)) end
+        return true
+      end
       FN.LOBBY.S.onAction(action, keyName, phase)
       return true
     end
@@ -7959,6 +8169,8 @@ function OnUpdate(dt)
   -- ⚠ 判据必须与 FN.stageWanted 的"浮层"口径一致（下面另加的浮层类型要同步加进来）。
   -- v6.68 多人大厅：读变量 → 版本栅栏 → 自动开屏 / PLAY 切屏 / 出描述。
   -- 放在时停判据之前：大厅不算一局，浮层（角色/说明）开着时也应该继续收到服务端帧。
+  -- v11 桌面壳：boot 窗 / 房间态 / dock（必须在大厅读帧之前：房间态由同一份帧派生）
+  if FN.shellTick then pcall(FN.shellTick, d) end
   if FN.lobbyTick then pcall(FN.lobbyTick, d) end
   -- v2.1 回大厅确认面板 tick（读 leavePending 位 → 显示/收起；必须在 lobbyTick 之后：
   -- lobbyTick 在 stage>=5 会早退，面板 tick 不能跟着被跳过）
@@ -7983,8 +8195,8 @@ function OnUpdate(dt)
     end
   end
   if guideStage == 0 then
-    -- v6.68：大厅开着时标题页让位（AI 自演/入场动画/展台动效全停，避免两套屏抢同一块画布）
-    if FN.LOBBY and FN.LOBBY.live then return end
+    -- v11（§14.13.1「本地盘」）：大厅开着时标题页**不让位**——AI 自演继续跑，作为桌面背景
+    --（旧行为是 return，把标题屏停了；用户要的是「看到主页的方块自己动」）。
     -- v2.1 ② 模式名进入动画窗（0.5s）：模式名大字 26→64 渐变，窗后 enterMode 开局。
     -- 动画期间停演出与 AI 自演（视觉主角让给模式名）。
     if pendingMode then

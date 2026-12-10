@@ -37,7 +37,11 @@
 
 local M = {}
 
-M.VERSION = 'v1.1-scr-lobby'
+M.VERSION = 'v1.2-scr-lobby'
+
+-- ===== v11 桌面壳：窗口两档透明度 + 最小化（§14.13.2）=====
+-- 数值只在这里出现一次；view_lobby 只拿 o.windowAlpha 当参数（缺省 = 不透明，纯描述测试走这条）。
+M.WIN = { ALPHA_IN = 0.9, ALPHA_OUT = 0.7, AUTO_RESTORE_STAGE = 4 }
 
 -- 动作 kind（与 graph.ts 的 KIND_* 逐值相同；测试断言这份表，防单边改）
 -- v1.1：READY 改成**逐人**（服务端按发送者身份定位槽位，arg 只是兼容/兜底）；
@@ -62,6 +66,12 @@ M.parseId = function(id)
   if a == 'ready' then
     local n = tonumber(b)
     if n then return 'ready', math.floor(n) end
+  end
+  -- v11 窗口壳：win = 整窗（无后缀，先于正则分支）；win.min = 右上「—」
+  if s == 'win' then return 'win', 0 end
+  if a == 'win' then
+    if b == 'min' then return 'min', 0 end
+    return 'win', 0
   end
   return nil
 end
@@ -129,15 +139,50 @@ M.new = function(spec)
   -- （render 按字段 diff，同 key 集重放不会重建控件）。
   local hoverId, pressId = nil, nil
   local onHoverHook, onPressHook = spec.onHover, spec.onPress
+  -- v11 桌面壳：整窗 hover 与「已最小化」。窗口热区 id='win' 单独记（不参与子项三态）；
+  -- 指针在窗内 = 整窗 hover ∪ 任一子热区 hover（探针：重叠时上层独占，只能聚合）。
+  local winHover = false
+  local minimized = false
 
   function S.setHover(id, on)
-    if on then hoverId = id elseif hoverId == id then hoverId = nil end
+    if id == 'win' then winHover = on and true or false
+    elseif on then hoverId = id elseif hoverId == id then hoverId = nil end
   end
   function S.setPress(id, on)
     if on then pressId = id elseif pressId == id then pressId = nil end
   end
   function S.hoverId() return hoverId end
   function S.pressId() return pressId end
+  function S.winHover() return winHover end
+  -- dock 的三态单独一套：dock 在窗口外，不能污染「指针在窗内」的判定（否则 hover dock 会把
+  -- 窗口透明度误抬到 0.9）。
+  local dockHoverId, dockPressId = nil, nil
+  function S.setDockHover(id, on)
+    if on then dockHoverId = id elseif dockHoverId == id then dockHoverId = nil end
+  end
+  function S.setDockPress(id, on)
+    if on then dockPressId = id elseif dockPressId == id then dockPressId = nil end
+  end
+  function S.dockHoverId() return dockHoverId end
+  function S.dockPressId() return dockPressId end
+  function S.insideWindow()
+    if winHover then return true end
+    return hoverId ~= nil
+  end
+  -- 两档透明度：指针在窗口矩形内 0.9，出界 0.7（§14.13.2）。初始/键盘操作态 = 0.7。
+  function S.alpha()
+    return S.insideWindow() and M.WIN.ALPHA_IN or M.WIN.ALPHA_OUT
+  end
+  function S.minimized() return minimized end
+  function S.setMinimized(v)
+    minimized = v and true or false
+    if minimized then
+      -- 收起时清掉子项三态：控件会被销毁，留着旧 id 只会让 view 白比一轮
+      hoverId, pressId, winHover = nil, nil, false
+    end
+  end
+  function S.minimize() S.setMinimized(true) end
+  function S.restore() S.setMinimized(false) end
 
   -- 当前键盘/手柄选中项 → hitId（与 defaultSel 同一套 sel 口径，不再造第二个"选中"）
   function S.focusId()
@@ -178,6 +223,7 @@ M.new = function(spec)
     return V.screen(m, {
       canvas = canvas, device = device, myVote = myVote,
       focus = S.focusId(), hover = hoverId, press = pressId,
+      minimized = minimized, windowAlpha = S.alpha(),
       -- 回调只转交 hitId：控件只在创建那一刻注册监听（render.create），闭包必须只捕获字符串
       onHover = function(id, on)
         S.setHover(id, on)
@@ -330,9 +376,15 @@ M.new = function(spec)
 
   function S.activate(id)
     if id == nil then return false end
-    log('lobby act id=' .. tostring(id))     -- L1 锚：点击真的落到控制器上了没有
     local parser = (V and V.parseId) or M.parseId
     local kind, arg = parser(id)
+    if kind == 'win' then return false end          -- 整窗热区只做 hover 聚合，不产生动作
+    if kind == 'min' then
+      log('lobby act minimize')
+      S.setMinimized(true)
+      return true
+    end
+    log('lobby act id=' .. tostring(id))     -- L1 锚：点击真的落到控制器上了没有
     if kind == 'vote' then return S.vote(arg) end
     if kind == 'seat' then
       if slotOcc(arg) ~= 0 and mineSlot() ~= arg then
@@ -459,6 +511,8 @@ M.new = function(spec)
       lastAckVer = frame.version
       S.ack()
     end
+    -- v11：COUNT 起自动还原最小化的窗口（§14.13.2：避免错过开局）
+    S.autoRestore(frame.stage)
     return true
   end
 
@@ -517,8 +571,21 @@ M.new = function(spec)
     lastVer, lastStage, lastAckVer = -1, 0, -1
     lastSelfNo = nil
     sel, myVote = 1, nil
-    hoverId, pressId = nil, nil
+    hoverId, pressId, winHover = nil, nil, false
+    dockHoverId, dockPressId = nil, nil
+    minimized = false
     rejects, accepts = 0, 0
+  end
+  -- v11：服务端推进到 COUNT(4)/PLAY(5) 时自动还原（避免错过开局）。返回 true = 本拍还原了。
+  function S.autoRestore(stage)
+    if not minimized then return false end
+    local st = tonumber(stage) or S.stage()
+    if st >= M.WIN.AUTO_RESTORE_STAGE then
+      S.setMinimized(false)
+      log('lobby restore auto stage=' .. tostring(st))
+      return true
+    end
+    return false
   end
 
   return S

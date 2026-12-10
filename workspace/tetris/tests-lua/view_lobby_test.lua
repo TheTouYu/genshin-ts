@@ -98,9 +98,21 @@ local function byPrefix(nodes, pre)
   end
   return out
 end
-local function hitNodes(nodes)
+-- v11 桌面壳：窗口级热区（win = hover 聚合用，win.min = 右上最小化）不是「可操作项」，
+-- 计数/零重叠/可操作性判据一律排除；它们由 ⑱ 组单独断言。
+local SHELL_HITS = { win = true, ['win.min'] = true }
+local function isShellHit(h) return SHELL_HITS[h.hitId] == true end
+local function allHits(nodes)
   local t = {}
   for i = 1, #nodes do if nodes[i].tpl == 'hit' then t[#t + 1] = nodes[i] end end
+  return t
+end
+local function hitNodes(nodes)
+  local t = {}
+  for i = 1, #nodes do
+    local n = nodes[i]
+    if n.tpl == 'hit' and not isShellHit(n) then t[#t + 1] = n end
+  end
   return t
 end
 local function hitById(nodes, id)
@@ -1399,8 +1411,8 @@ local function sReadyScreen()
     '⑪-5d 多队 READY：玩家 3 在第 2 对且未备 ⇒「我准备好了」', tostring(textOf(nodesTeamsR, 'mpSeatReadyBtnT')))
   -- ⑪-6 观战者没有可点的就绪/座位徽章（在 ⑤ 已覆盖，这里只剩「你」标记）
   ok(textOf(nodesCoopS, 'mpSeatCard1aMeT') == CFG.COPY.lobby.seat.meTag
-    and #byPrefix(nodesCoopS, 'mpSeatCard1aMe') == 4,
-    '⑪-6 自己那张角色卡有「你」标记（4 件胶囊节点），队友那张没有',
+    and #byPrefix(nodesCoopS, 'mpSeatCard1aMe') == 2,
+    '⑪-6 自己那张角色卡有「你」标记（v11 胶囊=单件椭圆+文字 = 2 节点），队友那张没有',
     #byPrefix(nodesCoopS, 'mpSeatCard1aMe'))
 
   -- ⑪-7 阶段扩到 7 段：RUN/SETTLE 不是大厅屏（screen 返回空表，模型仍报阶段名）
@@ -1507,8 +1519,8 @@ local function sSoloTeams()
   ok(V.get(nodesSoloS, 'mpSeatTeamCard1B') and V.get(nodesSoloS, 'mpSeatTeamCard2B')
     and V.get(nodesSoloS, 'mpSeatVs') ~= nil,
     '⑫b-5 solo：两张队伍卡（mpSeatTeamCard1/2）+ VS 中缝都在')
-  ok(#byPrefix(nodesSoloS, 'mpSeatMeTag') == 4 and countText(nodesSoloS, CFG.COPY.lobby.seat.meTag) == 1,
-    '⑫b-6 solo：自己那一队有且只有一处「你」标记',
+  ok(#byPrefix(nodesSoloS, 'mpSeatMeTag') == 2 and countText(nodesSoloS, CFG.COPY.lobby.seat.meTag) == 1,
+    '⑫b-6 solo：自己那一队有且只有一处「你」标记（单件胶囊 + 文字）',
     #byPrefix(nodesSoloS, 'mpSeatMeTag'))
   local mSolo6Ready = S.model(fSoloR, oSolo6)
   ok(mSolo6Ready.me.team == 1 and mSolo6Ready.me.seatLabel == '红队 · P6'
@@ -1706,7 +1718,8 @@ local function sP5()
   ok(textCtl ~= nil and textCtl.text == 'P1',
     '⑭-2 玩家号胶囊文字控件存在且内容 =「P1」（P5 的直接症状就是它被后建件盖住）',
     textCtl and textCtl.text)
-  local meKeys = { 'mpSeatCard1aMeB', 'mpSeatCard1aMeL', 'mpSeatCard1aMeR', 'mpSeatCard1aMeT' }
+  -- v11：胶囊是单件椭圆（原来 L/R 两个半圆节点已合并进 B）
+  local meKeys = { 'mpSeatCard1aMeB', 'mpSeatCard1aMeT' }
   local textIdx = textCtl and siblingIndex(textCtl) or 0
   local later, missing = 0, 0
   for i = 1, #meKeys do
@@ -1714,8 +1727,8 @@ local function sP5()
     if not ctl then missing = missing + 1
     elseif siblingIndex(ctl) > textIdx then later = later + 1 end
   end
-  ok(missing == 0 and later == 4,
-    '⑭-3 4 件「你」标记都是**后创建**（z 序在玩家号文字之上）——真机 P5 的危险时序被复现',
+  ok(missing == 0 and later == 2,
+    '⑭-3 2 件「你」标记（单件胶囊 + 文字）都是**后创建**（z 序在玩家号文字之上）——真机 P5 的危险时序被复现',
     'missing=' .. missing .. ' later=' .. later)
   local occ = occludersOver(textCtl)
   ok(#occ == 0, '⑭-4 危险时序下玩家号文字仍无遮挡（后建件全在胶囊文字矩形的右上角外侧）',
@@ -1732,8 +1745,8 @@ local function sP5()
     end
   end
   ok(ovBad == 0, '⑭-5 「你」标记与玩家号胶囊/文字矩形零重叠（与 z 序无关的可执行判据）', ovBad)
-  ok(#byPrefix(nodes2, 'mpSeatCard1aMe') == 4 and #byPrefix(nodes2, 'mpSeatCard1bMe') == 0,
-    '⑭-6 「你」标记只跟自己那张卡（4 件胶囊节点），队友的卡没有')
+  ok(#byPrefix(nodes2, 'mpSeatCard1aMe') == 2 and #byPrefix(nodes2, 'mpSeatCard1bMe') == 0,
+    '⑭-6 「你」标记只跟自己那张卡（单件胶囊 + 文字），队友的卡没有')
 
   -- 判据自检 ①：把"后建的实心胶囊"种在文字上 ⇒ 遮挡检测必须抓到（否则 ⑭-4 是假绿）
   local P2 = PLAT.new { mock = true, canvas = { 1600, 900 },
@@ -1948,6 +1961,86 @@ local function sV14Vote()
     '⑯-26 等待小字/平票提示各屏最多一件（条件节点不会重复创建）')
 end
 sV14Vote()
+
+
+----------------------------------------------------------------------------
+-- ⑱ v11 桌面壳窗口（§14.13.2，2026-12-11）：chrome 恒实心 / 两档透明度 / 最小化 / 窗口热区
+--   契约：指针在窗口矩形内 0.9、出界 0.7；边框/顶部条/右上「—」恒实心 0.95；
+--        最小化 = screen 返回空表（render 销毁整窗）；窗口热区先建（位于子热区之下）。
+----------------------------------------------------------------------------
+local function sShell()
+  local m = S.model(fVote2, oBase)
+  local n09 = S.screen(m, { canvas = { 1600, 900 }, windowAlpha = 0.9,
+    onHover = function() end, onPress = function() end, onActivate = function() end })
+  local n07 = S.screen(m, { canvas = { 1600, 900 }, windowAlpha = 0.7 })
+  local nMini = S.screen(m, { canvas = { 1600, 900 }, minimized = true })
+  local function ch(v)
+    if v < 0 then v = v + 4294967296 end
+    return (v // 16777216) % 256
+  end
+  local card09 = V.get(n09, 'mpLobbyCardB')
+  local card07 = V.get(n07, 'mpLobbyCardB')
+  ok(ch(card09.color) == 230 and ch(card07.color) == 179,
+    '⑱-1 窗口内容两档透明度 = 0.9/0.7（A=230/179）',
+    tostring(ch(card09.color)) .. '/' .. tostring(ch(card07.color)))
+  local sameRGB = (card09.color % 16777216) == (card07.color % 16777216)
+  ok(sameRGB, '⑱-2 两档只改 A 通道、RGB 不变（只换颜色不重建控件的判据）')
+  local rim07 = V.get(n07, 'mpLobbyRimT')
+  local bar07 = V.get(n07, 'mpLobbyTopBar')
+  local min07 = V.get(n07, 'mpWinMinB')
+  ok(ch(rim07.color) == 242 and ch(bar07.color) == 242 and ch(min07.color) == 242,
+    '⑱-3 chrome（边框/顶部条/右上「—」）恒实心 0.95（A=242），0.7 下窗口边界仍可辨',
+    tostring(ch(rim07.color)) .. '/' .. tostring(ch(bar07.color)) .. '/' .. tostring(ch(min07.color)))
+  ok(V.get(n07, 'mpLobbyTitleT') and ch(V.get(n07, 'mpLobbyTitleT').fcolor) == 179,
+    '⑱-4 文字也吃 0.7（不出现「卡透了字还实心」）')
+  ok(#nMini == 0, '⑱-5 最小化 ⇒ screen 返回空表（render 会销毁整窗，还原时按描述重建）', #nMini)
+  local minHit = hitById(n09, 'win.min')
+  ok(minHit and minHit.cursor and #minHit.cursor == 5,
+    '⑱-6 右上「—」是独立热区 win.min（5 个光标事件）')
+  local winHit = hitById(n09, 'win')
+  local card = V.rect(V.get(n09, 'mpLobbyCardB'))
+  local cx, cy, cw, chh = card
+  ok(winHit and near(winHit.pos[1], 0, 0.01) and near(winHit.pos[2], 0, 0.01)
+    and near(winHit.size[1], 960 * 1.25, 0.6) and near(winHit.size[2], 560 * 1.25, 0.6),
+    '⑱-7 窗口热区 mpWinHit 覆盖整窗（hover 聚合用）',
+    tostring(winHit and winHit.size[1]) .. 'x' .. tostring(winHit and winHit.size[2]))
+  -- 先建 = 在子热区之下：hits 里 win 必须是第一个（探针：重叠时上层独占事件）
+  local winIdx = nil
+  for i = 1, #n09 do if n09[i].hitId == 'win' then winIdx = i break end end
+  local firstOther = nil
+  for i = 1, #n09 do
+    if n09[i].tpl == 'hit' and n09[i].hitId ~= 'win' then firstOther = i break end
+  end
+  ok(winIdx ~= nil and firstOther ~= nil and winIdx < firstOther,
+    '⑱-8 窗口热区先于所有子热区创建（否则会吞掉模式卡/座位卡点击）',
+    tostring(winIdx) .. '/' .. tostring(firstOther))
+  ok(LOBBY.parseId('win') ~= nil and LOBBY.parseId('win') == 'win'
+    and LOBBY.parseId('win.min') == 'min',
+    '⑱-9 parseId 认 win / win.min（整窗只做 hover；win.min 是最小化动作）')
+  -- ⑱-10 alpha 安全的拼装：圆角卡退化为三段互不重叠的矩形，胶囊是单件椭圆
+  local body, lb, rb = V.get(n09, 'mpLobbyCardB'), V.get(n09, 'mpLobbyCardLB'), V.get(n09, 'mpLobbyCardRB')
+  ok(body and lb and rb and V.overlap(body, lb) == 0 and V.overlap(body, rb) == 0
+    and V.overlap(lb, rb) == 0,
+    '⑱-10 窗口卡底三段矩形互不重叠（alpha 叠加会在拼缝处变实）')
+  local pillAny = V.get(n09, 'mpVoteTimeB')
+  local pillLR = 0
+  for i = 1, #n09 do
+    local k = tostring(n09[i].key)
+    if k == 'mpVoteTimeL' or k == 'mpVoteTimeR' then pillLR = pillLR + 1 end
+  end
+  ok(pillAny and pillAny.image and pillAny.image.s == 'circle' and pillLR == 0,
+    '⑱-11 胶囊是单件椭圆（不再有 L/R 半圆节点，alpha 不会在端帽叠加）',
+    tostring(pillAny and pillAny.key) .. '/' .. tostring(pillLR))
+  -- ⑱-12 无 alpha 参数时保持旧行为（纯描述测试的颜色逐值不变）
+  local nPlain = S.screen(m, { canvas = { 1600, 900 } })
+  ok(V.get(nPlain, 'mpLobbyCardB').color == CFG.THEME.card,
+    '⑱-12 不给 windowAlpha ⇒ 不透明（旧行为，颜色断言逐值不变）')
+  -- ⑱-13 窗口热区不参与「可操作项」计数（测试助手排除后，动作热区数量不变）
+  local acts = 0
+  for _, h in ipairs(hitNodes(n09)) do acts = acts + 1 end
+  ok(acts == 2, '⑱-13 去掉窗口壳热区后 VOTE 屏仍是 2 个动作热区', acts)
+end
+sShell()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))

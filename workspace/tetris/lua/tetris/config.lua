@@ -853,6 +853,12 @@ local COPY = {
     meFmt = '你的位置：%s',                    -- 第二步屏眉标里追加的一段
     seatFmt = '%s · %s',                       -- me.seatLabel：角色/队伍 + 玩家号
   },
+  -- ⑦.8 桌面壳底部 dock（§14.13.2，2026-12-11）：常驻 主页/大厅/角色/说明；
+  -- 原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」收进 dock 上方一行小字。
+  dock = {
+    home = '主页', lobby = '大厅', roster = '角色', help = '说明',
+    hint = '1-4 选模式 · 任意键 = 休闲 · H 游戏说明',
+  },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。
   pending = {
