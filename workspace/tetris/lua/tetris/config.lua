@@ -731,97 +731,92 @@ local COPY = {
     endTitle = {
       pvpWin = '你赢了！', pvpLose = '你输了', coopWin = '合作成功！', over = '游戏结束',
     },
-    -- ⑦.6c 对局中底栏键位提示（v1.2 起单一来源；main.lua 的 FN.mpSetHints 只取键）。
+    -- ⑦.6c 对局中底栏键位提示（v1.3：只写**本角色**的操作，不再列队友的键；硬降=空格）。
     hints = {
-      host = '你是 行动手 %s：←→ 移动 · ↓ 软降 · X 直落　　队友（旋转手）：W 旋转 · G 暂存 · Z 技能',
-      mirror = '你是 旋转手 %s：W 旋转 · G 暂存 · Z 技能　　队友（行动手）：←→ 移动 · ↓ 软降 · X 直落',
-      -- 1v1 solo：每名玩家全操作自己的盘，对手盘在第二块屏（取代合作形态的 AI 盘）
-      solo = '你是 %s（1v1 对抗 · 全操作）：←→ 移动 · W 旋转 · ↓ 软降 · X 直落 · G 暂存 · Z 技能　　对手 %s',
-      soloNoOpp = '你是 %s（1v1 对抗 · 全操作）· 等待对手接入',
+      host = '你是 行动手 %s · ←→ 移动 · ↓ 软降 · 空格 直落',
+      mirror = '你是 旋转手 %s · W 旋转 · G 暂存 · Z 技能',
+      -- 1v1 solo：每名玩家全操作自己的盘（单机同一套键位，硬降=空格）
+      solo = '你是 %s（1v1 对抗）· ←→ 移动 · W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      soloNoOpp = '你是 %s（1v1 对抗）· 等待对手接入',
     },
-    -- ⑦.6d 对局屏准备闸（stage=PLAY，view_mpplay 的 COPY_KEY 全部落这里；
-    -- v1.1 该视图只有模块内兜底文案，v1.2 起 config 成为唯一文案源）。
+    -- ⑦.6d 对局屏准备闸（stage=PLAY；view_mpplay v2.0 的 COPY_KEY 全部落这里，
+    -- 2026-12-10 用户裁决：不再用大卡片挡棋盘，只给「已就绪胶囊 + 就绪按钮 + 一行角色裁剪操作说明」）。
     play = {
       title = '准备开始',
-      subtitle = '两屏已就绪 · 全员准备好后正式开始',
-      roleRot = '你是 旋转手 %s · W 旋转 / G 暂存 / Z 技能',
-      roleAct = '你是 行动手 %s · ←→ 移动 / ↓ 软降 / X 直落',
-      roleNameRot = '旋转手',
-      roleNameAct = '行动手',
-      soloSelf = '你是 %s（1v1 对抗）· 全操作自己的盘：←→↓ 移动 · ↑/W 旋转 · X 直落 · G 暂存 · Z 技能',
-      soloRoleName = '全操作',
-      mateFmt = '队友 P%d（%s）· %s',
-      mateEmpty = '队友 待补位 · %s',
-      oppFmt = '对手 %s · %s',
-      oppEmpty = '对手 待接入 · %s',
-      yes = '已准备',
-      no = '未准备',
-      statusFmt = '已准备 %d/%d 人',
+      subtitle = '试玩操作 · 不会自动下落 · 全员准备好后开始',
+      hintHost = '你是 行动手 %s · ←→ 移动 · ↓ 软降 · 空格 直落',
+      hintMirror = '你是 旋转手 %s · W 旋转 · G 暂存 · Z 技能',
+      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      spectator = '观战中 · 只能看，不能操作',
+      statusFmt = '已就绪 %d/%d',
       btnReady = '我准备好了',
       btnCancel = '取消准备',
       hint = '点按钮或按回车',
     },
   },
-  -- ⑦.7 多人开局大厅四屏（2026-12-07 task-A：投票 → 分配位置 → 准备 → 倒计时）
-  -- 形态：**键值词典**（不是上面 ①–⑥ 那种 id/text/kind 旁白行）——它是 UI 词汇表，
-  -- 由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的点路径按需取用（缺键才回落到模块内的缺省表）。
-  -- 设计出处 = docs/multiplayer-rules-v1.md §14（四步流程与每屏要素）。
-  -- 判据：tests-lua/view_lobby_test.lua 逐条断言「这 58 条键在 config.COPY 里全部存在」，
-  -- 少一条就报红；改文案只改这一段，模块零改动。
+  -- ⑦.7 多人开局大厅（2026-12-07 四屏 → 2026-12-10 v1.3 三步合并）
+  -- 用户 2026-12-10 裁决后的流程：① 投票 → ② 位置/准备（同一屏）→ ③ 倒计时。
+  --   · 1v1 对抗（2 人）：服务端自动分座（每队 1 人），本屏只画「蓝队 P1 vs 红队 P2 + 准备」。
+  --   · 合作（单人队）：认领 ★旋转手 / ▲行动手 两个角色卡，就绪按钮在同一屏（不再单独一屏）。
+  --   · 多队（4 人起）：两列队伍 + 每队角色卡，顶部高亮「X/Y 队已准备」。
+  -- 形态：**键值词典**——它是 UI 词汇表，由 lua/tetris/view_lobby.lua 通过 M.COPY_KEY 的
+  -- 点路径按需取用（缺键才回落到模块内的缺省表）。改文案只改这一段，模块零改动。
   lobby = {
-    title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
+    title = { vote = '选择玩法', seat = '选择位置', ready = '准备开始', count = '即将开始' },
     eyebrow = {
-      vote = '大厅 · 第 1 步 / 4', seat = '大厅 · 第 2 步 / 4',
-      ready = '大厅 · 第 3 步 / 4', count = '大厅 · 第 4 步 / 4',
+      vote = '大厅 · 第 1 步 / 3', seat = '大厅 · 第 2 步 / 3',
+      ready = '大厅 · 第 2 步 / 3', count = '大厅 · 第 3 步 / 3',
     },
     mode = {
-      coop = '合作 vs AI', coopDesc = '玩家共守一塔 · 落单者观战',
-      -- v1.2（2026-12-09 用户裁决）：1v1 是最自然形态 ⇒ 对抗 2 人即可（旧「需 4 人」作废）
-      pvp = '分组对抗', pvpDesc = '蓝红各一块盘 · 2 人 1v1 / 4 人以上组队',
+      coop = '合作 vs AI',
+      coopDesc = '两人共控一块盘 · 一人移动、一人旋转',
+      pvp = '1v1 对抗',
+      pvpDesc = '两人各控一块盘 · 谁顶死谁输',
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
       hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
       -- 对抗不可用时（1 人或 3 人凑不齐两队）对抗卡上的角标文字。
-      -- 键名沿用 need4（历史命名），语义已从「需 4 人」放宽为「需 2 或 4 人」。
-      need4 = '需 2 或 4 人',
+      need4 = '需 2 人',
     },
     seat = {
-      hint = '点空槽认领位置 · 自己的槽不能改 · 随机分配兜底',
+      hint = '点角色卡认领位置 · 自己的位置不能改 · 随机分配兜底',
       randomBtn = '随机分配', randomNone = '无空槽',
-      specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
-      rotFmt = '★ %d号', actFmt = '▲ %d号',
-      emptyRot = '★ 空', emptyAct = '▲ 空',
-      fillFmt = '已就位 %d/%d 对',
-      -- ★旋转手 / ▲行动手 的键位帮助（P2/P8：用户 2026-12-09「下面增加帮助说明」）
-      help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · X 直落',
-      closed = '本局不开放',                   -- 超本局对数的槽内文字（P6）
+      specHint = '观战席 · 观战者不占位置', specSeat = '观战席',
+      -- 角色只用图标 ★/▲ + 圆角高亮区分（用户 2026-12-10：「分工不要用文字」）。
       roleRot = '旋转手', roleAct = '行动手',
+      empty = '空', unclaimed = '未选择',
+      pFmt = 'P%d',
+      vs = 'VS', meTag = '你',
+      autoAssign = '队伍已自动分配 · 两人各控一块盘',
+      -- 底部图例：图标 = 角色 = 键位（★旋转手 W/G/Z ｜ ▲行动手 ←→/↓/空格）。
+      help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · 空格 直落',
+      helpSolo = '全操作：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      closed = '本局不开放',
       pairFull = '两人齐', pairWait = '待补位',
     },
     ready = {
-      allFmt = '%d/%d 对已准备',
-      hint = '点「我准备好了」· 各自确认、全员就绪后 3 秒开局',
-      rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
-      empty = '等待补位', yes = '已准备', no = '未准备',
-      oneReady = '一人已备',                   -- 徽章三态（P3）
-      selfReady = '我准备好了', selfCancel = '取消准备',   -- 自己那一行第一人称
-      markOk = '√', markNo = '×',              -- 逐人就绪勾/叉（GB2312 内字形，引擎字体必有）
+      personFmt = '%d/%d 人已准备',
+      teamFmt = '%d/%d 队已准备',
+      btnReady = '我准备好了', btnCancel = '取消准备', btnWait = '等待就位',
+      waitHint = '两人入座后开始准备',
+      markOk = '√', markNo = '○',
+      hint = '各自确认 · 全员就绪后 3 秒开局',
     },
     modeNote = {
-      tie = '平票 · 按合作开局',               -- P2：平票→合作必须写在屏上
+      tie = '平票 · 按合作开局',
       forcedCoop = '人数不够组队 · 本局按合作',
       majorityCoop = '多数决 · 合作',
       majorityPvp = '多数决 · 对抗',
     },
     count = {
       subFmt = '%d 秒后开局', hint = '倒计时结束 · 自动进入对局',
-      summaryCoop = '合作 vs AI · %d 对 %d 人', summaryPvp = '分组对抗 · 蓝队 %d 对 / 红队 %d 对',
+      summaryCoop = '合作 vs AI · %d 人共守一盘', summaryPvp = '1v1 对抗 · 蓝队 %d / 红队 %d',
     },
     team = { blue = '蓝队', red = '红队' },
     spectator = '观战中 · 只能看，不能操作',   -- 观战者替代操作提示的那一行（§5.4）
-    meFmt = '你的位置：%s',                    -- 座位屏/准备屏眉标里追加的一段
-    seatFmt = '对 %d · %s',                    -- me.seatLabel：对号 + 角色
+    meFmt = '你的位置：%s',                    -- 第二步屏眉标里追加的一段
+    seatFmt = '%s · %s',                       -- me.seatLabel：角色/队伍 + 玩家号
   },
   -- ⑧ 留表待接（live=false）：接线只需改 live + 在 main.lua 挂对应槽位，文案不用重写。
   -- S02–S04 在 ② 的 start 槽里（同 live=false），此处不重复登记。

@@ -441,5 +441,56 @@ do
   ok(srv.seats[1] == 0 and srv.seats[3] == 0, '1v1⑩：重开一局 solo 对座位已重置')
 end
 
+----------------------------------------------------------------------------
+-- ⑪ v1.3 多人投票回大厅（KIND_LEAVE=10，graph.ts 同口径）：
+--    · 阶段门槛：只有 PLAY/COUNT/RUN 可以发起（READY 等阶段直接忽略）
+--    · 第一位同意者：写 leaveReq 低 4 位 + 给**其他**玩家中继 tetris_mp_msg kind=22（from=发起者）
+--    · 同一人重复按无效（不能自己把自己放回大厅）
+--    · 第二位**不同**玩家同意 ⇒ stage=VOTE，mode/票数/座位/就绪/leaveReq 全清
+----------------------------------------------------------------------------
+do
+  local LEAVE = SRV.KIND.LEAVE
+  local srv = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
+  -- 摆一局「1v1 对局中」：mode=1 / 两个 solo 对都坐满且就绪
+  srv.modeVal = 1
+  srv.seats[1], srv.seats[2] = 5, 5
+  srv.seats[3], srv.seats[4] = 6, 6
+  srv.ready[1], srv.ready[2], srv.ready[3], srv.ready[4] = true, true, true, true
+  srv.playReady[1], srv.playReady[2], srv.playReady[3], srv.playReady[4] = true, true, true, true
+
+  -- 门槛：READY 阶段不允许回大厅（stage 不变、不广播、不记 leaveReq）
+  srv.enter(SEAT.STAGE.READY, 'test')
+  local gateRejected = srv.send(5, 5, LEAVE, 0)
+  -- 进 RUN（对局中）后，A 单独按：只记录 + 中继给 B，不回 VOTE、座位仍在
+  srv.enter(SEAT.STAGE.RUN, 'test')
+  local first = srv.send(5, 5, LEAVE, 0)
+  local relay = srv.mpOut[1] or {}
+  ok(gateRejected == false and first == true and srv.stage == SEAT.STAGE.RUN
+    and srv.leaveReq == 5 and srv.seats[1] == 5 and #srv.mpOut == 1
+    and relay.to == 6 and relay.from == 5 and relay.kind == 22,
+    'leave⑪A：单独请求不回 VOTE，B 侧收到 leave-req（kind=22 from=5）；READY 阶段被门槛拒绝',
+    'gate=' .. tostring(gateRejected) .. ' stage=' .. srv.stageName()
+      .. ' leaveReq=' .. tostring(srv.leaveReq) .. ' out=' .. #srv.mpOut)
+
+  -- 同一人重复按：无效（停在 RUN、leaveReq 不变、不再广播）
+  local again5 = srv.send(5, 5, LEAVE, 0)
+  ok(again5 == false and srv.stage == SEAT.STAGE.RUN and srv.leaveReq == 5
+    and #srv.mpOut == 1 and srv.stats.leaveReqSent == 1,
+    'leave⑪C：同一人重复按无效（停在 RUN、不再广播、leaveReq 不变）',
+    'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
+
+  -- 第二位「不同」玩家同意 ⇒ 回 VOTE，本局状态全清
+  local agreed = srv.send(6, 6, LEAVE, 0)
+  ok(agreed == true and srv.stage == SEAT.STAGE.VOTE and srv.modeVal == 0
+    and srv.leaveReq == 0 and srv.stats.leaveAgreed == 1
+    and srv.seats[1] == 0 and srv.seats[2] == 0 and srv.seats[3] == 0 and srv.seats[4] == 0
+    and srv.ready[1] == false and srv.ready[3] == false
+    and srv.playReady[1] == false and srv.playReady[3] == false
+    and srv.coopVotes == 0 and srv.pvpVotes == 0 and srv.votedCount == 0,
+    'leave⑪B：第二位不同玩家同意 → 回 VOTE，mode/票数/座位/就绪/leaveReq 全清',
+    'stage=' .. srv.stageName() .. ' mode=' .. tostring(srv.modeVal)
+      .. ' seats=' .. srv.seats[1] .. ',' .. srv.seats[3])
+end
+
 print(string.format('\n== mp_flow_sim_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

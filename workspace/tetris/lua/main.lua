@@ -4480,7 +4480,7 @@ end
 --   · PLAYT.t    = 进关卡后的总时长（任何屏都走，含主菜单 / 说明页 / 结算页）
 --   · PLAYT.playT = 真正在打的那部分（时停 / 浮层 / 终局不计），只用于显示「对局用时」
 PLAYT = { t = 0, playT = 0 }
-TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0 }
+TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, mpT = 0 }
 
 -- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」⇒ 闸门 120 → 60 秒，
 -- 并且所有"能不能结算"的文案都改成**直接报剩余秒数**（剩 m:ss / 还剩 m:ss），玩家不做减法。
@@ -4500,6 +4500,10 @@ FN.timeTick = function(d)
   if TMZ.earlyT > 0 then
     TMZ.earlyT = TMZ.earlyT - d
     if TMZ.earlyT <= 0 then TMZ.earlyT = 0 end
+  end
+  if TMZ.mpT > 0 and TMZ.clock >= TMZ.mpT then
+    TMZ.mpT = 0
+    setText(topBanner, '')
   end
   if TMZ.homeArmT > 0 and TMZ.clock >= TMZ.homeArmT then
     TMZ.homeArmT = 0
@@ -4584,8 +4588,30 @@ FN.homeLabel = function(txt)
   b.label = txt
   if FN.U and FN.U.reapply then pcall(FN.U.reapply) end
 end
+-- ===== v1.3 多人投票回大厅（用户 2026-12-10：「所有操作都应该经过玩家投票同意」）=====
+-- 单方不能直接把房间带回大厅：按 V/回主页 = 发大厅动作 kind=10（服务端按人记位）；
+-- 对方客户端收到中继 kind=22 后顶部提示「队友请求回大厅 · 按 V 同意」，再按一次 V 即同意。
+-- 双方都记位后服务端把 stage 推回 VOTE（同房间重开）。
+-- 提示走 topBanner（不占操作说明的 botBanner 位），TMZ.mpT 到点自动清。
+FN.mpPrompt = function(msg, dur)
+  if not msg or msg == '' then return end
+  setText(topBanner, msg)
+  trySet(topBanner, 'fontSize', 20)
+  tryCall(topBanner, 'SetVisible', true)
+  TMZ.mpT = TMZ.clock + (tonumber(dur) or 5)
+  print('mp prompt ' .. tostring(msg))
+end
+FN.mpLeaveVote = function(via)
+  keyConsumedFrame = frameSeq
+  local ok = FN.lobbySendAction and FN.lobbySendAction(10, 0)
+  FN.mpPrompt(ok and '已请求回大厅 · 等待对方同意（按 V 也可同意）' or '回大厅请求发送失败', 5)
+  print('mp leave vote via=' .. tostring(via) .. ' sent=' .. tostring(ok))
+  return true
+end
 FN.homeRequest = function(via)
   if guideStage ~= 1 then return false end
+  -- v1.3 多人局：不直回单机标题，也不做单人二段确认 —— 走「双方投票回大厅」
+  if FN.MP and FN.MP.S and FN.MP.S.active() then return FN.mpLeaveVote(via) end
   if TMZ.homeArmT > TMZ.clock then
     TMZ.homeArmT = 0
     print('home go via=' .. tostring(via))
@@ -4656,6 +4682,8 @@ FN.settleBtnAnchor = function(W0, H0)
   return { x = x, y = y, slot = atTitle and 'title' or 'run', hits = 0 }
 end
 FN.settleBtnShouldShow = function()
+  -- v1.3：多人局（大厅/准备闸/对局）不出现单机「结算·可结算」按钮 —— 房间级结算不能由一个人点。
+  if FN.MP and FN.MP.S and FN.MP.S.active() then return false end
   -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
   if not FN.settleAllowed() then return false end
   if SETTLEV and SETTLEV.live then return false end
@@ -6285,6 +6313,13 @@ function OnStart()
     local v = FN.mpParseParams(params)
     local pkt = { from = v[1] or 0, seq = v[2] or 0, kind = v[3] or 0, a = v[4] or 0,
       b = v[5] or 0, c = v[6] or 0, d = v[7] or 0, e = v[8] or 0, f = v[9] or 0, g = v[10] or 0 }
+    -- v1.3 大厅投票控制包（服务端中继，不进 core_mp 线协议）：kind 22 = 队友请求回大厅
+    if pkt.kind == 22 then
+      local me = (FN.lobbySelf and FN.lobbySelf()) or -1
+      if pkt.from ~= me then FN.mpPrompt('队友请求回大厅 · 按 V 同意', 10) end
+      print('mp leave req from=' .. tostring(pkt.from))
+      return
+    end
     if FN.MP and FN.MP.S then pcall(FN.MP.S.onRelay, pkt) end
   end
   -- 直接执行一个玩法动作（绕过 coopAllowed 的键位过滤：联机里一台客户端只有一名玩家）
@@ -6311,6 +6346,13 @@ function OnStart()
         NUM.doHold()
       elseif action == 'skill' then
         if FN.skillCast then FN.skillCast(1, 1) end
+      end
+      -- v1.3 闸期试控：闸期没有 tick 循环替我们重画（mpNoSim 跳过 tickInstance），
+      -- 所以每次动作后在这里统一重画当前盘，否则「按了没反应」（画面上块不动）。
+      if action ~= 'skill' then
+        renderPiece()
+      else
+        pcall(renderHud)
       end
     end)
     g = save
@@ -6749,6 +6791,8 @@ function OnStart()
         if not okCall then print('mp stage hook err :: ' .. tostring(handled)) end
         if okCall and handled then
           if LB.live then FN.lobbyClose('mp') end
+          -- v1.3：多人局右上角按钮 = 请求回大厅（不可单人直点；双方同意才回大厅）
+          if FN.homeLabel then FN.homeLabel('请求回大厅') end
         else
           setText(botBanner, '正在同步座位与身份…')
           trySet(botBanner, 'fontSize', 22)
@@ -6757,6 +6801,7 @@ function OnStart()
         return
       elseif FN.MP.S.active() then
         pcall(FN.MP.S.onStage, st)   -- 回到 1..4 = 回大厅：MP reset，随后自动开大厅
+        if FN.homeLabel then FN.homeLabel('回主页') end
       end
     end
     if not LB.live then
@@ -7166,7 +7211,13 @@ function OnStart()
   end
   SETTLE_ACT.backHome = function()  -- = V 键体（含 keyConsumedFrame 防双触，core 修复保留）
     if guideStage ~= 1 then return end
-    -- v1.1 联机：回主页 = 回本局大厅投票屏（发 kind=7，服务端把 stage 推回 VOTE）
+    -- v1.3 联机：局中按 V = 发起/同意「回大厅投票」（服务端双方同意才回 VOTE）
+    if FN.MP and FN.MP.S and FN.MP.S.active() and not (g.gameOver or MODE_OVER) then
+      keyConsumedFrame = frameSeq
+      FN.mpLeaveVote('V')
+      return
+    end
+    -- v1.1 联机：结算后回主页 = 回本局大厅投票屏（发 kind=7，服务端把 stage 推回 VOTE）
     if FN.MP and FN.MP.S and FN.MP.S.active() and (g.gameOver or MODE_OVER) then
       keyConsumedFrame = frameSeq
       FN.MP.S.back()

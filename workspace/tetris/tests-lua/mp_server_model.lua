@@ -16,11 +16,18 @@
  语义版本（spec.mode）：
    'v1'  = 2026-12-09 真机跑的旧口径（用于**复现** P1/P3，先证明仿真器有判定力）
    'v11' = T14 口径（逐人就绪 / SEAT 超时自动补齐 / PLAY=准备闸 / <4 人强制合作）
-   'v12' = 2026-12-09 用户裁决后的 1v1 口径（**规格与 v11 同一份实现，差异只是下面三条**）：
+   'v12' = 2026-12-09 用户裁决后的 1v1 口径（**规格与 v11 同一份实现，差异只是下面几条**）：
      ① 2 人投对抗 = mode=1 + activePairs=2：每个玩家认领一个「solo 对」（对=队），
         同一玩家号写进该对两个槽；ready/PLAY_READY 同时翻该对两位 ⇒ recompute 公式不变。
      ② 3 人（和 1 人）仍强制合作；>=4 人保持 v11 旧规则。
      ③ mode=1 且 activePairs=2 时 claim 的 arg 1..4 按 team=(arg-1)//2 双填两槽。
+     ④ v1.3（2026-12-10 用户裁决「1v1 根本不需要玩家选位置」）：进 SEAT 后**每拍**直接
+        把未就座玩家填进空的 solo 对，不再等 CLAIM/30s 超时；合作/>=4 人仍只在超时兜底。
+        服务端图同口径 = graph.ts SEAT 分支自动补齐条件「left<=1 或 (mode==1 且 activePairs==2)」。
+     ⑤ v1.3 多人投票回大厅（KIND_LEAVE=10）：PLAY/COUNT/RUN 阶段任一玩家可发起；第一位同意者写
+        图变量 leaveReq 低 4 位，并向其他玩家中继 tetris_mp_msg kind=22（from=发起者）；第二位
+        **不同**玩家同意 ⇒ stage=VOTE，并清空 mode/票数/座位/就绪/leaveReq；同一人重复按无效。
+        服务端图同口径 = graph.ts KIND_LEAVE 分支（'lobby-leave-req' / 'lobby->vote-leave'）。
 
  v1 与 v11 的差异（每条都对应一个真机问题编号）：
    P1a 身份：v1 只用客户端自报 seat 反查实体（tetris_seat 由结算图每 10s 才盖一次
@@ -37,14 +44,18 @@
 
 local M = {}
 
-M.VERSION = 'v1.0-server-model'
+M.VERSION = 'v1.1-server-model'
 
 -- 阶段码（与 core_seatwire.M.STAGE 同值）
 local ST = { VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5, RUN = 6, SETTLE = 7 }
 M.STAGE = ST
 
--- 动作 kind（与 examples/tetris-lobby/src/graph.ts / scr_lobby.M.KIND 同值）
-local K = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7, ACK = 9, GAME_OVER = 10 }
+-- 动作 kind（与 examples/tetris-lobby/src/graph.ts 同值；scr_lobby.M.KIND 是客户端侧子集，
+-- v1.3 的 LEAVE=10 客户端表尚未接 ⇒ 本模型按 graph.ts 口径建模）
+-- 注意：本局结束在真图走中继信号 tetris_mp_msg kind=20（MP_KIND_SETTLE），不是大厅动作 kind；
+-- 模型侧只暴露 S.setGameOver，v1.3 前那个 kind=10=GAME_OVER 的旧口径已删（10 现在是 LEAVE）。
+local K = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7,
+  ACK = 9, LEAVE = 10 }
 M.KIND = K
 
 local function clamp(v, lo, hi)
@@ -87,8 +98,11 @@ M.new = function(spec)
   S.knownSeat = {}                              -- 客户端侧"知不知道自己是谁"（v1 复现用）
   S.gameOver = false
   S.againReq, S.backReq = false, false
+  S.leaveReq = 0                 -- v1.3 回大厅投票位：低 4 位=第一位同意者，高 4 位=第二位
+  S.mpOut = {}                   -- 中继通道模型：{t,to,from,seq,kind}（见 relayMp）
   S.stats = { nobody = 0, busy = 0, ignored = 0, ack = 0, seatTimeouts = 0,
-    claimOk = 0, readyOn = 0, readyOff = 0, playReadyOn = 0, autofill = 0 }
+    claimOk = 0, readyOn = 0, readyOff = 0, playReadyOn = 0, autofill = 0,
+    leaveReqSent = 0, leaveAgreed = 0, leaveIgnored = 0 }
   S.events = {}                                 -- 阶段迁移等（{t, kind, why}）
 
   local function bump()
@@ -246,6 +260,8 @@ M.new = function(spec)
     S.secondsLeft = W.TIME[({ [ST.VOTE] = 'VOTE', [ST.SEAT] = 'SEAT',
       [ST.READY] = 'READY', [ST.COUNT] = 'COUNT', [ST.PLAY] = 'PLAY' })[stage] or 'VOTE'] or 0
     if stage == ST.RUN or stage == ST.SETTLE then S.secondsLeft = 0 end
+    -- v1.3 leaveReq 生命周期（与 graph.ts 同：boot/进 RUN/leave-agreed/again-back 四处清零）
+    if stage == ST.RUN then S.leaveReq = 0 end
     if stage == ST.SEAT then
       -- 进座位阶段：清准备/对局闸状态（座位保留，见 HANDOFF：座位跨轮保留是现状）
       for i = 1, 8 do S.ready[i] = false S.playReady[i] = false end
@@ -262,6 +278,7 @@ M.new = function(spec)
       -- 结算后回大厅 = 下一局重排座位（设计 §14.5）；SEAT 超时回投票则保留座位（方便重试）
       if prev == ST.SETTLE then
         for i = 1, 8 do S.seats[i] = 0 S.ready[i] = false S.playReady[i] = false end
+        S.leaveReq = 0
       end
     end
     bump()
@@ -284,6 +301,14 @@ M.new = function(spec)
     recountVotes()
     local n = #S.players
     local active = S.activePairs()
+
+    -- v1.3（2026-12-10 用户裁决）：2 人 1v1 每人各控一块盘，**不需要玩家选座** ——
+    -- 进 SEAT 后每拍把未就座玩家填进空的 solo 对（同一玩家双填该对两槽），填满后
+    -- 下一行 W.next 的 seatsFilled>=active 自然迁移到 READY。合作/>=4 人分支不变。
+    -- 与服务端图 graph.ts 同一触发条件：left<=1 或 (mode==1 且 activePairs==2)。
+    if (not isV1) and S.stage == ST.SEAT and S.modeVal == 1 and active == 2 then
+      if fullPairs() < active then autoFill() end
+    end
 
     -- VOTE 投票人集合：第一票落下前跟随实时人数；落下即冻结（T13 口径）
     if S.stage == ST.VOTE then
@@ -337,6 +362,18 @@ M.new = function(spec)
         S.stats.seatTimeouts = S.stats.seatTimeouts + 1
       end
       enter(nev.stage, why)
+    end
+  end
+
+  -- ===== 中继通道模型（graph.ts 的 sendSignalToClientScript('tetris_mp_msg', …)）=====
+  -- 模型不模拟客户端消费，只记录"服务端会发给谁、发什么"：S.mpOut = {t,to,from,seq,kind}。
+  -- 这样测试能断言「B 侧真的收到 leave-req（kind=22、from=发起者）」，而不是只看服务端自己记了一笔。
+  local function relayMp(from, kind, seq)
+    for i = 1, #S.players do
+      local pid = S.players[i]
+      if pid ~= from then
+        S.mpOut[#S.mpOut + 1] = { t = S.t, to = pid, from = from, seq = seq or 0, kind = kind }
+      end
     end
   end
 
@@ -493,6 +530,46 @@ M.new = function(spec)
       return false
     end
 
+    -- ---- 多人投票回大厅（v1.3，KIND_LEAVE=10）----
+    -- 规则（graph.ts 同口径）：PLAY/COUNT/RUN 阶段任一玩家可发起 —— 第一位同意者写 leaveReq 低 4 位
+    -- 并向**其他**玩家中继 tetris_mp_msg kind=22（from=发起者）；第二位**不同**玩家同意 ⇒ 回 VOTE
+    -- 并清空本局状态（同房间重开）；同一人重复按无效（不会自己把自己放回大厅）。
+    if kind == K.LEAVE then
+      local canLeave = S.stage == ST.PLAY or S.stage == ST.COUNT or S.stage == ST.RUN
+      if not canLeave then
+        S.stats.leaveIgnored = S.stats.leaveIgnored + 1
+        ev('leave-ignored', 'stage=' .. S.stage)
+        return false
+      end
+      local first = S.leaveReq % 16
+      local second = math.floor(S.leaveReq / 16) % 16
+      if first == 0 then
+        S.leaveReq = who
+        S.stats.leaveReqSent = S.stats.leaveReqSent + 1
+        ev('leave-req', 'who=' .. who)
+        relayMp(who, 22)        -- 只发给其他人；发起者自己的屏不需要再弹确认
+        return true
+      elseif second == 0 and first ~= who then
+        -- 与 graph.ts 同序：先写第二位（低 4 位 + who<<4），随即整段清空
+        S.leaveReq = S.leaveReq + who * 16
+        S.modeVal = 0
+        for i = 1, 8 do
+          S.seats[i] = 0
+          S.ready[i] = false
+          S.playReady[i] = false
+        end
+        S.leaveReq = 0
+        S.stats.leaveAgreed = S.stats.leaveAgreed + 1
+        ev('leave-agreed', 'first=' .. first .. ' second=' .. who)
+        enter(ST.VOTE, 'vote-leave')   -- enter 负责票数/倒计时/版本 + 'stage-1' 事件
+        return true
+      else
+        S.stats.leaveIgnored = S.stats.leaveIgnored + 1
+        ev('leave-ignored', 'first=' .. first .. ' who=' .. who)
+        return false
+      end
+    end
+
     if kind == K.FORCE then
       if S.stage == ST.READY then
         -- 强制开始：直接进 COUNT（v1/v11 同）；阶段机下一拍会因 t 不够而不动，
@@ -515,11 +592,6 @@ M.new = function(spec)
     if kind == K.BACK then
       if S.stage == ST.SETTLE then S.backReq = true return true end
       return false
-    end
-    if kind == K.GAME_OVER or (kind == 10) then
-      -- 主机上报本局结束（对局侧入口；大厅模型里只用来推进阶段）
-      S.gameOver = true
-      return true
     end
     ev('action-unknown', 'kind=' .. kind)
     return false

@@ -155,6 +155,15 @@ M.new = function(spec)
     local ex = -W / 2 + 100
     C.pill('topRoleBd', ex, y, 120, 34, Cc(255, 255, 255, 255), 'hud')
     C.txt('topRole', '角色', ex, y, 110, 14, C.TXT)
+    if o.mp then
+      -- v1.3 多人顶栏（用户 2026-12-10）：没有单机「结算」闸；状态胶囊写「准备中/对局中」，
+      -- 回主页换成「请求回大厅」（需双方投票同意，不可直点）。
+      C.pill('topStatusBd', W / 2 - 380, y, 210, 34, Cc(228, 150, 205, 150), 'hud')
+      C.txt('topStatus', o.clock or '准备中', W / 2 - 380, y, 200, 13, Cc(255, 255, 255, 255))
+      C.txt('topHome', '请求回大厅', W / 2 - 172, y, 132, 14, C.TXT)
+      C.txt('topHelp', '说明', W / 2 - 52, y, 68, 14, C.TXT)
+      return
+    end
     local sx = W / 2 - 320
     C.pill('topSettleBd', sx, y, 230, 34, Cc(228, 120, 176, 96), 'hud')
     C.txt('topSettle', o.clock or '结算 · 剩 0:51', sx, y, 220, 13, Cc(255, 255, 255, 255))

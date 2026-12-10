@@ -1,18 +1,14 @@
 --[[==========================================================================
- .scratch/mp-proto/render/mp_mpplay.lua —— L2 出图场景：多人对局屏「准备闸」
+ .scratch/mp-proto/render/mp_mpplay.lua —— L2 出图场景：多人对局屏「准备闸」v2.0
  ----------------------------------------------------------------------------
- SPEC（= shot-mpplay.mjs 的 matrix 第一列）＝ 一帧 model + 一组交互入参：
-   gate-unready  未准备（0/2）：旋转手视角，按钮「我准备好了」
-   gate-ready    全准备（2/2）：行动手视角，按钮「取消准备」
-   gate-focus    一件准备（1/2）：旋转手视角 + 键盘焦点在按钮上（4 条对色描边）
-
- 背景 = **已经渲染出来的两屏棋盘**（COMMON.background + 两块盘 + 堆叠 + 顶部条）——
- 准备闸是叠在对局屏上的一层，不是整屏唯一内容；图上要能看出这一点。
- 卡本身（几何/文案/三态/热区）**全部来自真模块 view_mpplay**，本场景只决定
- 「哪一帧 + 哪个交互态」，不手画任何几何。
-
- 自带描述层自检（MP_MPPLAY_AUDIT）：S.lint 0 issue、热区唯一且 id=mp.ready、
- focus 时恰好 4 条描边——探针把这一行和快照层的描边件数一起打到控制台。
+ 2026-12-10 用户裁决后：准备闸不再用大卡片盖棋盘 —— 只有「已就绪胶囊 + 就绪按钮 +
+ 一行按角色裁剪的操作说明」，棋盘本身照常渲染在下面（且可直接操作，本图只画静态一帧）。
+ SPEC（shot-mpplay.mjs matrix 第一列）：
+   gate-host          合作 · 行动手 P1 · 未准备 0/2（底部只写移动/软降/空格直落）
+   gate-mirror-ready  合作 · 旋转手 P2 · 已准备 1/2（按钮变「取消准备」，只写 W/G/Z）
+   gate-solo          1v1 · P1 · 全操作文案（硬降=空格）
+   gate-focus         键盘焦点：只改填充色、不画方框（用户「又是方框，不要再出现了」）
+ 自检 MP_MPPLAY_AUDIT：S.lint 0 issue / 唯一热区 id=mp.ready / 方形描边 0 / 底部说明非空。
 ==========================================================================]]
 local SPEC = '__SCEN__'
 local G_CELL, G_STEXT = __GUID_CELL__, __GUID_STEXT__
@@ -23,45 +19,49 @@ local nK = 0
 local function key(tag) nK = nK + 1 return tag .. nK end
 
 local CASE = {
-  ['gate-unready'] = {
+  ['gate-host'] = {
     mode = 'coop',
-    model = { role = 0, pairTag = 'P12', myReady = false, mateReady = false,
-      mateNo = 2, players = 2, mode = 0, pairIdx = 0 },
+    model = { role = 1, solo = false, myNo = 1, myReady = false, readyCount = 0, total = 2, pairIdx = 0 },
     o = {},
   },
-  ['gate-ready'] = {
+  ['gate-mirror-ready'] = {
     mode = 'coop',
-    model = { role = 1, pairTag = 'P34', myReady = true, mateReady = true,
-      mateNo = 3, players = 2, mode = 0, pairIdx = 1 },
+    model = { role = 0, solo = false, myNo = 2, myReady = true, readyCount = 1, total = 2, pairIdx = 0 },
+    o = {},
+  },
+  ['gate-solo'] = {
+    mode = 'pvp',
+    model = { role = 0, solo = true, myNo = 1, myReady = false, readyCount = 0, total = 2, pairIdx = 0 },
     o = {},
   },
   ['gate-focus'] = {
     mode = 'coop',
-    model = { role = 0, pairTag = 'P12', myReady = false, mateReady = true,
-      mateNo = 2, players = 2, mode = 0, pairIdx = 0 },
+    model = { role = 1, solo = false, myNo = 1, myReady = false, readyCount = 0, total = 2, pairIdx = 0 },
     o = { focus = 'mp.ready' },
   },
 }
 
+local LAST_NODES, LAST_SPEC = nil, nil
+
 local function audit(nodes, cs)
   local issues = MP.lint(nodes, { canvas = { W, H } })
-  local hits, rim, hitId = 0, 0, nil
+  local hits, hitId, rim, hintText, statusText = 0, nil, 0, nil, nil
   for i = 1, #nodes do
     local n = nodes[i]
     if n.tpl == 'hit' then hits = hits + 1; hitId = n.hitId end
-    if tostring(n.key):sub(1, 14) == 'mpPlayFocusRim' then rim = rim + 1 end
+    if tostring(n.key):find('Rim') then rim = rim + 1 end
+    if n.key == 'mpPlayHintT' then hintText = n.text end
+    if n.key == 'mpPlayStatusT' then statusText = n.text end
   end
-  local wantRim = (cs.o.focus ~= nil) and 4 or 0
   local bad = {}
   if #issues > 0 then
     bad[#bad + 1] = issues[1].code .. ':' .. tostring(issues[1].key) .. ':' .. tostring(issues[1].msg)
   end
-  if hits ~= 1 or hitId ~= 'mp.ready' then
-    bad[#bad + 1] = 'hits=' .. hits .. ' id=' .. tostring(hitId)
-  end
-  if rim ~= wantRim then bad[#bad + 1] = 'rims=' .. rim .. '(期望 ' .. wantRim .. ')' end
-  local head = string.format('spec=%s n=%d hits=%d rim=%d focus=%s hover=%s press=%s',
-    SPEC, #nodes, hits, rim, tostring(cs.o.focus), tostring(cs.o.hover), tostring(cs.o.press))
+  if hits ~= 1 or hitId ~= 'mp.ready' then bad[#bad + 1] = 'hits=' .. hits .. ' id=' .. tostring(hitId) end
+  if rim ~= 0 then bad[#bad + 1] = '方形描边残留 rims=' .. rim end
+  if not hintText or hintText == '' then bad[#bad + 1] = '操作说明缺失' end
+  local head = string.format('spec=%s n=%d hits=%d rims=%d status=%s hint=%s', SPEC, #nodes,
+    hits, rim, tostring(statusText), tostring(hintText))
   if #bad > 0 then
     print('MP_MPPLAY_ERR :: ' .. head .. ' || ' .. table.concat(bad, ' ; '))
   else
@@ -85,14 +85,16 @@ local function drawBoards()
         L.topY - (row + 0.5) * PITCH, CELL, CELL, color, nil, 'board')
     end
   end
+  -- 底部两种盘各铺一行 + 中间几块，让两张盘都像「开局状态、可直接操作」
   for c = 0, 9 do
     rowCells(L.ax0, L.plCols, 19, c, c, SH[names[(c % 7) + 1]].color)
     rowCells(L.bx0, L.aiCols, 19, c, c, CFG.COL_GRAY)
   end
   for c = 2, 8 do rowCells(L.bx0, L.aiCols, 18, c, c, SH[names[(c % 7) + 1]].color) end
+  -- 两个活动块（和正式对局一样：块已经在场上、还没落）
   C.piece(L.ax0, L.plCols, L, 16, 4, SH.T.cells, CFG.COL_PURPLE, 'pcA')
   C.piece(L.bx0, L.aiCols, L, 16, 3, SH.S.cells, CFG.COL_GREEN, 'pcB')
-  C.topBar(L, { clock = '对局 · 准备中' })
+  C.topBar(L, { mp = true, clock = '准备中 · 试玩操作' })
 end
 
 local function build()
@@ -105,9 +107,10 @@ local function build()
 
   drawBoards()
   local nodes = MP.gate(cs.model, {
-    canvas = { W, H }, device = 'pc',
+    canvas = { W, H }, device = cs.device or 'pc',
     focus = cs.o.focus, hover = cs.o.hover, press = cs.o.press,
   })
+  LAST_NODES, LAST_SPEC = nodes, SPEC
   audit(nodes, cs)
   C.push(nodes)
   return C.commit()

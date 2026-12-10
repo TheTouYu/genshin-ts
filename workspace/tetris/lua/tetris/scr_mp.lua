@@ -190,20 +190,26 @@ M.new = function(spec)
   function S.renderGate()
     if S.phase ~= M.PHASE.GATE then return end
     local r = readRoleInfo() or {}
+    local myReady, mateReady = r.myReady == true, r.mateReady == true
     local model = {
       role = r.role or S.role or 0,
       pairTag = r.pairTag or S.pairTag,
-      myReady = r.myReady == true,
-      mateReady = r.mateReady == true,
+      myReady = myReady,
+      mateReady = mateReady,
       mateNo = r.mateNo or S.mateNo or 0,
       players = r.players or 0,
       mode = r.mode or S.mode or 0,
       pairIdx = r.pair or 0,
-      -- v1.2 SOLO：准备闸换成「1v1 对抗 · 你/对手」文案（view_mpplay 的 solo 分支）
+      -- v1.2 SOLO：准备闸换成「1v1 对抗 · 全操作」文案（view_mpplay 的 solo 分支）
       solo = r.solo == true,
       myNo = r.myNo or (env.selfId and env.selfId()) or 0,
       oppNo = r.oppNo or 0,
-      oppReady = r.mateReady == true,
+      oppReady = mateReady,
+      -- v2.0 view 需要的最小集合：已就绪计数（view 顶部胶囊）+ 观战标记。
+      -- 闸里只有「本机 + 一位队友/对手」，total 恒 2（合作单人队两人 / 1v1 双人）。
+      readyCount = (myReady and 1 or 0) + (mateReady and 1 or 0),
+      total = 2,
+      spectator = false,
     }
     S.gateModel = model
     if env.renderGate then pcall(env.renderGate, model) end

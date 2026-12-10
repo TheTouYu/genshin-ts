@@ -29,8 +29,10 @@ await runShots({
   sceneFile: 'mp_mpplay.lua',
   outDir: 'docs/shots/t2-mp',
   matrix: [
-    ['gate-unready', 'pc-16-9', 'mpplay-gate-unready', 6, audit],
-    ['gate-ready', 'pc-16-9', 'mpplay-gate-ready', 6, audit],
-    ['gate-focus', 'pc-16-9', 'mpplay-gate-focus', 6, audit],
+    ['gate-host', 'pc-16-9', 'flow-gate-host', 6, audit],
+    ['gate-mirror-ready', 'pc-16-9', 'flow-gate-mirror-ready', 6, audit],
+    ['gate-solo', 'pc-16-9', 'flow-gate-solo', 6, audit],
+    ['gate-focus', 'pc-16-9', 'flow-gate-focus', 6, audit],
+    ['gate-host', 'mobile-16-9', 'flow-gate-host-mb', 6, audit],
   ],
 })
