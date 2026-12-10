@@ -1524,10 +1524,14 @@ local function sSoloTeams()
     '⑫b-11 多队 4p：每队一行角色卡（1a/1b = 蓝队，2a/2b = 红队），共 4 张', cardMiss)
   ok(V.get(nodesTeamsS, 'mpSeatVs') == nil and V.get(nodesTeamsS, 'mpSeatAuto') == nil,
     '⑫b-12 多队 4p：没有 VS/自动分配说明（那是 solo1v1 的版式）')
-  ok(V.get(nodesTeamsS, 'mpSeatCard1aIB').pos[1] < 0 and V.get(nodesTeamsS, 'mpSeatCard2aIB').pos[1] > 0,
-    '⑫b-13 多队 4p：蓝队卡在左列、红队卡在右列（两列队伍）',
-    string.format('%.1f/%.1f', V.get(nodesTeamsS, 'mpSeatCard1aIB').pos[1],
-      V.get(nodesTeamsS, 'mpSeatCard2aIB').pos[1]))
+  -- ⑫b-13（2026-12-10 用户「图二的 UI 没组好」后改版式）：两行（一队一行），每行两张卡左右并排
+  ok(V.get(nodesTeamsS, 'mpSeatTeamHead1B').pos[2] > V.get(nodesTeamsS, 'mpSeatTeamHead2B').pos[2]
+    and V.get(nodesTeamsS, 'mpSeatCard1aIB').pos[1] < V.get(nodesTeamsS, 'mpSeatCard1bIB').pos[1]
+    and V.get(nodesTeamsS, 'mpSeatCard2aIB').pos[1] < V.get(nodesTeamsS, 'mpSeatCard2bIB').pos[1],
+    '⑫b-13 多队 4p：蓝队在上、红队在下（两行），每行两张卡左右并排',
+    string.format('head%.0f/%.0f card%.0f/%.0f',
+      V.get(nodesTeamsS, 'mpSeatTeamHead1B').pos[2], V.get(nodesTeamsS, 'mpSeatTeamHead2B').pos[2],
+      V.get(nodesTeamsS, 'mpSeatCard1aIB').pos[1], V.get(nodesTeamsS, 'mpSeatCard1bIB').pos[1]))
   ok(hitById(nodesTeamsS, 'seat.1') ~= nil and hitById(nodesTeamsS, 'seat.4') ~= nil
     and hitById(nodesTeamsS, 'seat.5') == nil,
     '⑫b-14 多队 4p：座位热区只到本局 4 个槽（seat.1..4），不发第 5 个')

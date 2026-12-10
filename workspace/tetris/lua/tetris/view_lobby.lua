@@ -164,13 +164,17 @@ M.SEAT = {
   teamX = { -218, 218 },
   teamNameY = 58, teamChipY = 0, teamChipW = 220, teamChipH = 66,
   meTagY = 62,
-  -- 多队（4 人起 2v2）：两列，每列队头 + 每对一个角色卡行
-  colX = { -235, 235 }, colHeadY = 66, colHeadW = 400, colHeadH = 36,
-  colRowY = { 8, -80 }, colCardW = 190, colCardH = 78,
-  colCardDX = 99, colIconDX = -58, colChipDX = 30, colChipW = 118, colChipH = 46,
-  colMarkDX = 76, colMarkY = 24,
-  -- 底部
+  -- 多队（4 人起 2v2，2026-12-10 用户「图二的 UI 没组好」后按图一卡面语言重排）：
+  --   两行（一队一行：队头胶囊 + 两张 320×104 角色卡），顶部一行三件（已准备 / 随机 / 就绪）。
+  --   4 人 = 每队 1 对（2 张卡）；8 人（每队 2 对）不在 v1 范围（需要另排 2×2，别在这里硬堆）。
+  mtRowY = { 38, -90 },
+  mtHeadX = -332, mtHeadW = 138, mtHeadH = 40,
+  mtCardX = { -90, 242 }, mtCardW = 320, mtCardH = 104,
+  mtRandX = -330, mtRandW = 180, mtRandH = 48,
+  mtBtnX = 330, mtBtnW = 240, mtBtnH = 48,
+  -- 底部（单人队 / 多队共用 help/spec 位置；多队卡片多一行，所以整体下移）
   helpY = -96, specY = -138,
+  mtHelpY = -160, mtSpecY = -196,
   randX = -320, randY = -188, randW = 200, randH = 44,
   readyX = 300, readyY = -188, readyW = 260, readyH = 52,
   readyYSolo = -152,
@@ -1169,7 +1173,9 @@ M.new = function(spec)
         local sdy = dyOn(sid, canClaim)
         local baseTint = no > 0 and (mine and 0.30 or 0.20) or 0.06
         y = y + sdy
-        push(rrect(key, x, y, w, h, opts.r or 22,
+        -- ⚠ rrect 是**设备 px 工厂**（不是 px() 包装）：这里必须显式 px()，否则卡片按 1/k 缩小、
+        -- 而图标/胶囊按设计单位放大 ⇒ 卡面与内容错位（2026-12-10 用户「图二的 UI 没组好」根因）。
+        push(rrect(key, px(x), px(y), px(w), px(h), px(opts.r or 22),
           S.tintColor(M.mix(COL.band, accent, baseTint), st, accent),
           M.LAYER.shape, M.ROLE.seatCard, lay, true))
         -- 图标徽章：圆（引擎只有整圆）垫在 ★/▲ 底下 = 圆角高亮（用户 2026-12-10 要的「圆角+高亮」）
@@ -1182,7 +1188,7 @@ M.new = function(spec)
           no > 0 and COL.white or COL.dim, M.ROLE.seatIcon, lay)
         push(pil(key .. 'P', x + (opts.chipDX or 40), y + (opts.chipY or 0),
           opts.chipW or 168, opts.chipH or 56,
-          S.tintColor(no > 0 and (mine and accent or M.mix(COL.band, accent, 0.55))
+          S.tintColor(no > 0 and (mine and accent or M.mix(accent, COL.card, 0.22))
             or M.mix(COL.band, COL.gray, 0.22), st, accent), M.ROLE.seatChip, lay))
         -- 像素号 + 就绪勾放在同一颗胶囊里（不画悬空的勾/圈：用户 2026-12-10 嫌杂乱）
         local chipText = no > 0 and pTag(no) or emptyTag
@@ -1190,12 +1196,14 @@ M.new = function(spec)
         out[#out + 1] = lbl(key .. 'PT', x + (opts.chipDX or 40), y + (opts.chipY or 0),
           (opts.chipW or 168) - 12, chipText,
           opts.chipFont or 30, no > 0 and COL.white or COL.dim, M.ROLE.seatChip, lay)
-        if mine and w >= 240 then
-          -- 左上角贴着卡角会被圆角切到 ⇒ 放到卡内右上角（与队伍卡同一个「你」标记位置）
-          -- 多队紧凑卡（w<240）放不下，改由卡面更强的队伍色底表达「你」（眉标也有你的位置）
-          push(pil(key .. 'Me', x + w / 2 - 34, y + h / 2 - 26, 46, 24,
+        if mine then
+          -- 卡内右上角的「你」标记（不用方形/不用描边：金色小胶囊）。坐标可被 opts 微调
+          -- （4 队 320×104 的卡更矮，标签要贴得更高，否则会压到玩家号胶囊的右上角）。
+          local tagX = x + w / 2 - (opts.meTagDX or 34)
+          local tagY = y + h / 2 - (opts.meTagTop or 26)
+          push(pil(key .. 'Me', tagX, tagY, 46, 24,
             M.mix(COL.band, COL.gold, 0.55), M.ROLE.meTag, lay .. 'me'))
-          out[#out + 1] = lbl(key .. 'MeT', x + w / 2 - 34, y + h / 2 - 26, 40,
+          out[#out + 1] = lbl(key .. 'MeT', tagX, tagY, 40,
             S.copy(M.COPY_KEY.seat.meTag) or '你', M.FONT.badge, COL.ink,
             M.ROLE.meTag, lay .. 'me')
         end
@@ -1220,8 +1228,9 @@ M.new = function(spec)
         local ready = p.bothReady == true
         local mine = (not spec) and (tonumber(me.team) == t) and (me.spectator == 0)
         local lay = 'seatTeam' .. (t + 1)
-        push(rrect('mpSeatTeamCard' .. (t + 1), cx, SE.teamY, SE.teamW, SE.teamH, SE.teamR,
-          M.mix(COL.card, accent, mine and 0.22 or 0.10), M.LAYER.shape, M.ROLE.teamCard, lay, true))
+        push(rrect('mpSeatTeamCard' .. (t + 1), px(cx), px(SE.teamY), px(SE.teamW), px(SE.teamH),
+          px(SE.teamR), M.mix(COL.card, accent, mine and 0.22 or 0.10),
+          M.LAYER.shape, M.ROLE.teamCard, lay, true))
         out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), cx - 40, SE.teamNameY, SE.teamW - 150,
           S.copy((t == 1) and M.COPY_KEY.team.red or M.COPY_KEY.team.blue) or '',
           M.FONT.team, COL.ink, M.ROLE.seatTeam, lay)
@@ -1240,20 +1249,26 @@ M.new = function(spec)
         end
       end
 
-      local function infoLines(helpKey)
+      local function infoLines(helpKey, hy, sy)
+        hy = hy or SE.helpY
+        sy = sy or SE.specY
         if not spec then
-          out[#out + 1] = lbl('mpSeatHelp', 0, SE.helpY, 900,
+          out[#out + 1] = lbl('mpSeatHelp', 0, hy, 900,
             S.copy(helpKey or M.COPY_KEY.seat.help) or '', M.FONT.help, COL.sub,
             M.ROLE.hint, 'seatHelp')
         end
-        out[#out + 1] = sh('mpSeatSpec', 0, SE.specY, 780, 30,
+        out[#out + 1] = sh('mpSeatSpec', 0, sy, 780, 30,
           M.mix(COL.card, COL.gray, 0.10), nil, M.ROLE.seatSpec, 'seatSpec', true)
-        out[#out + 1] = lbl('mpSeatSpecT', 0, SE.specY, 740,
+        out[#out + 1] = lbl('mpSeatSpecT', 0, sy, 740,
           S.copy(M.COPY_KEY.seat.specHint) or '', M.FONT.spec, COL.dim,
           M.ROLE.seatSpec, 'seatSpec')
       end
 
-      local function randomBtn()
+      local function randomBtn(bx, by, bw, bh)
+        bx = bx or SE.randX
+        by = by or SE.randY
+        bw = bw or SE.randW
+        bh = bh or SE.randH
         local canRand = (not spec) and (stage == M.STAGE.SEAT) and (m.emptySlots or 0) > 0
         local label = ((m.emptySlots or 0) > 0)
           and (S.copy(M.COPY_KEY.seat.randomBtn) or '随机分配')
@@ -1262,15 +1277,15 @@ M.new = function(spec)
         local dy = dyOn(M.HIT.RANDOM, canRand)
         local base = canRand and S.btnColor(st, COL.gold)
           or S.tintColor(M.mix(COL.card, COL.gray, 0.34), st, COL.gray)
-        push(pil('mpSeatRand', SE.randX, SE.randY + dy, SE.randW, SE.randH, base,
+        push(pil('mpSeatRand', bx, by + dy, bw, bh, base,
           M.ROLE.randomBtn, 'seatRandom'))
-        out[#out + 1] = lbl('mpSeatRandT', SE.randX, SE.randY + dy, SE.randW - 12, label,
+        out[#out + 1] = lbl('mpSeatRandT', bx, by + dy, bw - 12, label,
           M.FONT.rand, canRand and S.KIT.text or COL.dim, M.ROLE.randomBtn, 'seatRandom')
-        addHit(M.HIT.RANDOM, 'mpHitSeatRand', SE.randX, SE.randY, SE.randW, SE.randH,
+        addHit(M.HIT.RANDOM, 'mpHitSeatRand', bx, by, bw, bh,
           canRand, COL.gold, 12, 12)
       end
 
-      local function readyBtn()
+      local function readyBtn(bx, by, bw, bh)
         local seated = (not spec) and (me.spectator == 0) and (me.slot ~= nil)
         local readyStage = (stage == M.STAGE.READY)
         local canReady = seated and readyStage
@@ -1295,13 +1310,15 @@ M.new = function(spec)
         else
           base = S.tintColor(M.mix(COL.card, COL.gray, 0.34), st, COL.gray)
         end
-        local bx = solo and 0 or SE.readyX
-        local by = solo and SE.readyYSolo or SE.readyY
-        push(pil('mpSeatReadyBtn', bx, by + dy, SE.readyW, SE.readyH, base,
+        bx = bx or (solo and 0 or SE.readyX)
+        by = by or (solo and SE.readyYSolo or SE.readyY)
+        bw = bw or SE.readyW
+        bh = bh or SE.readyH
+        push(pil('mpSeatReadyBtn', bx, by + dy, bw, bh, base,
           M.ROLE.readyBtn, 'seatReadyBtn'))
-        out[#out + 1] = lbl('mpSeatReadyBtnT', bx, by + dy, SE.readyW - 16, label,
+        out[#out + 1] = lbl('mpSeatReadyBtnT', bx, by + dy, bw - 16, label,
           M.FONT.readyBtn, canReady and COL.ink or COL.dim, M.ROLE.readyBtn, 'seatReadyBtn')
-        addHit(rid, 'mpHitSeatReady', bx, by, SE.readyW, SE.readyH, canReady,
+        addHit(rid, 'mpHitSeatReady', bx, by, bw, bh, canReady,
           accent, 12, 12)
       end
 
@@ -1323,33 +1340,47 @@ M.new = function(spec)
         if stage == M.STAGE.SEAT then randomBtn() end
         readyBtn()
       else
-        -- 多队（4 人起）：两列队伍，每列队头 + 每对一个角色卡行
+        -- 多队（4 人起 2v2）：**两行（一队一行）**，行 = 队头胶囊 + 两张角色卡；
+        -- 顶部一行三件（已准备胶囊 / 随机分配 / 我准备好了）。
+        -- 2026-12-10 用户「图二的 UI 没组好」：不再两列窄卡硬塞，改成与单人队同一套卡面语言
+        -- （圆角卡底 + 圆形图标徽章 + 玩家号胶囊），卡 320×104，一行两队对称。
+        -- v1 范围：4 人 = 每队 1 对（2 张卡）；8 人每队 2 对需要另排 2×2，不在这里硬堆。
+        local rows = { {}, {} }
+        for i = 1, active do
+          local pi = m.pairs[i]
+          if pi then
+            local t = (tonumber(pi.team) == 1) and 1 or 0
+            rows[t + 1][#rows[t + 1] + 1] = i
+          end
+        end
+        -- 顶部右两颗：随机分配（左）与我准备好了（右）；已准备胶囊仍在正中（seatScreen 顶部已画）
+        -- y 比顶部胶囊低 2：胶囊 36 高、按钮 48 高，视觉上同一行；按钮热区（±4）刚好贴住
+        -- 第一行角色卡热区上沿（y=90）而不重叠（⑩-5 判据）。
+        if stage == M.STAGE.SEAT then
+          randomBtn(SE.mtRandX, SE.readyPillY + 2, SE.mtRandW, SE.mtRandH)
+        end
+        readyBtn(SE.mtBtnX, SE.readyPillY + 2, SE.mtBtnW, SE.mtBtnH)
         for t = 0, 1 do
-          local cx = SE.colX[t + 1]
+          local y = SE.mtRowY[t + 1]
           local accent = S.teamColor(t)
           local lay = 'seatTeam' .. (t + 1)
-          push(pil('mpSeatTeamHead' .. (t + 1), cx, SE.colHeadY, SE.colHeadW, SE.colHeadH,
-            M.mix(COL.card, accent, 0.5), M.ROLE.seatTeam, lay))
-          out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), cx, SE.colHeadY,
-            SE.colHeadW - 20, S.copy((t == 1) and M.COPY_KEY.team.red
-            or M.COPY_KEY.team.blue) or '', M.FONT.team, COL.ink, M.ROLE.seatTeam, lay)
-          local rowIdx = 0
-          for i = 1, active do
-            local pi = m.pairs[i]
-            if pi and pi.team == t then
-              rowIdx = rowIdx + 1
-              local y = SE.colRowY[rowIdx] or (SE.colRowY[1] - (rowIdx - 1) * 88)
-              local opts = { accent = accent, iconDX = SE.colIconDX, iconY = 0, iconFont = 22,
-                iconD = 40, chipDX = SE.colChipDX, chipY = 0, chipW = SE.colChipW,
-                chipH = SE.colChipH, chipFont = 20, r = 16 }
-              roleCard(i, 0, cx - SE.colCardDX, y, SE.colCardW, SE.colCardH, opts)
-              roleCard(i, 1, cx + SE.colCardDX, y, SE.colCardW, SE.colCardH, opts)
+          -- 队头胶囊：左端对齐（不在每张卡上重复写队名）
+          push(pil('mpSeatTeamHead' .. (t + 1), SE.mtHeadX, y, SE.mtHeadW, SE.mtHeadH,
+            M.mix(COL.band, accent, 0.55), M.ROLE.seatTeam, lay))
+          out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), SE.mtHeadX, y, SE.mtHeadW - 12,
+            S.copy((t == 1) and M.COPY_KEY.team.red or M.COPY_KEY.team.blue) or '',
+            M.FONT.team, COL.ink, M.ROLE.seatTeam, lay)
+          local pairIdx = rows[t + 1][1]
+          if pairIdx then
+            local opts = { accent = accent, r = 22, iconDX = -105, iconD = 52,
+              iconFont = 30, chipDX = 35, chipW = 140, chipH = 52, chipFont = 26,
+              meTagDX = 30, meTagTop = 14 }
+            for r = 0, 1 do
+              roleCard(pairIdx, r, SE.mtCardX[r + 1], y, SE.mtCardW, SE.mtCardH, opts)
             end
           end
         end
-        infoLines(M.COPY_KEY.seat.help)
-        if stage == M.STAGE.SEAT then randomBtn() end
-        readyBtn()
+        infoLines(M.COPY_KEY.seat.help, SE.mtHelpY, SE.mtSpecY)
       end
     end
 
