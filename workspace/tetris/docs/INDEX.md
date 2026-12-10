@@ -1,6 +1,6 @@
 # docs/INDEX.md —— 文档总目录（2026-12-07 立）
 
-> 本目录 45 份 md。**先看这张表再决定读哪份**，不要按文件名猜新旧。
+> 本目录 46 份 md。**先看这张表再决定读哪份**，不要按文件名猜新旧。
 > 判据：**现役 = 描述当前实现/当前设计**；参考 = 数值与设计依据；历史 = 记录某个已发布版本或某次事故，**不能当现状**。
 
 ## 一、现役（读这几份就够开工）
@@ -8,6 +8,8 @@
 | 文件 | 大小 | 更新 |
 |---|---|---|
 | `ARCH.md` | 21KB | 2026-11-02 |
+| `HANDOFF-20261210-v13-lobby-gate-next.md` | 14KB | 2026-12-10 |
+| `HANDOFF-20261210-mp-playtest-fails.md` | 26KB | 2026-12-10 |
 | `HANDOFF-multiplayer-20261205.md` | 13KB | 2026-12-05 |
 | `README.md` | 51KB | 2026-11-28 |
 | `multiplayer-rules-v1.md` | 24KB | 2026-12-07 |
@@ -16,7 +18,7 @@
 | `数值策划.md` | 46KB | 2026-10-25 |
 
 - 设计真源：`multiplayer-rules-v1.md`（v7）
-- 交接/下一步：`HANDOFF-multiplayer-20261205.md`
+- 交接/下一步：**`HANDOFF-20261210-v13-lobby-gate-next.md`**（v1.3 大厅+准备闸，等真机反馈；旧 `HANDOFF-20261210-mp-playtest-fails.md` = P01–P26 问题清单）
 - 模块契约：`ARCH.md`
 - 服务端大厅图（实现状态/落地命令/偏差/工具链坑）：`multiplayer-server-graph.md`
 - 数值唯一来源：`数值策划.md`
