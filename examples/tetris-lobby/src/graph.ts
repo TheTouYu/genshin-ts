@@ -1,4 +1,4 @@
-// 俄罗斯方块「多人大厅 + 联机中继」服务端节点图（地图 hl 1073741834）—— v1.2，2026-12-09
+// 俄罗斯方块「多人大厅 + 联机中继」服务端节点图（地图 hl 1073741834）—— v1.3，2026-12-10
 //
 // 这一版是 2026-12-09 真机双人实测不合格（HANDOFF 1.13）之后的返工版。与 v1.0 的差别：
 //   1) 身份通道换源（客户端侧）：动作仍带 seat 参数，但客户端现在从 tetris_lobby_me 读自己的
@@ -24,6 +24,12 @@
 //        pvp 时仍走 v1.1 的合作角色分工 host/mirror，座位仍是「一对两个不同玩家」）。
 //      · 不变量：activePairs==2 **只**出现在「mode=1 且 players==2」。此时 seatLo 高半（对2 =
 //        槽 3/4，bit 8..15）必须保留（清理掩码 65535 而非 255）；seatHi 恒 0（对 3/4 永不放人）。
+//
+//   7) v1.3（2026-12-10 用户裁决「1v1 根本不需要玩家选位置」）：SEAT 阶段的自动补齐触发条件
+//      从「30s 超时（left<=1）」扩成「超时 或 (mode=1 且 activePairs==2)」——1v1 进 SEAT 后
+//      **每拍**把未就座玩家填进空的 solo 对，补满立即进 READY，玩家无需点选座（选座屏只是过场）。
+//      合作 / >=4 人对抗路径不变（仍只在超时兜底）。白盒模型同步：mp_server_model.lua 的
+//      S.tick 进 SEAT 时先 autoFill()，再由 W.next 的 seatsFilled>=active 迁移 READY。
 //
 // 白盒规格 = workspace/tetris/tests-lua/mp_server_model.lua（多客户端流程仿真器用它跑全流程）。
 // 两边规则必须同轮改：改这里先改模型并跑 node qxqy/run-l0.mjs flow_sim。
@@ -83,6 +89,7 @@ const KIND_PLAY_READY = 4n  // 对局屏「我准备好了」
 const KIND_FORCE = 5n
 const KIND_AGAIN = 6n       // 结算后：再来一局（回 VOTE）
 const KIND_BACK = 7n        // 结算后：回主页 = 回本局大厅 VOTE（设计 14.5）
+const KIND_LEAVE = 10n      // v1.3 多人投票回大厅（双方都同意才回 VOTE）
 const KIND_ACK = 9n
 const MP_KIND_SETTLE = 20n  // 中继通道里的本局结束上报（主机 → 服务端 → 全房间）
 
@@ -240,6 +247,7 @@ const graph = g
       readyHi: 0n,
       who: 0n,
       whoSeen: 0n,
+      leaveReq: 0n,      // v1.3 回大厅投票位：低 4 位 = 第一位同意者，高 4 位 = 第二位
     },
   })
 
@@ -273,6 +281,7 @@ const graph = g
       f.set('readyMask', 0n)
       f.set('readyCount', 0n)
       f.set('whoSeen', 0n)
+      f.set('leaveReq', 0n)
       f.set('secsLeft', T_VOTE)
       f.set('version', 1n)
       f.printString('lobby-boot')
@@ -457,7 +466,14 @@ const graph = g
           clearReady(f)
           bumpVersion(f)
           f.printString('lobby->ready')
-        } else if (f.lessThanOrEqualTo(left, 1n)) {
+        } else if (f.logicalOrOperation(
+          f.lessThanOrEqualTo(left, 1n),
+          // v1.3（2026-12-10 用户裁决）：2 人 1v1 每人各控一块盘，玩家根本不需要选座 ——
+          // 进入 SEAT 后**每拍**都尝试把未就座玩家填进空的 solo 对（补满即进 READY），
+          // 不再等客户端 CLAIM 或 30s 超时。合作 / >=4 人对抗仍只在超时（left<=1）兜底。
+          f.logicalAndOperation(f.equal(f.get('mode'), 1n),
+            f.equal(f.get('activePairs'), SOLO_PAIRS))
+        )) {
           // v1.1：N3 的服务端兜底 —— 未就座玩家按玩家号升序填空槽，能补则进 READY
           f.listIterationLoop(players, (p: any) => {
             const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
@@ -584,6 +600,7 @@ const graph = g
         if (f.greaterThanOrEqualTo(f.get('readyCount'), f.get('activePairs'))) {
           f.set('stage', S_RUN)
           f.set('secsLeft', 0n)
+          f.set('leaveReq', 0n)
           bumpVersion(f)
           f.printString('lobby->run')
         } else if (f.lessThanOrEqualTo(left, 1n)) {
@@ -868,6 +885,58 @@ const graph = g
           f.printString('lobby-playready-ignored')
         }
       }
+      // ---- 多人投票回大厅（v1.3，用户 2026-12-10「所有操作都应该经过玩家投票同意」）----
+      // 规则：PLAY/COUNT/RUN 阶段可发起；第一位玩家的号写低 4 位并立刻中继给其他人
+      // （tetris_mp_msg kind=22，客户端弹「队友请求回大厅 · 按 V 同意」）；第二位不同玩家同意后
+      // 双方达成一致 ⇒ stage 回 VOTE，座位/就绪/投票全部重置（同房间重开）。
+      // 单方重复按无效（不会自己把自己放回大厅）。
+      if (f.equal(kind, KIND_LEAVE)) {
+        const canLeave = f.logicalOrOperation(
+          f.logicalOrOperation(f.equal(f.get('stage'), S_PLAY), f.equal(f.get('stage'), S_RUN)),
+          f.equal(f.get('stage'), S_COUNT))
+        if (canLeave) {
+          const lr = f.get('leaveReq')
+          const first = f.bitwiseAnd(lr, 15n)
+          const second = f.bitwiseAnd(f.rightShiftOperation(lr, 4n), 15n)
+          if (f.equal(first, 0n)) {
+            f.set('leaveReq', who)
+            f.printString('lobby-leave-req')
+            f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
+              const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
+              f.doubleBranch(f.logicalNotOperation(f.equal(pid, who)), () => {
+                f.sendSignalToClientScript('tetris_mp_msg', p, who, 0n, 22n,
+                  who, 0n, 0n, 0n, 0n, 0n, 0n)
+              }, () => {})
+            })
+          } else if (f.logicalAndOperation(f.equal(second, 0n),
+            f.logicalNotOperation(f.equal(first, who)))) {
+            f.set('leaveReq', f.addition(lr, f.leftShiftOperation(who, 4n)))
+            f.set('stage', S_VOTE)
+            f.set('mode', 0n)
+            f.set('coopVotes', 0n)
+            f.set('pvpVotes', 0n)
+            f.set('votedCount', 0n)
+            f.set('voteMap', 0n)
+            f.set('voters', 0n)
+            f.set('seatLo', 0n)
+            f.set('seatHi', 0n)
+            f.set('seatsFilled', 0n)
+            f.set('fullPairs', 0n)
+            f.set('readyLo', 0n)
+            f.set('readyHi', 0n)
+            f.set('readyMask', 0n)
+            f.set('readyCount', 0n)
+            f.set('secsLeft', T_VOTE)
+            f.set('leaveReq', 0n)
+            bumpVersion(f)
+            f.printString('lobby->vote-leave')
+          } else {
+            f.printString('lobby-leave-ignored')
+          }
+        } else {
+          f.printString('lobby-leave-ignored')
+        }
+      }
       // ---- 房主强制开始（N6）：READY 阶段直接进 3 秒倒计时（v1 不校验房主身份）----
       if (f.equal(kind, KIND_FORCE)) {
         if (f.equal(f.get('stage'), S_READY)) {
@@ -897,6 +966,7 @@ const graph = g
           f.set('readyHi', 0n)
           f.set('readyMask', 0n)
           f.set('readyCount', 0n)
+          f.set('leaveReq', 0n)
           f.set('secsLeft', T_VOTE)
           bumpVersion(f)
           f.printString('lobby->vote-rematch')

@@ -104,7 +104,8 @@ ok(allFromLoop, '4 条写变量都作用在循环里的「玩家实体」（不�
 // ---- 5 定向推送：两条发客户端脚本信号（大厅 push + 联机中继），目标都是玩家实体 ----
 const pushes = byType('send_signal_to_client_script')
 const pushNames = pushes.map((n) => strArgs(n)[0])
-ok(pushes.length === 2, '2 条 sendSignalToClientScript（tetris_lobby_push + tetris_mp_msg）', pushNames.join(','))
+// v1.3：新增「投票回大厅」的即时广播（tetris_mp_msg kind=22）⇒ 推送节点 3 条
+ok(pushes.length === 3, '3 条 sendSignalToClientScript（大厅 push + 中继 + 回大厅请求广播）', pushNames.join(','))
 ok(pushNames.includes('tetris_lobby_push') && pushNames.includes('tetris_mp_msg'),
   '推送信号名 = tetris_lobby_push / tetris_mp_msg', pushNames.join(','))
 {
@@ -118,12 +119,17 @@ ok(pushNames.includes('tetris_lobby_push') && pushNames.includes('tetris_mp_msg'
     ok(p1 && p2 && p1.type === 'int' && p2.type === 'int', '推送两个 int 参数（version/stage）',
       JSON.stringify([p1 && p1.type, p2 && p2.type]))
   }
-  const relay = pushes.find((n) => strArgs(n)[0] === 'tetris_mp_msg')
+  // v1.3：tetris_mp_msg 有两条发送（对局中继 + 回大厅请求广播）⇒ 逐条校验 10 参/目标
+  const relays = pushes.filter((n) => strArgs(n)[0] === 'tetris_mp_msg')
+  ok(relays.length === 2, 'tetris_mp_msg 两条发送（对局中继 + 回大厅请求广播）', relays.length)
+  const relay = relays[0]
   if (relay) {
     // args: [0]=信号名(str), [1]=目标玩家(entity conn), [2..11]=10 个参数（from/seq/kind + a..g）
-    const paramConns = (relay.args || []).slice(2).filter((a) => a.type === 'conn').length
-    ok(paramConns === 10, '中继信号 10 个参数（from/seq/kind + 7 载荷）', paramConns)
-    ok(connArg(relay, 1) !== null, '中继目标连接自循环里的玩家实体')
+    // 参数可以是变量连接（conn）也可以是常量（int）——都算一个参数
+    const badParam = relays.filter((n) => (n.args || []).length - 2 !== 10)
+    ok(badParam.length === 0, 'tetris_mp_msg 每条都 10 个参数（from/seq/kind + 7 载荷）', badParam.length)
+    const badTarget = relays.filter((n) => connArg(n, 1) === null)
+    ok(badTarget.length === 0, 'tetris_mp_msg 每条目标都连自循环里的玩家实体', badTarget.length)
   }
 }
 // ---- 6 收客户端动作 + 联机中继：监听两条信号 ----
@@ -258,6 +264,42 @@ ok(seatLoSet.length >= 12,
 ok(readyLoSet.length >= 24,
   'v1.2 solo 对：readyLo 写点 >=24（solo 两位同翻 ×2 阶段 ×2 队 + 旧逐位翻转 + 清理）', readyLoSet.length)
 ok(branchCount >= 100, 'v1.2 1v1：分支数 >=100（新增 solo 分支都显式 doubleBranch，无 plain-if 静默丢条件）', branchCount)
+
+// ---- 12 v1.3 1v1 自动分座（2026-12-10 用户裁决：1v1 根本不需要玩家选位）----
+// 判据：SEAT 分支里「自动补齐」的触发条件 = (left<=1) 或 (mode==1 且 activePairs==2)，
+// 且真分支直接进入补座循环。旧版只有 left<=1 ⇒ 1v1 也得等 30s 超时或玩家 CLAIM，
+// 正是本票要消灭的行为；条件被改回单项或两个常量写错，这里立即报红。
+const byId = new Map(nodes.map((n) => [n.id, n]))
+const condNodeOf = (b) => {
+  const a = argsOf(b, 0)
+  return a.type === 'conn' ? byId.get(a.value.node_id) : null
+}
+const inNodesOf = (n) => (n.args || []).filter((a) => a.type === 'conn').map((a) => byId.get(a.value.node_id))
+let v13Branch = null
+for (const b of byType('double_branch')) {
+  const c = condNodeOf(b)
+  if (!c || c.type !== 'logical_or_operation') continue
+  const ins = inNodesOf(c)
+  if (ins.length !== 2) continue
+  const hasTimeout = ins.some((x) => x && x.type === 'less_than_or_equal_to')
+  const andNode = ins.find((x) => x && x.type === 'logical_and_operation')
+  if (!hasTimeout || !andNode) continue
+  const eqs = inNodesOf(andNode).filter((x) => x && x.type === 'equal')
+  if (eqs.length !== 2) continue
+  const vOf = (eq) => {
+    const g = inNodesOf(eq)[0]
+    return g && g.type === 'get_node_graph_variable' ? strArgs(g)[0] : null
+  }
+  const names = eqs.map(vOf).sort().join(',')
+  const consts = eqs.flatMap((eq) => intArgs(eq)).sort().join(',')
+  if (names === 'activePairs,mode' && consts === '1,2') { v13Branch = b; break }
+}
+ok(v13Branch !== null,
+  'v1.3 1v1 自动分座：SEAT 自动补齐条件含「mode==1 且 activePairs==2」（与 left<=1 取或 ⇒ 1v1 不等选座）')
+const v13True = v13Branch && byId.get(((v13Branch.next || [])[0] || {}).node_id)
+ok(v13True && v13True.type === 'list_iteration_loop',
+  'v1.3 1v1 自动分座：真分支进入补座循环（进 SEAT 每拍补座 → fullPairs>=activePairs → READY）',
+  v13True && v13True.type)
 
 // ---- 汇总 ----
 console.log('\n' + (fail === 0 ? 'VERIFY PASS' : 'VERIFY FAIL') + '  ' + pass + ' passed, ' + fail + ' failed'
