@@ -139,23 +139,23 @@ ok(#DOCK.ITEMS == 4 and DOCK.ITEMS[1] == 'home' and DOCK.ITEMS[4] == 'help',
 ----------------------------------------------------------------------------
 -- ③ 角标 / 回收圆点 / 高亮项
 ----------------------------------------------------------------------------
-local badgeT = textOf(nBadge, 'dockBadgeT')
+local badgeT = textOf(nBadge, 'dockBadgeT2')
 local badgeDot = 0
 for i = 1, #nBadge do
-  if nBadge[i].key == 'dockBadge' then badgeDot = badgeDot + 1 end
+  if nBadge[i].key == 'dockBadge2' then badgeDot = badgeDot + 1 end
 end
 ok(badgeT == '2' and badgeDot == 1,
   '③-1 房间态角标 = 大厅项右上数字（badge=2 ⇒ 画「2」+ 一枚圆底）',
   tostring(badgeT) .. '/' .. tostring(badgeDot))
 local noBadge = 0
 for i = 1, #n16 do
-  if n16[i].key == 'dockBadge' or n16[i].key == 'dockBadgeT' then noBadge = noBadge + 1 end
+  if tostring(n16[i].key):match('^dockBadge') then noBadge = noBadge + 1 end
 end
 ok(noBadge == 0, '③-2 badge=nil ⇒ 不画角标（单机/未知不编造人数）', noBadge)
 local restore = 0
-for i = 1, #nBadge do if nBadge[i].key == 'dockRestore' then restore = restore + 1 end end
+for i = 1, #nBadge do if tostring(nBadge[i].key):match('^dockRestore') then restore = restore + 1 end end
 local restore16 = 0
-for i = 1, #n16 do if n16[i].key == 'dockRestore' then restore16 = restore16 + 1 end end
+for i = 1, #n16 do if tostring(n16[i].key):match('^dockRestore') then restore16 = restore16 + 1 end end
 ok(restore == 1 and restore16 == 0,
   '③-3 大厅窗口最小化 ⇒ 大厅项出现回收圆点（dockRestore）；展开态没有',
   tostring(restore) .. '/' .. tostring(restore16))

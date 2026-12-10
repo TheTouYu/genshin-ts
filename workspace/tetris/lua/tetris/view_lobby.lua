@@ -151,27 +151,8 @@ M.FRAME = {
   footY = -232,
 }
 
--- ===== v11 桌面壳：大厅 = 浮在主页上的窗口（§14.13.2）=====
--- 两档透明度由**指针是否在窗口矩形内**决定（main 聚合整窗热区 + 子热区 Enter/Exit），
--- 只换颜色不重建控件（render 的 setIfChanged 会按字段 diff）。
--- chrome（边框/顶部条/右上最小化键）恒实心 ≈0.95：0.7 时窗口边界仍可辨。
--- 右上「—」最小化：hitId='win.min'（控制器收进 dock；dock 点击还原 / COUNT 起自动还原）。
-M.WIN = {
-  alphaIn = 0.9, alphaOut = 0.7, alphaChrome = 0.95,
-  -- 右上「—」：x 落在标题框（±420）之外、卡内（±480）之内 ⇒ 与标题零重叠
-  minW = 42, minH = 26, minX = 452, minY = 250, minFont = 18,
-}
-
--- 颜色 alpha 缩放（保留 RGB，只改 A；窗口两档透明度唯一的取值入口）
-M.withAlpha = function(color, factor)
-  if color == nil then return nil end
-  local v = tonumber(color) or 0
-  if v < 0 then v = v + 4294967296 end
-  local a = math.floor(v / 16777216) % 256
-  local na = math.floor(a * (tonumber(factor) or 1) + 0.5)
-  if na < 0 then na = 0 elseif na > 255 then na = 255 end
-  return na * 16777216 + (v % 16777216)
-end
+-- v11：窗口 chrome / 两档透明度 / 最小化 / 置顶全部上移到 lua/tetris/shell.lua（§14.13.6）。
+-- 本模块只产出**窗口内容**（卡内文字/卡片/热区），不再画窗框、不再处理 alpha/minimized。
 
 -- VOTE 屏（两张模式卡 + 倒计时胶囊）
 M.VOTE = {
@@ -982,10 +963,6 @@ M.new = function(spec)
     local out = {}
     local stage = math.floor(tonumber(model.stage) or 0)
     if stage <= 0 or stage >= M.STAGE.PLAY or stage > 4 then return out end
-    -- v11 最小化：窗口整体收进 dock ⇒ 返回空表（render 会销毁本帧不在列表里的 key，
-    -- 还原时按同一份描述整屏重建；这条路径比 SetVisible(false) 可靠——运行时实例的
-    -- 隐藏语义在真机/模拟器都踩过「藏不住」）。
-    if o.minimized then return out end
     local stageKey = M.STAGE_KEY[stage]
     local cv = o.canvas or {}
     local W = tonumber(cv.W or cv[1]) or 1600
@@ -1029,12 +1006,6 @@ M.new = function(spec)
       rims[#rims + 1] = { id = id, x = x, y = y, w = w, h = h, accent = accent,
         enabled = enabled ~= false }
     end
-    -- 窗口级热区（v11）：整窗矩形，**先入 hits ⇒ 先创建 ⇒ 位于子热区之下**（探针实测：
-    -- 重叠时上层独占事件，窗口热区若压在上面会吞掉模式卡/座位卡的点击）。它只负责 hover 聚合：
-    -- 指针在窗内空白区 = 整窗 Enter；在子热区上 = 子 Enter（控制器把「整窗 ∪ 任一子」算窗内）。
-    addHit('win', 'mpWinHit', 0, 0, M.CARD.W, M.CARD.H, true, nil, 0, 0)
-    addHit('win.min', 'mpWinMinHit', M.WIN.minX, M.WIN.minY, M.WIN.minW, M.WIN.minH,
-      true, nil, 0, 0)
 
     local function px(v) return v * k end
     local function sh(key, x, y, w, h, color, shp, role, layout, container)
@@ -1051,28 +1022,10 @@ M.new = function(spec)
       for i = 1, #list do out[#out + 1] = list[i] end
     end
 
-    -- ===== 共用奶油卡 + 标题（四屏同一张；不是四份手抄布局）=====
-    push(rrect('mpLobbyCard', 0, 0, px(M.CARD.W), px(M.CARD.H), px(M.CARD.R), COL.card,
-      M.LAYER.card, M.ROLE.card, 'card', true))
+    -- ===== 卡内内容 + 标题（窗框/chrome/最小化键由 lua/tetris/shell.lua 画）=====
     local F = M.FRAME
-    out[#out + 1] = sh('mpLobbyRimT', 0, F.rimT, F.rimW, 3, COL.bezel, nil, M.ROLE.card, 'card', true)
-    out[#out + 1] = sh('mpLobbyRimB', 0, F.rimB, F.rimW, 3, COL.bezel, nil, M.ROLE.card, 'card', true)
-    out[#out + 1] = sh('mpLobbyRimL', F.rimL, 0, 3, F.rimH, COL.bezel, nil, M.ROLE.card, 'card', true)
-    out[#out + 1] = sh('mpLobbyRimR', F.rimR, 0, 3, F.rimH, COL.bezel, nil, M.ROLE.card, 'card', true)
-    out[#out + 1] = sh('mpLobbyTopBar', 0, F.topBarY, F.topBarW, F.topBarH, COL.gold, nil,
-      M.ROLE.card, 'card', true)
     out[#out + 1] = sh('mpLobbyRule', 0, F.ruleY, F.ruleW, 2, COL.goldDeep, nil,
       M.ROLE.rule, 'rule', true)
-    -- 右上「—」最小化键（chrome：两档透明度下恒实心）。hitId='win.min' 由 scr_lobby 收口。
-    local WIN = M.WIN
-    local minB = sh('mpWinMinB', WIN.minX, WIN.minY, WIN.minW, WIN.minH, COL.bezel, nil,
-      M.ROLE.card, 'win', true)
-    minB.chrome = true
-    out[#out + 1] = minB
-    local minT = lbl('mpWinMinT', WIN.minX, WIN.minY, WIN.minW,
-      '—', WIN.minFont, COL.ink, M.ROLE.card, 'win')
-    minT.chrome = true
-    out[#out + 1] = minT
     out[#out + 1] = lbl('mpLobbyTitleT', 0, F.titleY, 840,
       S.copy(M.COPY_KEY.title[stageKey]) or '', M.FONT.title, COL.ink, M.ROLE.title, 'title')
     -- 眉标：阶段步数 ·（非投票屏：你的位置）·（规则结果）
@@ -1089,14 +1042,6 @@ M.new = function(spec)
     end
     out[#out + 1] = lbl('mpLobbyEyebrow', 0, F.eyebrowY, 940, eyebrow, M.FONT.eyebrow,
       COL.dim, M.ROLE.eyebrow, 'eyebrow')
-    -- chrome 恒实心（边框 / 顶部条 / 描金线 / 最小化键）：两档透明度只作用于窗口内容
-    for i = 1, #out do
-      local key = tostring(out[i].key or '')
-      if key == 'mpLobbyRimT' or key == 'mpLobbyRimB' or key == 'mpLobbyRimL'
-        or key == 'mpLobbyRimR' or key == 'mpLobbyTopBar' or key == 'mpLobbyRule' then
-        out[i].chrome = true
-      end
-    end
 
     -- ===== 卡内正文（四屏各自的结构；共用卡不在这里重复）=====
 
@@ -1602,19 +1547,6 @@ M.new = function(spec)
       }
     end
 
-    -- ===== v11 窗口两档透明度：只改颜色（A 通道），不增删控件 =====
-    -- o.windowAlpha 缺省 nil ⇒ 旧行为（不透明；纯描述测试默认走这条，颜色断言逐值不变）。
-    -- chrome 恒 0.95；其余按 windowAlpha（0.9 = 指针在窗内 / 0.7 = 出界）。
-    local wa = tonumber(o.windowAlpha)
-    if wa then
-      if wa < 0 then wa = 0 elseif wa > 1 then wa = 1 end
-      for i = 1, #out do
-        local n = out[i]
-        local f = n.chrome and M.WIN.alphaChrome or wa
-        if n.color ~= nil then n.color = M.withAlpha(n.color, f) end
-        if n.fcolor ~= nil then n.fcolor = M.withAlpha(n.fcolor, f) end
-      end
-    end
     return out
   end
 

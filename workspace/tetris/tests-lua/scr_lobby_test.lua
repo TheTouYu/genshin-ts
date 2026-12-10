@@ -190,11 +190,11 @@ setFrame(1, 10, { left = 15 })
 C.tick()
 local nodes = C.nodes()
 ok(#nodes > 0, '⑧ VOTE 出节点', #nodes)
-local hasCard = false
+local hasTitle = false
 for i = 1, #nodes do
-  if nodes[i].key == 'mpLobbyCard' or nodes[i].key == 'mpLobbyCardB' then hasCard = true break end
+  if nodes[i].key == 'mpLobbyTitleT' then hasTitle = true break end
 end
-ok(hasCard, '⑧ 节点里有奶油卡')
+ok(hasTitle, '⑧ 节点里有卡内标题（v11 窗框归 shell，内容仍在）')
 local countNodes
 setFrame(4, 11, { left = 3 })
 C.tick()
@@ -484,10 +484,42 @@ sSelfNoBroken()
 
 
 ----------------------------------------------------------------------------
--- ⑮ v11 桌面壳（§14.13.2）：整窗 hover 聚合 / 两档透明度 / 最小化 / COUNT 自动还原
---   探针结论：重叠 hit 上层独占 ⇒ 指针在窗内 = 整窗 Enter ∪ 任一子热区 Enter。
+-- ⑮ v11：控制器只保留内容（窗口策略已上移 shell.lua，§14.13.6）
+--   · sigKey 覆盖 stage/version/倒计时/选择态/三态（shell 只在签名变化时重放）
+--   · nodes(ctx) 把 shell 注入的 hover/press/回调透传给 view
+--   · back 键仍走 onExit 注入（main 把它接到 shell.minimize）
 ----------------------------------------------------------------------------
-local function sShell()
+local function sShellContent()
+  local st = { sint = 0, lo = 0, hi = 0 }
+  local C2 = SCR.new{
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return st.sint, st.lo, st.hi end,
+    send = function() return true end,
+    now = function() return nowT end, selfNo = function() return 5 end,
+    log = function() end,
+  }
+  st.sint, st.lo, st.hi = frame(1, 18, { left = 20, players = 2 })
+  C2.tick()
+  local a = C2.sigKey()
+  ok(type(a) == 'string' and a:find('^1|18|') ~= nil,
+    '⑮-1 sigKey 含 stage|version|倒计时（shell 的增量重放依据）', a)
+  C2.setSelection(2)
+  ok(C2.sigKey() ~= a, '⑮-2 选择态变化 ⇒ 签名变化（不然高亮不会重放）')
+  local seen = {}
+  local nodes = C2.nodes({ hover = 'vote.pvp', press = nil,
+    onActivate = function(id) seen[#seen + 1] = id end })
+  ok(#nodes > 0 and nodes[1].layer ~= nil, '⑮-3 nodes(ctx) 仍产出内容节点数组')
+  local hovered = 0
+  for i = 1, #nodes do
+    local n = nodes[i]
+    if n.tpl == 'hit' and n.on and n.on.CursorClick then
+      n.on.CursorClick()
+      break
+    end
+  end
+  ok(#seen == 1, '⑮-4 shell 注入的 onActivate 被 view 热区转交（命中一次）', #seen)
+end
+local function sShellOld()
   local st = { sint = 0, lo = 0, hi = 0 }
   local C2 = SCR.new {
     seatwire = SEAT, view = VIEW, maxPairs = 4,
@@ -560,7 +592,7 @@ local function sShell()
   C2.onAction('back', 'x', 'down')
   ok(true, '⑮-16 back 走 onExit 注入（main 侧改成最小化，房间态不退出房间）')
 end
-sShell()
+sShellContent()
 
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end

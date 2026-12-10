@@ -1,0 +1,471 @@
+--[[==========================================================================
+ lua/tetris/shell.lua —— 「真桌面」窗口管理层（桌面 API）
+ ----------------------------------------------------------------------------
+ 设计真源：docs/multiplayer-rules-v1.md §14.13.6（2026-12-11 用户裁决）。
+ 一句话：满屏层 = 一个窗口；窗框/顶部条/最小化键/两档透明度/置顶/底部 dock 全在这里，
+ view_* 只负责产出「内容节点」。新屏接入 = register + open，不再复制窗口代码。
+
+ 契约（注入式，不 require、不碰 game.*）：
+   local Shell = loadModule('shell')
+   local Sh = Shell.new{
+     platform = PT, render = RENDER, layers = VIEW_LAYERS, config = CFG,
+     dock = DOCKV_INSTANCE,            -- view_dock 实例（可选；给画 dock）
+     canvas = function() return W, H, device end,
+     dockVisible = function() return bool end,
+     dockActive = function() return 'home'|'roster'|'help' end,
+     dockAction = function(id) ... end, -- 非窗口项的点击（home/roster/help）
+   }
+   Sh.register('lobby', {
+     title = '大厅',
+     size = { w = 960, h = 560 },      -- 窗口设计尺寸（内容坐标系仍以窗口中心为原点）
+     build = function(ctx) return nodes end,  -- 纯描述；ctx 提供 hover/press/onHover/onPress/onActivate
+     sig = function() return string end,      -- 内容签名（变了才重放）
+     badge = function() return n end,         -- dock 角标（0/nil = 不显示）
+     alpha = { hot = 0.9, idle = 0.7 },
+     hitIds = { window = 'win', minimize = 'win.min' },
+     restoreWhen = function() return bool end, -- 关键阶段自动还原（COUNT 起）
+     onOpen = fn, onClose = fn,
+   })
+   Sh.open('lobby') / Sh.close / Sh.minimize / Sh.restore / Sh.toggle
+   Sh.isOpen(id) / Sh.isMinimized(id) / Sh.active()
+   Sh.tick(dt)  -- hover 聚合 / 关键阶段自动还原 / 窗口 + dock 一起 apply
+
+ 窗口节点统一前缀 win.<id>.（内容 key 与 chrome key 都是）；dock key 保持 dock*。
+ 层序：窗口 body(panel) → 内容(card/touch) → chrome(toast) → 热区(modal)；dock 最上。
+ 置顶：apply 之后对窗口全部 key + dock 全部 key 调 SetAsLastSibling（引擎同层按创建序，
+ 标题页重建会把控件重新建在窗口之后，必须显式提回最上）。平台不实现时 pcall 静默跳过。
+
+ 透明度：指针在窗口矩形内 = alpha.hot，出界 = alpha.idle；chrome 恒 0.95（边界仍可辨）。
+ 只改颜色（A 通道），不增删控件 ⇒ render 走字段级 diff。
+ 窗口 hover = 整窗热区 Enter/Exit ∪ 任一内容热区 Enter/Exit（探针：重叠 hit 上层独占，
+ 整窗热区必须建在内容热区之下，只负责空白区的进入/离开）。
+ ========================================================================]]
+
+local M = {}
+
+M.VERSION = 'v1.0-shell'
+
+M.LAYER = { body = 'panel', content = 'card', chrome = 'toast', hit = 'modal', dock = 'toast' }
+M.ROLE = { body = 'winBody', chrome = 'winChrome', min = 'winMin', hit = 'winHit',
+  dock = 'dock', dockHit = 'hit' }
+M.ALPHA = { hot = 0.9, idle = 0.7, chrome = 0.95 }
+M.CHROME = {
+  rim = 3, topBarW = 880, topBarH = 8, topGap = 9,
+  minW = 42, minH = 26, minInsetX = 28, minInsetY = 30, minFont = 18,
+  dropH = 10, dropDy = 6, dropAlpha = 60, cornerR = 8,
+}
+
+-- ===== 颜色工具（与 view_lobby/view_dock 同口径；不 require）=====
+local function parts(c)
+  local v = tonumber(c) or 0
+  if v < 0 then v = v + 4294967296 end
+  return (v // 16777216) % 256, (v // 65536) % 256, (v // 256) % 256, v % 256
+end
+M.parts = parts
+M.mix = function(a, b, t)
+  local aa, ar, ag, ab = parts(a)
+  local _, br, bg, bb = parts(b)
+  local function ch(x, y) return math.floor(x + (y - x) * (t or 0.5) + 0.5) end
+  return aa * 16777216 + ch(ar, br) * 65536 + ch(ag, bg) * 256 + ch(ab, bb)
+end
+M.withAlpha = function(c, f)
+  if c == nil then return nil end
+  local a, r, g, b = parts(c)
+  local na = math.floor(a * (tonumber(f) or 1) + 0.5)
+  if na < 0 then na = 0 elseif na > 255 then na = 255 end
+  return na * 16777216 + r * 65536 + g * 256 + b
+end
+local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
+M.C = C
+
+M.resolve = function(root, path)
+  local cur = root
+  for key in string.gmatch(tostring(path or ''), '[^.]+') do
+    if type(cur) ~= 'table' then return nil end
+    cur = cur[key]
+  end
+  return cur
+end
+
+M.new = function(spec)
+  spec = spec or {}
+  local P = spec.platform
+  local R = spec.render
+  local L = spec.layers
+  local CFG = spec.config or {}
+  if not R then error('shell: 需要 spec.render') end
+  if L and L.order then
+    for _, name in pairs(M.LAYER) do L.order(name) end
+  end
+
+  local S = {}
+  S.windows, S.order = {}, {}
+  S.isOpenMap, S.minMap, S.sigMap = {}, {}, {}
+  S.hoverMap, S.pressMap, S.winHoverMap = {}, {}, {}
+  S.dockHover, S.dockPress = nil, nil
+  S.activeId = nil
+  S.lastSig = nil
+  S.zLog = 0
+
+  local function cfgGet(path)
+    local v = M.resolve(CFG, path)
+    if v == nil then
+      v = M.resolve({ dock = { home = '主页', lobby = '大厅', roster = '角色', help = '说明' } }, path)
+    end
+    return v
+  end
+
+  local function canvasInfo()
+    local W, H, dev = 1600, 900, 'pc'
+    if spec.canvas then
+      local ok, w, h, d = pcall(spec.canvas)
+      if ok then
+        W, H = tonumber(w) or W, tonumber(h) or H
+        if d == 'mobile' then dev = 'mobile' end
+      end
+    end
+    local k = math.min(W / 1280, H / 720)
+    if k < 1 then k = 1 elseif k > 2 then k = 2 end
+    return W, H, dev, k
+  end
+
+  local function shape(key, x, y, w, h, color, shp, layer, role, layout, container)
+    local n = { key = key, name = key, layer = layer or M.LAYER.body, tpl = 'cell',
+      pos = { x, y }, size = { w, h }, color = color, role = role, layout = layout }
+    if shp then n.image = { s = shp } end
+    if container then n.container = true end
+    return n
+  end
+  local function label(key, x, y, w, str, font, color, layer, role, layout)
+    local th = math.ceil(font * 1.45 + 6)
+    return { key = key, name = key, layer = layer or M.LAYER.chrome, tpl = 'stext',
+      pos = { x, y }, size = { w, th }, text = str, font = font,
+      fcolor = color, bg = 0, align = 'Middle', valign = 'Middle', role = role, layout = layout }
+  end
+
+  local function dockVisible()
+    if spec.dockVisible then
+      local ok, v = pcall(spec.dockVisible)
+      return ok and v and true or false
+    end
+    return false
+  end
+
+  -- ===== 注册 =====
+  function S.register(id, def)
+    if not id or type(def) ~= 'table' then error('shell.register: 需要 id + def') end
+    if not S.windows[id] then S.order[#S.order + 1] = id end
+    S.windows[id] = def
+    def.alpha = def.alpha or M.ALPHA
+    def.hitIds = def.hitIds or { window = 'win.' .. tostring(id),
+      minimize = 'win.' .. tostring(id) .. '.min' }
+    S.sigMap[id] = nil
+    return S
+  end
+
+  function S.isOpen(id) return S.isOpenMap[id] == true end
+  function S.isMinimized(id) return S.minMap[id] == true end
+  function S.active() return S.activeId end
+  function S.alphaOf(id)
+    local def = S.windows[id]
+    local a = (def and def.alpha) or M.ALPHA
+    local inside = S.winHoverMap[id] == true
+    if not inside then
+      for _, v in pairs(S.hoverMap) do if v then inside = true break end end
+    end
+    return inside and (a.hot or M.ALPHA.hot) or (a.idle or M.ALPHA.idle)
+  end
+
+  function S.open(id)
+    local def = S.windows[id]
+    if not def then return false end
+    local was = S.isOpenMap[id]
+    S.isOpenMap[id], S.minMap[id] = true, false
+    S.activeId = id
+    S.sigMap[id] = nil
+    S.hoverMap, S.pressMap, S.winHoverMap = {}, {}, {}
+    if not was and def.onOpen then pcall(def.onOpen) end
+    if was and def.onRestore then pcall(def.onRestore) end
+    return true
+  end
+  function S.close(id)
+    local def = S.windows[id]
+    if not def or not S.isOpenMap[id] then return false end
+    S.isOpenMap[id], S.minMap[id] = false, false
+    S.sigMap[id] = nil
+    if S.activeId == id then S.activeId = nil end
+    S.hoverMap, S.pressMap, S.winHoverMap = {}, {}, {}
+    if def.onClose then pcall(def.onClose) end
+    return true
+  end
+  function S.minimize(id)
+    local def = S.windows[id]
+    if not def or not S.isOpenMap[id] then return false end
+    S.minMap[id] = true
+    S.sigMap[id] = nil
+    S.hoverMap, S.pressMap, S.winHoverMap = {}, {}, {}
+    if def.onMinimize then pcall(def.onMinimize) end
+    return true
+  end
+  function S.restore(id)
+    local def = S.windows[id]
+    if not def then return false end
+    if not S.isOpenMap[id] then return S.open(id) end
+    S.minMap[id] = false
+    S.activeId = id
+    S.sigMap[id] = nil
+    if def.onRestore then pcall(def.onRestore) end
+    return true
+  end
+  function S.toggle(id)
+    if not S.isOpenMap[id] then return S.open(id) end
+    if S.minMap[id] then return S.restore(id) end
+    return S.minimize(id)
+  end
+
+  -- ===== hover / press 聚合（窗口级）=====
+  function S.setHover(id, hitId, on)
+    local def = S.windows[id]
+    local winId = def and def.hitIds.window or nil
+    if hitId == winId then
+      S.winHoverMap[id] = on and true or false
+    elseif hitId ~= nil then
+      S.hoverMap[hitId] = on and true or false
+    end
+    S.sigMap[id] = nil
+  end
+  function S.setPress(id, hitId, on)
+    S.pressMap[hitId] = on and true or false
+    S.sigMap[id] = nil
+  end
+  function S.hoverId()
+    for k, v in pairs(S.hoverMap) do if v then return k end end
+    return nil
+  end
+  function S.pressId()
+    for k, v in pairs(S.pressMap) do if v then return k end end
+    return nil
+  end
+  function S.setDockHover(id, on)
+    if on then S.dockHover = id elseif S.dockHover == id then S.dockHover = nil end
+    S.lastSig = nil
+  end
+  function S.setDockPress(id, on)
+    if on then S.dockPress = id elseif S.dockPress == id then S.dockPress = nil end
+    S.lastSig = nil
+  end
+
+  -- ===== 窗口节点 =====
+  local function buildWindow(id, def, W, H, k, alpha)
+    local out = {}
+    local sz = def.size or { w = 960, h = 560 }
+    local w, h = sz.w * k, sz.h * k
+    local card = CFG.THEME and CFG.THEME.card or C(255, 255, 255, 255)
+    local gold = CFG.THEME and CFG.THEME.gold or C(255, 232, 200, 138)
+    local goldDeep = CFG.THEME and CFG.THEME.goldDeep or C(255, 185, 138, 60)
+    local bezel = CFG.THEME and CFG.THEME.bezel or C(255, 226, 213, 184)
+    local ink = CFG.THEME and CFG.THEME.textMain or C(255, 62, 74, 99)
+    -- 落影：只画窗口下沿外的一条（在 body 之外，不会透过半透明窗口染色）
+    local drop = shape('win.' .. id .. '.drop', 0, -h / 2 - M.CHROME.dropDy * k, w + 10 * k,
+      M.CHROME.dropH * k, C(M.CHROME.dropAlpha, 40, 45, 55), nil,
+      M.LAYER.body, M.ROLE.chrome, 'win.drop')
+    drop.noDim = true
+    out[#out + 1] = drop
+    -- 窗口主体：暖色底（0.7/0.9 在浅色桌面上可辨）+ 圆角（四角圆与中段重叠，alpha 下会有
+    -- 极轻角斑；§14.13.6 用户允许「极轻接缝」）。若后续要求零接缝，改回单件直角矩形。
+    local bodyColor = M.withAlpha(M.mix(card, goldDeep, 0.32), alpha)
+    local rr = M.CHROME.cornerR * k
+    local bodyW = w - 2 * rr
+    local barH = h - 2 * rr
+    out[#out + 1] = shape('win.' .. id .. '.body', 0, 0, bodyW, h, bodyColor, nil,
+      M.LAYER.body, M.ROLE.body, 'win.body', true)
+    if barH > 0 then
+      out[#out + 1] = shape('win.' .. id .. '.bodyL', -bodyW / 2 - rr / 2, 0, rr, barH,
+        bodyColor, nil, M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out + 1] = shape('win.' .. id .. '.bodyR', bodyW / 2 + rr / 2, 0, rr, barH,
+        bodyColor, nil, M.LAYER.body, M.ROLE.body, 'win.body', true)
+    end
+    if rr > 0 then
+      local cy = h / 2 - rr
+      out[#out + 1] = shape('win.' .. id .. '.cTL', -(w / 2 - rr), cy, 2 * rr, 2 * rr,
+        bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out + 1] = shape('win.' .. id .. '.cTR', (w / 2 - rr), cy, 2 * rr, 2 * rr,
+        bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out + 1] = shape('win.' .. id .. '.cBL', -(w / 2 - rr), -cy, 2 * rr, 2 * rr,
+        bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out + 1] = shape('win.' .. id .. '.cBR', (w / 2 - rr), -cy, 2 * rr, 2 * rr,
+        bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+    end
+    -- 内容（build 的节点；统一前缀 + 透明度；只改颜色，不重建）
+    local nodes = {}
+    if def.build then
+      local ok, res = pcall(def.build, {
+        canvas = { W, H }, k = k, hover = S.hoverId(), press = S.pressId(),
+        onHover = function(hitId, on) S.setHover(id, hitId, on) end,
+        onPress = function(hitId, on) S.setPress(id, hitId, on) end,
+        onActivate = function(hitId) if def.onActivate then pcall(def.onActivate, hitId) end end,
+      })
+      if ok and type(res) == 'table' then nodes = res
+      else print('shell build fail ' .. tostring(id) .. ' :: ' .. tostring(res)) end
+    end
+    for i = 1, #nodes do
+      local n = nodes[i]
+      n.key = 'win.' .. id .. '.' .. tostring(n.key or n.name or ('n' .. i))
+      n.name = n.key
+      if not n.noDim then
+        if n.color ~= nil then n.color = M.withAlpha(n.color, alpha) end
+        if n.fcolor ~= nil then n.fcolor = M.withAlpha(n.fcolor, alpha) end
+      end
+      out[#out + 1] = n
+    end
+    -- chrome（恒实心 0.95）
+    local ca = M.ALPHA.chrome
+    local rim = M.CHROME.rim * k
+    local halfW, halfH = w / 2, h / 2
+    local function chrome(key, x, y, cw, ch, color, shp, role)
+      local n = shape('win.' .. id .. '.' .. key, x, y, cw, ch, M.withAlpha(color, ca), shp,
+        M.LAYER.chrome, role or M.ROLE.chrome, 'win.' .. key)
+      n.chrome = true
+      out[#out + 1] = n
+    end
+    chrome('rimT', 0, halfH + rim / 2, w + rim, rim, bezel)
+    chrome('rimB', 0, -halfH - rim / 2, w + rim, rim, bezel)
+    chrome('rimL', -halfW - rim / 2, 0, rim, h, bezel)
+    chrome('rimR', halfW + rim / 2, 0, rim, h, bezel)
+    chrome('topBar', 0, halfH - M.CHROME.topGap * k, M.CHROME.topBarW * k,
+      M.CHROME.topBarH * k, gold)
+    local minX = halfW - M.CHROME.minInsetX * k
+    local minY = halfH - M.CHROME.minInsetY * k
+    local minW, minH = M.CHROME.minW * k, M.CHROME.minH * k
+    chrome('minB', minX, minY, minW, minH, bezel)
+    local minT = label('win.' .. id .. '.minT', minX, minY, minW, '—',
+      math.max(12, math.floor(M.CHROME.minFont * k + 0.5)), M.withAlpha(ink, ca),
+      M.LAYER.chrome, M.ROLE.min, 'win.min')
+    minT.chrome = true
+    out[#out + 1] = minT
+    -- 热区：整窗热区先（位于内容热区之下，只负责空白区）；最小化键最后
+    local function hitNode(key, hitId, x, y, hw, hh)
+      return { key = 'win.' .. id .. '.' .. key, name = 'win.' .. id .. '.' .. key,
+        role = M.ROLE.hit, layer = M.LAYER.hit, tpl = 'hit', pos = { x, y }, size = { hw, hh },
+        hitId = hitId, container = true, layout = 'win.' .. key,
+        cursor = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' },
+        on = {
+          CursorEnter = function() S.setHover(id, hitId, true) end,
+          CursorExit = function() S.setHover(id, hitId, false) end,
+          CursorDown = function() S.setPress(id, hitId, true) end,
+          CursorUp = function() S.setPress(id, hitId, false) end,
+          CursorClick = function()
+            if hitId == def.hitIds.minimize then S.minimize(id) end
+          end,
+        } }
+    end
+    table.insert(out, 3, hitNode('hit', def.hitIds.window, 0, 0, w, h))
+    out[#out + 1] = hitNode('minHit', def.hitIds.minimize, minX, minY, minW, minH)
+    return out
+  end
+
+  -- ===== dock =====
+  local function buildDock()
+    local view = spec.dock
+    if not (view and view.screen) or not dockVisible() then return {} end
+    local W, H, dev = canvasInfo()
+    local items = { { id = 'home', label = cfgGet('dock.home') } }
+    for _, id in ipairs(S.order) do
+      local d = S.windows[id]
+      if d and d.dock ~= false then
+        local badge = nil
+        if d.badge then
+          local ok, v = pcall(d.badge)
+          if ok and v ~= nil and tostring(v) ~= '' and tostring(v) ~= '0' then
+            badge = tostring(v)
+          end
+        end
+        items[#items + 1] = { id = id, label = d.title or cfgGet('dock.' .. tostring(id)) or id,
+          badge = badge, minimized = S.isMinimized(id) }
+      end
+    end
+    items[#items + 1] = { id = 'roster', label = cfgGet('dock.roster') }
+    items[#items + 1] = { id = 'help', label = cfgGet('dock.help') }
+    local active = S.activeId
+    if not active and spec.dockActive then
+      local ok, v = pcall(spec.dockActive)
+      if ok then active = v end
+    end
+    local nodes = view.screen({
+      canvas = { W, H }, device = dev, items = items, active = active,
+      hover = S.dockHover, press = S.dockPress,
+      onHover = function(id, on) S.setDockHover(id, on) end,
+      onPress = function(id, on) S.setDockPress(id, on) end,
+      onActivate = function(id)
+        local raw = tostring(id):match('^dock%.(.+)$') or id
+        if S.windows[raw] then
+          S.toggle(raw)
+        elseif spec.dockAction then
+          pcall(spec.dockAction, id)   -- main 的 dockAct 认 dock.home / dock.roster / dock.help
+        end
+      end,
+    })
+    return nodes or {}
+  end
+
+  -- ===== 置顶 =====
+  local function promote(keys)
+    if not (P and P.call and R.get) then return end
+    for i = 1, #keys do
+      local ctl = R.get(keys[i])
+      if ctl then pcall(P.call, ctl, 'SetAsLastSibling') end
+    end
+    S.zLog = S.zLog + 1
+  end
+
+  -- ===== 每帧 =====
+  function S.tick(dt)
+    local id = S.activeId
+    if id then
+      local def = S.windows[id]
+      if def and S.isMinimized(id) and def.restoreWhen then
+        local ok, v = pcall(def.restoreWhen)
+        if ok and v then S.restore(id) end
+      end
+    end
+    local W, H, dev = canvasInfo()
+    local _, _, _, k = canvasInfo()
+    local nodes = {}
+    local sigParts = { tostring(W), tostring(H), tostring(dev), tostring(id),
+      tostring(id and S.isMinimized(id) or false), tostring(dockVisible()) }
+    local winKeys, dockKeys = {}, {}
+    if id and not S.isMinimized(id) then
+      local def = S.windows[id]
+      local alpha = S.alphaOf(id)
+      sigParts[#sigParts + 1] = string.format('%.2f', alpha)
+      if def.sig then
+        local ok, v = pcall(def.sig)
+        sigParts[#sigParts + 1] = ok and tostring(v) or 'sigErr'
+      end
+      nodes = buildWindow(id, def, W, H, k, alpha)
+      for i = 1, #nodes do winKeys[#winKeys + 1] = nodes[i].key end
+    end
+    local dockNodes = buildDock()
+    for i = 1, #dockNodes do
+      nodes[#nodes + 1] = dockNodes[i]
+      dockKeys[#dockKeys + 1] = dockNodes[i].key
+    end
+    sigParts[#sigParts + 1] = tostring(S.dockHover) .. '|' .. tostring(S.dockPress)
+    local sig = table.concat(sigParts, '|')
+    if sig ~= S.lastSig then
+      S.lastSig = sig
+      local ok, err = pcall(R.apply, nodes)
+      if not ok then print('shell apply fail :: ' .. tostring(err)) end
+      if spec.onApply then pcall(spec.onApply, nodes) end
+      promote(winKeys)
+      promote(dockKeys)
+    end
+  end
+
+  S.orderOf = function() return S.order end
+  S.get = function(key) return R.get and R.get(key) or nil end
+  S.applyNow = function() S.lastSig = nil S.tick(0) end
+  return S
+end
+
+return M

@@ -295,8 +295,8 @@ local TITLEV = { M = nil, KIT_M = nil, KIT = nil, S = nil, R = nil, live = false
 -- 数据 = 服务端 1Hz 写进玩家实体的 3 个 int（位布局唯一真源 core_seatwire）；读写走 FN.lobby* 注入。
 FN.LOBBY = { live = false, M = nil, SW = nil, SCR = nil, VIEW = nil, R = nil, S = nil,
   nowT = 0, poll = 0, sig = nil, opens = 0,
-  -- v11 桌面壳：底部 dock（纯描述 + 独立 render 实例）+ 增量签名
-  DOCKV = nil, DOCK = nil, DOCKR = nil, dockSig = nil, dockOn = false }
+  -- v11 桌面 API：shell（窗口 chrome/透明度/最小化/置顶/dock 的唯一实现）+ dock 纯描述
+  SHELLV = nil, SH = nil, DOCKV = nil, DOCK = nil }
 -- v11 桌面壳（§14.13.1）：boot 窗 + 房间态门闩。全部挂表（main chunk 贴 200 local 硬限）。
 -- bootDur = 1.2s（规则给的是 1.0–1.5s，取中）；服务端大厅图 BOOT_SEC=3 ⇒ 3 秒前读到的
 -- stage 仍是 0/空，按规则「stage=0 或读不到 = 单机」处理；残窗与取舍见本轮报告。
@@ -562,7 +562,8 @@ TITLEV.KIT_M = loadModule('view_kit')     -- 标题屏共用的控件工厂（�
 FN.LOBBY.M = loadModule('view_lobby')      -- 大厅四屏纯描述（VOTE/SEAT/READY/COUNT）
 FN.LOBBY.SW = loadModule('core_seatwire')  -- 位布局/阶段机/版本栅栏唯一真源
 FN.LOBBY.SCR = loadModule('scr_lobby')     -- 客户端控制器（纯逻辑，无引擎）
-FN.LOBBY.DOCKV = loadModule('view_dock')   -- v11 桌面壳底部 dock（常驻：主页/大厅/角色/说明）
+FN.LOBBY.DOCKV = loadModule('view_dock')   -- v11 桌面壳底部 dock（纯描述；shell 负责状态与动作）
+FN.LOBBY.SHELLV = loadModule('shell')      -- v11 桌面 API：窗口 chrome/alpha/最小化/置顶/dock
 -- v1.1 联机对局（T14）：线协议 core_mp + 对局控制器 scr_mp + 准备闸视图 view_mpplay
 FN.MP = { M = loadModule('core_mp'), S = nil, V = loadModule('view_mpplay'),
   -- v2.1：回大厅双方确认面板（view_mpvote）；面板状态由服务端 seatHi.bit30 单一驱动。
@@ -2484,8 +2485,11 @@ end
 -- 对策不是到处补 teardown，而是**让展台的存在由状态推导**：每帧比对一次，
 --   该在就建、不该在就拆。所有入口（键盘/鼠标/手机/倒计时）自动一致。
 FN.stageWanted = function()
+  -- v11 boot 窗（§14.13.1）：进关 1.0–1.5s 只显示「正在进入房间…」，不建标题展台
+  if FN.SHELL and not FN.SHELL.bootDone then return false end
   if guideStage ~= 0 then return false end          -- 非标题页：展台从不该在
-  if FN.LOBBY and FN.LOBBY.live then return false end -- v6.68 多人大厅：大厅开着时不建标题展台
+  -- v11（§14.13.2）：房间态**标题展台必须留着**——它就是大厅窗口下面的「桌面」
+  -- （旧 v6.68 规则「大厅开着拆展台」已废：拆完只剩棋盘+HUD，用户看图「这不是主页，像游玩页」）。
   if helpOpen then return false end                 -- 说明层
   if CHGV and CHGV.open then return false end       -- v6.65 满充能引导
   if ROSTER and ROSTER.on then return false end     -- 角色页
@@ -4725,6 +4729,11 @@ end
 FN.settleBtnShouldShow = function()
   -- v1.3：多人局（大厅/准备闸/对局）不出现单机「结算·可结算」按钮 —— 房间级结算不能由一个人点。
   if FN.MP and FN.MP.S and FN.MP.S.active() then return false end
+  -- v11（P11/P18）：房间态（stage 1..4）连**单机 HUD/结算键**都不许漏到桌面上——
+  -- 桌面只应有标题展台 + 大厅窗口 + dock。旧规则只挡 stage>=5，所以投票屏右上还挂着
+  -- 「结算·剩 m:ss」，用户看图当成「这是游玩页」。
+  if FN.SHELL and FN.SHELL.room then return false end
+  if FN.LOBBY and FN.LOBBY.live then return false end
   -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
   if not FN.settleAllowed() then return false end
   if SETTLEV and SETTLEV.live then return false end
@@ -6291,7 +6300,7 @@ function OnStart()
     local LB = FN.LOBBY
     if LB.M and LB.SW and LB.SCR and RENDER_M and PT and CFG then
       LB.VIEW = LB.M.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT, copy = CFG.COPY })
-      LB.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
+      -- v11 桌面 API：窗口 chrome/透明度/最小化/置顶/dock 全在 shell.lua（§14.13.6）
       LB.S = LB.SCR.new({
         seatwire = LB.SW, view = LB.VIEW,
         read = function() return FN.lobbyReadVars() end,
@@ -6319,14 +6328,82 @@ function OnStart()
         end,
         log = function(m) print(m) end,
       })
-      -- v11 桌面壳：底部 dock（常驻主页/大厅/角色/说明）。独立 render 实例 ⇒ 永远压在
-      -- 大厅窗口之上（窗口最小化后只剩 dock 能点回来）。
-      if LB.DOCKV then
+      if LB.DOCKV and LB.SHELLV then
         LB.DOCK = LB.DOCKV.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT })
-        LB.DOCKR = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
-        print('v11 dock assembled (view_dock)')
+        LB.SH = LB.SHELLV.new({
+          platform = PT, config = CFG, layers = VIEW_LAYERS_M, dock = LB.DOCK,
+          render = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end }),
+          canvas = function()
+            return CANVAS_W or 1600, CANVAS_H or 900, IS_MOBILE and 'mobile' or 'pc'
+          end,
+          dockVisible = function()
+            local mp = FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active()
+            if FN.SHELL and not FN.SHELL.bootDone then return false end   -- boot 窗只留一行字
+            return ((guideStage == 0) or (FN.LOBBY and FN.LOBBY.live)) and not mp
+          end,
+          dockActive = function()
+            if helpOpen then return 'help' end
+            if ROSTER and ROSTER.on then return 'roster' end
+            return 'home'
+          end,
+          dockAction = function(id) FN.dockAct(id) end,
+          -- 命中登记（UI4 审计/手柄焦点表；触摸走控件自身的 cursor 事件）
+          onApply = function(nodes)
+            if not (UI4 and UI4.regScreen and UI4.regAdd and LB.SH) then return end
+            local made = 0
+            UI4.regScreen('lobby')
+            for i = 1, #nodes do
+              local n = nodes[i]
+              if n.tpl == 'hit' and n.hitId then
+                local ctl = LB.SH.get(n.key)
+                if ctl then
+                  UI4.regAdd('lobby.' .. tostring(n.hitId), ctl, n.size[1], n.size[2])
+                  made = made + 1
+                end
+              end
+            end
+            if LB.hitLogged ~= made then
+              LB.hitLogged = made
+              print('lobby hotzones n=' .. made)
+            end
+          end,
+        })
+        LB.SH.register('lobby', {
+          title = (CFG.COPY and CFG.COPY.dock and CFG.COPY.dock.lobby) or '大厅',
+          size = { w = 960, h = 560 },
+          hitIds = { window = 'win', minimize = 'win.min' },
+          alpha = { hot = 0.9, idle = 0.7 },
+          build = function(ctx)
+            LB.S.setCanvas(ctx.canvas[1], ctx.canvas[2])
+            LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')
+            return LB.S.nodes(ctx)
+          end,
+          sig = function() return LB.S.sigKey() end,
+          badge = function()
+            return (FN.SHELL and FN.SHELL.room) and FN.SHELL.players or nil
+          end,
+          restoreWhen = function()
+            local st = (LB.S and LB.S.stage()) or 0
+            return st >= 4
+          end,
+          onOpen = function()
+            LB.live = true
+            LB.S.live = true
+            print('lobby open stage=' .. tostring(LB.S.stage()) .. ' players=' .. tostring(
+              (LB.S.model() or {}).players or '?'))
+          end,
+          onClose = function()
+            LB.live = false
+            LB.S.live = false
+            print('lobby close (shell)')
+          end,
+          onMinimize = function() print('lobby minimize') end,
+          onRestore = function() print('lobby restore') end,
+          onActivate = function(id) return LB.S.activate(id) end,
+        })
+        print('v11 shell assembled (shell + view_dock)')
       else
-        print('v11 dock MISSING（view_dock）')
+        print('v11 shell MISSING（shell/view_dock）')
       end
       print('v6.68 lobby assembled (view_lobby + scr_lobby)')
     else
@@ -6890,57 +6967,9 @@ function OnStart()
     print('lobby send FAILED kind=' .. tostring(kind) .. ' :: ' .. tostring(err))
     return false
   end
-  FN.lobbyApply = function()
-    local LB = FN.LOBBY
-    if not (LB and LB.R and LB.S and LB.VIEW) then return end
-    LB.S.setCanvas(CANVAS_W or 1600, CANVAS_H or 900)
-    LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')
-    local m = LB.S.model()
-    if not m then return end
-    local sig = table.concat({
-      tostring(m.stage), tostring(m.version), string.format('%.1f', tonumber(m.left) or 0),
-      tostring(LB.S.selection()), tostring(LB.S.myVote()), tostring(m.players or 0),
-      tostring(m.me and m.me.pair or -1), tostring(m.me and m.me.role or -1),
-      tostring(m.me and m.me.spectator or 0),
-      tostring(LB.S.hoverId and LB.S.hoverId() or nil),   -- T10c 三态：不进签名就不会重放
-      tostring(LB.S.pressId and LB.S.pressId() or nil),
-      -- v11 桌面壳：两档透明度 + 最小化也进签名（只变颜色 → render 字段级 diff，不重建控件）
-      tostring(LB.S.minimized and LB.S.minimized() or false),
-      string.format('%.2f', (LB.S.alpha and LB.S.alpha()) or 1),
-    }, '|')
-    if sig == LB.sig then return end
-    LB.sig = sig
-    local nodes = LB.S.nodes()
-    -- v11：**不再铺整屏不透明底**（§14.13.2 大厅 = 浮在主页上的窗口）。标题屏保留在下面当桌面，
-    -- 窗口按指针位置 0.9/0.7；最小化时 nodes 为空 ⇒ render 销毁整窗（dock 负责还原）。
-    -- ⚠ render 的接口是 R.apply(list)（点号，单参），不要写成 pcall(R.apply, R, nodes)——
-    -- 那会把 R 自己当 list，创建 0 个控件且不报错（2026-12-07 T10 实测踩过）。
-    local ok, err = pcall(LB.R.apply, nodes)
-    if not ok then print('lobby apply fail :: ' .. tostring(err)) end
-    -- 命中登记（照 SETTLE 的既有手法）：UI4.regAdd 服务手柄焦点表与 audit-controls；
-    -- 触摸/鼠标走控件自身的 cursor 事件（render.create 已按节点的 cursor 表用 P.onCursor 绑好）。
-    if UI4 and UI4.regScreen and UI4.regAdd then
-      local made = 0
-      UI4.regScreen('lobby')
-      for i = 1, #nodes do
-        local n = nodes[i]
-        if n.tpl == 'hit' and n.hitId then
-          local ctl = LB.R.get(n.key)
-          if ctl then
-            UI4.regAdd('lobby.' .. tostring(n.hitId), ctl, n.size[1], n.size[2])
-            made = made + 1
-          end
-        end
-      end
-      if not LB.hitLogged or LB.hitLogged ~= made then
-        LB.hitLogged = made
-        print('lobby hotzones n=' .. made)
-      end
-    end
-  end
   FN.lobbyOpen = function()
     local LB = FN.LOBBY
-    if not (LB and LB.S and LB.R) then return false end
+    if not (LB and LB.S and LB.SH) then return false end
     if LB.live then return true end
     -- v11（§14.13.1「中途来人」）：本地单机局/引导正在跑 + 房间出现 ⇒ **收局回标题**再进房间态；
     -- 标题页保留下来当桌面背景（AI 自演继续跑 = 「看到主页的方块自己动」）。
@@ -6950,34 +6979,19 @@ function OnStart()
     end
     -- 大厅开启时**不关标题屏**（旧行为 TITLEV.close 已删）：没建过就先建出来当桌面。
     if not TITLEV.live and buildMenuCards then pcall(buildMenuCards) end
-    LB.S.setMinimized(false)
-    LB.R.clear()
-    LB.S.live = true
     LB.nowT = 0
     LB.poll = 0
-    LB.sig = nil
-    LB.live = true
     LB.opens = (LB.opens or 0) + 1
-    local m = LB.S.model()
-    print('lobby open stage=' .. tostring(LB.S.stage())
-      .. ' players=' .. tostring(m and m.players or '?')
-      .. ' seat=' .. tostring(FN.lobbySelf() or 0))
-    FN.lobbyApply()
-    return true
+    -- 窗口/最小化/dock 全部由 shell 负责；onOpen 里同步 LB.live / S.live 并打日志。
+    return LB.SH.open('lobby')
   end
   FN.lobbyClose = function(why)
     local LB = FN.LOBBY
-    if not (LB and LB.R) then return end
+    if not (LB and LB.SH) then return end
     if not LB.live then return end
-    LB.R.clear()
-    if LB.S then
-      LB.S.live = false
-      LB.S.setMinimized(false)          -- 关厅后清最小化（下一间房从展开态开始）
-    end
-    LB.live = false
-    LB.sig = nil
+    LB.SH.close('lobby')
     LB.hitLogged = nil
-    if UI4 and UI4.regScreen then pcall(UI4.regScreen, 'lobby') end   -- 撤掉命中登记，防审计读到已销毁的控件
+    if UI4 and UI4.regScreen then pcall(UI4.regScreen, 'lobby') end
     print('lobby close ' .. tostring(why or ''))
   end
   FN.lobbyExit = function()
@@ -7012,13 +7026,7 @@ function OnStart()
     end
     local m = LB.S.model()
     local st = (m and m.stage) or 0
-    -- v11：COUNT(4) 起自动还原最小化的窗口（避免错过开局）。scr_lobby.tick 已经做过一次；
-    -- 这里兜一层：即使本拍没拿到新快照（栅栏丢弃），只要模型停在 4/5 也不会漏还原。
-    if st >= 4 and LB.S.minimized and LB.S.minimized() then
-      LB.S.setMinimized(false)
-      LB.sig = nil
-      print('lobby restore auto stage=' .. tostring(st))
-    end
+    -- v11：COUNT(4) 起自动还原由 shell.register 的 restoreWhen 负责（§14.13.6：窗口策略在 shell）。
     -- v1.1 联机对局：stage>=5 交给 scr_mp（准备闸 5 / 开打 6 / 结算 7），大厅屏让位
     if FN.MP and FN.MP.S then
       if st >= 5 then
@@ -7071,7 +7079,6 @@ function OnStart()
       if TITLEV.open and not TITLEV.live then pcall(TITLEV.open) end
       return
     end
-    FN.lobbyApply()
   end
   -- ===== v11 桌面壳（§14.13）：boot 窗 / 房间态门闩 / dock / 最小化 =====
   -- 房间态判定唯一入口：服务端大厅阶段 1..4 = 房间（stage=0 或读不到 = 单机）。
@@ -7093,20 +7100,16 @@ function OnStart()
   end
   FN.lobbyMinimize = function(why)
     local LB = FN.LOBBY
-    if not (LB and LB.S and LB.live) then return false end
-    LB.S.setMinimized(true)
-    LB.sig = nil
+    if not (LB and LB.SH and LB.live) then return false end
     print('lobby minimize ' .. tostring(why or ''))
-    return true
+    return LB.SH.minimize('lobby')
   end
   FN.lobbyRestore = function(why)
     local LB = FN.LOBBY
-    if not (LB and LB.S) then return false end
+    if not (LB and LB.SH) then return false end
     if not LB.live then return FN.lobbyOpen() end
-    LB.S.setMinimized(false)
-    LB.sig = nil
     print('lobby restore ' .. tostring(why or ''))
-    return true
+    return LB.SH.restore('lobby')
   end
   -- dock 动作（view_dock 的四个 hitId 的唯一消费者）
   FN.dockAct = function(id)
@@ -7114,7 +7117,7 @@ function OnStart()
     if not (LB and LB.S) then return false end
     if id == 'dock.lobby' then
       if LB.live then
-        if LB.S.minimized() then return FN.lobbyRestore('dock') end
+        if LB.SH and LB.SH.isMinimized('lobby') then return FN.lobbyRestore('dock') end
         return FN.lobbyMinimize('dock')
       end
       if FN.SHELL and FN.SHELL.room then return FN.lobbyOpen() end
@@ -7137,57 +7140,8 @@ function OnStart()
     end
     return false
   end
-  -- dock 每帧：只在桌面壳（主页/大厅/角色/说明）常驻；对局中收起（棋盘与手机拇指簇要净空）。
-  -- 签名增量 apply：值没变就不写控件（与大厅同一套纪律）。
-  FN.dockRender = function()
-    local LB = FN.LOBBY
-    if not (LB and LB.DOCK and LB.DOCKR and LB.S) then return end
-    local mpOn = FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active()
-    local show = ((guideStage == 0) or LB.live) and not mpOn
-    if not show then
-      if LB.dockOn then
-        LB.dockOn = false
-        LB.dockSig = nil
-        LB.DOCKR.clear()
-        print('dock hidden (game)')
-      end
-      return
-    end
-    LB.dockOn = true
-    -- 标题页重建（buildMenuCards → MS_EPOCH++）会把整屏控件**重新创建一遍**，创建序在 dock 之后
-    -- ⇒ 标题的卡片/装饰会压住 dock（含底注胶囊）。检测到新 epoch 就把 dock 清掉重建，让它回到最上。
-    local ep = MS_EPOCH or 0
-    if LB.dockEpoch ~= ep then
-      LB.dockEpoch = ep
-      LB.DOCKR.clear()
-      LB.dockSig = nil
-    end
-    local S = LB.S
-    local active = 'home'
-    if helpOpen then active = 'help'
-    elseif ROSTER and ROSTER.on then active = 'roster'
-    elseif LB.live then active = 'lobby' end
-    local SH = FN.SHELL
-    local badge = (SH and SH.room and tostring(SH.players)) or nil
-    local sig = table.concat({ tostring(active), tostring(badge), tostring(S.minimized()),
-      tostring(S.dockHoverId and S.dockHoverId() or nil),
-      tostring(S.dockPressId and S.dockPressId() or nil),
-      tostring(CANVAS_W), tostring(CANVAS_H), IS_MOBILE and 'm' or 'p' }, '|')
-    if sig == LB.dockSig then return end
-    LB.dockSig = sig
-    local nodes = LB.DOCK.screen({
-      canvas = { CANVAS_W or 1600, CANVAS_H or 900 },
-      device = IS_MOBILE and 'mobile' or 'pc',
-      active = active, badge = badge, minimized = S.minimized(),
-      hover = S.dockHoverId(), press = S.dockPressId(),
-      onHover = function(id, on) S.setDockHover(id, on) end,
-      onPress = function(id, on) S.setDockPress(id, on) end,
-      onActivate = function(id) FN.dockAct(id) end,
-    })
-    local ok, err = pcall(LB.DOCKR.apply, nodes)
-    if not ok then print('dock apply fail :: ' .. tostring(err)) end
-  end
-  -- 每帧桌面壳：boot 窗到点 → 建标题菜单；房间态；dock 重绘。放在 lobbyTick **之前**。
+  -- 每帧桌面壳：boot 窗 / 房间态 / 底注收口。窗口 + dock 的绘制在 OnUpdate 的 shell.tick
+  -- （必须在大厅 open/close 之后：窗口/最小化/还原同一帧可见）。
   FN.shellTick = function(d)
     local SH = FN.SHELL
     if not SH then return end
@@ -7203,15 +7157,15 @@ function OnStart()
       end
     end
     FN.roomState()
-    FN.dockRender()
     -- §14.13.2：原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」收进 dock 上方
     -- ⇒ 主页/大厅的 service botBanner 不再写同一句（否则与 dock 上方那行重复、还压 dock 条）。
     -- 只清一次：demoLoopReset / exitToMenu 每次重建标题页时会重新写回，由它们复位标记。
-    if FN.LOBBY.dockOn and guideStage == 0 and not SH.homeCleared then
+    local dockOn = FN.LOBBY.SH and FN.LOBBY.SH.isOpen('lobby')
+    if dockOn and guideStage == 0 and not SH.homeCleared then
       SH.homeCleared = true
       setText(botBanner, '')
     end
-    if not FN.LOBBY.dockOn then SH.homeCleared = false end
+    if not dockOn then SH.homeCleared = false end
   end
   -- v6.4 档案页 v2 注入面回填（ROSTER_ENV 在 chunk 期就建好了，但 PT/RENDER_M 到这里才存在）
   -- 缺任一字段 ⇒ roster.lua 自动回落旧实现并打 `roster v2 skip :: …`（游戏不会坏，只是没换新版式）。
@@ -7864,7 +7818,7 @@ function OnStart()
       -- v11 房间态（§14.13.1）：窗口**收进 dock**（桌面态）时，数字键 1–4 与任意键都是「单机入口」，
       -- 一律只弹「为了大家的体验，单人游玩请单独重开」；窗口展开时按键归大厅
       -- （1/2=投票、3=催开、方向键/确认=选座位——既有 T10c 语义不变）。
-      if FN.LOBBY.S.minimized and FN.LOBBY.S.minimized()
+      if FN.LOBBY.SH and FN.LOBBY.SH.isMinimized('lobby')
         and (action:match('^mode%d$') or action == 'anyKey') then
         if FN.roomBlock then FN.roomBlock('key ' .. tostring(action)) end
         return true
@@ -8172,6 +8126,9 @@ function OnUpdate(dt)
   -- v11 桌面壳：boot 窗 / 房间态 / dock（必须在大厅读帧之前：房间态由同一份帧派生）
   if FN.shellTick then pcall(FN.shellTick, d) end
   if FN.lobbyTick then pcall(FN.lobbyTick, d) end
+  -- v11 桌面壳 dock：在 lobbyTick 之后画（窗口刚重建时 dock 最后重建 ⇒ 永远压在窗口之上）
+  -- v11 桌面 API：窗口 + dock 的绘制/置顶/hover 聚合全在 shell.tick（必须在大厅 open/close 之后）
+  if FN.LOBBY and FN.LOBBY.SH then pcall(FN.LOBBY.SH.tick, d) end
   -- v2.1 回大厅确认面板 tick（读 leavePending 位 → 显示/收起；必须在 lobbyTick 之后：
   -- lobbyTick 在 stage>=5 会早退，面板 tick 不能跟着被跳过）
   if FN.mpVoteTick then pcall(FN.mpVoteTick) end

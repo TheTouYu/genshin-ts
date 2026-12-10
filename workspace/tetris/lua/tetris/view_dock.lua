@@ -153,6 +153,8 @@ M.new = function(spec)
   --          onHover, onPress, onActivate, hint }
   S.screen = function(o)
     o = o or {}
+    -- dock id 规则：固定四项沿用 dock.<id>（与既有 UI4/测试一致）；注册窗口 id 直接 dock.<id>
+    local function DOCK_ID(id) return (id:match('^[%w_]+$') and ('dock.' .. id)) or id end
     local out = {}
     local cv = o.canvas or {}
     local W = tonumber(cv.W or cv.w or cv[1]) or 1600
@@ -165,15 +167,22 @@ M.new = function(spec)
     local itemW = math.floor(IT.W * k + 0.5)
     local gap = math.floor(B.GAP * k + 0.5)
     local pad = math.floor(B.PAD * k + 0.5)
-    local barW = itemW * #M.ITEMS + gap * (#M.ITEMS - 1) + pad * 2
+    -- items 由 shell 注入（桌面 API：条目来自注册表 + badge）；缺省 = 固定四项（纯描述测试走这条）
+    local items = o.items
+    if type(items) ~= 'table' or #items == 0 then
+      items = {
+        { id = 'home', label = S.copy(M.COPY_KEY.home) },
+        { id = 'lobby', label = S.copy(M.COPY_KEY.lobby), badge = o.badge,
+          minimized = o.minimized },
+        { id = 'roster', label = S.copy(M.COPY_KEY.roster) },
+        { id = 'help', label = S.copy(M.COPY_KEY.help) },
+      }
+    end
+    local barW = itemW * #items + gap * (#items - 1) + pad * 2
     local barY = math.floor(-H / 2 + barH / 2 + B.BOTTOM * k + 0.5)
     local itemY = barY
     local startX = -barW / 2 + pad + itemW / 2
     local step = itemW + gap
-    local labels = {
-      home = S.copy(M.COPY_KEY.home), lobby = S.copy(M.COPY_KEY.lobby),
-      roster = S.copy(M.COPY_KEY.roster), help = S.copy(M.COPY_KEY.help),
-    }
     local fLabel = S.fontOf(M.FONT.label, k)
     local fHint = S.fontOf(M.FONT.hint, k)
     local fBadge = S.fontOf(M.FONT.badge, k)
@@ -193,35 +202,37 @@ M.new = function(spec)
       COL.edge, nil, M.LAYER.bar, M.ROLE.bar, 'dockBar', true)
 
     local hits = {}
-    for i = 1, #M.ITEMS do
-      local id = M.ITEMS[i]
+    for i = 1, #items do
+      local it = items[i]
+      local id = it.id or ('item' .. i)
       local x = startX + (i - 1) * step
       local on = (active == id)
       local bg = on and M.mix(COL.item, COL.accent, 0.55) or COL.item
-      if o.press == M.ID[id] then
+      if o.press == DOCK_ID(id) then
         bg = M.mix(bg, COL.ink, 0.10)
-      elseif o.hover == M.ID[id] then
+      elseif o.hover == DOCK_ID(id) then
         bg = M.mix(bg, COL.accent, 0.28)
       end
       local lay = 'dock.' .. id
-      -- 单项底：矩形（实心件不拼圆角：与大厅窗口同一纪律，避免将来 alpha 化时出接缝）
       out[#out + 1] = shape('dockItem' .. i .. 'B', x, itemY, itemW - 6 * k, itemH, bg,
         nil, M.LAYER.bar, M.ROLE.item, lay, true)
       out[#out + 1] = label('dockLabel' .. i, x, itemY, itemW - 20 * k,
-        labels[id] or '', fLabel, on and COL.bar or COL.ink, M.LAYER.text, M.ROLE.label, lay)
-      if id == 'lobby' and o.badge ~= nil and tostring(o.badge) ~= '' then
+        it.label or S.copy(M.COPY_KEY[id] or '') or '', fLabel, on and COL.bar or COL.ink,
+        M.LAYER.text, M.ROLE.label, lay)
+      if it.badge ~= nil and tostring(it.badge) ~= '' then
         local bx = x + itemW / 2 - 8 * k
         local by = itemY + itemH / 2 + 2 * k
         local d = math.floor(M.BADGE.D * k + 0.5)
-        out[#out + 1] = shape('dockBadge', bx, by, d, d, COL.goldDeep, 'circle',
+        out[#out + 1] = shape('dockBadge' .. i, bx, by, d, d, COL.goldDeep, 'circle',
           M.LAYER.bar, M.ROLE.badge, lay)
-        out[#out + 1] = label('dockBadgeT', bx, by, d + 8 * k, tostring(o.badge), fBadge,
+        out[#out + 1] = label('dockBadgeT' .. i, bx, by, d + 8 * k, tostring(it.badge), fBadge,
           COL.bar, M.LAYER.text, M.ROLE.badge, lay)
       end
-      if id == 'lobby' and o.minimized then
+      if it.minimized then
         local d = math.floor(M.DOT.D * k + 0.5)
-        out[#out + 1] = shape('dockRestore', x - itemW / 2 + 12 * k, itemY + itemH / 2 - 10 * k,
-          d, d, COL.accent, 'circle', M.LAYER.bar, M.ROLE.dot, lay)
+        out[#out + 1] = shape('dockRestore' .. i, x - itemW / 2 + 12 * k,
+          itemY + itemH / 2 - 10 * k, d, d, COL.accent, 'circle',
+          M.LAYER.bar, M.ROLE.dot, lay)
       end
       hits[#hits + 1] = { id = id, key = 'dockHit' .. i, x = x, y = itemY,
         w = itemW, h = itemH }
@@ -247,20 +258,20 @@ M.new = function(spec)
       local h = hits[i]
       local on, cursor = {}, {}
       if o.onHover then
-        on.CursorEnter = function() o.onHover(M.ID[h.id], true) end
-        on.CursorExit = function() o.onHover(M.ID[h.id], false) end
+        on.CursorEnter = function() o.onHover(DOCK_ID(h.id), true) end
+        on.CursorExit = function() o.onHover(DOCK_ID(h.id), false) end
       end
       if o.onPress then
-        on.CursorDown = function() o.onPress(M.ID[h.id], true) end
-        on.CursorUp = function() o.onPress(M.ID[h.id], false) end
+        on.CursorDown = function() o.onPress(DOCK_ID(h.id), true) end
+        on.CursorUp = function() o.onPress(DOCK_ID(h.id), false) end
       end
       if o.onActivate then
-        on.CursorClick = function() o.onActivate(M.ID[h.id]) end
+        on.CursorClick = function() o.onActivate(DOCK_ID(h.id)) end
       end
       for kk = 1, #CUR do if on[CUR[kk]] then cursor[#cursor + 1] = CUR[kk] end end
       out[#out + 1] = {
         key = h.key, name = h.key, role = M.ROLE.hit, layer = M.LAYER.hit, tpl = 'hit',
-        pos = { h.x, h.y }, size = { h.w, h.h }, hitId = M.ID[h.id], container = true,
+        pos = { h.x, h.y }, size = { h.w, h.h }, hitId = DOCK_ID(h.id), container = true,
         layout = 'dock.' .. h.id, cursor = cursor, on = on,
       }
     end

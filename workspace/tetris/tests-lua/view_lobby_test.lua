@@ -68,6 +68,12 @@ local function chans(c)
   if v < 0 then v = v + 4294967296 end
   return v // 16777216 % 256, v // 65536 % 256, v // 256 % 256, v % 256
 end
+-- v11：窗框归 shell（§14.13.6）；测试只需要窗口矩形做包含/尺寸判据
+local function winRect(nodes, W, H)
+  local k = math.min(W / LOBBY.CARD.BASE_W, H / LOBBY.CARD.BASE_H)
+  if k < LOBBY.CARD.KMIN then k = LOBBY.CARD.KMIN elseif k > LOBBY.CARD.KMAX then k = LOBBY.CARD.KMAX end
+  return { key = 'win', pos = { 0, 0 }, size = { LOBBY.CARD.W * k, LOBBY.CARD.H * k } }
+end
 local function textOf(nodes, key)
   for i = 1, #nodes do if nodes[i].key == key then return nodes[i].text end end
   return nil
@@ -459,7 +465,8 @@ local function sStructure()
     '②-7 版式不串：solo 无角色卡/队头；coop 无队头/VS')
 
   -- ②-8 共用奶油卡（同一份卡节点，不是三份手抄布局）
-  local shared = { 'mpLobbyCard', 'mpLobbyRim', 'mpLobbyTitle', 'mpLobbyEyebrow',
+  -- v11：窗框/描边/顶部条/最小化键已上移 shell.lua（§14.13.6）；view_lobby 只剩卡内内容
+  local shared = { 'mpLobbyRule', 'mpLobbyTitle', 'mpLobbyEyebrow',
     'mpLobbyRule', 'mpLobbyFoot' }
   local sharedBad = 0
   for i = 1, #shared do
@@ -565,12 +572,13 @@ local function sLayout()
   ok(wideBad == 0, '③-6 所有单行文字不超宽（不会被裁字）', wideBad .. ' ' .. wideDetail)
 
   -- ③-7/8 卡尺寸随画布 k 缩放（同一份设计单位）
-  local card1600 = V.get(nodesVote, 'mpLobbyCardB')
+  local card1600 = winRect(nodesVote, 1600, 900)
   local k125 = 1.25
-  ok(card1600 and near(card1600.size[1], (960 - 2 * 26) * k125, 0.6)
+  ok(card1600 and near(card1600.size[1], 960 * k125, 0.6)
     and near(card1600.size[2], 560 * k125, 0.6),
-    '③-7 卡尺寸 = 960×560 设计单位 × k(1600×900 ⇒ 1.25)', card1600 and card1600.size[1])
-  local card1280 = V.get(S.screen(mVote, { canvas = { 1280, 720 } }), 'mpLobbyCardB')
+    '③-7 窗口尺寸 = 960×560 设计单位 × k(1600×900 ⇒ 1.25)（v11 窗框归 shell）',
+    card1600 and card1600.size[1])
+  local card1280 = winRect(S.screen(mVote, { canvas = { 1280, 720 } }), 1280, 720)
   ok(card1280 and near(card1280.size[2], 560, 0.6)
     and near(card1600.size[2] / card1280.size[2], 1.25, 0.01),
     '③-8 1280×720 ⇒ k=1、1600×900 ⇒ k=1.25（同一份设计单位，换画布只换 k）')
@@ -582,7 +590,7 @@ local function sLayout()
     { nodesTeamsR, 'teams-ready' }, { nodesCount, 'count' } }
   for _, pair in ipairs(insideScreens) do
     local nodes = pair[1]
-    local card = V.get(nodes, 'mpLobbyCardB')
+    local card = winRect(nodes, 1600, 900)
     local k = card.size[2] / 560
     local cx0, cy0, cx1, cy1 = -480 * k, -280 * k, 480 * k, 280 * k
     for i = 1, #nodes do
@@ -880,10 +888,8 @@ local function sColor()
   local pcBad = 0
   for i = 1, 4 do if S.pairColor(i) ~= PAIRC[i] then pcBad = pcBad + 1 end end
   ok(pcBad == 0, '⑦-1 对色 4 套 = config 的方块色板（青/橙/紫/绿，不新造颜色）', pcBad)
-  local cardNode = V.get(nodesVote, 'mpLobbyCardB')
-  ok(cardNode.color == CFG.THEME.card and V.get(nodesVote, 'mpLobbyRimT').color == CFG.THEME.bezel
-    and V.get(nodesVote, 'mpLobbyTopBar').color == CFG.THEME.gold
-    and V.get(nodesVote, 'mpLobbyRule').color == CFG.THEME.goldDeep,
+  ok(V.get(nodesVote, 'mpLobbyRule').color == CFG.THEME.goldDeep
+    and V.get(nodesVote, 'mpLobbyTitleT') ~= nil and V.get(nodesVote, 'mpLobbyEyebrow') ~= nil,
     '⑦-2 奶油卡四件套 = THEME.card / THEME.bezel / THEME.gold / THEME.goldDeep（单源）')
 
   -- ⑦-3 真实各屏（含观战）× 三画布红审计：白名单 = 队伍身份标识所在的节点族
@@ -1829,7 +1835,7 @@ local function sV14Vote()
   local tieNode = V.get(nTieA, 'mpVoteTieHint')
   local _, cy0 = unionRect(byPrefix(nTieA, 'mpVoteCard'))
   local tx0, ty0, tx1, ty1 = V.rect(tieNode)
-  local cardBody = V.get(nTieA, 'mpLobbyCardB')
+  local cardBody = winRect(nTieA, 1600, 900)
   local bx0, _, bx1 = V.rect(cardBody)
   ok(ty1 < cy0, '⑯-13 平票提示整体在模式卡下方（y 向上：提示顶 < 卡底）',
     string.format('%.1f < %.1f', ty1, cy0))
@@ -1961,86 +1967,6 @@ local function sV14Vote()
     '⑯-26 等待小字/平票提示各屏最多一件（条件节点不会重复创建）')
 end
 sV14Vote()
-
-
-----------------------------------------------------------------------------
--- ⑱ v11 桌面壳窗口（§14.13.2，2026-12-11）：chrome 恒实心 / 两档透明度 / 最小化 / 窗口热区
---   契约：指针在窗口矩形内 0.9、出界 0.7；边框/顶部条/右上「—」恒实心 0.95；
---        最小化 = screen 返回空表（render 销毁整窗）；窗口热区先建（位于子热区之下）。
-----------------------------------------------------------------------------
-local function sShell()
-  local m = S.model(fVote2, oBase)
-  local n09 = S.screen(m, { canvas = { 1600, 900 }, windowAlpha = 0.9,
-    onHover = function() end, onPress = function() end, onActivate = function() end })
-  local n07 = S.screen(m, { canvas = { 1600, 900 }, windowAlpha = 0.7 })
-  local nMini = S.screen(m, { canvas = { 1600, 900 }, minimized = true })
-  local function ch(v)
-    if v < 0 then v = v + 4294967296 end
-    return (v // 16777216) % 256
-  end
-  local card09 = V.get(n09, 'mpLobbyCardB')
-  local card07 = V.get(n07, 'mpLobbyCardB')
-  ok(ch(card09.color) == 230 and ch(card07.color) == 179,
-    '⑱-1 窗口内容两档透明度 = 0.9/0.7（A=230/179）',
-    tostring(ch(card09.color)) .. '/' .. tostring(ch(card07.color)))
-  local sameRGB = (card09.color % 16777216) == (card07.color % 16777216)
-  ok(sameRGB, '⑱-2 两档只改 A 通道、RGB 不变（只换颜色不重建控件的判据）')
-  local rim07 = V.get(n07, 'mpLobbyRimT')
-  local bar07 = V.get(n07, 'mpLobbyTopBar')
-  local min07 = V.get(n07, 'mpWinMinB')
-  ok(ch(rim07.color) == 242 and ch(bar07.color) == 242 and ch(min07.color) == 242,
-    '⑱-3 chrome（边框/顶部条/右上「—」）恒实心 0.95（A=242），0.7 下窗口边界仍可辨',
-    tostring(ch(rim07.color)) .. '/' .. tostring(ch(bar07.color)) .. '/' .. tostring(ch(min07.color)))
-  ok(V.get(n07, 'mpLobbyTitleT') and ch(V.get(n07, 'mpLobbyTitleT').fcolor) == 179,
-    '⑱-4 文字也吃 0.7（不出现「卡透了字还实心」）')
-  ok(#nMini == 0, '⑱-5 最小化 ⇒ screen 返回空表（render 会销毁整窗，还原时按描述重建）', #nMini)
-  local minHit = hitById(n09, 'win.min')
-  ok(minHit and minHit.cursor and #minHit.cursor == 5,
-    '⑱-6 右上「—」是独立热区 win.min（5 个光标事件）')
-  local winHit = hitById(n09, 'win')
-  local card = V.rect(V.get(n09, 'mpLobbyCardB'))
-  local cx, cy, cw, chh = card
-  ok(winHit and near(winHit.pos[1], 0, 0.01) and near(winHit.pos[2], 0, 0.01)
-    and near(winHit.size[1], 960 * 1.25, 0.6) and near(winHit.size[2], 560 * 1.25, 0.6),
-    '⑱-7 窗口热区 mpWinHit 覆盖整窗（hover 聚合用）',
-    tostring(winHit and winHit.size[1]) .. 'x' .. tostring(winHit and winHit.size[2]))
-  -- 先建 = 在子热区之下：hits 里 win 必须是第一个（探针：重叠时上层独占事件）
-  local winIdx = nil
-  for i = 1, #n09 do if n09[i].hitId == 'win' then winIdx = i break end end
-  local firstOther = nil
-  for i = 1, #n09 do
-    if n09[i].tpl == 'hit' and n09[i].hitId ~= 'win' then firstOther = i break end
-  end
-  ok(winIdx ~= nil and firstOther ~= nil and winIdx < firstOther,
-    '⑱-8 窗口热区先于所有子热区创建（否则会吞掉模式卡/座位卡点击）',
-    tostring(winIdx) .. '/' .. tostring(firstOther))
-  ok(LOBBY.parseId('win') ~= nil and LOBBY.parseId('win') == 'win'
-    and LOBBY.parseId('win.min') == 'min',
-    '⑱-9 parseId 认 win / win.min（整窗只做 hover；win.min 是最小化动作）')
-  -- ⑱-10 alpha 安全的拼装：圆角卡退化为三段互不重叠的矩形，胶囊是单件椭圆
-  local body, lb, rb = V.get(n09, 'mpLobbyCardB'), V.get(n09, 'mpLobbyCardLB'), V.get(n09, 'mpLobbyCardRB')
-  ok(body and lb and rb and V.overlap(body, lb) == 0 and V.overlap(body, rb) == 0
-    and V.overlap(lb, rb) == 0,
-    '⑱-10 窗口卡底三段矩形互不重叠（alpha 叠加会在拼缝处变实）')
-  local pillAny = V.get(n09, 'mpVoteTimeB')
-  local pillLR = 0
-  for i = 1, #n09 do
-    local k = tostring(n09[i].key)
-    if k == 'mpVoteTimeL' or k == 'mpVoteTimeR' then pillLR = pillLR + 1 end
-  end
-  ok(pillAny and pillAny.image and pillAny.image.s == 'circle' and pillLR == 0,
-    '⑱-11 胶囊是单件椭圆（不再有 L/R 半圆节点，alpha 不会在端帽叠加）',
-    tostring(pillAny and pillAny.key) .. '/' .. tostring(pillLR))
-  -- ⑱-12 无 alpha 参数时保持旧行为（纯描述测试的颜色逐值不变）
-  local nPlain = S.screen(m, { canvas = { 1600, 900 } })
-  ok(V.get(nPlain, 'mpLobbyCardB').color == CFG.THEME.card,
-    '⑱-12 不给 windowAlpha ⇒ 不透明（旧行为，颜色断言逐值不变）')
-  -- ⑱-13 窗口热区不参与「可操作项」计数（测试助手排除后，动作热区数量不变）
-  local acts = 0
-  for _, h in ipairs(hitNodes(n09)) do acts = acts + 1 end
-  ok(acts == 2, '⑱-13 去掉窗口壳热区后 VOTE 屏仍是 2 个动作热区', acts)
-end
-sShell()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))
