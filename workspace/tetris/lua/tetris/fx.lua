@@ -650,8 +650,11 @@ M.new = function(spec)
     dt = tonumber(dt)
     if not dt or dt ~= dt or dt <= 0 then return end
     if dt > 0.5 then dt = 1 / 30 end
-    local W = type(S.Wof) == 'function' and tonumber(S.Wof()) or nil
-    local H = type(S.Hof) == 'function' and tonumber(S.Hof()) or nil
+    -- 先落地成局部变量再 tonumber：被调方若返回 0 个值，tonumber(f()) 会变成无参调用直接抛错
+    local wRaw = type(S.Wof) == 'function' and S.Wof() or nil
+    local hRaw = type(S.Hof) == 'function' and S.Hof() or nil
+    local W = tonumber(wRaw)
+    local H = tonumber(hRaw)
     if W and W > 0 then S.W = W end
     if H and H > 0 then S.H = H end
     -- 抖屏（只抖特效层）——强度线性衰减
