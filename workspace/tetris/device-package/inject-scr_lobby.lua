@@ -12,7 +12,8 @@
  数据流（契约见 docs/multiplayer-server-data.md）：
    read() -> sint, seats, seatsHi        -- game.GetGlobalCustomVariableValue(PlayerSelf, …)
    core_seatwire.sameFrame(sint, lo, hi) -- 版本栅栏：三份不同版本 = 中间态，丢弃等下一拍
-   core_seatwire.decode(sint, lo, hi)    -- 一帧 → { stage, mode, votes, players, pairs, slots }
+   core_seatwire.decode(sint, lo, hi)    -- 一帧 → { stage, mode, votes, players, waiting, pairs, slots }
+                                          --   waiting=1（v1.4)= 服务端在等在场玩家客户端载入
    view_lobby.model(frame, o)            -- 一帧 + 我是谁 → 屏上要用的纯数据
    view_lobby.screen(model, o)           -- → node 数组
    send(kind, arg)                        -- game.ServerSignal('tetris_lobby_action') 三个 int
@@ -24,15 +25,24 @@
    VOTE=1 (arg 0=合作 1=对抗) · CLAIM=2 (arg 1..8 槽序) · READY=3 (arg 1..4 对号)
    FORCE=5 · ACK=9 (arg=version)
 
+ v1.4（2026-12-10，服务端图 v1.4）三件事：
+   · 可改票：VOTE 阶段每次点模式卡都发 VOTE（服务端先减后加），不只在"第一次"发；日志区分 first / change。
+   · waiting 透传：decode 的 waiting 原样进 view_lobby.model（等待载入时倒计时胶囊改等待文案）。
+   · ACK 补发：服务端用 ACK 判断"该玩家客户端已载入"（全员 ACK 才开投票倒计时）。首拍 ACK 时
+     selfNo 可能还是 nil/0（tetris_seat 还没盖下来）⇒ 服务端记不到身份。本层记住上次 selfNo，
+     它从 nil/0 变成有效值的那一拍把 lastAckVer 清成 -1，下一拍再 ACK 一次（快照没变也要发）。
+
  契约：Lua 5.3；不 print（日志走注入的 log）；不 require；chunk 顶层只有表与函数；return M。
  ========================================================================]]
 
 local M = {}
 
-M.VERSION = 'v1.0-scr-lobby'
+M.VERSION = 'v1.1-scr-lobby'
 
 -- 动作 kind（与 graph.ts 的 KIND_* 逐值相同；测试断言这份表，防单边改）
-M.KIND = { VOTE = 1, CLAIM = 2, READY = 3, FORCE = 5, ACK = 9 }
+-- v1.1：READY 改成**逐人**（服务端按发送者身份定位槽位，arg 只是兼容/兜底）；
+-- 新增 PLAY_READY=4（对局屏准备闸）、AGAIN=6 / BACK=7（结算回大厅，设计 §14.5）。
+M.KIND = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7, ACK = 9 }
 
 -- hitId 反解（T10c）。**运行时优先用注入的 view.parseId**（唯一真源在 view_lobby.M.parseId），
 -- 这里的副本只服务「没注入 view 的 headless 控制器测试」；L0 用全词表对拍两份实现，漂移即报红。
@@ -67,6 +77,9 @@ M.new = function(spec)
   local nowFn = spec.now or function() return 0 end
   local random = spec.random or math.random
   local onExit = spec.onExit               -- 按「返回」时通知 main（关大厅回标题）
+  -- v2.1：点击被拒时的可见反馈（main 注入 mpPrompt）。旧实现拒绝路径只 log，
+  -- 真机上表现为「点了没反应」——玩家无法区分"没点到"与"现在不能点"。
+  local onHint = spec.onHint
 
   local S = {}
   S.live = false
@@ -77,11 +90,15 @@ M.new = function(spec)
   local lastVer = -1
   local lastStage = 0
   local lastAckVer = -1
+  local lastSelfNo = nil   -- v1.4：上次读到的 selfNo（用于「身份就绪后补发 ACK」）
   local rejects, accepts = 0, 0
   local sel = 1
   local myVote = nil
   local canvas = spec.canvas or { W = 1600, H = 900 }
   local device = spec.device or 'pc'
+  -- v1.1：本机服务端只开 1 对（2 人）正式对局，其余玩家进观战席。
+  -- 客户端算 activePairs 必须与 graph.ts 的 maxPairs 同值，否则 SEAT 屏会放开服务端不接受的槽。
+  local maxPairs = tonumber(spec.maxPairs) or 1
 
   local function readVars()
     if not read then return nil end
@@ -142,9 +159,15 @@ M.new = function(spec)
     -- 本局对数 = floor(非观战人数 / 2)，clamp 1..4 —— 与大厅图 graph.ts 的 activePairs 同一条公式。
     -- 必须从 players 推：SINT 里没有 activePairs 字段；不传的话 view_lobby 会退化成"按已坐满的对数推、
     -- 空盘按 4 对"，2 人局会显示「0/4 对已准备」并放开 8 个槽（服务端只收 1..2 ⇒ 点 3 号槽静默无效）。
+    -- v1.2：1v1（mode=1 且 2 人）= 2 个 solo 对（对=队，同一玩家双填两槽），上限不再受合作 maxPairs 夹。
     local players = tonumber(frame.players) or 0
-    local active = math.floor(players / 2)
-    if active < 1 then active = 1 elseif active > 4 then active = 4 end
+    local active
+    if frame.mode == 1 and players == 2 then
+      active = 2
+    else
+      active = math.floor(players / 2)
+      if active < 1 then active = 1 elseif active > maxPairs then active = maxPairs end
+    end
     return V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
       activePairs = active })
   end
@@ -220,9 +243,28 @@ M.new = function(spec)
     if S.stage() ~= (SW.STAGE and SW.STAGE.VOTE or 1) then return false end
     arg = tonumber(arg) or 0
     if arg ~= 0 and arg ~= 1 then return false end
+    -- v1.1（P6）：少于 4 人凑不出两队，对抗卡在视图里是禁用态；这里再拦一层，
+    -- 保证「灰掉的项点了也不发信号」（视觉禁用与行为禁用同一条口径）。
+    if arg == 1 then
+      local m = S.model()
+      if m and m.pvpEnabled == false then
+        log('lobby vote pvp disabled players<4')
+        return false
+      end
+    end
+    -- v1.4：可改票 —— VOTE 阶段**任何一次**点卡都发（服务端先减后加，旧票自动覆盖），
+    -- 不再只在"第一次"发。日志区分 first / change，真机 f23 能看清玩家改了几次票。
+    local prevVote = myVote
     myVote = arg
     sel = arg + 1
-    return emit(M.KIND.VOTE, arg, 'vote=' .. arg)
+    if prevVote == nil then
+      log('lobby vote first=' .. tostring(arg))
+    elseif prevVote ~= arg then
+      log('lobby vote change ' .. tostring(prevVote) .. '->' .. tostring(arg))
+    else
+      log('lobby vote same=' .. tostring(arg))   -- 重复点同一张：服务端先减后加，结果幂等
+    end
+    return emit(M.KIND.VOTE, arg, (prevVote ~= nil) and ('re-vote=' .. arg) or ('vote=' .. arg))
   end
 
   function S.claim(slot)
@@ -238,6 +280,8 @@ M.new = function(spec)
     return emit(M.KIND.CLAIM, slot, 'claim=' .. slot)
   end
 
+  -- v1.1：准备是**逐人**语义（服务端按发送者身份置自己那一槽）；arg 仍带本对号，
+  -- 只用于兜底与日志可读性。第一次按=准备，再按=取消。
   function S.ready(pair)
     if S.stage() ~= (SW.STAGE and SW.STAGE.READY or 3) then return false end
     pair = math.floor(tonumber(pair) or 0)
@@ -249,6 +293,24 @@ M.new = function(spec)
     end
     sel = pair
     return emit(M.KIND.READY, pair, 'ready=' .. pair)
+  end
+
+  -- 对局屏准备闸（stage=PLAY）：每人一次，服务端收齐才 RUN。
+  function S.playReady()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.PLAY or 5) then return false end
+    local m = S.model()
+    local slot = (m and m.me and m.me.spectator == 0) and (m.me.pair * 2 + m.me.role + 1) or 0
+    return emit(M.KIND.PLAY_READY, slot, 'playready=' .. tostring(slot))
+  end
+
+  function S.again()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
+    return emit(M.KIND.AGAIN, 0, 'again')
+  end
+
+  function S.back()
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
+    return emit(M.KIND.BACK, 0, 'back')
   end
 
   -- ===== 点击分发（T10c）：热区的唯一入口 =====
@@ -284,9 +346,19 @@ M.new = function(spec)
       local mine = m and m.me and m.me.spectator == 0 and (m.me.pair + 1 == arg)
       if not mine then
         log('lobby ready not-mine pair=' .. tostring(arg))
+        -- v2.1 兜底（2026-12-10 真机「移动端点准备没反应」）：本地 me 解析失败
+        -- （selfNo 还没读到 / 座位表还没同步 / 首屏控件状态旧）时不要吞掉这次点击 ——
+        -- 服务端按 seat 反查身份，客户端只负责把「点了哪个对」发出去；发错服务端会 ignore，
+        -- 但「发都不发」就必然静默无反应（也是这次真机日志里零 lobby-action 的唯一解释之一）。
+        if S.stage() == (SW.STAGE and SW.STAGE.READY or 3) then
+          return S.ready(arg)
+        end
+        if onHint then pcall(onHint, '还没到准备阶段') end
         return false
       end
-      return S.ready(arg)
+      local ok = S.ready(arg)
+      if not ok and onHint then pcall(onHint, '准备请求没发出去（请稍后再点一次）') end
+      return ok
     end
     if kind == 'random' then return S.randomSeat() end
     log('lobby act unknown id=' .. tostring(id))
@@ -324,6 +396,17 @@ M.new = function(spec)
   function S.tick()
     local sint, lo, hi = readVars()
     if sint == nil then return false end
+    -- v1.4 ACK 补发：服务端靠 ACK 判「该玩家客户端已载入」（全员 ACK 才开投票倒计时），
+    -- 而首拍 ACK 时 selfNo 可能还是 nil/0（tetris_seat 还没盖下来）⇒ 服务端记不到身份。
+    -- 记住上次 selfNo；它从 nil/0 变成有效值的那一拍把 lastAckVer 清成 -1，本拍/下一拍再 ACK 一次。
+    -- ⚠ 必须在「快照没变就 return」之前判断：身份就绪往往发生在同一版本快照里（version 不变）。
+    local selfNow = tonumber(selfNo()) or 0
+    if selfNow > 0 and (lastSelfNo == nil or lastSelfNo <= 0) then
+      lastAckVer = -1
+      log('lobby selfNo=' .. selfNow .. ' ack-resend armed'
+        .. (frame and (' v=' .. tostring(frame.version)) or ''))
+    end
+    lastSelfNo = selfNow
     local ok, same = pcall(SW.sameFrame, sint, lo, hi)
     if not ok or not same then
       rejects = rejects + 1
@@ -332,7 +415,14 @@ M.new = function(spec)
       end
       return false
     end
-    if sint == lastSint then return false end        -- 快照没变（同一次读重复）⇒ 不重建
+    if sint == lastSint then
+      -- 快照没变（同一次读重复）⇒ 正常不重建；但若刚补到身份，必须把当前版本 ACK 补出去
+      if frame and lastAckVer ~= frame.version then
+        lastAckVer = frame.version
+        S.ack()
+      end
+      return false
+    end
     lastSint = sint
     recvAt = nowFn()                                  -- 新快照的到达时刻（本地倒计时基准）
     local okD, f = pcall(SW.decode, sint, lo, hi)
@@ -342,6 +432,18 @@ M.new = function(spec)
     end
     frame = f
     accepts = accepts + 1
+    -- v1.1 诊断锚（真机 f23 唯一可读的服务端状态）：每版本一行，数字全部可读。
+    -- 2026-12-09 17:0x 那次「闪一下/单机」就是靠这类行 + 服务端 f22 才定位到定时器串台。
+    if frame.version ~= lastVer then
+      local s1 = (frame.slots and frame.slots[1]) or 0
+      local s2 = (frame.slots and frame.slots[2]) or 0
+      local r1 = (frame.pairs and frame.pairs[1]) or {}
+      log('lobby frame v=' .. tostring(frame.version) .. ' st=' .. tostring(frame.stage)
+        .. ' players=' .. tostring(frame.players) .. ' slots=' .. tostring(s1) .. ',' .. tostring(s2)
+        .. ' ready=' .. tostring(r1.rotReady and 1 or 0) .. tostring(r1.actReady and 1 or 0)
+        .. ' mode=' .. tostring(frame.mode) .. ' left=' .. tostring(math.floor((frame.left or 0) + 0.5))
+        .. ' wait=' .. tostring(frame.waiting or 0))
+    end
     if frame.version ~= lastVer then
       local prev = lastVer
       lastVer = frame.version
@@ -351,10 +453,11 @@ M.new = function(spec)
         hoverId, pressId = nil, nil        -- 换屏后旧 hitId 不存在了，留着只会让 view 白比一轮
       end
       lastStage = frame.stage
-      if lastAckVer ~= frame.version then
-        lastAckVer = frame.version
-        S.ack()
-      end
+    end
+    -- ACK：每个 version 一次；身份刚就绪时 lastAckVer=-1 ⇒ 这里补发同一版本
+    if lastAckVer ~= frame.version then
+      lastAckVer = frame.version
+      S.ack()
     end
     return true
   end
@@ -396,6 +499,10 @@ M.new = function(spec)
       if action == 'mode1' then return S.ready(1) end
       if action == 'mode2' then return S.ready(2) end
       if action == 'mode3' then return S.force() end
+    elseif st == ST.PLAY then
+      if action == 'confirm' then return S.playReady() end
+    elseif st == ST.SETTLE then
+      if action == 'confirm' or action == 'mode1' then return S.again() end
     end
 
     if action == 'back' then
@@ -408,6 +515,7 @@ M.new = function(spec)
   function S.reset()
     lastSint, frame, recvAt = nil, nil, 0
     lastVer, lastStage, lastAckVer = -1, 0, -1
+    lastSelfNo = nil
     sel, myVote = 1, nil
     hoverId, pressId = nil, nil
     rejects, accepts = 0, 0

@@ -6,12 +6,17 @@
  契约：Lua 5.3；不 print；不调用引擎 API；chunk 顶层只有表与函数；return M。
 
  ----------------------------------------------------------------------------
- 一、四个阶段屏（设计真源 = docs/multiplayer-rules-v1.md §14；数据真源 = core_seatwire）
+ 一、三步屏（v1.3，设计真源 = docs/multiplayer-rules-v1.md §14.10；数据真源 = core_seatwire）
+   VOTE(1) → SEAT(2)/READY(3) 合并同一屏 → COUNT(4) → PLAY(5)
+   · 2026-12-10 用户裁决：SEAT 与 READY 合并成一屏（「这个页面完全可以不要，再加个准备不就行了」）；
+     1v1 对抗由服务端自动分座，屏上只画对阵；合作/多队画角色卡（★/▲ 图标徽章 + P 号胶囊，不用文字）；
+     所有高亮一律圆角胶囊填充，删除了旧版的 4 条直线选中描边（用户：「又是方框，不要再出现了」）。
+   以下为 v1.2 及更早的说明（四屏结构已由上面替代；COUNT/VOTE 仍适用）：
    VOTE(1) → SEAT(2) → READY(3) → COUNT(4) → PLAY(5)
    · VOTE   两张模式卡（合作 vs AI / 分组对抗）+ 实时票数(5/8) + 剩余秒（15s）
    · SEAT   4 对 × 2 槽（★旋转手 / ▲行动手）；合作 = 四条对行，对抗 = 蓝红两列各两对；
             空格显示「★ 空」；自己那一槽多一圈对色高亮框；底部一条「观战席」
-   · READY  按对列「★ 3号 · 旋转手　▲ 4号 · 行动手」+ 就绪徽章；本局对数（activePairs）行
+   · READY  按对列「★ 3号 · 旋转手 √　▲ 4号 · 行动手 ×」（逐人就绪位）+ 三态徽章；本局对数行
    · COUNT  大数字 3/2/1 + 环形进度 + 模式/分组摘要
    PLAY 或 stage=0（未开局）⇒ **返回空表**（不进大厅就不画大厅）。
 
@@ -26,16 +31,18 @@
      · 阶段号 M.STAGE（= seatwire.M.STAGE 的逐值副本）
      · 槽序 → 座位分配（= seatwire.M.assignFor 的逐行同口径：slot1=对1旋转手、slot2=对1行动手…）
    槽序是项目踩过四次「同一条规则两份实现」的地方 ⇒ 测试用 assignFor 对拍 8 名玩家 × 多帧，
-   任何一次漂移都会报红。me 的 team **原样透传**调用方给的 teamOfPair（与 assignFor 完全一致）；
+   任何一次漂移都会报红。me 的 team：显式给 teamOfPair 时**原样透传**（与 assignFor 完全一致），
+   **不给时取 pairs[pair].team**（画版式的同一份队伍归属）——真实调用方 scr_lobby 不传 teamOfPair，
+   旧实现缺省 0 ⇒ 1v1 全员都命中 team0，移动端「你」落在 P5 卡上（2026-12-10 修）；
    pairs[i].team 才是「画版式用的队伍归属」，对抗模式缺省按设计 §14.2 ② 前两对蓝 / 后两对红。
 
    left（剩余秒）按本地时间校正：left - max(0, now - recvAt)，clamp >= 0；
    服务端倒计时 1Hz 且**不进 version**（multiplayer-server-data §4.3）⇒ 屏上必须自己走表。
 
  ----------------------------------------------------------------------------
- 三、文案：单一来源 config.COPY.lobby（45 条键），模块 M.TEXT 只做缺键兜底
+ 三、文案：单一来源 config.COPY.lobby（63 条键，v1.4 起），模块 M.TEXT 只做缺键兜底
    所有字符串走 S.copy('lobby…')：先查注入的 config.COPY，缺键才用 M.TEXT。
-   M.COPY_KEY 把语义位映射到点路径；测试逐条断言 ① config 覆盖全部 45 条、② M.TEXT 也覆盖、
+   M.COPY_KEY 把语义位映射到点路径；测试逐条断言 ① config 覆盖全部 63 条、② M.TEXT 也覆盖、
    ③ deepCopy(config) 改文案后重建实例 ⇒ 输出逐字跟着变、④ 注入全 ASCII 后一个汉字都不剩。
 
  ----------------------------------------------------------------------------
@@ -47,13 +54,37 @@
    白名单只给 mpSeatTeamBar*；测试既断言真实四屏 0 违规，也断言「种一个红框进去必被抓到」。
 
  ----------------------------------------------------------------------------
- 五、几何：设计单位 1280×720 板，卡 960×560，k = clamp(min(W/1280, H/720), 1, 2)
+ 五、v1.1（2026-12-09 真机打回：P2/P3/P5/P6/P7/P8）改了什么
+   · P5 自己槽高亮由「更大一颗实心胶囊」改成 4 条**对色描边条**，几何完全落在槽胶囊外侧。
+     根因：高亮是**条件节点**（玩家坐进槽那一帧才出现），render 只增量创建、不重排已存在控件，
+     引擎 z 序按创建时间 ⇒ 后创建的高亮胶囊压住早建好的槽底/槽文字，整颗盖住（真机图一）。
+     描边条与槽底/文字**零重叠** ⇒ 与 z 序无关（L0 有 mock 平台两阶段 apply 回归）。
+   · P3 逐人就绪：READY 每对一行、左右两列分别是旋转手/行动手的「玩家号 + √/×」；
+     徽章三态（未准备/一人已备/已准备），自己那一行改第一人称（我准备好了/取消准备）；
+     观战者不画可点徽章。model 增 me.slot / me.ready / readyPersons / pairs[i].rotReady 等。
+   · P6 可操作性视觉：本局对数外的对行整行灰掉 + 槽内「本局不开放」；已占槽=对色淡底+号码、
+     空槽=灰底+「空」；无可分配空槽时「随机分配」灰掉并写「无空槽」；
+     **禁用项一律不响应 hover/press、不画选中框**（state 走 NORMAL）。
+   · P2/P7/P8 说明：SEAT 底部一条键位帮助（★旋转手 W/G/Z ｜ ▲行动手 ←→/↓/X），
+     底注改「点空槽认领位置 · 自己的槽不能改 · 随机分配兜底」；
+     规则结果 modeNote（平票→合作 / 人数不足 4 人→合作 / 多数决）追加在 SEAT/READY/COUNT 眉标，
+     COUNT 还追加在模式摘要行。VOTE 屏 players<4 时对抗卡灰掉 + 「需 4 人」（model.pvpEnabled）。
+
+ 六、v1.4（2026-12-10，服务端图 v1.4 契约；客户端只显示、不裁决）
+   · waiting（seatwire 的 seatHi bit29）：服务端还在等在场玩家客户端载入 ⇒ **投票倒计时不开始**。
+     屏上：倒计时胶囊改「等待队友进入房间…」（不显示秒数）+ 下方一行小字「队友进入后开始 20 秒投票」；
+     两张模式卡仍可点（服务端允许等待期投票/改票），等待文案优先于秒数。
+   · 平票（coopVotes == pvpVotes > 0）：服务端**不再自动按合作开局**，20s 到点重置、票保留、可改票。
+     屏上：模式卡下方一行金色提示 —— 2 人局写明「你=… / 对方=…」让双方点同一张卡；人数 >2 用泛化文案。
+   · 文案键 6 条：lobby.vote.{waiting,waitHint,tieFmt,tieGeneric,modeShortCoop,modeShortPvp}。
+
+ 七、几何：设计单位 1280×720 板，卡 960×560，k = clamp(min(W/1280, H/720), 1, 2)
    1600×900 / 1280×720 / 2100×900 三画布都装得下（k=1.25 / 1 / 1.25）。
    节点带两个测试用字段（render 不读，纯判据）：
      layout    最小版面单元 id —— 同一 layout 内 pill 与字**允许重叠**（字压在胶囊上）；
                不同 layout 的两个非容器节点**必须零重叠**（V.overlap == 0）。
      container 卡底/行底/队头底这类「底」节点，是容器，不参与两两重叠判据。
-   节点预算：每屏 ≤ 130（实测 VOTE 45–49 / SEAT 合作 73、对抗 89 / READY ~63 / COUNT 22）。
+   节点预算：每屏 ≤ 130（实测 VOTE 45–53（含 v1.4 等待/平票提示）/ SEAT 合作 73、对抗 89 / READY ~63 / COUNT 22）。
 
  坐标口径：**画布中心原点、y 向上**（与 view_* / mp_common 一致）。
  层：卡骨架 panel(50) → 卡内内容 card(60)。**不用 wash**（wash=10 在 hud 之下；
@@ -62,11 +93,17 @@
 
 local M = {}
 
-M.VERSION = 'v1.0-lobby'
+M.VERSION = 'v1.4-lobby'
 
 -- ===== 阶段号（= core_seatwire.M.STAGE 的逐值副本；测试对拍，别在这里改单边）=====
-M.STAGE = { NONE = 0, VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5 }
-M.STAGE_NAME = { [0] = 'NONE', 'VOTE', 'SEAT', 'READY', 'COUNT', 'PLAY' }
+-- v1.1：seatwire 扩到 7 段（PLAY=对局屏准备闸、RUN=正式开打、SETTLE=结算）。大厅只画 1–4；
+-- 5 以上 screen() 返回空表（大厅屏收起，交给对局屏/结算屏）。
+M.STAGE = { NONE = 0, VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5, RUN = 6, SETTLE = 7 }
+M.STAGE_NAME = { [0] = 'NONE', 'VOTE', 'SEAT', 'READY', 'COUNT', 'PLAY', 'RUN', 'SETTLE' }
+-- v1.2（2026-12-09 用户裁决「1v1 是最自然形态」）：对抗 2 人即可（1v1）；3 人凑不齐两队仍强制合作。
+-- = core_seatwire.M.MIN_PVP_PLAYERS / M.FORCED_COOP_ODD 的逐值副本，测试对拍。
+M.MIN_PVP_PLAYERS = 2
+M.FORCED_COOP_ODD = 3
 -- 阶段 → 文案槽名（COPY_KEY 的二级键）
 M.STAGE_KEY = { [1] = 'vote', [2] = 'seat', [3] = 'ready', [4] = 'count' }
 M.STAGE_ORDER = { 'vote', 'seat', 'ready', 'count' }
@@ -85,6 +122,12 @@ M.ROLE = {
   countRing = 'countRing', countDigit = 'countDigit', countSub = 'countSub', countSum = 'countSum',
   -- T10c 交互层：热区 / 选中描边 / 随机分配按钮
   hit = 'hit', hitRim = 'hitRim', randomBtn = 'randomBtn',
+  -- v1.3 合并屏（选择位置 + 准备同屏）
+  readyPill = 'readyPill', seatCard = 'seatCard', seatIcon = 'seatIcon',
+  seatMark = 'seatMark', teamCard = 'teamCard', vs = 'vs', meTag = 'meTag',
+  readyBtn = 'readyBtn',
+  -- v1.4 VOTE 提示带（等待载入 / 平票统一模式；只出文字，不出方形描边）
+  notice = 'notice',
 }
 
 -- ===== 卡与字号（**设计单位**；改版面只改这几张表）=====
@@ -94,8 +137,9 @@ M.FONT_MIN = { pc = 12, mobile = 13 }
 M.FONT = {
   title = 38, eyebrow = 15, hint = 18,
   modeName = 30, modeDesc = 15, votes = 26, time = 22,
-  chip = 16, slot = 15, stat = 15, team = 16, fill = 16, spec = 15, rand = 17,
-  role = 16, badge = 14,
+  chip = 16, slot = 15, stat = 15, team = 22, fill = 16, spec = 15, rand = 17,
+  role = 16, badge = 14, help = 14,
+  chipBig = 32, vs = 42, readyBtn = 20,
   digit = 120, sub = 20, sum = 17,
 }
 
@@ -115,31 +159,44 @@ M.VOTE = {
   barY = -36, barW = 300, barH = 10,
   mineY = -78, mineW = 168, mineH = 30,
   timeY = -148, timeW = 220, timeH = 40,
+  -- v1.4 提示带：模式卡底（18-124=-106）与倒计时胶囊（-148±20）之下、底注（-232）之上的空档。
+  -- 只放**一行**：等待小字或平票提示二选一（平票优先；两者互斥场景：平票 = 都已经投过票）。
+  noticeY = -190, noticeW = 880, noticeFont = 16, waitFont = 14,
 }
 
--- SEAT 屏（合作四条对行 / 对抗蓝红两列；槽序 0=旋转手 1=行动手）
+-- 第二步屏（SEAT + READY 合并成同一屏：「选位置 + 准备」不再分两页，用户 2026-12-10 裁决）
+-- 三种版式由 model 决定：solo1v1（1v1 两队对阵） / coop 单人队（两张角色卡） / 多队（两列队伍）。
 M.SEAT = {
-  rowY = { 104, 28, -48, -124 }, rowH = 62, rowW = 830,
-  chipX = -346, chipW = 88, chipH = 38,
-  slotX = { -170, 82 }, slotW = 240, slotH = 38, ownPad = 16, ownH = 12,
-  statX = 302, statW = 176,
-  colX = { -215, 215 }, colHeadY = 118, colHeadH = 34, colRowW = 420,
-  colRowY = { 64, -14 }, colChipX = -167, colChipW = 76,
-  colSlotX = { -44, 116 }, colSlotW = 150,
-  fillY = -110, specY = -186, specH = 40,
-  -- T10c 随机分配：**底部提示行右侧**（不是观战条里）——合作座位屏 row4 底 = -155、
-  -- 观战条顶 = -166，中间没有能放按钮的空带（2026-12-08 实测 77 节点几何）。
-  -- 提示行 y=-232（-249..-215），按钮 230×34 ⇒ 与 row4（-155）净距 60。
-  randX = 295, randY = -232, randW = 230, randH = 34,
+  readyPillY = 116, readyPillW = 340, readyPillH = 36,
+  -- 合作单人队：两张角色卡（★旋转手 / ▲行动手）
+  cardW = 330, cardH = 150, cardR = 26, cardY = 14,
+  cardX = { -180, 180 },
+  iconDX = -104, iconY = 18, iconFont = 46,
+  chipDX = 46, chipY = 16, chipW = 172, chipH = 58,
+  markDX = 128, markY = 56, markFont = 20,
+  -- 1v1：两张队伍卡（蓝队/红队各 1 人）
+  teamW = 360, teamH = 172, teamR = 28, teamY = 8,
+  teamX = { -218, 218 },
+  teamNameY = 58, teamChipY = 0, teamChipW = 220, teamChipH = 66,
+  meTagY = 62,
+  -- 多队（4 人起 2v2，2026-12-10 用户「图二的 UI 没组好」后按图一卡面语言重排）：
+  --   两行（一队一行：队头胶囊 + 两张 320×104 角色卡），顶部一行三件（已准备 / 随机 / 就绪）。
+  --   4 人 = 每队 1 对（2 张卡）；8 人（每队 2 对）不在 v1 范围（需要另排 2×2，别在这里硬堆）。
+  mtRowY = { 38, -90 },
+  mtHeadX = -332, mtHeadW = 138, mtHeadH = 40,
+  mtCardX = { -90, 242 }, mtCardW = 320, mtCardH = 104,
+  mtRandX = -330, mtRandW = 180, mtRandH = 48,
+  mtBtnX = 330, mtBtnW = 240, mtBtnH = 48,
+  -- 底部（单人队 / 多队共用 help/spec 位置；多队卡片多一行，所以整体下移）
+  helpY = -96, specY = -138,
+  mtHelpY = -160, mtSpecY = -196,
+  randX = -320, randY = -188, randW = 200, randH = 44,
+  readyX = 300, readyY = -188, readyW = 260, readyH = 52,
+  readyYSolo = -152,
 }
 
--- READY 屏（按对列角色 + 就绪徽章）
-M.READY = {
-  rowY = { 104, 28, -48, -124 }, rowH = 62, rowW = 830,
-  chipX = -346, chipW = 88, chipH = 38,
-  roleX = { -167, 97 }, roleW = 250,
-  badgeX = 315, badgeW = 150, badgeH = 32,
-}
+-- 兼容：旧版 READY 屏的行版式常量（合并屏不再使用；保留防外部引用 nil）
+M.READY = { rowH = 62, rowW = 830, chipW = 88, chipH = 38, badgeW = 150, badgeH = 32 }
 
 -- COUNT 屏（大数字 + 环形进度 + 摘要）
 M.COUNT = { ringY = 10, ringD = 250, digitY = 10, subY = -142, sumY = -182 }
@@ -211,21 +268,40 @@ M.COPY_KEY = {
   vote = {
     countFmt = 'lobby.vote.countFmt', leftFmt = 'lobby.vote.leftFmt',
     hint = 'lobby.vote.hint', mine = 'lobby.vote.mine',
+    need4 = 'lobby.vote.need4',              -- players<4 时对抗卡上的「需 4 人」
+    -- v1.4（服务端图 v1.4）：等待客户端载入 / 平票不自动开局
+    waiting = 'lobby.vote.waiting',          -- 倒计时胶囊里的等待文案（不显示秒数）
+    waitHint = 'lobby.vote.waitHint',        -- 胶囊下一行小字（载入后开始 20 秒投票）
+    tieFmt = 'lobby.vote.tieFmt',            -- 2 人局平票：你=%s · 对方=%s（短模式名）
+    tieGeneric = 'lobby.vote.tieGeneric',    -- 多人/方向未知时的泛化平票提示
+    modeShortCoop = 'lobby.vote.modeShortCoop',   -- 短模式名「合作」
+    modeShortPvp = 'lobby.vote.modeShortPvp',     -- 短模式名「1v1」
   },
   seat = {
-    hint = 'lobby.seat.hint', specHint = 'lobby.seat.specHint',
-    specSeat = 'lobby.seat.specSeat',
-    rotFmt = 'lobby.seat.rotFmt', actFmt = 'lobby.seat.actFmt',
-    emptyRot = 'lobby.seat.emptyRot', emptyAct = 'lobby.seat.emptyAct',
-    fillFmt = 'lobby.seat.fillFmt',
-    randomBtn = 'lobby.seat.randomBtn',
+    hint = 'lobby.seat.hint', specHint = 'lobby.seat.specHint', specSeat = 'lobby.seat.specSeat',
     roleRot = 'lobby.seat.roleRot', roleAct = 'lobby.seat.roleAct',
+    empty = 'lobby.seat.empty', unclaimed = 'lobby.seat.unclaimed',
+    pFmt = 'lobby.seat.pFmt', vs = 'lobby.seat.vs', meTag = 'lobby.seat.meTag',
+    autoAssign = 'lobby.seat.autoAssign',
+    randomBtn = 'lobby.seat.randomBtn', randomNone = 'lobby.seat.randomNone',
+    help = 'lobby.seat.help', helpSolo = 'lobby.seat.helpSolo',
+    -- v2.1（2026-12-10 真机「移动端的文案是错误的」）：触屏端图例写 pad 按钮名，不写 W/G/Z/空格。
+    helpM = 'lobby.seat.helpMobile', helpSoloM = 'lobby.seat.helpSoloMobile',
+    closed = 'lobby.seat.closed',
     pairFull = 'lobby.seat.pairFull', pairWait = 'lobby.seat.pairWait',
   },
   ready = {
-    allFmt = 'lobby.ready.allFmt', hint = 'lobby.ready.hint',
-    rotFmt = 'lobby.ready.rotFmt', actFmt = 'lobby.ready.actFmt',
-    empty = 'lobby.ready.empty', yes = 'lobby.ready.yes', no = 'lobby.ready.no',
+    personFmt = 'lobby.ready.personFmt', teamFmt = 'lobby.ready.teamFmt',
+    btnReady = 'lobby.ready.btnReady', btnCancel = 'lobby.ready.btnCancel',
+    btnWait = 'lobby.ready.btnWait', waitHint = 'lobby.ready.waitHint',
+    markOk = 'lobby.ready.markOk', markNo = 'lobby.ready.markNo',
+    hint = 'lobby.ready.hint',
+  },
+  modeNote = {
+    tie = 'lobby.modeNote.tie',              -- 平票 · 按合作开局
+    forcedCoop = 'lobby.modeNote.forcedCoop',-- 人数不足 4 人 · 本局按合作
+    majorityCoop = 'lobby.modeNote.majorityCoop',
+    majorityPvp = 'lobby.modeNote.majorityPvp',
   },
   count = {
     subFmt = 'lobby.count.subFmt', hint = 'lobby.count.hint',
@@ -242,42 +318,63 @@ M.COPY_KEY = {
 -- 然后 M.COPY_KEY 里挂上点路径（测试 ①② 会逐条检查三方对齐）。
 M.TEXT = {
   lobby = {
-    title = { vote = '选择玩法', seat = '选择位置', ready = '等待准备', count = '即将开始' },
+    title = { vote = '选择玩法', seat = '选择位置', ready = '准备开始', count = '即将开始' },
     eyebrow = {
-      vote = '大厅 · 第 1 步 / 4', seat = '大厅 · 第 2 步 / 4',
-      ready = '大厅 · 第 3 步 / 4', count = '大厅 · 第 4 步 / 4',
+      vote = '大厅 · 第 1 步 / 3', seat = '大厅 · 第 2 步 / 3',
+      ready = '大厅 · 第 2 步 / 3', count = '大厅 · 第 3 步 / 3',
     },
     mode = {
-      coop = '合作 vs AI', coopDesc = '玩家共守一塔 · 落单者观战',
-      pvp = '分组对抗', pvpDesc = '蓝红两队各一块盘 · 队伍人数须为偶数',
+      coop = '合作 vs AI', coopDesc = '两人共控一块盘 · 一人移动、一人旋转',
+      pvp = '1v1 对抗', pvpDesc = '两人各控一块盘 · 谁顶死谁输',
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
-      hint = '点模式卡投票 · 15 秒后按多数决开局', mine = '你的选择',
+      hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
+      need4 = '需 2 人',
+      waiting = '等待队友进入房间…', waitHint = '队友进入后开始 20 秒投票',
+      tieFmt = '你们选了不同模式：你=%s · 对方=%s · 请点同一张卡统一（不会自动开局）',
+      tieGeneric = '票数相同 · 请统一模式后再开局（不会自动开局）',
+      modeShortCoop = '合作', modeShortPvp = '1v1',
     },
     seat = {
-      hint = '点空格认领 · 支持随机分配兜底',
-      specHint = '观战席 · 观战者不占对槽', specSeat = '观战席',
-      rotFmt = '★ %d号', actFmt = '▲ %d号',
-      emptyRot = '★ 空', emptyAct = '▲ 空',
-      fillFmt = '已就位 %d/%d 对',
-      randomBtn = '随机分配',
+      hint = '点角色卡认领位置 · 自己的位置不能改 · 随机分配兜底',
+      specHint = '观战席 · 观战者不占位置', specSeat = '观战席',
       roleRot = '旋转手', roleAct = '行动手',
+      empty = '空', unclaimed = '未选择',
+      pFmt = 'P%d',
+      vs = 'VS', meTag = '你',
+      autoAssign = '队伍已自动分配 · 两人各控一块盘',
+      randomBtn = '随机分配', randomNone = '无空槽',
+      help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · 空格 直落',
+      helpSolo = '全操作：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      -- v2.1：移动端图例缺省（触屏端不写键盘键名；config.COPY.lobby.seat.helpMobile 同文）
+      helpMobile = '★=旋转手：旋转 · 暂存 · 技能1 ｜ ▲=行动手：左/右 移动 · 缓降 · 锁定',
+      helpSoloMobile = '全操作：屏幕按钮（左/右移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能）',
+      closed = '本局不开放',
       pairFull = '两人齐', pairWait = '待补位',
     },
     ready = {
-      allFmt = '%d/%d 对已准备', hint = '按准备键就位 · 全员就绪后 3 秒开局',
-      rotFmt = '★ %d号 · 旋转手', actFmt = '▲ %d号 · 行动手',
-      empty = '等待补位', yes = '已准备', no = '未准备',
+      personFmt = '%d/%d 人已准备',
+      teamFmt = '%d/%d 队已准备',
+      btnReady = '我准备好了', btnCancel = '取消准备', btnWait = '等待就位',
+      waitHint = '两人入座后开始准备',
+      markOk = '√', markNo = '○',
+      hint = '各自确认 · 全员就绪后 3 秒开局',
+    },
+    modeNote = {
+      tie = '平票 · 按合作开局',
+      forcedCoop = '人数不够组队 · 本局按合作',
+      majorityCoop = '多数决 · 合作',
+      majorityPvp = '多数决 · 对抗',
     },
     count = {
       subFmt = '%d 秒后开局', hint = '倒计时结束 · 自动进入对局',
-      summaryCoop = '合作 vs AI · %d 对 %d 人', summaryPvp = '分组对抗 · 蓝队 %d 对 / 红队 %d 对',
+      summaryCoop = '合作 vs AI · %d 人共守一盘', summaryPvp = '1v1 对抗 · 蓝队 %d / 红队 %d',
     },
     team = { blue = '蓝队', red = '红队' },
     spectator = '观战中 · 只能看，不能操作',
     meFmt = '你的位置：%s',
-    seatFmt = '对 %d · %s',
+    seatFmt = '%s · %s',
   },
 }
 
@@ -369,7 +466,7 @@ M.SIG_KEYS = {
   'mpLobbyRule', 'mpLobbyFoot',
   'mpVoteCard', 'mpVoteAccent', 'mpVoteName', 'mpVoteDesc', 'mpVoteCount',
   'mpVoteTrack', 'mpVoteFill', 'mpVoteMine', 'mpVoteTime',
-  'mpSeatRow', 'mpSeatChip', 'mpSeatOwn', 'mpSeatS', 'mpSeatStat',
+  'mpSeatRow', 'mpSeatChip', 'mpSeatOwnRim', 'mpSeatOwn', 'mpSeatS', 'mpSeatStat', 'mpSeatHelp',
   'mpSeatTeamHead', 'mpSeatTeamBar', 'mpSeatTeamName', 'mpSeatColRow', 'mpSeatFill', 'mpSeatSpec',
   'mpReadyRow', 'mpReadyChip', 'mpReadyRoleA', 'mpReadyRoleB', 'mpReadyBadge',
   'mpCountRing', 'mpCountDigit', 'mpCountSub', 'mpCountSum',
@@ -601,12 +698,14 @@ M.new = function(spec)
     o = o or {}
     frame = frame or {}
     local stage = math.floor(tonumber(frame.stage) or 0)
-    if stage < 0 or stage > 5 then stage = 0 end
+    if stage < 0 or stage > 7 then stage = 0 end
     local mode = (tonumber(frame.mode) == 1) and 1 or 0
     local votes = frame.votes or {}
     local players = math.max(0, math.floor(tonumber(frame.players) or 0))
     local readyMask = frame.ready or {}
     local slots = frame.slots or {}
+    -- 逐人就绪位（v1.1）：decode().readySlots[1..8]，槽序奇数=旋转手、偶数=行动手
+    local readySlots = frame.readySlots or {}
 
     -- 倒计时：服务端 1Hz 快照 + 本地走表（source §4.3：倒计时不进 version）
     local left = tonumber(frame.left) or 0
@@ -656,11 +755,17 @@ M.new = function(spec)
       local p = (frame.pairs and frame.pairs[i]) or {}
       local rot = tonumber(p.rotation) or tonumber(slots[i * 2 - 1]) or 0
       local act = tonumber(p.action) or tonumber(slots[i * 2]) or 0
+      -- 逐人就绪（v1.1）：以 decode 的 readySlots 为主源，旧帧一律 false。
+      -- bothReady = 一对里两人都按了准备（= 服务端 readyMask 的逐人来源）。
+      local rotReady = (readySlots[i * 2 - 1] == true) or (p.rotReady == true)
+      local actReady = (readySlots[i * 2] == true) or (p.actReady == true)
       pairsOut[i] = {
         idx = i, tag = p.tag,
         rot = rot, act = act,
         filled = (rot > 0 and act > 0),
         ready = readyMask[i] == true,
+        rotReady = rotReady, actReady = actReady,
+        bothReady = (rotReady and actReady),
         team = teams[i],
       }
     end
@@ -676,8 +781,9 @@ M.new = function(spec)
     end
 
     -- 座位分配（= core_seatwire.assignFor 的逐行同口径；测试对拍）
+    -- v1.1：me.slot（1..8，槽序）/ me.ready（自己在自己那一槽上是否已准备）供逐人就绪 UI。
     local me = { stage = stage, version = tonumber(frame.version) or 0,
-      pair = 0, role = 0, team = 0, mate = 0, spectator = 1 }
+      pair = 0, role = 0, team = 0, mate = 0, spectator = 1, slot = nil, ready = false }
     local playerNo = tonumber(o.playerNo)
     local seatFound = false
     if playerNo then
@@ -686,8 +792,14 @@ M.new = function(spec)
           local pairIdx = (i - 1) // 2
           me.pair = pairIdx
           me.role = (i - 1) % 2
+          me.slot = i
           me.mate = slots[(i % 2 == 1) and (i + 1) or (i - 1)] or 0
-          me.team = (o.teamOfPair and o.teamOfPair[pairIdx + 1]) or 0
+          -- v1.4 修（2026-12-10 移动端「你」落 P5）：me.team 必须与画版式的 pairsOut 同源。
+          -- 真实调用方 scr_lobby.S.model 只传 frame，不传 teamOfPair ⇒ 旧写法恒 0，
+          -- 1v1 里所有玩家（包括 P1）都被画到 team0（P5 的蓝队卡）上。
+          -- 显式 teamOfPair 仍优先（tests-lua 的 assignFor 逐字段对拍依赖这条约定）。
+          me.team = (o.teamOfPair and o.teamOfPair[pairIdx + 1])
+            or (pairsOut[pairIdx + 1] and pairsOut[pairIdx + 1].team) or 0
           me.spectator = 0
           seatFound = true
           break
@@ -709,17 +821,82 @@ M.new = function(spec)
       end
       me.spectator = (stage >= 2 and anySlot) and 1 or 0
     end
+    -- 观战者不占槽：清掉 me.slot / me.ready（显式 ASSIGN 判观战时槽位字段可能是脏的）
+    if me.spectator == 1 then
+      me.slot = nil
+      me.ready = false
+    else
+      me.ready = (me.slot ~= nil) and (readySlots[me.slot] == true) or false
+    end
 
+    -- ===== v1.1 新增的派生量（逐人就绪 / 可操作性 / 规则结果说明）=====
+    -- 已准备人数（按人，不按对）：只数本局真实槽位里的在座玩家。
+    local readyPersons = 0
+    for i = 1, 8 do
+      if i <= active * 2 and (tonumber(slots[i]) or 0) > 0 and readySlots[i] == true then
+        readyPersons = readyPersons + 1
+      end
+    end
+    -- 本局可分配空槽数：随机分配按钮的可操作性判据（0 ⇒ 灰掉写「无空槽」）
+    local emptySlots = 0
+    for i = 1, 8 do
+      if i <= active * 2 and (tonumber(slots[i]) or 0) == 0 then emptySlots = emptySlots + 1 end
+    end
+    -- 规则结果说明（P2）：平票→合作 / 人数不足 4 人→合作 / 多数决。
+    -- 与 core_seatwire.M.next 的 why 同口径：平票优先（更具体），其次人数不足强制合作。
+    local totalVotes = (tonumber(votes.coop) or 0) + (tonumber(votes.pvp) or 0)
+    local modeNoteKey
+    if totalVotes > 0 and (tonumber(votes.coop) or 0) == (tonumber(votes.pvp) or 0) then
+      modeNoteKey = M.COPY_KEY.modeNote.tie
+    elseif (players < M.MIN_PVP_PLAYERS or players == M.FORCED_COOP_ODD)
+      and (tonumber(votes.pvp) or 0) > (tonumber(votes.coop) or 0) then
+      modeNoteKey = M.COPY_KEY.modeNote.forcedCoop
+    elseif mode == 1 then
+      modeNoteKey = M.COPY_KEY.modeNote.majorityPvp
+    else
+      modeNoteKey = M.COPY_KEY.modeNote.majorityCoop
+    end
+    local modeNote = S.copy(modeNoteKey) or ''
+
+    -- ===== v1.3（2026-12-10 用户裁决）第二步屏的新派生量 =====
+    -- 1v1：2 人对抗 = 两个 solo 对（同一玩家双填一对两槽），服务端自动分座 ⇒ 屏上只画对阵。
+    local solo1v1 = (mode == 1 and players == 2)
+    local activePersons = 0
+    for i = 1, 8 do
+      if i <= active * 2 and (tonumber(slots[i]) or 0) > 0 then activePersons = activePersons + 1 end
+    end
+    -- 分母 = 本局应该坐满的人数（2 人合作 = 2；1 人 = 1；3 人合作 = 2 在座 + 1 观战）
+    local expectPersons = active * 2
+    if players > 0 and players < expectPersons then expectPersons = players end
+    if expectPersons < activePersons then expectPersons = activePersons end
+    local activePersonsTotal = expectPersons
+    local readyTeams = 0
+    for i = 1, 4 do
+      if i <= active and pairsOut[i].bothReady then readyTeams = readyTeams + 1 end
+    end
+    local myNo = tonumber(playerNo) or 0
     local modeKey = (mode == 1) and 'pvp' or 'coop'
     local roleName = (me.role == 0)
       and (S.copy(M.COPY_KEY.seat.roleRot) or '旋转手')
       or (S.copy(M.COPY_KEY.seat.roleAct) or '行动手')
+    local function pTag(n)
+      return string.format(S.copy(M.COPY_KEY.seat.pFmt) or 'P%d', n)
+    end
+    local unclaimed = S.copy(M.COPY_KEY.seat.unclaimed) or '未选择'
+    -- me.seatLabel（眉标「你的位置：…」）：1v1 = 队伍 · P 号；合作 = 角色 · P 号；没坐下 = 未选择
     local seatLabel
     if me.spectator == 1 then
       seatLabel = S.copy(M.COPY_KEY.seat.specSeat) or '观战席'
+    elseif myNo > 0 and solo1v1 then
+      local teamName = S.copy((me.team == 1) and M.COPY_KEY.team.red or M.COPY_KEY.team.blue) or ''
+      seatLabel = string.format(S.copy(M.COPY_KEY.seatFmt) or '%s · %s', teamName, pTag(myNo))
+    elseif myNo > 0 then
+      seatLabel = string.format(S.copy(M.COPY_KEY.seatFmt) or '%s · %s', roleName, pTag(myNo))
     else
-      seatLabel = string.format(S.copy(M.COPY_KEY.seatFmt) or '对 %d · %s', me.pair + 1, roleName)
+      seatLabel = unclaimed
     end
+    me.playerNo = myNo
+    me.solo1v1 = solo1v1
     local pairTag = nil
     if me.spectator == 0 then
       pairTag = pairsOut[me.pair + 1] and pairsOut[me.pair + 1].tag or nil
@@ -742,14 +919,26 @@ M.new = function(spec)
       votes = { coop = tonumber(votes.coop) or 0, pvp = tonumber(votes.pvp) or 0 },
       players = players,
       left = left,
+      -- v1.4：服务端在等在场玩家客户端载入（seatHi bit29）⇒ 投票倒计时不开始，屏上改等待文案。
+      waiting = (tonumber(frame.waiting) == 1),
       version = tonumber(frame.version) or 0,
       activePairs = active,
       pairs = pairsOut,
       readyCount = readyCount,
+      readyPersons = readyPersons,
+      emptySlots = emptySlots,
       filledCount = filledCount,
       bluePairs = bluePairs,
       redPairs = redPairs,
+      -- v1.2：2 人（1v1）与 >=4 人可投对抗；1 人/3 人凑不齐两队 ⇒ 对抗卡禁用。
+      pvpEnabled = (players == M.MIN_PVP_PLAYERS) or (players >= 4),
+      modeNote = modeNote,
+      modeNoteKey = modeNoteKey,
       me = me,
+      solo1v1 = solo1v1,
+      activePersons = activePersonsTotal,
+      readyTeams = readyTeams,
+      myNo = myNo,
       spectator = (me.spectator == 1),
       countdown = (stage == M.STAGE.COUNT)
         and math.max(1, math.min(3, math.ceil(left - 0.001))) or 0,
@@ -800,6 +989,15 @@ M.new = function(spec)
     local function dyOf(id)
       return (stateOf(id) == M.STATE.PRESS) and -S.KIT.pressDy or 0
     end
+    -- 禁用项 = 只读态：**不响应 hover / press**（P6 的另一半——灰掉的项连高亮都不能给，
+    -- 否则看起来还是可点的）。热区仍然出（render 只在创建那一刻绑监听），可操作性交给控制器。
+    local function stateOn(id, enabled)
+      if enabled == false then return M.STATE.NORMAL end
+      return stateOf(id)
+    end
+    local function dyOn(id, enabled)
+      return (stateOn(id, enabled) == M.STATE.PRESS) and -S.KIT.pressDy or 0
+    end
     local hits, rims = {}, {}
     -- y/w/h 都是**设计单位**（本函数里只有 px() 一个缩放入口）；hx/hy = 邻居间隙允许的最大外扩。
     -- enabled 只影响「选中描边画不画」和审计，**不影响 cursor 绑定**（见末尾热区节点的注释）。
@@ -840,15 +1038,17 @@ M.new = function(spec)
       M.ROLE.rule, 'rule', true)
     out[#out + 1] = lbl('mpLobbyTitleT', 0, F.titleY, 840,
       S.copy(M.COPY_KEY.title[stageKey]) or '', M.FONT.title, COL.ink, M.ROLE.title, 'title')
-    -- 眉标：阶段步数 ·（准备屏：X/Y 对已准备）·（非投票屏：你的位置）
+    -- 眉标：阶段步数 ·（非投票屏：你的位置）·（规则结果）
+    -- 已准备计数不在这里——它是第二步屏顶部的圆角高亮胶囊（用户 2026-12-10 第 1 条）。
     local eyebrow = S.copy(M.COPY_KEY.eyebrow[stageKey]) or ''
-    if stage == M.STAGE.READY then
-      eyebrow = eyebrow .. ' · ' .. string.format(
-        S.copy(M.COPY_KEY.ready.allFmt) or '%d/%d', m.readyCount or 0, m.activePairs or 1)
-    end
     if stage ~= M.STAGE.VOTE then
       eyebrow = eyebrow .. ' · ' .. string.format(S.copy(M.COPY_KEY.meFmt) or '%s',
         me.seatLabel or '')
+    end
+    -- P2：规则结果说明（SEAT/READY/COUNT 三屏在眉标末尾追加；VOTE 阶段还没裁决，不画）
+    if stage >= M.STAGE.SEAT and stage <= M.STAGE.COUNT
+      and m.modeNote and m.modeNote ~= '' then
+      eyebrow = eyebrow .. ' · ' .. m.modeNote
     end
     out[#out + 1] = lbl('mpLobbyEyebrow', 0, F.eyebrowY, 940, eyebrow, M.FONT.eyebrow,
       COL.dim, M.ROLE.eyebrow, 'eyebrow')
@@ -858,33 +1058,42 @@ M.new = function(spec)
     -- ① 投票：两张模式卡 + 票数条 + 倒计时胶囊
     local function voteScreen()
       local V = M.VOTE
-      local list = { { key = 'coop', vote = m.votes.coop, accent = COL.coopAccent },
-        { key = 'pvp', vote = m.votes.pvp, accent = COL.pvpAccent } }
+      -- P6：players<4 时对抗卡禁用（凑不出两队），模型用 pvpEnabled 表达；禁用卡灰掉 + 「需 4 人」
+      local list = {
+        { key = 'coop', vote = m.votes.coop, accent = COL.coopAccent, enabled = true },
+        { key = 'pvp', vote = m.votes.pvp, accent = COL.pvpAccent, enabled = (m.pvpEnabled == true) },
+      }
       for i = 1, 2 do
         local d = list[i]
         local x = V.cardX[i]
         local vid = M.ID.vote(i)
-        local vst = stateOf(vid)
-        local vdy = dyOf(vid)
+        local vst = stateOn(vid, d.enabled)
+        local vdy = dyOn(vid, d.enabled)
+        local accent = d.enabled and d.accent or COL.gray
         -- 两张卡中心距 420、卡宽 396 ⇒ 横向净隙 24，热区每侧最多外扩 8（留 8 给邻居）
-        addHit(vid, 'mpHitVote' .. i, x, V.cardY, V.cardW, V.cardH, true, d.accent, 8, 8)
+        addHit(vid, 'mpHitVote' .. i, x, V.cardY, V.cardW, V.cardH, d.enabled, d.accent, 8, 8)
         -- ⚠ 2026-12-07 用户出图反馈修复：这张模式卡原来**漏了 px()**（其余节点都过 px ⇒ 卡是
         -- 1×、内容是 1.25×），于是卡顶强调条/票数条/文字全部溢出卡外，读作"多余线条"。
         -- 判据已补进测试（⑥-11/⑫-5：卡内节点必须落在卡矩形里、内容中线 = 卡中线）。
         push(rrect('mpVoteCard' .. i, px(x), px(V.cardY + vdy), px(V.cardW), px(V.cardH), px(V.cardR),
-          S.tintColor(M.mix(COL.card, d.accent, 0.30), vst, d.accent), M.LAYER.shape, M.ROLE.modeCard,
-          'voteCard' .. i, true))
+          S.tintColor(M.mix(COL.card, accent, d.enabled and 0.30 or 0.18), vst, accent),
+          M.LAYER.shape, M.ROLE.modeCard, 'voteCard' .. i, true))
         out[#out + 1] = sh('mpVoteAccent' .. i, x, V.accentY + vdy, V.accentW, V.accentH,
-          d.accent, nil, M.ROLE.modeCard, 'voteAccent' .. i)
+          accent, nil, M.ROLE.modeCard, 'voteAccent' .. i)
         local nameKey = (i == 1) and M.COPY_KEY.mode.coop or M.COPY_KEY.mode.pvp
         local descKey = (i == 1) and M.COPY_KEY.mode.coopDesc or M.COPY_KEY.mode.pvpDesc
+        local desc = S.copy(descKey) or ''
+        if not d.enabled then
+          desc = desc .. ' · ' .. (S.copy(M.COPY_KEY.vote.need4) or '需 4 人')
+        end
+        local ink = d.enabled and COL.ink or COL.dim
         out[#out + 1] = lbl('mpVoteName' .. i, x, V.nameY + vdy, V.nameW,
-          S.copy(nameKey) or '', M.FONT.modeName, COL.ink, M.ROLE.modeName, 'voteName' .. i)
+          S.copy(nameKey) or '', M.FONT.modeName, ink, M.ROLE.modeName, 'voteName' .. i)
         out[#out + 1] = lbl('mpVoteDesc' .. i, x, V.descY + vdy, V.nameW,
-          S.copy(descKey) or '', M.FONT.modeDesc, COL.sub, M.ROLE.modeDesc, 'voteDesc' .. i)
+          desc, M.FONT.modeDesc, d.enabled and COL.sub or COL.dim, M.ROLE.modeDesc, 'voteDesc' .. i)
         out[#out + 1] = lbl('mpVoteCount' .. i, x, V.countY + vdy, V.nameW,
           string.format(S.copy(M.COPY_KEY.vote.countFmt) or '%d/%d', d.vote or 0, m.players or 0),
-          M.FONT.votes, COL.ink, M.ROLE.votes, 'voteCount' .. i)
+          M.FONT.votes, ink, M.ROLE.votes, 'voteCount' .. i)
         -- 票数条：轨道 + 按比例填充（同一 layout —— 填充压在轨道上是本意）
         -- 对比度（用户 2026-12-07）：轨道原来是"卡色混对色 0.22"，和填充同一个色相、只差明度，
         -- 远看像一条；改成中性灰蓝轨道（卡色混 dim 0.30），对色/樱粉填充压上去边界清楚。
@@ -895,7 +1104,7 @@ M.new = function(spec)
         local fw = V.barW * r
         if fw >= 1 then
           out[#out + 1] = sh('mpVoteFill' .. i, x - V.barW / 2 + fw / 2, V.barY + vdy, fw, V.barH,
-            d.accent, nil, M.ROLE.voteBar, 'voteBar' .. i)
+            accent, nil, M.ROLE.voteBar, 'voteBar' .. i)
         end
         if myVote ~= nil and myVote == (i - 1) then
           push(pil('mpVoteMine' .. i, x, V.mineY + vdy, V.mineW, V.mineH, COL.gold,
@@ -906,13 +1115,50 @@ M.new = function(spec)
         end
       end
       push(pil('mpVoteTime', 0, V.timeY, V.timeW, V.timeH, COL.gold, M.ROLE.time, 'voteTime'))
-      out[#out + 1] = lbl('mpVoteTimeT', 0, V.timeY, V.timeW - 8,
-        string.format(S.copy(M.COPY_KEY.vote.leftFmt) or '%d', math.max(0, math.ceil((m.left or 0) - 0.001))),
+      -- v1.4：waiting=1 ⇒ 倒计时还没开始，胶囊写等待文案、**不显示秒数**（服务端 v1.4 开倒计时条件）
+      local pillText
+      if m.waiting then
+        pillText = S.copy(M.COPY_KEY.vote.waiting) or ''
+      else
+        pillText = string.format(S.copy(M.COPY_KEY.vote.leftFmt) or '%d',
+          math.max(0, math.ceil((m.left or 0) - 0.001)))
+      end
+      out[#out + 1] = lbl('mpVoteTimeT', 0, V.timeY, V.timeW - 8, pillText,
         M.FONT.time, COL.ink, M.ROLE.time, 'voteTime')
+
+      -- v1.4 提示带：模式卡/倒计时胶囊下方一行字（不压卡片；无方形描边，只出文字）。
+      --   · 平票（双方都有票且相等）：服务端不推进、20s 重置、票保留 ⇒ 必须让玩家知道要统一模式。
+      --     2 人局且知道自己投了哪边 ⇒ 写方向（你=… · 对方=…）；否则（多人/方向未知）写泛化文案。
+      --   · 等待载入：只写「队友进入后开始 20 秒投票」小字。
+      --   · 两者同时出现时平票优先（平票意味着票都投过了，等待小字让位给更重要的行动提示）。
+      local coopN, pvpN = tonumber(m.votes.coop) or 0, tonumber(m.votes.pvp) or 0
+      local tie = (coopN > 0 and pvpN > 0 and coopN == pvpN)
+      local noticeText, noticeColor, noticeKey
+      if tie then
+        local shortCoop = S.copy(M.COPY_KEY.vote.modeShortCoop) or '合作'
+        local shortPvp = S.copy(M.COPY_KEY.vote.modeShortPvp) or '1v1'
+        if m.players == 2 and myVote ~= nil then
+          local mineVote = (myVote == 0) and shortCoop or shortPvp
+          local theirVote = (myVote == 0) and shortPvp or shortCoop
+          noticeText = string.format(S.copy(M.COPY_KEY.vote.tieFmt) or '你=%s · 对方=%s',
+            mineVote, theirVote)
+        else
+          noticeText = S.copy(M.COPY_KEY.vote.tieGeneric) or ''
+        end
+        noticeColor, noticeKey = COL.goldDeep, 'mpVoteTieHint'
+      elseif m.waiting then
+        noticeText = S.copy(M.COPY_KEY.vote.waitHint) or ''
+        noticeColor, noticeKey = COL.dim, 'mpVoteWaitHint'
+      end
+      if noticeText ~= nil and noticeText ~= '' then
+        out[#out + 1] = lbl(noticeKey, 0, V.noticeY, V.noticeW, noticeText,
+          tie and V.noticeFont or V.waitFont, noticeColor, M.ROLE.notice, 'voteNotice')
+      end
     end
 
-    -- 槽位文字：占位显示「★ 3号」，空位显示「★ 空」
-    local function slotText(i, roleIdx, fmtKey, emptyKey)
+    -- 槽位文字：占位显示「★ 3号」，空位显示「★ 空」，不开放的对显示「本局不开放」
+    local function slotText(i, roleIdx, fmtKey, emptyKey, closed)
+      if closed then return S.copy(M.COPY_KEY.seat.closed) or '本局不开放' end
       local p = m.pairs[i] or {}
       local n = (roleIdx == 0) and p.rot or p.act
       if n and n > 0 then return string.format(S.copy(fmtKey) or '%d', n) end
@@ -930,173 +1176,291 @@ M.new = function(spec)
       local n = (roleIdx == 0) and p.rot or p.act
       return (n and n > 0) and n or 0
     end
-    local function slotFill(i, roleIdx)
-      if slotOcc(i, roleIdx) > 0 then return M.mix(COL.card, S.pairColor(i), 0.16), COL.ink end
-      return M.mix(COL.card, COL.gray, 0.10), COL.dim
+    -- 槽底色（P6：「已占 = 对色淡底 + 玩家号；空槽 = 灰底 + 空；不开放 = 更深的灰」）。
+    -- 三档明度差 ≥ 0.10 的对色/灰混比，肉眼一眼能分（旧值 0.16/0.10 在奶油底上几乎同色）。
+    local function slotFillEx(i, roleIdx, closed)
+      if closed then return M.mix(COL.card, COL.gray, 0.36), COL.dim end
+      if slotOcc(i, roleIdx) > 0 then return M.mix(COL.card, S.pairColor(i), 0.24), COL.ink end
+      return M.mix(COL.card, COL.gray, 0.22), COL.dim
     end
 
-    -- ② 分配位置：合作 = 四条对行；对抗 = 蓝红两列各两对
+    -- ② 第二步：选位置 + 准备（同一屏；v1.3 用户 2026-12-10 裁决）
+    --   · 1v1（solo1v1）：服务端自动分座 ⇒ 只画「蓝队 P1 VS 红队 P2」+ 准备按钮（不再让玩家选座）。
+    --   · 合作单人队：两张角色卡（★旋转手/▲行动手），认领位置后同一屏就绪。
+    --   · 多队（activePairs>=2）：两列队伍，每队角色卡；顶部高亮「X/Y 队已准备」。
+    -- 视觉：所有高亮一律**圆角胶囊填充**（用户 2026-12-10：「又是方框，不要再出现了」——
+    -- 本函数不再画方形选中框；焦点态也只改填充色）。
     local function seatScreen()
       local SE = M.SEAT
-      local isPvp = (m.mode == 1)
-      local ownPair = (not spec) and (tonumber(me.pair) or -1) or -1
-      if isPvp then
-        for t = 0, 1 do
-          local cx = SE.colX[t + 1]
-          local headLay = 'seatTeam' .. (t + 1)
-          out[#out + 1] = sh('mpSeatTeamHead' .. (t + 1), cx, SE.colHeadY, SE.colRowW,
-            SE.colHeadH, M.mix(COL.card, S.teamColor(t), 0.5), nil, M.ROLE.seatTeam, headLay, true)
-          out[#out + 1] = sh('mpSeatTeamBar' .. (t + 1), cx - SE.colRowW / 2 + 4, SE.colHeadY,
-            8, SE.colHeadH, S.teamColor(t), nil, M.ROLE.seatTeam, headLay)
-          out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), cx, SE.colHeadY, SE.colRowW - 40,
-            S.copy((t == 0) and M.COPY_KEY.team.blue or M.COPY_KEY.team.red) or '',
-            M.FONT.team, COL.ink, M.ROLE.seatTeam, headLay)
-          for j = 1, 2 do
-            local i = t * 2 + j
-            local y = SE.colRowY[j]
-            local rowLay = 'seatColRow' .. i
-            out[#out + 1] = sh('mpSeatColRow' .. i, cx, y, SE.colRowW, SE.rowH,
-              (not spec and ownPair == (i - 1)) and M.mix(COL.band, S.pairColor(i), 0.16) or COL.band,
-              nil, M.ROLE.seatRow, rowLay, true)
-            push(pil('mpSeatChip' .. i, cx + SE.colChipX, y, SE.colChipW, SE.chipH,
-              S.pairColor(i), M.ROLE.seatChip, 'seatChip' .. i))
-            out[#out + 1] = lbl('mpSeatChipT' .. i, cx + SE.colChipX, y, SE.colChipW - 10,
-              chipText(i, true), M.FONT.chip, COL.white, M.ROLE.seatChip, 'seatChip' .. i)
-            for r = 0, 1 do
-              local sx = cx + SE.colSlotX[r + 1]
-              local lay = 'seatSlot' .. i .. ((r == 0) and 'a' or 'b')
-              local sf, sInk = slotFill(i, r)
-              local sSlot = (i - 1) * 2 + r + 1
-              local sId = M.ID.seat(sSlot)
-              local sSt = stateOf(sId)
-              local sDy = dyOf(sId)
-              -- 热区每侧最多 4：蓝队/红队同一对内两槽横向净隙只有 10（实测 -184 / -174）
-              addHit(sId, 'mpHitSeat' .. sSlot, sx, y, SE.colSlotW, SE.slotH,
-                slotOcc(i, r) == 0 and sSlot <= (m.activePairs or 1) * 2, S.pairColor(i), 4, 9)
-              if (not spec) and ownPair == (i - 1) and (me.role or -1) == r then
-                push(pil('mpSeatOwn' .. i .. ((r == 0) and 'a' or 'b'), sx, y,
-                  SE.colSlotW + SE.ownPad, SE.slotH + SE.ownH,
-                  M.mix(COL.card, S.pairColor(i), 0.75), M.ROLE.seatSlot, lay))
-              end
-              push(pil('mpSeatS' .. i .. ((r == 0) and 'a' or 'b'), sx, y + sDy,
-                SE.colSlotW, SE.slotH, S.tintColor(sf, sSt, S.pairColor(i)), M.ROLE.seatSlot, lay))
-              out[#out + 1] = lbl('mpSeatS' .. i .. ((r == 0) and 'a' or 'b') .. 'T', sx,
-                y + sDy, SE.colSlotW - 12,
-                slotText(i, r, (r == 0) and M.COPY_KEY.seat.rotFmt or M.COPY_KEY.seat.actFmt,
-                  (r == 0) and M.COPY_KEY.seat.emptyRot or M.COPY_KEY.seat.emptyAct),
-                M.FONT.slot, sInk, M.ROLE.seatSlot, lay)
-            end
-          end
-        end
-        out[#out + 1] = lbl('mpSeatFill', 0, SE.fillY, 500,
-          string.format(S.copy(M.COPY_KEY.seat.fillFmt) or '%d/%d',
-            m.filledCount or 0, m.activePairs or 1),
-          M.FONT.fill, COL.dim, M.ROLE.seatFill, 'seatFill')
+      local active = m.activePairs or 1
+      local solo = m.solo1v1 == true
+      local teamsMode = solo or active > 1
+      local markOk = S.copy(M.COPY_KEY.ready.markOk) or '√'
+      local markNo = S.copy(M.COPY_KEY.ready.markNo) or '○'
+      local emptyTag = S.copy(M.COPY_KEY.seat.empty) or '空'
+      local function pTag(no) return string.format(S.copy(M.COPY_KEY.seat.pFmt) or 'P%d', no) end
+
+      -- 顶部「已准备」胶囊：多队伍按「队」计、单人队按「人」计
+      -- （用户 2026-12-10 第 1 条：多支队伍要全部准备好，最上面高亮「0/4 对已准备」）
+      local allReady, pillText
+      if teamsMode then
+        allReady = (m.readyTeams or 0) >= active
+        pillText = string.format(S.copy(M.COPY_KEY.ready.teamFmt) or '%d/%d 队已准备',
+          m.readyTeams or 0, active)
       else
-        for i = 1, 4 do
-          local y = SE.rowY[i]
-          local rowLay = 'seatRow' .. i
-          out[#out + 1] = sh('mpSeatRow' .. i, 0, y, SE.rowW, SE.rowH,
-            (not spec and ownPair == (i - 1)) and M.mix(COL.band, S.pairColor(i), 0.16) or COL.band,
-            nil, M.ROLE.seatRow, rowLay, true)
-          push(pil('mpSeatChip' .. i, SE.chipX, y, SE.chipW, SE.chipH, S.pairColor(i),
-            M.ROLE.seatChip, 'seatChip' .. i))
-          out[#out + 1] = lbl('mpSeatChipT' .. i, SE.chipX, y, SE.chipW - 10,
-            chipText(i, true), M.FONT.chip, COL.white, M.ROLE.seatChip, 'seatChip' .. i)
-          for r = 0, 1 do
-            local sx = SE.slotX[r + 1]
-            local lay = 'seatSlot' .. i .. ((r == 0) and 'a' or 'b')
-            local sf, sInk = slotFill(i, r)
-            local sSlot = (i - 1) * 2 + r + 1
-            local sId = M.ID.seat(sSlot)
-            local sSt = stateOf(sId)
-            local sDy = dyOf(sId)
-            -- 热区每侧最多 5：同一对两槽横向净隙只有 12（实测 -50 / -38）
-            -- 可操作 = 空槽 **且** 在本局对数内：图里四对行都画（版式固定），但 2 对局里
-            -- 第 3/4 对是"版式占位"——服务端只会拒（arg > activePairs×2），点它等于点了没反应。
-            addHit(sId, 'mpHitSeat' .. sSlot, sx, y, SE.slotW, SE.slotH,
-              slotOcc(i, r) == 0 and sSlot <= (m.activePairs or 1) * 2, S.pairColor(i), 5, 9)
-            if (not spec) and ownPair == (i - 1) and (me.role or -1) == r then
-              push(pil('mpSeatOwn' .. i .. ((r == 0) and 'a' or 'b'), sx, y,
-                SE.slotW + SE.ownPad, SE.slotH + SE.ownH,
-                M.mix(COL.card, S.pairColor(i), 0.75), M.ROLE.seatSlot, lay))
-            end
-            push(pil('mpSeatS' .. i .. ((r == 0) and 'a' or 'b'), sx, y + sDy,
-              SE.slotW, SE.slotH, S.tintColor(sf, sSt, S.pairColor(i)), M.ROLE.seatSlot, lay))
-            out[#out + 1] = lbl('mpSeatS' .. i .. ((r == 0) and 'a' or 'b') .. 'T', sx,
-              y + sDy, SE.slotW - 12,
-              slotText(i, r, (r == 0) and M.COPY_KEY.seat.rotFmt or M.COPY_KEY.seat.actFmt,
-                (r == 0) and M.COPY_KEY.seat.emptyRot or M.COPY_KEY.seat.emptyAct),
-              M.FONT.slot, sInk, M.ROLE.seatSlot, lay)
-          end
-          out[#out + 1] = lbl('mpSeatStat' .. i, SE.statX, y, SE.statW,
-            S.copy((m.pairs[i] or {}).filled and M.COPY_KEY.seat.pairFull or M.COPY_KEY.seat.pairWait) or '',
-            M.FONT.stat, COL.dim, M.ROLE.seatStatus, 'seatStat' .. i)
+        allReady = (m.readyPersons or 0) >= math.max(1, m.activePersons or 2)
+        pillText = string.format(S.copy(M.COPY_KEY.ready.personFmt) or '%d/%d 人已准备',
+          m.readyPersons or 0, m.activePersons or 2)
+      end
+      local pillAccent = S.colorOf(m.mode)
+      push(pil('mpSeatReadyPill', 0, SE.readyPillY, SE.readyPillW, SE.readyPillH,
+        allReady and M.mix(COL.card, COL.green, 0.50) or M.mix(COL.card, pillAccent, 0.42),
+        M.ROLE.readyPill, 'seatReadyPill'))
+      out[#out + 1] = lbl('mpSeatReadyPillT', 0, SE.readyPillY, SE.readyPillW - 16,
+        pillText, M.FONT.fill, COL.ink, M.ROLE.readyPill, 'seatReadyPill')
+
+      -- 一张角色卡（合作/多队共用）：圆角卡底 + 角色图标徽章（★/▲）+ 玩家号胶囊 + 就绪勾
+      -- 颜色按**角色**区分（★ = 对色 1 / ▲ = 对色 2），不是按对——用户 2026-12-10 要让分工一眼看得出。
+      local function roleCard(pairIdx, roleIdx, x, y, w, h, opts)
+        opts = opts or {}
+        local p = m.pairs[pairIdx] or {}
+        local no, ready
+        if roleIdx == 0 then
+          no, ready = (tonumber(p.rot) or 0), (p.rotReady == true)
+        else
+          no, ready = (tonumber(p.act) or 0), (p.actReady == true)
+        end
+        local mine = (not spec) and (tonumber(me.pair) == pairIdx - 1)
+          and (tonumber(me.role) == roleIdx)
+        -- 合作单人队：★/▲ 用不同对色区分分工；多队：同一队两张卡用**队伍色**（队伍身份优先）
+        local accent = opts.accent or S.pairColor(pairIdx + roleIdx)
+        local lay = 'seatCard' .. pairIdx .. ((roleIdx == 0) and 'a' or 'b')
+        local key = 'mpSeatCard' .. pairIdx .. ((roleIdx == 0) and 'a' or 'b')
+        -- 三态（T10c 口径）：可认领的卡 hover/press 只通过**圆角填充色 + 按下下沉**表达；
+        -- 已占/不可点/1v1 自动分座 ⇒ 恒常态（不给"看着能点"的反馈）。
+        local slot = (pairIdx - 1) * 2 + roleIdx + 1
+        local canClaim = (not spec) and (not solo) and (stage == M.STAGE.SEAT)
+          and no == 0 and pairIdx <= active
+        local sid = M.ID.seat(slot)
+        local st = stateOn(sid, canClaim)
+        local sdy = dyOn(sid, canClaim)
+        local baseTint = no > 0 and (mine and 0.30 or 0.20) or 0.06
+        y = y + sdy
+        -- ⚠ rrect 是**设备 px 工厂**（不是 px() 包装）：这里必须显式 px()，否则卡片按 1/k 缩小、
+        -- 而图标/胶囊按设计单位放大 ⇒ 卡面与内容错位（2026-12-10 用户「图二的 UI 没组好」根因）。
+        push(rrect(key, px(x), px(y), px(w), px(h), px(opts.r or 22),
+          S.tintColor(M.mix(COL.band, accent, baseTint), st, accent),
+          M.LAYER.shape, M.ROLE.seatCard, lay, true))
+        -- 图标徽章：圆（引擎只有整圆）垫在 ★/▲ 底下 = 圆角高亮（用户 2026-12-10 要的「圆角+高亮」）
+        local ib = opts.iconD or 64
+        out[#out + 1] = sh(key .. 'IB', x + (opts.iconDX or -100), y + (opts.iconY or 0),
+          ib, ib, no > 0 and accent or M.mix(COL.gray, COL.band, 0.55), 'circle',
+          M.ROLE.seatIcon, lay)
+        out[#out + 1] = lbl(key .. 'I', x + (opts.iconDX or -100), y + (opts.iconY or 0),
+          ib, (roleIdx == 0) and '★' or '▲', opts.iconFont or 34,
+          no > 0 and COL.white or COL.dim, M.ROLE.seatIcon, lay)
+        push(pil(key .. 'P', x + (opts.chipDX or 40), y + (opts.chipY or 0),
+          opts.chipW or 168, opts.chipH or 56,
+          S.tintColor(no > 0 and (mine and accent or M.mix(accent, COL.card, 0.22))
+            or M.mix(COL.band, COL.gray, 0.22), st, accent), M.ROLE.seatChip, lay))
+        -- 像素号 + 就绪勾放在同一颗胶囊里（不画悬空的勾/圈：用户 2026-12-10 嫌杂乱）
+        local chipText = no > 0 and pTag(no) or emptyTag
+        if no > 0 and ready then chipText = chipText .. ' ' .. markOk end
+        out[#out + 1] = lbl(key .. 'PT', x + (opts.chipDX or 40), y + (opts.chipY or 0),
+          (opts.chipW or 168) - 12, chipText,
+          opts.chipFont or 30, no > 0 and COL.white or COL.dim, M.ROLE.seatChip, lay)
+        if mine then
+          -- 卡内右上角的「你」标记（不用方形/不用描边：金色小胶囊）。坐标可被 opts 微调
+          -- （4 队 320×104 的卡更矮，标签要贴得更高，否则会压到玩家号胶囊的右上角）。
+          local tagX = x + w / 2 - (opts.meTagDX or 34)
+          local tagY = y + h / 2 - (opts.meTagTop or 26)
+          push(pil(key .. 'Me', tagX, tagY, 46, 24,
+            M.mix(COL.band, COL.gold, 0.55), M.ROLE.meTag, lay .. 'me'))
+          out[#out + 1] = lbl(key .. 'MeT', tagX, tagY, 40,
+            S.copy(M.COPY_KEY.seat.meTag) or '你', M.FONT.badge, COL.ink,
+            M.ROLE.meTag, lay .. 'me')
+        end
+        -- 认领热区：只在合作/多队的座位阶段、空位、本局对数内；1v1 自动分座 ⇒ 不出座位热区
+        addHit(sid,
+          'mpHitSeat' .. pairIdx .. ((roleIdx == 0) and 'a' or 'b'),
+          x, y, w, h, canClaim, accent, 4, 6)
+      end
+
+      -- 1v1 的一支队伍卡（队名 + 玩家号胶囊 + 就绪勾 + 自己那队的「你」标记）
+      local function teamCard(t)
+        local cx = SE.teamX[t + 1]
+        local accent = S.teamColor(t)
+        local pairIdx = 0
+        for i = 1, active do
+          local pi = m.pairs[i]
+          if pi and pi.team == t then pairIdx = i break end
+        end
+        if pairIdx == 0 then pairIdx = t + 1 end
+        local p = m.pairs[pairIdx] or {}
+        local no = tonumber(p.rot) or 0
+        local ready = p.bothReady == true
+        local mine = (not spec) and (tonumber(me.team) == t) and (me.spectator == 0)
+        local lay = 'seatTeam' .. (t + 1)
+        push(rrect('mpSeatTeamCard' .. (t + 1), px(cx), px(SE.teamY), px(SE.teamW), px(SE.teamH),
+          px(SE.teamR), M.mix(COL.card, accent, mine and 0.22 or 0.10),
+          M.LAYER.shape, M.ROLE.teamCard, lay, true))
+        out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), cx - 40, SE.teamNameY, SE.teamW - 150,
+          S.copy((t == 1) and M.COPY_KEY.team.red or M.COPY_KEY.team.blue) or '',
+          M.FONT.team, COL.ink, M.ROLE.seatTeam, lay)
+        push(pil('mpSeatTeamChip' .. (t + 1), cx, SE.teamChipY, SE.teamChipW, SE.teamChipH,
+          no > 0 and accent or M.mix(COL.card, COL.gray, 0.20), M.ROLE.seatChip, lay))
+        local chipText = no > 0 and pTag(no) or emptyTag
+        if no > 0 and ready then chipText = chipText .. ' ' .. markOk end
+        out[#out + 1] = lbl('mpSeatTeamChipT' .. (t + 1), cx, SE.teamChipY, SE.teamChipW - 10,
+          chipText, M.FONT.chipBig or 32,
+          no > 0 and COL.white or COL.dim, M.ROLE.seatChip, lay)
+        if mine then
+          push(pil('mpSeatMeTag', cx + SE.teamW / 2 - 44, SE.meTagY, 62, 30,
+            M.mix(COL.card, COL.gold, 0.55), M.ROLE.meTag, lay .. 'me'))
+          out[#out + 1] = lbl('mpSeatMeTagT', cx + SE.teamW / 2 - 44, SE.meTagY, 54,
+            S.copy(M.COPY_KEY.seat.meTag) or '你', M.FONT.badge, COL.ink, M.ROLE.meTag, lay .. 'me')
         end
       end
-      -- 观战席（§14 N5：观战者不占对槽）
-      out[#out + 1] = sh('mpSeatSpec', 0, SE.specY, SE.rowW, SE.specH,
-        M.mix(COL.card, COL.gray, 0.10), nil, M.ROLE.seatSpec, 'seatSpec', true)
-      out[#out + 1] = lbl('mpSeatSpecT', 0, SE.specY, SE.rowW - 40,
-        S.copy(M.COPY_KEY.seat.specHint) or '', M.FONT.spec, COL.dim, M.ROLE.seatSpec, 'seatSpec')
-      -- 【T10c】随机分配（设计 §14 N3「自选 + 随机按钮兜底」）：
-      -- 位置只由实测几何决定——合作座位屏最后一对行底 = -155、观战条顶 = -166，中间没有空带；
-      -- 底部提示行（-232）右侧是全屏唯一一块既够高（56 热区）又不压行/不压观战条的地方。
-      local rst = stateOf(M.HIT.RANDOM)
-      local rdy = dyOf(M.HIT.RANDOM)
-      push(pil('mpSeatRand', SE.randX, SE.randY + rdy, SE.randW, SE.randH,
-        S.btnColor(rst, COL.gold), M.ROLE.randomBtn, 'seatRandom'))
-      out[#out + 1] = lbl('mpSeatRandT', SE.randX, SE.randY + rdy, SE.randW - 12,
-        S.copy(M.COPY_KEY.seat.randomBtn) or '随机分配', M.FONT.rand, S.KIT.text,
-        M.ROLE.randomBtn, 'seatRandom')
-      addHit(M.HIT.RANDOM, 'mpHitSeatRand', SE.randX, SE.randY, SE.randW, SE.randH, true,
-        COL.gold, 12, 12)
-    end
 
-    -- ③ 准备：按对列角色 + 就绪徽章
-    local function readyScreen()
-      local RD = M.READY
-      local n = math.max(1, math.min(4, m.activePairs or 4))
-      -- 行组按**本局对数**垂直居中（2026-12-07 补）：
-      --   4 对时与旧 rowY 逐值一致（104/28/-48/-124 = 中心 -10、步距 76），2 人局不再只有顶部一行、
-      --   卡身空一大块（T10 真机前出图看到「0/1 对已准备 + 一行 + 大片空白」）。
-      local pitch = RD.rowY[1] - RD.rowY[2]        -- 76（由常量表反解，改表即跟着改）
-      local centerY = RD.rowY[1] - (4 - 1) / 2 * pitch   -- -10（4 对时的组中心）
-      for i = 1, n do
-        local p = m.pairs[i] or {}
-        local y = centerY + ((n + 1) / 2 - i) * pitch
-        out[#out + 1] = sh('mpReadyRow' .. i, 0, y, RD.rowW, RD.rowH,
-          (not spec and (me.pair or -1) == (i - 1)) and M.mix(COL.band, S.pairColor(i), 0.16) or COL.band,
-          nil, M.ROLE.readyRow, 'readyRow' .. i, true)
-        push(pil('mpReadyChip' .. i, RD.chipX, y, RD.chipW, RD.chipH, S.pairColor(i),
-          M.ROLE.readyChip, 'readyChip' .. i))
-        out[#out + 1] = lbl('mpReadyChipT' .. i, RD.chipX, y, RD.chipW - 10,
-          chipText(i, true), M.FONT.chip, COL.white, M.ROLE.readyChip, 'readyChip' .. i)
-        local rotTxt = ((p.rot or 0) > 0)
-          and string.format(S.copy(M.COPY_KEY.ready.rotFmt) or '%d', p.rot)
-          or S.copy(M.COPY_KEY.ready.empty) or ''
-        out[#out + 1] = lbl('mpReadyRoleA' .. i, RD.roleX[1], y, RD.roleW,
-          rotTxt, M.FONT.role, COL.ink, M.ROLE.readyRole, 'readyRoleA' .. i)
-        if (p.act or 0) > 0 then
-          out[#out + 1] = lbl('mpReadyRoleB' .. i, RD.roleX[2], y, RD.roleW,
-            string.format(S.copy(M.COPY_KEY.ready.actFmt) or '%d', p.act),
-            M.FONT.role, COL.ink, M.ROLE.readyRole, 'readyRoleB' .. i)
+      local function infoLines(helpKey, hy, sy)
+        hy = hy or SE.helpY
+        sy = sy or SE.specY
+        if not spec then
+          -- v2.1：图例按设备分叉 —— 触屏端取 helpMobile（按钮名），PC 端才是键盘键位。
+          local hk = helpKey
+          if not hk then
+            hk = (device == 'mobile' and M.COPY_KEY.seat.helpM) or M.COPY_KEY.seat.help
+          elseif device == 'mobile' and hk == M.COPY_KEY.seat.help then
+            hk = M.COPY_KEY.seat.helpM
+          end
+          out[#out + 1] = lbl('mpSeatHelp', 0, hy, 900,
+            S.copy(hk) or '', M.FONT.help, COL.sub,
+            M.ROLE.hint, 'seatHelp')
         end
-        local ready = p.ready
-        local rId = M.ID.ready(i)
-        local rSt = stateOf(rId)
-        local rDy = dyOf(rId)
-        -- 可操作 = 「自己那一对」（与键盘路径同口径：scr_lobby.onAction 的 confirm 也是 me.pair+1）。
-        -- 观战者（spec）没有自己的对 ⇒ 四行都不可操作，点了不发信号（否则会替别人按准备）。
-        local actionable = (not spec) and ((tonumber(me.pair) or -1) + 1 == i)
-        addHit(rId, 'mpHitReady' .. i, RD.badgeX, y, RD.badgeW, RD.badgeH, actionable,
-          S.pairColor(i), 9, 12)
-        local bg = ready and M.mix(COL.card, COL.green, 0.34) or M.mix(COL.card, COL.gray, 0.18)
-        push(pil('mpReadyBadge' .. i, RD.badgeX, y + rDy, RD.badgeW, RD.badgeH,
-          S.tintColor(bg, rSt, COL.green), M.ROLE.readyBadge, 'readyBadge' .. i))
-        out[#out + 1] = lbl('mpReadyBadgeT' .. i, RD.badgeX, y + rDy, RD.badgeW - 8,
-          S.copy(ready and M.COPY_KEY.ready.yes or M.COPY_KEY.ready.no) or '',
-          M.FONT.badge, COL.ink, M.ROLE.readyBadge, 'readyBadge' .. i)
+        out[#out + 1] = sh('mpSeatSpec', 0, sy, 780, 30,
+          M.mix(COL.card, COL.gray, 0.10), nil, M.ROLE.seatSpec, 'seatSpec', true)
+        out[#out + 1] = lbl('mpSeatSpecT', 0, sy, 740,
+          S.copy(M.COPY_KEY.seat.specHint) or '', M.FONT.spec, COL.dim,
+          M.ROLE.seatSpec, 'seatSpec')
+      end
+
+      local function randomBtn(bx, by, bw, bh)
+        bx = bx or SE.randX
+        by = by or SE.randY
+        bw = bw or SE.randW
+        bh = bh or SE.randH
+        local canRand = (not spec) and (stage == M.STAGE.SEAT) and (m.emptySlots or 0) > 0
+        local label = ((m.emptySlots or 0) > 0)
+          and (S.copy(M.COPY_KEY.seat.randomBtn) or '随机分配')
+          or (S.copy(M.COPY_KEY.seat.randomNone) or '无空槽')
+        local st = stateOn(M.HIT.RANDOM, canRand)
+        local dy = dyOn(M.HIT.RANDOM, canRand)
+        local base = canRand and S.btnColor(st, COL.gold)
+          or S.tintColor(M.mix(COL.card, COL.gray, 0.34), st, COL.gray)
+        push(pil('mpSeatRand', bx, by + dy, bw, bh, base,
+          M.ROLE.randomBtn, 'seatRandom'))
+        out[#out + 1] = lbl('mpSeatRandT', bx, by + dy, bw - 12, label,
+          M.FONT.rand, canRand and S.KIT.text or COL.dim, M.ROLE.randomBtn, 'seatRandom')
+        addHit(M.HIT.RANDOM, 'mpHitSeatRand', bx, by, bw, bh,
+          canRand, COL.gold, 12, 12)
+      end
+
+      local function readyBtn(bx, by, bw, bh)
+        local seated = (not spec) and (me.spectator == 0) and (me.slot ~= nil)
+        local readyStage = (stage == M.STAGE.READY)
+        local canReady = seated and readyStage
+        local myReady = (me.ready == true)
+        local label
+        if myReady then
+          label = S.copy(M.COPY_KEY.ready.btnCancel) or '取消准备'
+        elseif readyStage then
+          label = S.copy(M.COPY_KEY.ready.btnReady) or '我准备好了'
+        else
+          label = S.copy(M.COPY_KEY.ready.btnWait) or '等待队友入座'
+        end
+        local rid = M.ID.ready((tonumber(me.pair) or 0) + 1)
+        local st = stateOn(rid, canReady)
+        local dy = dyOn(rid, canReady)
+        local accent = S.colorOf(m.mode)
+        local base
+        if myReady then
+          base = M.mix(COL.card, COL.green, 0.34)
+        elseif canReady then
+          base = S.btnColor(st, accent)
+        else
+          base = S.tintColor(M.mix(COL.card, COL.gray, 0.34), st, COL.gray)
+        end
+        bx = bx or (solo and 0 or SE.readyX)
+        by = by or (solo and SE.readyYSolo or SE.readyY)
+        bw = bw or SE.readyW
+        bh = bh or SE.readyH
+        push(pil('mpSeatReadyBtn', bx, by + dy, bw, bh, base,
+          M.ROLE.readyBtn, 'seatReadyBtn'))
+        out[#out + 1] = lbl('mpSeatReadyBtnT', bx, by + dy, bw - 16, label,
+          M.FONT.readyBtn, canReady and COL.ink or COL.dim, M.ROLE.readyBtn, 'seatReadyBtn')
+        addHit(rid, 'mpHitSeatReady', bx, by, bw, bh, canReady,
+          accent, 12, 12)
+      end
+
+      if solo then
+        -- 1v1：两队对阵（每队 1 人，各控一块盘），玩家不需要选位置
+        teamCard(0)
+        teamCard(1)
+        out[#out + 1] = lbl('mpSeatVs', 0, SE.teamY + 6, 60,
+          S.copy(M.COPY_KEY.seat.vs) or 'VS', M.FONT.vs, COL.dim, M.ROLE.vs, 'seatVs')
+        out[#out + 1] = lbl('mpSeatAuto', 0, SE.helpY, 820,
+          S.copy(M.COPY_KEY.seat.autoAssign) or '', M.FONT.help, COL.sub,
+          M.ROLE.hint, 'seatAuto')
+        readyBtn()
+      elseif active <= 1 then
+        -- 合作单人队：两张角色卡（★旋转手 / ▲行动手）
+        roleCard(1, 0, SE.cardX[1], SE.cardY, SE.cardW, SE.cardH, {})
+        roleCard(1, 1, SE.cardX[2], SE.cardY, SE.cardW, SE.cardH, {})
+        infoLines(M.COPY_KEY.seat.help)
+        if stage == M.STAGE.SEAT then randomBtn() end
+        readyBtn()
+      else
+        -- 多队（4 人起 2v2）：**两行（一队一行）**，行 = 队头胶囊 + 两张角色卡；
+        -- 顶部一行三件（已准备胶囊 / 随机分配 / 我准备好了）。
+        -- 2026-12-10 用户「图二的 UI 没组好」：不再两列窄卡硬塞，改成与单人队同一套卡面语言
+        -- （圆角卡底 + 圆形图标徽章 + 玩家号胶囊），卡 320×104，一行两队对称。
+        -- v1 范围：4 人 = 每队 1 对（2 张卡）；8 人每队 2 对需要另排 2×2，不在这里硬堆。
+        local rows = { {}, {} }
+        for i = 1, active do
+          local pi = m.pairs[i]
+          if pi then
+            local t = (tonumber(pi.team) == 1) and 1 or 0
+            rows[t + 1][#rows[t + 1] + 1] = i
+          end
+        end
+        -- 顶部右两颗：随机分配（左）与我准备好了（右）；已准备胶囊仍在正中（seatScreen 顶部已画）
+        -- y 比顶部胶囊低 2：胶囊 36 高、按钮 48 高，视觉上同一行；按钮热区（±4）刚好贴住
+        -- 第一行角色卡热区上沿（y=90）而不重叠（⑩-5 判据）。
+        if stage == M.STAGE.SEAT then
+          randomBtn(SE.mtRandX, SE.readyPillY + 2, SE.mtRandW, SE.mtRandH)
+        end
+        readyBtn(SE.mtBtnX, SE.readyPillY + 2, SE.mtBtnW, SE.mtBtnH)
+        for t = 0, 1 do
+          local y = SE.mtRowY[t + 1]
+          local accent = S.teamColor(t)
+          local lay = 'seatTeam' .. (t + 1)
+          -- 队头胶囊：左端对齐（不在每张卡上重复写队名）
+          push(pil('mpSeatTeamHead' .. (t + 1), SE.mtHeadX, y, SE.mtHeadW, SE.mtHeadH,
+            M.mix(COL.band, accent, 0.55), M.ROLE.seatTeam, lay))
+          out[#out + 1] = lbl('mpSeatTeamName' .. (t + 1), SE.mtHeadX, y, SE.mtHeadW - 12,
+            S.copy((t == 1) and M.COPY_KEY.team.red or M.COPY_KEY.team.blue) or '',
+            M.FONT.team, COL.ink, M.ROLE.seatTeam, lay)
+          local pairIdx = rows[t + 1][1]
+          if pairIdx then
+            local opts = { accent = accent, r = 22, iconDX = -105, iconD = 52,
+              iconFont = 30, chipDX = 35, chipW = 140, chipH = 52, chipFont = 26,
+              meTagDX = 30, meTagTop = 14 }
+            for r = 0, 1 do
+              roleCard(pairIdx, r, SE.mtCardX[r + 1], y, SE.mtCardW, SE.mtCardH, opts)
+            end
+          end
+        end
+        infoLines(M.COPY_KEY.seat.help, SE.mtHelpY, SE.mtSpecY)
       end
     end
 
@@ -1121,16 +1485,18 @@ M.new = function(spec)
         sum = string.format(S.copy(M.COPY_KEY.count.summaryPvp) or '%d/%d',
           m.bluePairs or 0, m.redPairs or 0)
       else
-        sum = string.format(S.copy(M.COPY_KEY.count.summaryCoop) or '%d/%d',
-          m.activePairs or 1, m.players or 0)
+        sum = string.format(S.copy(M.COPY_KEY.count.summaryCoop) or '%d',
+          m.players or 0)
       end
-      out[#out + 1] = lbl('mpCountSum', 0, CT.sumY, 700, sum, M.FONT.sum, COL.dim,
+      -- P2：规则结果也要在倒计时屏说清楚（平票→合作 / 人数不足→合作 / 多数决）
+      if m.modeNote and m.modeNote ~= '' then sum = sum .. ' · ' .. m.modeNote end
+      out[#out + 1] = lbl('mpCountSum', 0, CT.sumY, 820, sum, M.FONT.sum, COL.dim,
         M.ROLE.countSum, 'countSum')
     end
 
     if stage == M.STAGE.VOTE then voteScreen()
-    elseif stage == M.STAGE.SEAT then seatScreen()
-    elseif stage == M.STAGE.READY then readyScreen()
+    -- v1.3：SEAT 与 READY 合并成同一屏（选位置 + 准备），用户 2026-12-10 裁决
+    elseif stage == M.STAGE.SEAT or stage == M.STAGE.READY then seatScreen()
     elseif stage == M.STAGE.COUNT then countScreen() end
 
     -- ===== 底部提示：观战者不显示操作提示，改「观战中 · 只能看，不能操作」=====
@@ -1156,28 +1522,9 @@ M.new = function(spec)
     out[#out + 1] = lbl('mpLobbyFoot', footX, F.footY, footW, foot, M.FONT.hint,
       spec and COL.dim or COL.sub, M.ROLE.hint, 'foot')
 
-    -- ===== 选中描边（键盘/手柄焦点）=====
-    -- 只给**可操作**的那一项画：禁用的项（别人的槽 / 别人的准备键）不给圈——
-    -- 「看起来选中了、点下去没反应」比没有圈更糟。
-    for i = 1, #rims do
-      local r = rims[i]
-      if r.enabled and sFocus ~= nil and r.id == sFocus and r.accent then
-        local pad, tk = 3, 3
-        local hw = r.w / 2 + pad + tk / 2
-        local hh = r.h / 2 + pad + tk / 2
-        push({
-          sh('mpHitRimT', r.x, r.y + hh, r.w + 2 * pad + 2 * tk, tk, r.accent, nil,
-            M.ROLE.hitRim, 'hitRim', true),
-          sh('mpHitRimB', r.x, r.y - hh, r.w + 2 * pad + 2 * tk, tk, r.accent, nil,
-            M.ROLE.hitRim, 'hitRim', true),
-          sh('mpHitRimL', r.x - hw, r.y, tk, r.h + 2 * pad, r.accent, nil,
-            M.ROLE.hitRim, 'hitRim', true),
-          sh('mpHitRimR', r.x + hw, r.y, tk, r.h + 2 * pad, r.accent, nil,
-            M.ROLE.hitRim, 'hitRim', true),
-        })
-        break
-      end
-    end
+    -- 选中态不画方形描边（用户 2026-12-10：「又是方框，不要再出现了」）：
+    -- 焦点只通过**圆角胶囊/卡面的填充色**表达（stateOn/dyOn 已经在各控件上做过三态换色），
+    -- 这里不再额外产出 4 条直线描边件。
 
     -- ===== 热区（tpl='hit'，层 'touch'）=====
     -- 每个可交互项**都出热区节点，不论当下是否可操作**。原因：render 只在**创建那一刻**
