@@ -153,8 +153,9 @@ for i = 1, #ask do
 end
 ok(#badLayer == 0, '④-1 全部节点 layer=toast（顶部通知条，压在棋盘/HUD/touch 之上）',
   table.concat(badLayer, ','))
-ok(byKey(ask, 'mpVoteBarB') ~= nil and byKey(ask, 'mpVoteAccent') ~= nil,
-  '④-2 通栏条（rrect 7 件）+ 左侧态色高光条在位')
+ok(byKey(ask, 'mpVoteBarB') ~= nil and byKey(ask, 'mpVoteBadge') ~= nil
+  and byKey(ask, 'mpVoteBadgeT') ~= nil,
+  '④-2 通栏条（rrect 7 件）+ 左侧圆形徽章（"回"）在位')
 ok(byKey(ask, 'mpVoteScrim') == nil, '④-2b 不做全屏遮罩（通知不打断游戏）')
 ok(#ask <= 40 and #wait <= 40, '④-3 节点预算 ≤40', #ask .. '/' .. #wait)
 

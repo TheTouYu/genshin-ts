@@ -43,16 +43,18 @@ M.BASE = { W = 1280, H = 720, KMIN = 1, KMAX = 2 }
 -- ⚠ 所有 y 都是「相对条中心 barY 的偏移」：条与内容永远同步。
 -- 上一版把条的 y 写成了未 px 的 LAY.barY、内容却 px 了 ⇒ 条整体比文字低 45px（用户截图指出）。
 M.LAYOUT = {
-  barW = 1080, barH = 108, barR = 26, barY = 258,
-  accentW = 6, accentGap = 18,
-  titleX = -330, titleDY = 30, titleW = 380,
-  descX = -330, descDY = -26, descW = 440,
-  -- 中间「同意/拒绝 + 双色条」自带容器（用户：「中间文字没有容器包裹，丑」）
-  progX = 34, progBoxW = 240, progBoxH = 80, progBoxR = 16,
-  progTextDY = 16, progW = 196, progH = 8, progBarDY = -12,
-  btnW = 96, btnH = 56, btnGap = 24, btnEdge = 500,
+  -- A 稿（队友模板 A.png）：**全宽贴边通栏**、直角；圆角只出现在按钮/进度胶囊/徽章上。
+  -- 条位于游戏顶栏（角色/对局中/说明）下方：条顶 ~55px、高 74 设计（92px）。
+  barW = 1280, barH = 74, barR = 0, barY = 279,
+  badgeDX = -586, badgeD = 34,
+  titleX = -470, titleDY = 17, titleW = 300,
+  descX = -470, descDY = -15, descW = 300,
+  sepX = -318, sepW = 2, sepH = 38,
+  progX = 0, progBoxW = 332, progBoxH = 58, progBoxR = 18,
+  progTextDY = 12, progW = 300, progH = 8, progBarDY = -13,
+  btnW = 92, btnH = 56, btnGap = 20, btnEdge = 556,
 }
-M.FONT = { title = 19, desc = 14, btn = 18, hint = 13, prog = 14 }
+M.FONT = { title = 17, desc = 11, btn = 15, hint = 12, prog = 13, badge = 20 }
 M.FONT_MIN = { pc = 12, mobile = 13 }
 
 -- ===== 交互 =====（命中区下限照 config.NUM.UI_KIT 的口径）
@@ -72,8 +74,8 @@ M.COPY_KEY = {
 M.TEXT = {
   mp = {
     vote = {
-      titleAsk = '队友请求回大厅', descAsk = '同意后全房间回到大厅 · 超过半数同意才生效',
-      titleWait = '已请求回大厅', descWait = '等待其他人投票…（超过半数同意后回到大厅）',
+      titleAsk = '队友请求回大厅', descAsk = '超过半数同意即返回大厅',
+      titleWait = '已请求回大厅', descWait = '等待其他人投票…',
       yes = '同意', no = '拒绝', cancel = '取消请求',
       hint = '超过半数同意才会回到大厅（少数服从多数）',
       progFmt = '已确认 %d/%d',
@@ -293,20 +295,22 @@ M.new = function(spec)
     local total = math.max(0, math.floor(tonumber(prog.total) or 0))
     local showProg = (model.showProgress ~= false) and total > 0
 
-    -- ① 通栏条：卡白底 + 左侧态色高光条（ask=金，wait=灰；绿只给"同意"按钮，避免整条太跳）
+    -- ① 通栏条（A 稿）：全宽贴边、直角 —— 系统级通知形态
     push(rrect('mpVoteBar', 0, px(LAY.barY), px(LAY.barW), px(LAY.barH), px(LAY.barR), COL.card,
       M.LAYER.bar, M.ROLE.bar, 'bar', false))
+    -- ② 左：金色圆形徽章（!）+ 标题 + 副标题 + 竖分隔线
     local accentCol = ask and COL.gold or COL.gray
-    out[#out + 1] = sh('mpVoteAccent', -LAY.barW / 2 + LAY.accentGap + LAY.accentW / 2, LAY.barY,
-      LAY.accentW, LAY.barH - 26, accentCol, nil, M.ROLE.accent, 'accent', true)
-
-    -- ② 左侧标题 + 说明（两行，围绕条中心上下对称）
+    out[#out + 1] = sh('mpVoteBadge', LAY.badgeDX, LAY.barY, LAY.badgeD, LAY.badgeD,
+      M.mix(COL.card, accentCol, 0.55), 'circle', M.ROLE.accent, 'badge', true)
+    out[#out + 1] = lbl('mpVoteBadgeT', LAY.badgeDX, LAY.barY, LAY.badgeD, '!',
+      M.FONT.badge, COL.ink, M.ROLE.accent, 'badge')
     out[#out + 1] = lbl('mpVoteTitle', LAY.titleX, LAY.barY + LAY.titleDY, LAY.titleW, title,
       M.FONT.title, COL.ink, M.ROLE.title, 'title')
     out[#out + 1] = lbl('mpVoteDesc', LAY.descX, LAY.barY + LAY.descDY, LAY.descW, desc,
       M.FONT.desc, COL.sub, M.ROLE.desc, 'desc')
-
-    -- ③ 中间：自带容器的「同意 X · 拒绝 Y」+ 双色条（绿左增 = 赞成，红右增 = 反对）
+    out[#out + 1] = sh('mpVoteSep', LAY.sepX, LAY.barY, LAY.sepW, LAY.sepH, COL.track,
+      nil, M.ROLE.desc, 'sep')
+    -- ③ 中：米色进度胶囊（同意/拒绝 + 双色条 + 50% 白色刻线）
     if showProg then
       push(rrect('mpVoteProgBox', px(LAY.progX), px(LAY.barY), px(LAY.progBoxW),
         px(LAY.progBoxH), px(LAY.progBoxR), COL.band, M.LAYER.bar, M.ROLE.progressBar,
@@ -331,6 +335,9 @@ M.new = function(spec)
           out[#out + 1] = sh('mpVoteProgRej', fx, LAY.barY + LAY.progBarDY, fw, LAY.progH,
             COL.red, nil, M.ROLE.progressBar, 'progressBar')
         end
+        -- 50% 刻线（A 稿细节：白色细线标出"过半"位置，一眼看出还差几票）
+        out[#out + 1] = sh('mpVoteProgHalf', LAY.progX, LAY.barY + LAY.progBarDY, 3, 12,
+          COL.white, nil, M.ROLE.progressBar, 'progressBar')
       end
     end
 
