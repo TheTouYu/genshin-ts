@@ -98,8 +98,9 @@ local D2 = DOCK.new { config = cfg2, layers = LAY, kit = KITI, copy = cfg2.COPY 
 local n2 = D2.screen({ canvas = { 1600, 900 }, active = 'home' })
 ok(textOf(n2, 'dockLabel2') == 'LBY|cfg',
   '①-3 改 config 文案 ⇒ dock 输出跟着变（不是模块内硬编码）', textOf(n2, 'dockLabel2'))
-ok(textOf(n16, 'dockHintT') == cd.hint and #n16 > 0,
-  '①-4 原底注挪到 dock 上方（dockHintT = config.COPY.dock.hint）', textOf(n16, 'dockHintT'))
+local hintN = 0
+for i = 1, #n16 do if tostring(n16[i].key):match('^dockHint') then hintN = hintN + 1 end end
+ok(hintN == 0, '①-4 底注文案已删除（用户 2026-12-11：不需要这行，dock 不再画 dockHint*）', hintN)
 
 ----------------------------------------------------------------------------
 -- ② 四个热区：hitId / 五事件 / 几何
@@ -190,10 +191,13 @@ for i = 1, #n16 do
   if y0 < -450 - 0.01 or x0 < -800 - 0.01 or x1 > 800 + 0.01 then belowBad = belowBad + 1 end
 end
 ok(belowBad == 0, '④-3 所有节点在画布内（不越界、不贴地被裁）', belowBad)
-local hint16 = nil
-for i = 1, #n16 do if n16[i].key == 'dockHintT' then hint16 = n16[i] end end
-ok(hint16 and b16 and hint16.pos[2] > b16.pos[2] + b16.size[2] / 2,
-  '④-4 底注在 dock 条**上方**（不压按钮）')
+local anyAbove = 0
+for i = 1, #n16 do
+  if n16[i].layer == 'toast' and b16 and n16[i].pos[2] > b16.pos[2] + b16.size[2] / 2 then
+    anyAbove = anyAbove + 1
+  end
+end
+ok(anyAbove == 0, '④-4 dock 条上方没有额外文案件（底注已删）', anyAbove)
 
 ----------------------------------------------------------------------------
 -- ⑤ 结构契约：层 / role / layout / key
@@ -215,9 +219,10 @@ ok(keySet(n16) == 0 and keySet(nBadge) == 0, '⑤-2 单屏 key 唯一（render �
 ok(D.order('toast') == LAY.order('toast') and D.order('modal') == LAY.order('modal')
   and D.order() == LAY.order('toast'),
   '⑤-3 order() 把层名换成 view_layers 的层号（toast=80 / modal=90）')
-local hud = nil
-for i = 1, #n16 do if n16[i].key == 'dockHintT' then hud = n16[i] end end
-ok(hud and hud.layer == 'toast', '⑤-4 底注也在 toast 层（与 dock 同层，先建底条后建字）')
+local item2 = nil
+for i = 1, #n16 do if n16[i].key == 'dockItem2B' then item2 = n16[i] end end
+ok(item2 and item2.layer == 'toast' and item2.image and item2.image.s == 'circle',
+  '⑤-4 大厅按钮是圆角胶囊（单件 ellipse，不额外吃节点）')
 
 ----------------------------------------------------------------------------
 -- ⑥ 纯模块纪律（assemble/出图脚本的 A2–A3 判据 + 模块边界）

@@ -6375,7 +6375,7 @@ function OnStart()
           title = (CFG.COPY and CFG.COPY.dock and CFG.COPY.dock.lobby) or '大厅',
           size = { w = 960, h = 560 },
           hitIds = { window = 'win', minimize = 'win.min' },
-          alpha = { hot = 0.9, idle = 0.7 },
+          alpha = { hot = 0.9, idle = 0.8 },
           build = function(ctx)
             LB.S.setCanvas(ctx.canvas[1], ctx.canvas[2])
             LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')

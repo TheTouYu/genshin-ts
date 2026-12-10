@@ -62,7 +62,7 @@ SH.register('lobby', {
   build = function(ctx) opened = opened + 1 return content end,
   sig = function() return 's1' end,
   badge = function() return 2 end,
-  alpha = { hot = 0.9, idle = 0.7 },
+  alpha = { hot = 0.9, idle = 0.8 },
   hitIds = { window = 'win', minimize = 'win.min' },
   restoreWhen = function() return SH_restore end,
 })
@@ -82,7 +82,7 @@ for i = 1, #(R.applied or {}) do
 end
 ok(body and title, '①-4 内容 key 统一前缀 win.<id>.（win.lobby.body / win.lobby.title）')
 ok(winHit ~= nil and minHit ~= nil, '①-5 整窗热区 + 最小化热区都由 shell 出')
-ok(body and alphaOf(body.color) == 179, '①-6 指针在外（初始）= idle 0.7', body and alphaOf(body.color))
+ok(body and alphaOf(body.color) == 204, '①-6 指针在外（初始）= idle 0.8（统一可调）', body and alphaOf(body.color))
 -- 指针进窗（整窗 Enter）
 SH.setHover('lobby', 'win', true)
 SH.tick(0)

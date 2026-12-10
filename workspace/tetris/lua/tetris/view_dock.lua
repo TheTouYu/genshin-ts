@@ -7,8 +7,8 @@
 
  设计真源：docs/multiplayer-rules-v1.md §14.13.2（2026-12-11 用户裁决）
    · dock 常驻底部：主页 / 大厅 / 角色 / 说明；大厅带角标（房间人数 / 未读）。
-   · 原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」收进 dock 或挪到 dock 上方
-     ⇒ 本模块把它画在 dock 条**上方**一行小字（opts.hint）。
+   · 2026-12-11 用户裁决：底注文案不再需要（「这个碍事就干脆不要了」）⇒ 本模块不画任何 hint。
+   · 四个按钮用**单件椭圆**做圆角（dock 不透明 ⇒ 无 alpha 接缝，也不额外吃实例节点）。
    · 最小化的大厅窗口「收进底部 dock」⇒ dock 的「大厅」项就是还原入口（opts.minimized
      时给该字段加一个小圆点，与角标分开：角标=人数，圆点=窗口已收起）。
 
@@ -42,7 +42,7 @@ M.ROLE = {
 }
 
 -- ===== 版面（设备像素；k 缩放）=====
-M.BAR = { H = 50, PAD = 12, ITEM_H = 36, GAP = 10, BOTTOM = 10, HINT_GAP = 12, R = 18 }
+M.BAR = { H = 50, PAD = 12, ITEM_H = 36, GAP = 10, BOTTOM = 10, R = 18 }
 M.ITEM = { W = 132 }
 M.FONT = { label = 16, hint = 13, badge = 12 }
 M.BADGE = { D = 20 }
@@ -53,11 +53,9 @@ M.ITEMS = { 'home', 'lobby', 'roster', 'help' }
 -- 文案点路径（单一来源 = config.COPY.dock）
 M.COPY_KEY = {
   home = 'dock.home', lobby = 'dock.lobby', roster = 'dock.roster', help = 'dock.help',
-  hint = 'dock.hint',
 }
 M.TEXT = {
   home = '主页', lobby = '大厅', roster = '角色', help = '说明',
-  hint = '1-4 选模式 · 任意键 = 休闲 · H 游戏说明',
 }
 
 -- hitId（与 scr_lobby/main 的动作分发同一份词表；测试逐值断言）
@@ -184,7 +182,6 @@ M.new = function(spec)
     local startX = -barW / 2 + pad + itemW / 2
     local step = itemW + gap
     local fLabel = S.fontOf(M.FONT.label, k)
-    local fHint = S.fontOf(M.FONT.hint, k)
     local fBadge = S.fontOf(M.FONT.badge, k)
     local active = o.active
 
@@ -214,8 +211,10 @@ M.new = function(spec)
         bg = M.mix(bg, COL.accent, 0.28)
       end
       local lay = 'dock.' .. id
+      -- 圆角（用户 2026-12-11）：单件椭圆 = 胶囊按钮；dock 不透明，椭圆没有 alpha 接缝，
+      -- 也不额外吃节点（实例预算已逼近 430，见 shell.lua 头注释）。
       out[#out + 1] = shape('dockItem' .. i .. 'B', x, itemY, itemW - 6 * k, itemH, bg,
-        nil, M.LAYER.bar, M.ROLE.item, lay, true)
+        'circle', M.LAYER.bar, M.ROLE.item, lay, true)
       out[#out + 1] = label('dockLabel' .. i, x, itemY, itemW - 20 * k,
         it.label or S.copy(M.COPY_KEY[id] or '') or '', fLabel, on and COL.bar or COL.ink,
         M.LAYER.text, M.ROLE.label, lay)
@@ -236,20 +235,6 @@ M.new = function(spec)
       end
       hits[#hits + 1] = { id = id, key = 'dockHit' .. i, x = x, y = itemY,
         w = itemW, h = itemH }
-    end
-
-    -- 底注挪到 dock 上方（§14.13.2）：hint 为空就不画
-    local hint = o.hint
-    if hint == nil then hint = S.copy(M.COPY_KEY.hint) end
-    if hint and hint ~= '' then
-      -- 底注画在 dock 条上方，底下可能压着标题页的棋盘格 / 方块（1920 高画布上棋盘几乎到边）。
-      -- 加一枚**不透明**胶囊底，保证任何桌面背景下都可读（不靠"棋子刚好不在"）。
-      local hy = barY + barH / 2 + M.BAR.HINT_GAP * k + fHint / 2
-      local hw = math.min(barW - 16 * k, math.max(320 * k, 40 * k + #tostring(hint) * fHint * 0.62))
-      out[#out + 1] = shape('dockHintBg', 0, hy, hw, fHint + 10 * k, COL.bar, 'circle',
-        M.LAYER.bar, M.ROLE.bar, 'dockHint')
-      out[#out + 1] = label('dockHintT', 0, hy, hw - 18 * k, hint, fHint, COL.dim,
-        M.LAYER.text, M.ROLE.hint, 'dockHint')
     end
 
     -- 热区：tpl='hit'，最后出（同层按创建序 ⇒ 压在文字之上不影响点击；文字无 raycast）

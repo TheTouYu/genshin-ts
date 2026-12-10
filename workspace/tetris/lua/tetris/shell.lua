@@ -48,7 +48,8 @@ M.VERSION = 'v1.0-shell'
 M.LAYER = { body = 'panel', content = 'card', chrome = 'toast', hit = 'modal', dock = 'toast' }
 M.ROLE = { body = 'winBody', chrome = 'winChrome', min = 'winMin', hit = 'winHit',
   dock = 'dock', dockHit = 'hit' }
-M.ALPHA = { hot = 0.9, idle = 0.7, chrome = 0.95 }
+-- 两档透明度（统一可调）：指针在窗内 = hot，出界 = idle（2026-12-11 用户：出界统一 0.8）。
+M.ALPHA = { hot = 0.9, idle = 0.8, chrome = 0.95 }
 M.CHROME = {
   rim = 3, topBarW = 880, topBarH = 8, topGap = 9,
   minW = 42, minH = 26, minInsetX = 28, minInsetY = 30, minFont = 18,
