@@ -43,3 +43,15 @@
 - 真机双端行为（本轮唯一未验证层）；移动端日志拿不到（硬约束），只能靠屏幕判定。
 - `tetris_dbg_*` 三个实验变量仍在地图变量表里（本轮已停止写入，变量本身不删，留作对照）。
 - 仍挂着的缺口：B 活跃期（COUNT..RUN）新进场玩家拿不到 `tetris_lobby_me`；`readyPersons` 在 solo 双槽会重复计同一人（solo 不消费该值）。
+
+## 6 追记 20:4x（v6.84）：「大厅又不开」的根因 = selfNo 注入缺 return
+
+真机两次（20:28 / 20:33）都不开厅。日志逐条对照后：
+
+1. **20:28 那局服务端只看到 1 人**：客户端 f23 `lobby vars state=88084481 …` 解出 players=1（A 图 tick 234 次、零 vote/claim/ready），按设计不弹厅。这局是「移动端还没进」。
+2. **20:33 那局 2 人但门闩不开**：f22 `lobby-wait-ack` ×1 + 客户端读数里 `waiting=1`、left 冻结在 20 ⇒ 服务端在等全员 ACK；而客户端**一条 `lobby frame` 都没打**（控制器没跑起来）。
+3. **根因**：`lua/main.lua` 装配 `selfNo = function() FN.lobbySelf() end`（**缺 return**）⇒ `scr_lobby.S.tick` 第 403 行 `tonumber(selfNo())` 变成 `tonumber()` 无参 ⇒ 抛 `bad argument #1 to 'tonumber'` ⇒ 被 `FN.lobbyTick` 的**裸 pcall 静默吞掉**。后果：大厅屏永不重建、ACK 永不发出、服务端等 60 s 才兜底放行。
+4. **复现/验证**（用户要求的「照代码跑真机数值」）：`.scratch/repro-ack.lua` 用 20:33 真值三字（88088577 / 589824 / 554237952）跑真实控制器 ⇒ 修前抛错；修后同帧输出 `send=1 [9(1)]` + `lobby frame v=1 st=1 players=2 wait=1`。
+5. **为什么「反复」**：这行在 `c1e8569b`（v2.1）里是带 return 的，18:26 那局也因此正常；之后**工作树里的一版被回退/覆盖**（本轮排查时的 `git checkout HEAD --` 恢复链）把它带回坏版本，而它没被任何自动化测试盖到 ⇒ v6.83 又把坏版本部署了一次。
+6. **三处修 + 一条放开**（v6.84，commit `43b6a83f`）：① selfNo 补 `return`；② 控制器防御 `tonumber(selfNo() or 0)`；③ `pcall(LB.S.tick)` 改为把错误打进 f23 的 pcall（前 3 次 `lobby tick err ::`）；④ 等移动端时先按键（`guideStage==1`）不再永久堵死自动开厅。新增 `scr_lobby_test` ⑭ 三条注入契约回归（87 断言）。
+7. 部署：客户端 **v6.84 · 12-10 20:39 43b6a83f**、挂载 5 处、Save=Temp 同一份；A/B/结算图 913/590/124 未动。

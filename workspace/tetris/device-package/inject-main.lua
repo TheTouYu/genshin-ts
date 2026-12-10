@@ -234,10 +234,10 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.83 · 12-10 19:32 c84f2e53'
+BUILD_TAG = 'v6.84 · 12-10 20:39 43b6a83f'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
-MODULE_FP = '5b52956a'
+MODULE_FP = '713f519d'
 MODULE_N = '53'
 -- 上面只写**语义版本**；日期 + commit 由 qxqy/buildtag.mjs 在构建期注入（人手改日期必滞后 15 天）
 -- v6：确定性随机源搬到 core_rng（纯模块：同种子 ⇒ 同序列，headless 对拍过生产前 14 块）。
@@ -6264,7 +6264,7 @@ function OnStart()
         read = function() return FN.lobbyReadVars() end,
         send = function(kind, arg) return FN.lobbySendAction(kind, arg) end,
         now = function() return LB.nowT end,
-        selfNo = function() FN.lobbySelf() end,
+        selfNo = function() return FN.lobbySelf() end,
         onExit = function() FN.lobbyExit() end,
         -- v2.1：点击被拒时的可见反馈（真机「点了没反应」的直接修复：旧实现只写 log）
         onHint = function(msg) FN.mpPrompt(msg, 2) end,
@@ -6954,7 +6954,13 @@ function OnStart()
     LB.poll = (LB.poll or 0) + d
     if LB.poll >= 0.25 then
       LB.poll = 0
-      pcall(LB.S.tick)
+      -- 不能裸 pcall：控制器里的错（2026-12-10：selfNo 注入缺 return ⇒ tonumber 抛错）会被静默吞掉，
+      -- 真机上表现为「大厅不开 + 服务端等 ACK」，日志一行都看不到。前 3 次打到 f23。
+      local okTick, errTick = pcall(LB.S.tick)
+      if not okTick then
+        LB.tickErr = (LB.tickErr or 0) + 1
+        if LB.tickErr <= 3 then print('lobby tick err :: ' .. tostring(errTick)) end
+      end
     end
     local m = LB.S.model()
     local st = (m and m.stage) or 0
@@ -6982,8 +6988,10 @@ function OnStart()
     end
     if not LB.live then
       -- 自动开屏：2 人以上 + 阶段在 VOTE..COUNT + 玩家还没进局（进局后不抢屏）
+      -- v6.84：guideStage==1（等移动端的 20~40s 里先按了键、本地局面已开）也允许弹厅。
+      -- 真机两次都是「大厅没开 + 玩家开始本地玩 ⇒ 整局再也开不出大厅」的叠加。
       if st >= 1 and st <= 4 and (m.players or 0) >= 2
-        and guideStage == 0 and not pendingMode
+        and (guideStage == 0 or guideStage == 1) and not pendingMode
         and not helpOpen and not (ROSTER and ROSTER.on)
         and not (UI4 and UI4.noteOn) and not (CHGV and CHGV.open) then
         FN.lobbyOpen()

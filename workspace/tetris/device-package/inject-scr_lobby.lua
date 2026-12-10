@@ -400,7 +400,7 @@ M.new = function(spec)
     -- 而首拍 ACK 时 selfNo 可能还是 nil/0（tetris_seat 还没盖下来）⇒ 服务端记不到身份。
     -- 记住上次 selfNo；它从 nil/0 变成有效值的那一拍把 lastAckVer 清成 -1，本拍/下一拍再 ACK 一次。
     -- ⚠ 必须在「快照没变就 return」之前判断：身份就绪往往发生在同一版本快照里（version 不变）。
-    local selfNow = tonumber(selfNo()) or 0
+    local selfNow = tonumber(selfNo() or 0) or 0
     if selfNow > 0 and (lastSelfNo == nil or lastSelfNo <= 0) then
       lastAckVer = -1
       log('lobby selfNo=' .. selfNow .. ' ack-resend armed'
