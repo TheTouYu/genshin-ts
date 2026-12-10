@@ -31,7 +31,9 @@
      · 阶段号 M.STAGE（= seatwire.M.STAGE 的逐值副本）
      · 槽序 → 座位分配（= seatwire.M.assignFor 的逐行同口径：slot1=对1旋转手、slot2=对1行动手…）
    槽序是项目踩过四次「同一条规则两份实现」的地方 ⇒ 测试用 assignFor 对拍 8 名玩家 × 多帧，
-   任何一次漂移都会报红。me 的 team **原样透传**调用方给的 teamOfPair（与 assignFor 完全一致）；
+   任何一次漂移都会报红。me 的 team：显式给 teamOfPair 时**原样透传**（与 assignFor 完全一致），
+   **不给时取 pairs[pair].team**（画版式的同一份队伍归属）——真实调用方 scr_lobby 不传 teamOfPair，
+   旧实现缺省 0 ⇒ 1v1 全员都命中 team0，移动端「你」落在 P5 卡上（2026-12-10 修）；
    pairs[i].team 才是「画版式用的队伍归属」，对抗模式缺省按设计 §14.2 ② 前两对蓝 / 后两对红。
 
    left（剩余秒）按本地时间校正：left - max(0, now - recvAt)，clamp >= 0；
@@ -792,7 +794,12 @@ M.new = function(spec)
           me.role = (i - 1) % 2
           me.slot = i
           me.mate = slots[(i % 2 == 1) and (i + 1) or (i - 1)] or 0
-          me.team = (o.teamOfPair and o.teamOfPair[pairIdx + 1]) or 0
+          -- v1.4 修（2026-12-10 移动端「你」落 P5）：me.team 必须与画版式的 pairsOut 同源。
+          -- 真实调用方 scr_lobby.S.model 只传 frame，不传 teamOfPair ⇒ 旧写法恒 0，
+          -- 1v1 里所有玩家（包括 P1）都被画到 team0（P5 的蓝队卡）上。
+          -- 显式 teamOfPair 仍优先（tests-lua 的 assignFor 逐字段对拍依赖这条约定）。
+          me.team = (o.teamOfPair and o.teamOfPair[pairIdx + 1])
+            or (pairsOut[pairIdx + 1] and pairsOut[pairIdx + 1].team) or 0
           me.spectator = 0
           seatFound = true
           break

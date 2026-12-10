@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.79'
+BUILD_TAG = 'v6.83'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -6808,7 +6808,15 @@ function OnStart()
       if type(v) == 'table' and type(v.value) == 'number' then return math.floor(v.value) end
       return nil
     end
-    return gv('tetris_lobby_state'), gv('tetris_lobby_seats'), gv('tetris_lobby_seats_hi')
+    local sv, av, bv = gv('tetris_lobby_state'), gv('tetris_lobby_seats'), gv('tetris_lobby_seats_hi')
+    -- 诊断（每 2 秒最多一行）：state=nil = 客户端读不到（实体容器/PlayerSelf 问题），有数字 = 读到了。
+    local nowT = (FN.LOBBY and FN.LOBBY.nowT) or 0
+    if (not FN.lobbyDbgT) or (nowT - FN.lobbyDbgT >= 2) then
+      FN.lobbyDbgT = nowT
+      print('lobby vars state=' .. tostring(sv) .. ' seats=' .. tostring(av)
+        .. ' hi=' .. tostring(bv) .. ' selfNo=' .. tostring(FN.lobbySelf and FN.lobbySelf() or nil))
+    end
+    return sv, av, bv
   end
   FN.lobbySelf = function()
     -- v1.1：优先读大厅图每拍写的 tetris_lobby_me（与大厅帧同源、进关首拍就有），

@@ -1516,6 +1516,34 @@ local function sSoloTeams()
       == CFG.COPY.lobby.seat.meTag,
     '⑫b-7 solo：红队玩家 6 的眉标 =「红队 · P6」，「你」标记落在红队卡上',
     tostring(mSolo6Ready.me.seatLabel))
+  -- ⑫b-7b 真实调用路径回归（2026-12-10 移动端「你」落 P5）：
+  -- scr_lobby.S.model 只传 { playerNo, now, recvAt, activePairs }，**不传 teamOfPair**。
+  -- 真机这一帧 = slots{5,5,1,1} stage=3 mode=1 players=2 version=9（PC 日志 + 服务端三字）。
+  -- 旧实现 me.team 缺省 0 ⇒ P1 也被画到 team0（P5 的蓝队卡）；修后 me.team 取 pairs[2].team=1。
+  local fReal1210 = mkFrame { stage = 3, mode = 1, slots = { 5, 5, 1, 1 }, players = 2,
+    left = 51, version = 9 }
+  local function meTagNode(nodes)
+    for i = 1, #nodes do
+      local n = nodes[i]
+      if n.text == CFG.COPY.lobby.seat.meTag and type(n.key) == 'string'
+        and n.key:find('MeTagT', 1, true) then return n end
+    end
+    return nil
+  end
+  local mReal1 = S.model(fReal1210, { playerNo = 1, activePairs = 2, now = 0, recvAt = 0 })
+  local nReal1 = S.screen(mReal1, { canvas = { 1600, 900 }, device = 'mobile' })
+  local tReal1 = meTagNode(nReal1)
+  ok(mReal1.me.pair == 1 and mReal1.me.team == 1 and mReal1.me.seatLabel == '红队 · P1'
+    and tReal1 ~= nil and tReal1.layout == 'seatTeam2me',
+    '⑫b-7b 真实路径（无 teamOfPair）：移动端 P1 的「你」落红队卡 seatTeam2me（P5 回归）',
+    tostring(mReal1.me.seatLabel) .. '/' .. tostring(tReal1 and tReal1.layout))
+  local mReal5 = S.model(fReal1210, { playerNo = 5, activePairs = 2, now = 0, recvAt = 0 })
+  local nReal5 = S.screen(mReal5, { canvas = { 1600, 900 }, device = 'pc' })
+  local tReal5 = meTagNode(nReal5)
+  ok(mReal5.me.pair == 0 and mReal5.me.team == 0 and mReal5.me.seatLabel == '蓝队 · P5'
+    and tReal5 ~= nil and tReal5.layout == 'seatTeam1me',
+    '⑫b-7c 真实路径（无 teamOfPair）：PC P5 的「你」落蓝队卡 seatTeam1me',
+    tostring(mReal5.me.seatLabel) .. '/' .. tostring(tReal5 and tReal5.layout))
   ok(near(V.get(nodesSoloR, 'mpSeatReadyBtnB').pos[1], 0, 0.01),
     '⑫b-8 solo：就绪按钮水平居中（bx=0，与 coop 的右下位置不同）',
     V.get(nodesSoloR, 'mpSeatReadyBtnB').pos[1])

@@ -130,7 +130,11 @@ ok(W.sameFrame(wFull, goodSeat, nil) == true, 'B3e 同一拍的三份 int 通过
 -- 阶段机：N1 平票 / N2 零票 / N6 准备超时 / 全就绪 / 强制开始 / 倒计时
 ----------------------------------------------------------------------------
 local tie = W.next({ stage = W.STAGE.VOTE, votes = { coop = 3, pvp = 3 }, t = 19 }, { dt = 1 })
-ok(tie.stage == W.STAGE.SEAT and tie.mode == 0 and tie.t == 0, 'N1 平票 3:3 → 判合作（并清零阶段计时）', tie.why)
+ok(tie.stage == W.STAGE.VOTE and tie.t == 0 and tie.why == 'tie-hold',
+  'N1 平票 3:3 → 不裁决（tie-hold：保持 VOTE、清零阶段计时）', tie.why)
+local tieFix = W.next({ stage = W.STAGE.VOTE, votes = { coop = 4, pvp = 3 }, t = 19 }, { dt = 1 })
+ok(tieFix.stage == W.STAGE.SEAT and tieFix.mode == 0,
+  'N1c 平票后有人改票（4:3）→ 按多数决进座位、判合作', tieFix.why)
 local pvp = W.next({ stage = W.STAGE.VOTE, votes = { coop = 2, pvp = 4 }, t = 19 }, { dt = 1 })
 ok(pvp.stage == W.STAGE.SEAT and pvp.mode == 1, 'N1b 多数决 4:2 → 对抗', pvp.why)
 local waiting = W.next({ stage = W.STAGE.VOTE, votes = { coop = 2, pvp = 1 }, t = 3 }, { dt = 1 })

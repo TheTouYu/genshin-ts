@@ -12,6 +12,10 @@
    ⑥ 越界守卫：槽号 ≤ activePairs*2、对号 ≤ activePairs，越界不发信号
    ⑦ 输入路由：left/right 选择、confirm 执行、back 回调、抬起吞掉
    ⑧ 与 view_lobby 合流：VOTE 出卡、PLAY 返回空表
+   ⑨ T10c 交互层：点击分发 / 随机分配 / 三态 / hitId 词表 / 回调闭环
+   ⑩ v1.4 可改票：VOTE 阶段每次点模式卡都发 VOTE（覆盖旧票），日志区分 first / change
+   ⑪ v1.4 ACK 补发：selfNo 从 nil/0 变有效值 ⇒ 同一 version 再 ACK 一次（服务端靠它判客户端已载入）
+   ⑫ v1.4 waiting 透传：decode 的 waiting 进 model、屏上出等待小字（服务端等载入时倒计时不开始）
  ========================================================================]]
 
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
@@ -75,7 +79,8 @@ local function frame(stage, version, o)
     slot0 = o.s0 or 5, slot1 = o.s1 or 7, slot2 = o.s2 or 0, slot3 = o.s3 or 0,
     stage = stage, version = version, half = 0,
   }
-  local hi = SEAT.packSeat { stage = stage, version = version, half = 1 }
+  -- v1.4：waiting（seatHi bit29）默认 0；只有显式传 o.waiting 才置位
+  local hi = SEAT.packSeat { stage = stage, version = version, half = 1, waiting = o.waiting or 0 }
   return sint, lo, hi
 end
 
@@ -339,6 +344,117 @@ ok(type(click) == 'function', '⑨-15 hit 节点自带 CursorClick 回调（rend
 if click then click() end
 ok(#sent == 1 and sent[1].kind == SCR.KIND.VOTE and sent[1].arg == 1,
   '⑨-15 回调 → activate → 发信号 全链通', #sent)
+
+----------------------------------------------------------------------------
+-- ⑩ v1.4 可改票：VOTE 阶段每次都发 VOTE（服务端先减后加），日志区分 first / change
+-- ⑪ v1.4 ACK 补发：首拍 ACK 时 selfNo 可能是 nil/0（服务端记不到身份）⇒ 就绪后同版本再 ACK
+-- ⑫ v1.4 waiting 透传：decode → model → view（屏上等待小字）
+-- ⚠ 用函数包住：Lua 5.3 的 200 局部上限是「同时活跃的局部变量」，本段一次用完即释放。
+----------------------------------------------------------------------------
+local function sV14()
+  -- ⑩ 可改票（先 reset：清掉前面用例留下的 myVote / 日志，断言才是本段自己的证据）
+  C.reset()
+  logs = {}
+  setFrame(1, 18, { left = 15, players = 2 })
+  C.tick()
+  sent = {}
+  ok(C.vote(0) == true and #sent == 1 and sent[1].kind == SCR.KIND.VOTE and sent[1].arg == 0,
+    '⑩-1 第一次投合作：发 VOTE(1, 0)', #sent)
+  ok(C.vote(1) == true and #sent == 2 and sent[2].kind == SCR.KIND.VOTE and sent[2].arg == 1
+    and C.myVote() == 1,
+    '⑩-2 改票（合作→1v1）再发一次 VOTE(1, 1)：覆盖旧票，不是只在第一次发', #sent)
+  ok(C.vote(1) == true and #sent == 3,
+    '⑩-3 重复点同一张也照发（服务端先减后加，结果幂等；不静默吞掉）', #sent)
+  local jlog = table.concat(logs, '|')
+  ok(jlog:find('lobby vote first=0', 1, true) ~= nil
+    and jlog:find('lobby vote change 0->1', 1, true) ~= nil
+    and jlog:find('lobby vote same=1', 1, true) ~= nil,
+    '⑩-4 日志区分 first / change / same（真机 f23 能看出改了几次票）')
+
+  -- ⑪ ACK 补发（独立控制器：selfNo 先 nil、后变 5）
+  local state3 = { sint = 0, lo = 0, hi = 0 }
+  local sent3 = {}
+  local selfNoNow = nil
+  local C3 = SCR.new {
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return state3.sint, state3.lo, state3.hi end,
+    send = function(k, a) sent3[#sent3 + 1] = { kind = k, arg = a } return true end,
+    now = function() return nowT end,
+    selfNo = function() return selfNoNow end,
+    log = function() end,
+  }
+  local function ackCount()
+    local n = 0
+    for i = 1, #sent3 do if sent3[i].kind == SCR.KIND.ACK then n = n + 1 end end
+    return n
+  end
+  state3.sint, state3.lo, state3.hi = frame(1, 18, { left = 15, players = 2 })
+  ok(C3.tick() == true and ackCount() == 1,
+    '⑪-1 首拍（selfNo=nil）照常 ACK 一次（旧行为保留）', ackCount())
+  selfNoNow = 5
+  ok(C3.tick() == false, '⑪-2 selfNo 就绪但快照没变 ⇒ tick 返回 false（不重建）')
+  ok(ackCount() == 2 and sent3[#sent3].kind == SCR.KIND.ACK and sent3[#sent3].arg == 18,
+    '⑪-3 selfNo 从 nil 变有效 ⇒ 同一 version 补发一次 ACK（服务端据此记到身份/开倒计时）',
+    ackCount() .. ' arg=' .. tostring(sent3[#sent3] and sent3[#sent3].arg))
+  ok(C3.tick() == false and ackCount() == 2,
+    '⑪-4 补发只发一次：同快照同 version 不再重复 ACK', ackCount())
+
+  -- ⑫ waiting 透传：decode → model → view
+  setFrame(1, 19, { left = 20, players = 2, waiting = 1 })
+  C.tick()
+  local mW = C.model()
+  local nodesW = C.nodes()
+  local hasWaitHint, hasPill = false, false
+  for i = 1, #nodesW do
+    if nodesW[i].key == 'mpVoteWaitHint' then hasWaitHint = true end
+    if nodesW[i].key == 'mpVoteTimeT' and nodesW[i].text == CFG.COPY.lobby.vote.waiting then
+      hasPill = true
+    end
+  end
+  ok(mW and mW.waiting == true and hasWaitHint and hasPill,
+    '⑫-1 waiting 透传：model.waiting=true，屏上出等待小字且胶囊换成等待文案',
+    tostring(mW and mW.waiting) .. '/' .. tostring(hasWaitHint) .. '/' .. tostring(hasPill))
+end
+sV14()
+
+----------------------------------------------------------------------------
+-- ⑬ 生产路径 P5 回归（2026-12-10 移动端「你」落在 P5）：
+--    控制器只传 playerNo（scr_lobby 拿不到 teamOfPair）；真值三字 = slots 5,5,1,1 /
+--    stage=3 / mode=1 / players=2 / version=9（PC 端 f23 与大堂 f22 同源）。
+--    修复前 view_lobby 的 me.team 缺省 0 ⇒ 任何 selfNo 都命中 team0（P5 的蓝队卡）。
+----------------------------------------------------------------------------
+local SINT_R, LO_R, HI_R = 657465867, 4919637, 21692416
+local realState = { sint = SINT_R, lo = LO_R, hi = HI_R }
+local function realC(selfNoVal)
+  local c = SCR.new {
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return realState.sint, realState.lo, realState.hi end,
+    send = function() return true end,
+    now = function() return nowT end,
+    selfNo = function() return selfNoVal end,
+    log = function() end,
+  }
+  c.live = true
+  return c
+end
+local function meTagLayout(c)
+  local nodes = c.nodes()
+  for i = 1, #nodes do
+    local n = nodes[i]
+    if n.text == CFG.COPY.lobby.seat.meTag and type(n.key) == 'string'
+      and n.key:find('MeTagT', 1, true) then return n.layout end
+  end
+  return nil
+end
+local C1r = realC(1)
+ok(C1r.tick() == true, '⑬-1 真值帧（v9/st3/slots 5,5,1,1）通过版本栅栏')
+local cm1r = C1r.model()
+ok(cm1r.me.team == 1 and cm1r.me.seatLabel == '红队 · P1' and meTagLayout(C1r) == 'seatTeam2me',
+  '⑬-2 selfNo=1（移动端）：「你」落红队卡 seatTeam2me，不再落 P5 的蓝队卡',
+  tostring(cm1r.me.seatLabel) .. '/' .. tostring(meTagLayout(C1r)))
+local C5r = realC(5)
+C5r.tick()
+ok(meTagLayout(C5r) == 'seatTeam1me', '⑬-3 selfNo=5（PC）：「你」落蓝队卡 seatTeam1me')
 
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
