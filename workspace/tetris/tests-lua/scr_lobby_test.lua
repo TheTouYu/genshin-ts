@@ -456,6 +456,32 @@ local C5r = realC(5)
 C5r.tick()
 ok(meTagLayout(C5r) == 'seatTeam1me', '⑬-3 selfNo=5（PC）：「你」落蓝队卡 seatTeam1me')
 
+----------------------------------------------------------------------------
+-- ⑭ 注入契约回归（2026-12-10 真机 v6.83「大厅不开」）：main 注入的 selfNo 写成
+--    function() FN.lobbySelf() end（缺 return）⇒ tonumber() 无参抛错 ⇒ LB.S.tick 每拍炸、
+--    被 main 的裸 pcall 静默吞掉 ⇒ 大厅永不开、服务端等 ACK 到 60s 兜底。控制器必须扛住空返回。
+----------------------------------------------------------------------------
+local function sSelfNoBroken()
+  local state = { sint = 0, lo = 0, hi = 0 }
+  local sent = {}
+  local C = SCR.new {
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return state.sint, state.lo, state.hi end,
+    send = function(k, a) sent[#sent + 1] = { kind = k, arg = a } return true end,
+    now = function() return nowT end,
+    selfNo = function() end,          -- 事故口径：返回 0 个值（不是 nil）
+    log = function() end,
+  }
+  state.sint, state.lo, state.hi = frame(1, 21, { left = 20, players = 2 })
+  local okCall, res = pcall(C.tick)
+  ok(okCall == true, '⑭-1 selfNo 返回空值：tick 不抛错（不再被静默吞掉）', tostring(res))
+  ok(res == true and C.model() ~= nil,
+    '⑭-2 该帧照常重建、model 可用（此前每拍都炸在 tonumber 上）', tostring(res))
+  ok(#sent == 1 and sent[1].kind == SCR.KIND.ACK,
+    '⑭-3 仍要发出 ACK（服务端全员 ACK 门闩靠它开）', #sent)
+end
+sSelfNoBroken()
+
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
 
