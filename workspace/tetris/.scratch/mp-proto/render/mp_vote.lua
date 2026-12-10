@@ -14,6 +14,8 @@ local PT, RD, C, MV
 local CASE = {
   ['vote-ask'] = { model = { mode = 'ask' } },
   ['vote-wait'] = { model = { mode = 'wait' } },
+  -- v2.3：16 人局的「同意/拒绝实时人数」——同意 7 · 拒绝 3 / 共 16
+  ['vote-ask-16'] = { model = { mode = 'ask', progress = { agree = 7, reject = 3, total = 16 } } },
 }
 
 local function build()
@@ -40,6 +42,15 @@ local function build()
   for i = 1, #nodes do if nodes[i].tpl == 'hit' then hits = hits + 1 end end
   print(string.format('MP_VOTE_AUDIT :: spec=%s n=%d hits=%d issues=%d %s', SPEC, #nodes,
     hits, #issues, (#issues > 0) and (issues[1].code .. ':' .. tostring(issues[1].key)) or ''))
+  -- 调试锚：条/标题/hint 的真实坐标（排查「条比文字低一截」用）
+  for i = 1, #nodes do
+    local n = nodes[i]
+    if n.key == 'mpVoteBarB' or n.key == 'mpVoteTitle' or n.key == 'mpVoteHint'
+      or n.key == 'mpVoteBtnYesB' then
+      print(string.format('MP_VOTE_NODE %s pos=%.1f,%.1f size=%.1f,%.1f layer=%s',
+        n.key, n.pos[1], n.pos[2], n.size[1], n.size[2], tostring(n.layer)))
+    end
+  end
   C.push(nodes)
   return C.commit()
 end

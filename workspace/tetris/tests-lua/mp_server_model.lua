@@ -68,7 +68,7 @@ M.STAGE = ST
 -- 注意：本局结束在真图走中继信号 tetris_mp_msg kind=20（MP_KIND_SETTLE），不是大厅动作 kind；
 -- 模型侧只暴露 S.setGameOver，v1.3 前那个 kind=10=GAME_OVER 的旧口径已删（10 现在是 LEAVE）。
 local K = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7,
-  ACK = 9, LEAVE = 10, LEAVE_CANCEL = 11 }
+  ACK = 9, LEAVE = 10, LEAVE_REJECT = 11, LEAVE_CANCEL = 12 }
 M.KIND = K
 
 local function clamp(v, lo, hi)
@@ -111,7 +111,10 @@ M.new = function(spec)
   S.knownSeat = {}                              -- 客户端侧"知不知道自己是谁"（v1 复现用）
   S.gameOver = false
   S.againReq, S.backReq = false, false
-  S.leaveReq = 0                 -- v1.3 回大厅投票位：低 4 位=第一位同意者，高 4 位=第二位
+  S.leaveReq = 0                 -- v2.3 回大厅投票=同意位图：第 (玩家号-1) 位 = 该玩家已同意（16 位）
+  S.leaveRej = 0                 -- v2.3 回大厅投票=拒绝位图（少数服从多数：拒绝过半 ⇒ 请求作废）
+  S.leaveCount = 0               -- 每拍数出的同意人数
+  S.leaveRejCount = 0            -- 每拍数出的拒绝人数
   S.ackMask = 0                  -- v1.4 载入回执位图：第 (玩家号-1) 位 = 该玩家客户端已载入完成
   S.pmask = 0                    -- v1.4 本拍在场玩家位图（S.tick 每拍重算）
   S.waitT = 0                    -- v1.4 等全员 ACK 的拍数（1..60，到 60 兜底放行）
@@ -345,6 +348,38 @@ M.new = function(spec)
     S.lastPlayers = n
     cleanAbsent()
     recountVotes()
+    -- v2.3 回大厅投票：同意/拒绝各数在场玩家，**过半**判据（同意*2>n 通过 / 拒绝*2>n 作废）。
+    S.leaveCount, S.leaveRejCount = 0, 0
+    if S.leaveReq ~= 0 or S.leaveRej ~= 0 then
+      for i = 1, n do
+        local b = 2 ^ (S.players[i] - 1)
+        if math.floor(S.leaveReq / b) % 2 == 1 then S.leaveCount = S.leaveCount + 1 end
+        if math.floor(S.leaveRej / b) % 2 == 1 then S.leaveRejCount = S.leaveRejCount + 1 end
+      end
+      local canLeaveStage = S.stage == ST.PLAY or S.stage == ST.COUNT or S.stage == ST.RUN
+        or S.stage == ST.SETTLE
+      if canLeaveStage and n >= 2 and S.leaveCount * 2 > n then
+        S.modeVal = 0
+        for i = 1, 8 do
+          S.seats[i] = 0
+          S.ready[i] = false
+          S.playReady[i] = false
+        end
+        S.leaveReq, S.leaveRej = 0, 0
+        S.leaveCount, S.leaveRejCount = 0, 0
+        S.stats.leaveAgreed = S.stats.leaveAgreed + 1
+        ev('vote-leave', 'n=' .. n)
+        enter(ST.VOTE, 'vote-leave')
+        return
+      end
+      if canLeaveStage and n >= 2 and S.leaveRejCount * 2 > n then
+        S.leaveReq, S.leaveRej = 0, 0
+        S.leaveCount, S.leaveRejCount = 0, 0
+        S.stats.leaveRejected = (S.stats.leaveRejected or 0) + 1
+        bump()
+        ev('leave-rejected', 'n=' .. n)
+      end
+    end
     local active = S.activePairs()
 
     -- v1.3（2026-12-10 用户裁决）：2 人 1v1 每人各控一块盘，**不需要玩家选座** ——
@@ -636,53 +671,66 @@ M.new = function(spec)
       return false
     end
 
-    -- ---- 多人投票回大厅（v1.3，KIND_LEAVE=10）----
-    -- 规则（graph.ts 同口径）：PLAY/COUNT/RUN 阶段任一玩家可发起 —— 第一位同意者写 leaveReq 低 4 位
-    -- 并向**其他**玩家中继 tetris_mp_msg kind=22（from=发起者）；第二位**不同**玩家同意 ⇒ 回 VOTE
-    -- 并清空本局状态（同房间重开）；同一人重复按无效（不会自己把自己放回大厅）。
-    if kind == K.LEAVE then
-      -- v2.1（2026-12-10「直接结算退出也要全体玩家同意」）：SETTLE 也允许发起回大厅投票。
-      local canLeave = S.stage == ST.PLAY or S.stage == ST.COUNT or S.stage == ST.RUN
+    -- ---- 多人回大厅投票（v2.3）：同意/拒绝两个 16 位位图 + 过半判据 ----
+    -- 用户 2026-12-10：「看到同意和拒绝的实时人数，超过半数认为同意。少数服从多数。」
+    --   · LEAVE(10) 同意：置同意位（两个位图都空时这一票=发起，中继 kind=22）；可换票
+    --   · LEAVE_REJECT(11) 拒绝：置拒绝位（可换票）
+    --   · LEAVE_CANCEL(12) 撤回：清两个位图
+    -- 过半判据在 S.tick（同意*2>n ⇒ 回 VOTE；拒绝*2>n ⇒ 请求作废）。
+    local function canLeaveStageNow()
+      return S.stage == ST.PLAY or S.stage == ST.COUNT or S.stage == ST.RUN
         or S.stage == ST.SETTLE
-      if not canLeave then
+    end
+    local function bitOf(pid) return 2 ^ (pid - 1) end
+    local function hasBit(map, pid) return math.floor(map / bitOf(pid)) % 2 == 1 end
+    if kind == K.LEAVE then
+      if not canLeaveStageNow() or who < 1 or who > 16 then
         S.stats.leaveIgnored = S.stats.leaveIgnored + 1
-        ev('leave-ignored', 'stage=' .. S.stage)
+        ev('leave-ignored', 'stage=' .. S.stage .. ' who=' .. who)
         return false
       end
-      local first = S.leaveReq % 16
-      local second = math.floor(S.leaveReq / 16) % 16
-      if first == 0 then
-        S.leaveReq = who
+      if hasBit(S.leaveReq, who) then
+        S.stats.leaveIgnored = S.stats.leaveIgnored + 1
+        ev('leave-ignored', 'already who=' .. who)
+        return false
+      end
+      local isFirst = (S.leaveReq == 0 and S.leaveRej == 0)
+      if hasBit(S.leaveRej, who) then S.leaveRej = S.leaveRej - bitOf(who) end   -- 换票
+      S.leaveReq = S.leaveReq + bitOf(who)
+      if isFirst then
         S.stats.leaveReqSent = S.stats.leaveReqSent + 1
         ev('leave-req', 'who=' .. who)
-        relayMp(who, 22)        -- 只发给其他人；发起者自己的屏不需要再弹确认
-        return true
-      elseif second == 0 and first ~= who then
-        -- 与 graph.ts 同序：先写第二位（低 4 位 + who<<4），随即整段清空
-        S.leaveReq = S.leaveReq + who * 16
-        S.modeVal = 0
-        for i = 1, 8 do
-          S.seats[i] = 0
-          S.ready[i] = false
-          S.playReady[i] = false
-        end
-        S.leaveReq = 0
-        S.stats.leaveAgreed = S.stats.leaveAgreed + 1
-        ev('leave-agreed', 'first=' .. first .. ' second=' .. who)
-        enter(ST.VOTE, 'vote-leave')   -- enter 负责票数/倒计时/版本 + 'stage-1' 事件
-        return true
+        relayMp(who, 22)
       else
+        ev('leave-agree', 'who=' .. who)
+      end
+      return true
+    end
+    if kind == K.LEAVE_REJECT then
+      if not canLeaveStageNow() or who < 1 or who > 16 then
         S.stats.leaveIgnored = S.stats.leaveIgnored + 1
-        ev('leave-ignored', 'first=' .. first .. ' who=' .. who)
+        ev('leave-ignored', 'stage=' .. S.stage .. ' who=' .. who)
         return false
       end
+      if S.leaveReq == 0 and S.leaveRej == 0 then
+        ev('leave-reject-none', 'who=' .. who)      -- 没人发起时拒绝无意义
+        return false
+      end
+      if hasBit(S.leaveRej, who) then
+        S.stats.leaveIgnored = S.stats.leaveIgnored + 1
+        ev('leave-ignored', 'already-reject who=' .. who)
+        return false
+      end
+      if hasBit(S.leaveReq, who) then S.leaveReq = S.leaveReq - bitOf(who) end   -- 换票
+      S.leaveRej = S.leaveRej + bitOf(who)
+      ev('leave-reject', 'who=' .. who)
+      return true
     end
 
-    -- ---- 取消/拒绝回大厅请求（v2.1，KIND_LEAVE_CANCEL=11，与 graph.ts 同口径）----
-    -- 只清 leaveReq（seatHi.bit30 由 leaveReq~=0 派生，下一拍归 0）；不存在就不动。
+    -- ---- 撤回回大厅请求（v2.3，KIND_LEAVE_CANCEL=12）：清两个位图 ----
     if kind == K.LEAVE_CANCEL then
-      if S.leaveReq ~= 0 then
-        S.leaveReq = 0
+      if S.leaveReq ~= 0 or S.leaveRej ~= 0 then
+        S.leaveReq, S.leaveRej = 0, 0
         S.stats.leaveCancel = (S.stats.leaveCancel or 0) + 1
         ev('leave-cancel', 'who=' .. who)
         return true
@@ -727,9 +775,15 @@ M.new = function(spec)
     local pr = pairReadyArr()
     local readyMask = 0
     for i = 1, 4 do if pr[i] then readyMask = readyMask + 2 ^ (i - 1) end end
+    -- v2.3：PLAY 起把票数字段 coop/pvp 借给回大厅投票的同意/拒绝计数（graph.ts tick 同口径，饱和 15）
+    local coopOut, pvpOut = S.coopVotes or 0, S.pvpVotes or 0
+    if S.stage >= ST.PLAY then
+      coopOut = math.min(S.leaveCount or 0, 15)
+      pvpOut = math.min(S.leaveRejCount or 0, 15)
+    end
     local sint = W.packState {
       stage = S.stage, mode = S.modeVal,
-      coopVotes = S.coopVotes or 0, pvpVotes = S.pvpVotes or 0,
+      coopVotes = coopOut, pvpVotes = pvpOut,
       players = #S.players, readyMask = readyMask,
       secondsLeft = math.floor(S.secondsLeft + 0.5), version = S.version,
     }

@@ -131,8 +131,17 @@ ok(waitHits[1].hitId == 'mpvote.yes',
   '③-3 wait 热区 hitId = mpvote.yes（取消请求复用同一颗）', waitHits[1] and waitHits[1].hitId)
 ok(byKey(wait, 'mpVoteBtnNo') == nil and byKey(wait, 'mpVoteHitNo') == nil,
   '③-4 wait 态不画「拒绝」（没有需要拒绝的对象）')
-ok(ask[#ask].tpl == 'hit' and wait[#wait].tpl == 'hit',
-  '③-5 热区是最后创建的节点（同层后建在上，才点得到）')
+-- 热区必须在按钮 pill 之后创建（同层后建在上）：拿节点下标比，不要求它是最后一个
+-- （条下还有一行 hint 小字，painted 在热区之后、不影响点击）。
+local function idxOf(nodes, key)
+  for i = 1, #nodes do if nodes[i].key == key then return i end end
+  return nil
+end
+local hitYesIdx = idxOf(ask, 'mpVoteHitYes')
+local btnYesIdx = idxOf(ask, 'mpVoteBtnYesB')
+ok(hitYesIdx ~= nil and btnYesIdx ~= nil and hitYesIdx > btnYesIdx,
+  '③-5 热区在按钮之后创建（同层后建在上，才点得到）',
+  tostring(btnYesIdx) .. '->' .. tostring(hitYesIdx))
 
 ----------------------------------------------------------------------------
 -- ④ 层与结构
@@ -140,13 +149,38 @@ ok(ask[#ask].tpl == 'hit' and wait[#wait].tpl == 'hit',
 -- 节点 layer 存**语义名字符串**（render 再查层号）；比较也要用字符串，别拿 LAY.order 的数字去比。
 local badLayer = {}
 for i = 1, #ask do
-  if ask[i].layer ~= MPV.LAYER.scrim then badLayer[#badLayer + 1] = ask[i].key end
+  if ask[i].layer ~= MPV.LAYER.bar then badLayer[#badLayer + 1] = ask[i].key end
 end
-ok(#badLayer == 0, '④-1 全部节点 layer=modal（压在对局棋盘/HUD/touch 之上）',
+ok(#badLayer == 0, '④-1 全部节点 layer=toast（顶部通知条，压在棋盘/HUD/touch 之上）',
   table.concat(badLayer, ','))
-ok(byKey(ask, 'mpVoteScrim') ~= nil and byKey(ask, 'mpVoteCardB') ~= nil,
-  '④-2 遮罩 + 圆角卡（rrect 7 件）在位')
+ok(byKey(ask, 'mpVoteBarB') ~= nil and byKey(ask, 'mpVoteAccent') ~= nil,
+  '④-2 通栏条（rrect 7 件）+ 左侧态色高光条在位')
+ok(byKey(ask, 'mpVoteScrim') == nil, '④-2b 不做全屏遮罩（通知不打断游戏）')
 ok(#ask <= 40 and #wait <= 40, '④-3 节点预算 ≤40', #ask .. '/' .. #wait)
+
+-- ④-4 进度（用户「看到同意和拒绝的实时人数」）：两个数 + 双色条
+local prog = S.panel({ mode = 'ask', progress = { agree = 7, reject = 3, total = 16 } }, OPTS)
+ok(byKey(prog, 'mpVoteProgT') ~= nil
+  and byKey(prog, 'mpVoteProgT').text == string.format(CFG.COPY.mp.vote.progFmt, 7, 3),
+  '④-4 同时显示同意/拒绝人数，格式走 config',
+  byKey(prog, 'mpVoteProgT') and byKey(prog, 'mpVoteProgT').text)
+ok(byKey(prog, 'mpVoteProgBar') ~= nil and byKey(prog, 'mpVoteProgFill') ~= nil
+  and byKey(prog, 'mpVoteProgRej') ~= nil,
+  '④-5 进度条 track + 同意 fill + 拒绝 fill 都在位')
+local agreeW = byKey(prog, 'mpVoteProgFill').size[1]
+local rejW = byKey(prog, 'mpVoteProgRej').size[1]
+local barW = byKey(prog, 'mpVoteProgBar').size[1]
+ok(agreeW > 0 and rejW > 0 and agreeW + rejW <= barW * 10 + 1,
+  '④-6 两条 fill 宽度分别按 agree/total、reject/total 比例',
+  agreeW .. '+' .. rejW .. '/' .. barW)
+ok(agreeW > rejW, '④-7 同意多时绿条比红条长（多数往哪边涨一眼可见）')
+ok(byKey(S.panel({ mode = 'ask' }, OPTS), 'mpVoteProgT') == nil,
+  '④-8 不传 progress 时不画进度（通用组件：调用方决定）')
+-- ④-9 noButtons：已投票态只留进度、不出按钮（否则一点就收起，看不到实时人数）
+local voted = S.panel({ mode = 'wait', noButtons = true, progress = { agree = 7, reject = 3, total = 16 } }, OPTS)
+local votedHits = collect(voted, function(n) return n.tpl == 'hit' end)
+ok(#votedHits == 0 and byKey(voted, 'mpVoteProgT') ~= nil,
+  '④-9 noButtons 态不出按钮、仍显示进度', #votedHits)
 
 ----------------------------------------------------------------------------
 -- ⑤ 热区尺寸与不重叠

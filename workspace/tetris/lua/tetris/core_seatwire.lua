@@ -213,8 +213,13 @@ M.decode = function(sint, seatLo, seatHi)
     stage = s.stage, mode = s.mode, players = s.players, left = s.secondsLeft,
     version = s.version, votes = { coop = s.coopVotes, pvp = s.pvpVotes }, ready = {},
     waiting = 0, leavePending = 0,
+    -- v2.2：回大厅投票的「已同意人数」。PLAY/RUN/SETTLE 阶段服务端把 4 位 readyMask 借给这个计数
+    -- （该阶段大厅屏已关闭，对级就绪不再被消费）；READY 阶段仍是"对级就绪"位，两个含义按 stage 区分。
+    -- 上限 15：16 人局第 16 人会直接触发回 VOTE（判据在服务端 tick），不会停在 15/16。
+    leaveVotes = 0,
   }
   for i = 1, 4 do out.ready[i] = ((s.readyMask >> (i - 1)) & 1) == 1 end
+  out.leaveVotes = s.readyMask
   local slots = {}
   -- 逐人就绪位：槽 1..4 在 seatLo 的 [25,29)，槽 5..8 在 seatHi 的同一段。
   local rdy = {}

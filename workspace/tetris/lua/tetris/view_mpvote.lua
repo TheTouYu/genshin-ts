@@ -1,45 +1,58 @@
 --[[==========================================================================
- tetris/view_mpvote.lua —— 「回大厅」双方确认面板（纯描述；对局任意阶段浮层）
+ tetris/view_mpvote.lua —— **通用**多人通知/确认条（顶部横条；当前唯一调用方：回大厅投票）
  ----------------------------------------------------------------------------
- 为什么要有这个文件（2026-12-10 真机第四条反馈，用户原话）：
-   「回到主页重新开始选模式或者直接结算退出，都是需要全体玩家同意的。这个没有。」
- 服务端 v1.3 已有投票协议（KIND_LEAVE=10 申请，第二位不同玩家同意才回 VOTE），v2.1 又补了
- KIND_LEAVE_CANCEL=11（撤回/拒绝）与 seatHi.bit30（leavePending）。但客户端当时只在 topBanner
- 写一行「队友请求回大厅 · 按 V 同意」——**触屏端没有 V 键**，面板也不会自己出现，于是对方永远
- 无法同意，房间卡在半截请求上（f22 里 run-leave-ignored 刷屏 20+ 次就是这条）。
- ⇒ 本视图只画一件事：居中确认面板 + 两颗按钮 + 热区。状态由服务端每拍的 leavePending 位单一驱动。
+ 为什么是「通用」而不是「回大厅专用」（2026-12-10 用户原话）：
+   「这个面板多人游戏通用的呀。到时候16个人游玩，你不做有多少人确认了嘛？
+     而且你这个设计，要通用一点。可以修改样式和位置和形状。」
+   「这一个版本的形状，做成顶部的长条形通知。注意圆角，注意风格。
+     之后10s中，可以复用这个多人通知确认套件。」
+ ⇒ 本模块只认一个**纯数据 model**，不认业务：
+      model = { mode='ask'|'wait', title, desc, yes, no, hint,
+                progress={ cur, total }, showProgress }
+    任何「全体玩家同意」类操作（回大厅/开始游戏/改模式/踢人…）传自己的 title/desc/按钮文案即可复用；
+    10 秒级短通知也走同一套（mode='wait' 只画一颗按钮）。
+ ⇒ 必须显示确认进度：progress.cur / progress.total（16 人局一眼看到「已确认 7/16」）。
 
- 两种模式（model.mode）：
-   · 'ask'  = 对方发起：标题「队友请求回大厅」+ [拒绝] [同意]
-   · 'wait' = 我方发起：标题「已请求回大厅」+ 说明「等待队友同意…」+ [取消请求]
+ 形态：**顶部通栏横条**（不是居中大卡，不遮罩——通知不打断游戏）：
+   左：标题 + 说明两行；中：已确认 X/Y + 细进度条；右：按钮（ask 两颗「拒绝/同意」，wait 一颗「取消请求」）。
+   圆角 26（条高 104）；底色卡白，左侧一条 3px 高光条标识态；全部走 modal→toast 语义层。
+ 两种交互态：
+   · 'ask'  = 别人发起，等我表态
+   · 'wait' = 我发起/已表态，等别人（进度条也会跟着涨）
 
- 布局：设计单位 1280×720、中心原点、y 向上；所有坐标只经 px() 乘 k。
- 层：全部 modal（90）—— 要压在对局屏的棋盘(30)/HUD(40)/触屏按钮(70) 之上；热区节点**最后创建**
- ⇒ 同层按创建时序，后建在上（官方层序规则见 view_layers.lua）。
+ 布局（设计单位 1280×720、中心原点、y 向上；坐标只经 px() 乘 k）。
+ 层：toast（80）—— 压在棋盘(30)/HUD(40)/触屏按钮(70) 之上；热区节点**最后创建**（同层后建在上）。
 
  契约：Lua 5.3；不 print；不 require；不调 game.*；chunk 顶层只有表与函数；return M。
  ========================================================================]]
 
 local M = {}
 
-M.VERSION = 'v1.0-mpvote'
+M.VERSION = 'v1.2-mpvote'
 
 -- ===== 语义层（数字只在 view_layers 出现一次）=====
-M.LAYER = { scrim = 'modal', card = 'modal', text = 'modal', hit = 'modal' }
+M.LAYER = { bar = 'toast', text = 'toast', hit = 'toast' }
 M.ROLE = {
-  scrim = 'scrim', card = 'card', title = 'title', desc = 'desc',
+  bar = 'bar', accent = 'accent', title = 'title', desc = 'desc',
+  progress = 'progress', progressBar = 'progressBar',
   button = 'button', buttonText = 'buttonText', hit = 'hit',
 }
 
 -- ===== 版面（设计单位 1280×720）=====
 M.BASE = { W = 1280, H = 720, KMIN = 1, KMAX = 2 }
+-- ⚠ 所有 y 都是「相对条中心 barY 的偏移」：条与内容永远同步。
+-- 上一版把条的 y 写成了未 px 的 LAY.barY、内容却 px 了 ⇒ 条整体比文字低 45px（用户截图指出）。
 M.LAYOUT = {
-  cardW = 470, cardH = 220, cardR = 20,
-  titleY = 66, descY = 16,
-  btnW = 168, btnH = 54, btnGap = 34, btnY = -66,
-  hintY = -136,
+  barW = 1080, barH = 108, barR = 26, barY = 258,
+  accentW = 6, accentGap = 18,
+  titleX = -330, titleDY = 30, titleW = 380,
+  descX = -330, descDY = -26, descW = 440,
+  -- 中间「同意/拒绝 + 双色条」自带容器（用户：「中间文字没有容器包裹，丑」）
+  progX = 34, progBoxW = 240, progBoxH = 80, progBoxR = 16,
+  progTextDY = 16, progW = 196, progH = 8, progBarDY = -12,
+  btnW = 96, btnH = 56, btnGap = 24, btnEdge = 500,
 }
-M.FONT = { title = 24, desc = 16, btn = 20, hint = 13 }
+M.FONT = { title = 19, desc = 14, btn = 18, hint = 13, prog = 14 }
 M.FONT_MIN = { pc = 12, mobile = 13 }
 
 -- ===== 交互 =====（命中区下限照 config.NUM.UI_KIT 的口径）
@@ -47,22 +60,23 @@ M.HIT = { YES = 'mpvote.yes', NO = 'mpvote.no', MIN_W = 96, MIN_H = 56, PAD_MAX 
 M.STATE = { PRESS = 'press', HOVER = 'hover', FOCUS = 'focus', NORMAL = 'normal' }
 M.MODE = { ASK = 'ask', WAIT = 'wait' }
 
--- ===== 文案键名契约（语义位 → config.COPY.mp.vote 的点路径）=====
+-- ===== 文案键名契约（回大厅场景 → config.COPY.mp.vote 的点路径）=====
 M.COPY_KEY = {
   titleAsk = 'mp.vote.titleAsk', descAsk = 'mp.vote.descAsk',
   titleWait = 'mp.vote.titleWait', descWait = 'mp.vote.descWait',
   yes = 'mp.vote.yes', no = 'mp.vote.no', cancel = 'mp.vote.cancel',
-  hint = 'mp.vote.hint',
+  hint = 'mp.vote.hint', progFmt = 'mp.vote.progFmt',
 }
 
 -- ===== 缺省文案（只在注入 copy 缺键时兜底；改文案只改 config.COPY.mp.vote）=====
 M.TEXT = {
   mp = {
     vote = {
-      titleAsk = '队友请求回大厅', descAsk = '同意后全房间回到大厅，重新选模式',
-      titleWait = '已请求回大厅', descWait = '等待队友同意…（对方同意后回到大厅）',
+      titleAsk = '队友请求回大厅', descAsk = '同意后全房间回到大厅 · 超过半数同意才生效',
+      titleWait = '已请求回大厅', descWait = '等待其他人投票…（超过半数同意后回到大厅）',
       yes = '同意', no = '拒绝', cancel = '取消请求',
-      hint = '双方都同意才会回到大厅',
+      hint = '超过半数同意才会回到大厅（少数服从多数）',
+      progFmt = '已确认 %d/%d',
     },
   },
 }
@@ -134,7 +148,7 @@ M.new = function(spec)
   end
   local function layerOf(name)
     if L and L.order then return L.order(name) end
-    return 90
+    return 80
   end
 
   local S = {}
@@ -155,9 +169,11 @@ M.new = function(spec)
     dim = TH.textDim or C(255, 86, 95, 108),
     white = C(255, 255, 255, 255),
     green = cfg.COL_GREEN or C(255, 90, 220, 110),
+    red = cfg.COL_RED or C(255, 240, 80, 90),
     gray = cfg.COL_GRAY or C(255, 146, 158, 178),
   }
   COL.band = M.mix(COL.card, COL.gold, 0.14)
+  COL.track = M.mix(COL.card, COL.dim, 0.24)
   S.COLOR = COL
 
   local function copy(path)
@@ -175,7 +191,7 @@ M.new = function(spec)
   end
   S.fontOf = fontOf
 
-  -- ===== 节点工厂（tpl 与 view_mpplay/view_lobby 同口径）=====
+  -- ===== 节点工厂（tpl 与 view_mpplay/view_lobby 同口径；layer 存语义名字符串）=====
   local function shape(key, x, y, w, h, color, s, layer, role, layout, container)
     local n = { key = key, name = key, layer = layer, tpl = 'cell',
       pos = { x, y }, size = { w, h }, color = color, role = role, layout = layout }
@@ -224,7 +240,6 @@ M.new = function(spec)
     return out
   end
 
-  -- 按钮三态：常态主按钮=卡色向绿混；次按钮=卡色向灰混；hover 再向金/绿加饱和；press 压深。
   local function btnColor(st, accent)
     local base = M.mix(COL.card, accent, 0.45)
     if st == M.STATE.PRESS then return M.mix(base, COL.ink, 0.14) end
@@ -238,8 +253,13 @@ M.new = function(spec)
     return w + 2 * gx, h + 2 * gy
   end
 
-  -- ===== 屏：model + 画布 + 三态 → node 数组 =====
-  S.panel = function(model, o)
+  -- ===== 通用屏：纯 model → node 数组 =====
+  -- model 字段：
+  --   mode        'ask' | 'wait'（缺省 ask）
+  --   title/desc/hint  字符串（缺省取回大厅文案，保证旧调用不破）
+  --   yes/no     按钮文案（ask 用 yes+no；wait 只用 yes 画「取消请求」）
+  --   progress   { cur, total }（可选；有 total>0 就画进度条 + 「已确认 X/Y」）
+  S.confirm = function(model, o)
     o = o or {}
     model = model or {}
     local out = {}
@@ -251,55 +271,80 @@ M.new = function(spec)
     if k < M.BASE.KMIN then k = M.BASE.KMIN elseif k > M.BASE.KMAX then k = M.BASE.KMAX end
     local function px(v) return v * k end
     local function sh(key, x, y, w, h, color, s, role, layout, container)
-      -- layer 存**语义名字符串**（render 内部再查层号）：与 view_mpplay/view_lobby 同口径。
-    -- 写成 layerOf(...) 数字会让 render 报「view_layers: 未知层 90」。
-    return shape(key, px(x), px(y), px(w), px(h), color, s, M.LAYER.card, role, layout, container)
+      return shape(key, px(x), px(y), px(w), px(h), color, s, M.LAYER.bar, role, layout, container)
     end
-    local function lbl(key, x, y, w, str, fontDesign, color, role, layout)
+    local function lbl(key, x, y, w, str, fontDesign, color, role, layout, align)
       return label(key, px(x), px(y), px(w), str, fontOf(fontDesign, k, device), color,
-        M.LAYER.text, role, layout)
+        M.LAYER.text, role, layout, align)
     end
     local function push(list) for i = 1, #list do out[#out + 1] = list[i] end end
 
     local mode = (model.mode == M.MODE.WAIT) and M.MODE.WAIT or M.MODE.ASK
     local ask = (mode == M.MODE.ASK)
     local LAY = M.LAYOUT
+    local title = model.title or copy(ask and M.COPY_KEY.titleAsk or M.COPY_KEY.titleWait) or ''
+    local desc = model.desc or copy(ask and M.COPY_KEY.descAsk or M.COPY_KEY.descWait) or ''
+    local hint = model.hint or copy(M.COPY_KEY.hint) or ''
+    -- v2.3（用户「看到同意和拒绝的实时人数，超过半数认为同意，少数服从多数」）：
+    -- progress = { agree, reject, total }，两个数都显示；旧调用方的 progress.cur 当作 agree 兼容。
+    local prog = model.progress or {}
+    local agree = math.max(0, math.floor(tonumber(prog.agree or prog.cur) or 0))
+    local reject = math.max(0, math.floor(tonumber(prog.reject) or 0))
+    local total = math.max(0, math.floor(tonumber(prog.total) or 0))
+    local showProg = (model.showProgress ~= false) and total > 0
 
-    -- ① 遮罩（整屏压暗；真机 A 通道不可靠 ⇒ 用不透明深色还不够盖住棋盘，取 0xD0 让背景可见但不可点）
-    out[#out + 1] = { key = 'mpVoteScrim', name = 'mpVoteScrim', layer = M.LAYER.scrim,
-      tpl = 'cell', pos = { 0, 0 }, size = { px(M.BASE.W) + 240, px(M.BASE.H) + 240 },
-      color = 0xD0000000, seq = -1 }
+    -- ① 通栏条：卡白底 + 左侧态色高光条（ask=金，wait=灰；绿只给"同意"按钮，避免整条太跳）
+    push(rrect('mpVoteBar', 0, px(LAY.barY), px(LAY.barW), px(LAY.barH), px(LAY.barR), COL.card,
+      M.LAYER.bar, M.ROLE.bar, 'bar', false))
+    local accentCol = ask and COL.gold or COL.gray
+    out[#out + 1] = sh('mpVoteAccent', -LAY.barW / 2 + LAY.accentGap + LAY.accentW / 2, LAY.barY,
+      LAY.accentW, LAY.barH - 26, accentCol, nil, M.ROLE.accent, 'accent', true)
 
-    -- ② 面板卡
-    push(rrect('mpVoteCard', 0, 0, px(LAY.cardW), px(LAY.cardH), px(LAY.cardR), COL.card,
-      M.LAYER.card, M.ROLE.card, 'card', true))
-    -- ③ 标题 + 说明
-    local title = copy(ask and M.COPY_KEY.titleAsk or M.COPY_KEY.titleWait) or ''
-    local desc = copy(ask and M.COPY_KEY.descAsk or M.COPY_KEY.descWait) or ''
-    out[#out + 1] = lbl('mpVoteTitle', 0, LAY.titleY, LAY.cardW - 44, title, M.FONT.title,
-      COL.ink, M.ROLE.title, 'title')
-    out[#out + 1] = lbl('mpVoteDesc', 0, LAY.descY, LAY.cardW - 56, desc, M.FONT.desc,
-      COL.sub, M.ROLE.desc, 'desc')
-    -- ④ 底部小字：双方同意才会回大厅
-    local hint = copy(M.COPY_KEY.hint) or ''
-    out[#out + 1] = lbl('mpVoteHint', 0, LAY.hintY, LAY.cardW - 60, hint, M.FONT.hint,
-      COL.dim, M.ROLE.desc, 'hint')
+    -- ② 左侧标题 + 说明（两行，围绕条中心上下对称）
+    out[#out + 1] = lbl('mpVoteTitle', LAY.titleX, LAY.barY + LAY.titleDY, LAY.titleW, title,
+      M.FONT.title, COL.ink, M.ROLE.title, 'title')
+    out[#out + 1] = lbl('mpVoteDesc', LAY.descX, LAY.barY + LAY.descDY, LAY.descW, desc,
+      M.FONT.desc, COL.sub, M.ROLE.desc, 'desc')
 
-    -- ⑤ 按钮（ask：拒绝/同意两颗；wait：取消请求一颗居中）
-    local function button(key, hitId, x, label, accent, role)
+    -- ③ 中间：自带容器的「同意 X · 拒绝 Y」+ 双色条（绿左增 = 赞成，红右增 = 反对）
+    if showProg then
+      push(rrect('mpVoteProgBox', px(LAY.progX), px(LAY.barY), px(LAY.progBoxW),
+        px(LAY.progBoxH), px(LAY.progBoxR), COL.band, M.LAYER.bar, M.ROLE.progressBar,
+        'progressBox', true))
+      local fmt = copy(M.COPY_KEY.progFmt) or '同意 %d · 拒绝 %d'
+      out[#out + 1] = lbl('mpVoteProgT', LAY.progX, LAY.barY + LAY.progTextDY, LAY.progW,
+        string.format(fmt, agree, reject), M.FONT.prog, COL.ink, M.ROLE.progress, 'progress')
+      out[#out + 1] = sh('mpVoteProgBar', LAY.progX, LAY.barY + LAY.progBarDY, LAY.progW,
+        LAY.progH, COL.track, nil, M.ROLE.progressBar, 'progressBar', true)
+      if total > 0 then
+        local aFrac = math.min(1, agree / total)
+        local rFrac = math.min(1, reject / total)
+        if aFrac > 0 then
+          local fw = math.max(2, LAY.progW * aFrac)
+          local fx = LAY.progX - LAY.progW / 2 + fw / 2
+          out[#out + 1] = sh('mpVoteProgFill', fx, LAY.barY + LAY.progBarDY, fw, LAY.progH,
+            COL.green, nil, M.ROLE.progressBar, 'progressBar')
+        end
+        if rFrac > 0 then
+          local fw = math.max(2, LAY.progW * rFrac)
+          local fx = LAY.progX + LAY.progW / 2 - fw / 2
+          out[#out + 1] = sh('mpVoteProgRej', fx, LAY.barY + LAY.progBarDY, fw, LAY.progH,
+            COL.red, nil, M.ROLE.progressBar, 'progressBar')
+        end
+      end
+    end
+
+    -- ④ 按钮（右对齐；ask 两颗「拒绝/同意」，wait 一颗「取消请求」）
+    local function button(key, hitId, x, label, accent)
       local st = M.STATE.NORMAL
       if o.press ~= nil and o.press == hitId then st = M.STATE.PRESS
       elseif o.hover ~= nil and o.hover == hitId then st = M.STATE.HOVER end
       local dy = (st == M.STATE.PRESS) and -M.HIT.PRESS_DY or 0
-      -- ⚠ pill() 是原始几何工厂（不 px），尺寸/位置都要调用方先 px：只 px 尺寸不 px 坐标，
-      -- 1600×900 下两颗按钮会向中心各缩 25 设计单位并贴在一起（出图实测过）。
-      push(pill('mpVoteBtn' .. key, px(x), px(LAY.btnY + dy), px(LAY.btnW), px(LAY.btnH),
-        btnColor(st, accent), M.LAYER.card, M.ROLE.button, 'btn' .. key))
-      out[#out + 1] = lbl('mpVoteBtnT' .. key, x, LAY.btnY + dy, LAY.btnW - 20, label,
+      -- ⚠ pill() 是原始几何工厂（不 px）：尺寸/位置都要调用方先 px，否则按钮会向中心缩并贴在一起。
+      push(pill('mpVoteBtn' .. key, px(x), px(LAY.barY + dy), px(LAY.btnW), px(LAY.btnH),
+        btnColor(st, accent), M.LAYER.bar, M.ROLE.button, 'btn' .. key))
+      out[#out + 1] = lbl('mpVoteBtnT' .. key, x, LAY.barY + dy, LAY.btnW - 14, label,
         M.FONT.btn, COL.ink, M.ROLE.buttonText, 'btn' .. key)
-      -- ⚠ 与 view_mpplay 同一口径：hitBox 吃**设计单位**、输出设计单位，最后统一 px()。
-      -- 之前写成 hitBox(px(w), px(h)) 会把「设计单位下限 96×56」拿去和 px 后尺寸比 ⇒
-      -- 1600 宽下热区高 67.5 < 70，测试判 N_HIT_SIZE。
       local hw, hh = hitBox(LAY.btnW, LAY.btnH)
       local on, cursor = {}, {}
       if o.onHover then
@@ -310,35 +355,52 @@ M.new = function(spec)
         on.CursorDown = function() o.onPress(hitId, true) end
         on.CursorUp = function() o.onPress(hitId, false) end
       end
-      if o.onActivate then
-        on.CursorClick = function() o.onActivate(hitId) end
-      end
+      if o.onActivate then on.CursorClick = function() o.onActivate(hitId) end end
       local kinds = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
       for i = 1, #kinds do if on[kinds[i]] then cursor[#cursor + 1] = kinds[i] end end
       out[#out + 1] = {
         key = 'mpVoteHit' .. key, name = 'mpVoteHit' .. key, role = M.ROLE.hit,
         layer = M.LAYER.hit, tpl = 'hit',
-        pos = { px(x), px(LAY.btnY + dy) }, size = { px(hw), px(hh) },
+        pos = { px(x), px(LAY.barY + dy) }, size = { px(hw), px(hh) },
         hitId = hitId, hitEnabled = true, container = true,
         layout = 'hit.' .. hitId, cursor = cursor, on = on,
       }
     end
 
-    if ask then
-      local yesLbl = copy(M.COPY_KEY.yes) or '同意'
-      local noLbl = copy(M.COPY_KEY.no) or '拒绝'
-      local dx = (LAY.btnW + LAY.btnGap) / 2
-      button('No', M.HIT.NO, -dx, noLbl, COL.gray)
-      button('Yes', M.HIT.YES, dx, yesLbl, COL.green)
-    else
-      local cancelLbl = copy(M.COPY_KEY.cancel) or '取消请求'
-      button('Yes', M.HIT.YES, 0, cancelLbl, COL.gray)
+    -- noButtons（v2.3）：我已经投过票 —— 面板保留但只显示进度，让玩家看到同意/拒绝人数在涨，
+    -- 直到过半通过/作废或对方撤回（否则一点就收起来，等于看不到"实时人数"）。
+    if not model.noButtons then
+      if ask then
+        local yesX = LAY.btnEdge - LAY.btnW / 2
+        local noX = yesX - LAY.btnW - LAY.btnGap
+        button('No', M.HIT.NO, noX, model.no or copy(M.COPY_KEY.no) or '拒绝', COL.gray)
+        button('Yes', M.HIT.YES, yesX, model.yes or copy(M.COPY_KEY.yes) or '同意', COL.green)
+      else
+        button('Yes', M.HIT.YES, LAY.btnEdge - LAY.btnW / 2,
+          model.yes or copy(M.COPY_KEY.cancel) or '取消请求', COL.gray)
+      end
     end
 
+    -- hint 不再单独画（用户：「中间文字没有容器包裹，丑」）——"超过半数"的规则写进 desc 文案。
     return out
   end
 
-  -- 自检（预算 40；热区下限/重叠两条判据）
+  -- 回大厅场景的便捷包装（旧调用方/测试兼容）：mode + progress，文案走 config.COPY.mp.vote
+  S.panel = function(model, o)
+    model = model or {}
+    local ask = (model.mode ~= M.MODE.WAIT)
+    local p = model.progress or {}
+    return S.confirm({
+      mode = model.mode,
+      title = model.title or copy(ask and M.COPY_KEY.titleAsk or M.COPY_KEY.titleWait),
+      desc = model.desc or copy(ask and M.COPY_KEY.descAsk or M.COPY_KEY.descWait),
+      yes = nil, no = nil, hint = nil,
+      noButtons = model.noButtons,
+      progress = { agree = p.agree or p.cur, reject = p.reject, total = p.total },
+    }, o)
+  end
+
+  -- 自检（预算 48；热区下限/重叠两条判据；横向通栏必须不出画布）
   S.lint = function(nodes, o)
     o = o or {}
     local issues = {}
@@ -363,6 +425,15 @@ M.new = function(spec)
         issues[#issues + 1] = { code = 'N_HIT_OVERLAP', key = hits[i].key, msg = '热区重叠' }
       end
     end end
+    for i = 1, #list do
+      local n = list[i]
+      if n.size then
+        local x0, _, x1 = M.rect(n)
+        if x0 < -W / 2 - 1 or x1 > W / 2 + 1 then
+          issues[#issues + 1] = { code = 'N_OUT_OF_CANVAS', key = n.key, msg = '横向出画布' }
+        end
+      end
+    end
     return issues
   end
 

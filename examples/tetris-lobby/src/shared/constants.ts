@@ -82,8 +82,12 @@ export const KIND_AGAIN = 6n
 export const KIND_BACK = 7n
 export const KIND_ACK = 9n
 export const KIND_LEAVE = 10n
-// 取消/拒绝回大厅请求（发起方撤回、或对方不答应）：B 清 leaveReq，seatHi.bit30 归 0。
-export const KIND_LEAVE_CANCEL = 11n
+// v2.3（2026-12-10 用户「超过半数认为同意，少数服从多数」）：投票拆成三态动作
+//   · KIND_LEAVE(10)       = 我同意（第一票即发起，广播 kind=22 让别人弹面板）
+//   · KIND_LEAVE_REJECT(11)= 我拒绝（少数服从多数：拒绝过半 ⇒ 请求作废）
+//   · KIND_LEAVE_CANCEL(12)= 发起方撤回（清空两个位图，请求消失）
+export const KIND_LEAVE_REJECT = 11n
+export const KIND_LEAVE_CANCEL = 12n
 
 // ===== 中继通道 tetris_mp_msg 的 kind（客户端 core_mp.M.KIND）=====
 export const MP_KIND_SETTLE = 20n  // 本局结束上报：B 收到且处于 RUN ⇒ SETTLE

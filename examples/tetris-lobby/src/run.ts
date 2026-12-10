@@ -29,7 +29,8 @@ import { g } from 'genshin-ts/runtime/core'
 import { str } from 'genshin-ts/runtime/value'
 import { Signal } from './resources/signals.js'
 import {
-  BOOT_SEC, KIND_AGAIN, KIND_BACK, KIND_LEAVE, KIND_LEAVE_CANCEL, KIND_PLAY_READY,
+  BOOT_SEC, KIND_AGAIN, KIND_BACK, KIND_LEAVE, KIND_LEAVE_CANCEL, KIND_LEAVE_REJECT,
+  KIND_PLAY_READY,
   MP_KIND_LEAVE_REQ, MP_KIND_SETTLE, S_COUNT, S_PLAY, S_RUN, S_SETTLE, S_VOTE, T_COUNT, T_PLAY,
   T_VOTE, TICK_SEC, TIMER_RUN_BOOT, TIMER_RUN_TICK
 } from './shared/constants.js'
@@ -46,6 +47,9 @@ function resetRunToVote(f: any) {
   f.set('seatHi', 0n)
   f.set('fullPairs', 0n)
   f.set('leaveReq', 0n)
+  f.set('leaveRej', 0n)
+  f.set('leaveCount', 0n)
+  f.set('leaveRejCount', 0n)
   clearReady(f)
 }
 
@@ -71,7 +75,10 @@ const graph = g
       active: 0n,        // 1 = 本图掌管对局；0 = 等 A 交过来的 COUNT 字
       who: 0n,
       whoSeen: 0n,
-      leaveReq: 0n,      // 回大厅投票位：低 4 位 = 第一位同意者，高 4 位 = 第二位
+      leaveReq: 0n,      // v2.3 回大厅投票 = **同意位图**：第 (玩家号-1) 位 = 该玩家已同意（16 位）
+      leaveRej: 0n,      // v2.3 回大厅投票 = **拒绝位图**：拒绝过半 ⇒ 请求作废（少数服从多数）
+      leaveCount: 0n,    // 每拍由 tick 数出的同意人数（在场玩家范围内），下发给客户端显示「同意 X」
+      leaveRejCount: 0n, // 每拍数出的拒绝人数，下发给客户端显示「拒绝 Y」
       hoState: 0n,       // 跨图交接：从玩家实体读回的 state 字（A 写的那份）
       hoSeats: 0n,
       hoSeatsHi: 0n,
@@ -106,6 +113,9 @@ const graph = g
       f.set('who', 0n)
       f.set('whoSeen', 0n)
       f.set('leaveReq', 0n)
+      f.set('leaveRej', 0n)
+      f.set('leaveCount', 0n)
+      f.set('leaveRejCount', 0n)
       f.set('hoState', 0n)
       f.set('hoSeats', 0n)
       f.set('hoSeatsHi', 0n)
@@ -142,6 +152,58 @@ const graph = g
       // ===== 对局 tick（active=1）=====
       f.doubleBranch(f.equal(f.get('active'), 1n), () => {
         recomputePairs(f)
+        // v2.3 回大厅投票（用户 2026-12-10「看到同意和拒绝的实时人数，超过半数认为同意，少数服从多数」）：
+        // 两个 16 位位图各数一遍在场玩家，**同意过半 ⇒ 回大厅；拒绝过半 ⇒ 请求作废**。
+        // 判据放 tick 的原因：信号里只有自报 seat，只有 tick 拿得到在场玩家列表。
+        f.set('leaveCount', 0n)
+        f.set('leaveRejCount', 0n)
+        f.listIterationLoop(players, (p: any) => {
+          const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
+          f.doubleBranch(
+            f.logicalAndOperation(f.greaterThanOrEqualTo(pid, 1n), f.lessThanOrEqualTo(pid, 16n)),
+            () => {
+              const bit = f.leftShiftOperation(1n, f.subtraction(pid, 1n))
+              f.doubleBranch(f.equal(f.bitwiseAnd(f.get('leaveReq'), bit), bit), () => {
+                f.set('leaveCount', f.addition(f.get('leaveCount'), 1n))
+              }, () => {})
+              f.doubleBranch(f.equal(f.bitwiseAnd(f.get('leaveRej'), bit), bit), () => {
+                f.set('leaveRejCount', f.addition(f.get('leaveRejCount'), 1n))
+              }, () => {})
+            },
+            () => {}
+          )
+        })
+        // 通过：同意人数 * 2 > 在场人数（16 人局 9 票通过；2 人局仍需 2 票）
+        f.doubleBranch(
+          f.logicalAndOperation(
+            f.greaterThan(f.get('leaveReq'), 0n),
+            f.logicalAndOperation(
+              f.greaterThanOrEqualTo(f.get('players'), 2n),
+              f.greaterThan(f.multiplication(f.get('leaveCount'), 2n), f.get('players')))),
+          () => {
+            resetRunToVote(f)
+            bumpVersion(f)
+            f.printString('run->vote-leave')
+          },
+          () => {}
+        )
+        // 否决：拒绝人数 * 2 > 在场人数 ⇒ 清两个位图（请求作废，面板由 leavePending 归 0 收起）
+        f.doubleBranch(
+          f.logicalAndOperation(
+            f.greaterThan(f.get('leaveRej'), 0n),
+            f.logicalAndOperation(
+              f.greaterThanOrEqualTo(f.get('players'), 2n),
+              f.greaterThan(f.multiplication(f.get('leaveRejCount'), 2n), f.get('players')))),
+          () => {
+            f.set('leaveReq', 0n)
+            f.set('leaveRej', 0n)
+            f.set('leaveCount', 0n)
+            f.set('leaveRejCount', 0n)
+            bumpVersion(f)
+            f.printString('run-leave-rejected')
+          },
+          () => {}
+        )
         const stage = f.get('runStage')
         const left = f.get('secsLeft')
         if (f.equal(stage, S_COUNT)) {
@@ -181,8 +243,10 @@ const graph = g
         writePlayerVars(f, players, {
           stage: f.get('runStage'),
           mode: f.get('mode'),
-          coop: 0n,
-          pvp: 0n,
+          // v2.3：PLAY/RUN/SETTLE 阶段把大厅票数字段借给回大厅投票计数（客户端 decode 的 votes.coop/pvp）；
+          // 大厅 VOTE 阶段这两个字段才是真票数，但对局阶段大厅屏已关闭，不会互串。
+          coop: f.takeSmallerValue(f.get('leaveCount'), 15n),
+          pvp: f.takeSmallerValue(f.get('leaveRejCount'), 15n),
           players: f.get('players'),
           readyMask: f.get('readyMask'),
           secsLeft: f.get('secsLeft'),
@@ -192,7 +256,8 @@ const graph = g
           readyLo: f.get('readyLo'),
           readyHi: f.get('readyHi'),
           waiting: 0n,
-          leavePending: f.takeSmallerValue(f.get('leaveReq'), 1n)
+          leavePending: f.takeSmallerValue(
+            f.addition(f.get('leaveReq'), f.get('leaveRej')), 1n)
         }, false)
         f.printString('run-tick')
 
@@ -254,12 +319,15 @@ const graph = g
           f.printString('run-again-ignored')
         }
       }
-      // ---- 多人投票回大厅（用户 2026-12-10「所有操作都应该经过玩家投票同意」）----
-      // COUNT/PLAY/RUN 可发起；第一位写低 4 位并立刻中继 kind=22 给其他人（客户端弹请求）；
-      // 第二位不同玩家同意 ⇒ 回 VOTE。单方重复按无效。
+      // ---- 多人回大厅投票（v2.3，2026-12-10 用户「看到同意和拒绝的实时人数，超过半数认为同意，
+      //      少数服从多数」）----
+      // 两个 16 位位图（leaveReq=同意 / leaveRej=拒绝），第 (玩家号-1) 位 = 该玩家已表态：
+      //   · KIND_LEAVE(10)        同意：置同意位；两个位图都空时这一票就是"发起"（广播 kind=22）
+      //   · KIND_LEAVE_REJECT(11) 拒绝：置拒绝位（可换票：清自己的同意位）
+      //   · KIND_LEAVE_CANCEL(12) 撤回：清空两个位图（请求消失）
+      // 过半判据在 tick（同意*2 > players ⇒ 回 VOTE；拒绝*2 > players ⇒ 请求作废），
+      // 因为只有 tick 拿得到在场玩家列表。计数经 state 的 coop/pvp 4 位字段下发（见 writePlayerVars）。
       if (f.equal(kind, KIND_LEAVE)) {
-        // v2.1：SETTLE 也可发起（用户 2026-12-10「直接结算退出也要全体玩家同意」）——
-        // 结算页的「再来一局 / 回主页」由客户端改走本通道，服务端语义统一成"投票回大厅"。
         const canLeave = f.logicalAndOperation(
           f.equal(f.get('active'), 1n),
           f.logicalOrOperation(
@@ -269,43 +337,84 @@ const graph = g
               f.equal(f.get('runStage'), S_SETTLE))))
         if (canLeave) {
           const lr = f.get('leaveReq')
-          const first = f.bitwiseAnd(lr, 15n)
-          const second = f.bitwiseAnd(f.rightShiftOperation(lr, 4n), 15n)
-          if (f.equal(first, 0n)) {
-            f.set('leaveReq', who)
-            f.printString('run-leave-req')
-            f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
-              const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
-              f.doubleBranch(f.logicalNotOperation(f.equal(pid, who)), () => {
-                f.sendSignalToClientScript('tetris_mp_msg', p, who, 0n, MP_KIND_LEAVE_REQ,
-                  who, 0n, 0n, 0n, 0n, 0n, 0n)
+          const lrR = f.get('leaveRej')
+          const myBit = f.leftShiftOperation(1n, f.subtraction(who, 1n))
+          f.doubleBranch(
+            f.equal(f.bitwiseAnd(lr, myBit), myBit),
+            () => { f.printString('run-leave-ignored') },
+            () => {
+              // 换票：之前点过拒绝 ⇒ 先清拒绝位
+              f.doubleBranch(f.equal(f.bitwiseAnd(lrR, myBit), myBit), () => {
+                f.set('leaveRej', f.subtraction(lrR, myBit))
               }, () => {})
-            })
-          } else if (f.logicalAndOperation(f.equal(second, 0n),
-            f.logicalNotOperation(f.equal(first, who)))) {
-            f.set('leaveReq', f.addition(lr, f.leftShiftOperation(who, 4n)))
-            resetRunToVote(f)
-            bumpVersion(f)
-            f.printString('run->vote-leave')
-          } else {
-            f.printString('run-leave-ignored')
-          }
+              f.set('leaveReq', f.bitwiseOr(lr, myBit))
+              bumpVersion(f)
+              f.doubleBranch(f.logicalAndOperation(f.equal(lr, 0n), f.equal(lrR, 0n)), () => {
+                // 两个位图都空 ⇒ 这一票是"发起"：打点 + 广播 kind=22（from=发起者，客户端弹面板）
+                f.printString('run-leave-req')
+                f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (p: any) => {
+                  const pid = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
+                  f.doubleBranch(f.logicalNotOperation(f.equal(pid, who)), () => {
+                    f.sendSignalToClientScript('tetris_mp_msg', p, who, 0n, MP_KIND_LEAVE_REQ,
+                      who, 0n, 0n, 0n, 0n, 0n, 0n)
+                  }, () => {})
+                })
+              }, () => {
+                f.printString('run-leave-agree')
+              })
+            }
+          )
         } else {
           f.printString('run-leave-ignored')
         }
       }
-      // ---- 取消/拒绝回大厅请求（kind=11，v2.1 2026-12-10）----
-      // kind=10 是「申请 + 同意」，kind=11 是「发起方取消 / 对方拒绝」——协议必须有对称撤回，
-      // 否则一方点了回主页、另一方不答应，房间会永久挂在一个半截请求上（旧版就是这样：只有申请没有撤回）。
-      // 只清 leaveReq：下一拍写变量时 seatHi.bit30 归 0，两端面板由变量变化自动收起。
+      // ---- 拒绝回大厅（kind=11）：少数服从多数里的"反对票" ----
+      if (f.equal(kind, KIND_LEAVE_REJECT)) {
+        const canLeaveR = f.logicalAndOperation(
+          f.equal(f.get('active'), 1n),
+          f.logicalOrOperation(
+            f.logicalOrOperation(f.equal(f.get('runStage'), S_COUNT),
+              f.equal(f.get('runStage'), S_PLAY)),
+            f.logicalOrOperation(f.equal(f.get('runStage'), S_RUN),
+              f.equal(f.get('runStage'), S_SETTLE))))
+        if (canLeaveR) {
+          const lrA = f.get('leaveReq')
+          const lrR2 = f.get('leaveRej')
+          const myBitR = f.leftShiftOperation(1n, f.subtraction(who, 1n))
+          f.doubleBranch(
+            f.logicalAndOperation(f.equal(lrA, 0n), f.equal(lrR2, 0n)),
+            () => { f.printString('run-leave-reject-none') },   // 没人发起时拒绝无意义
+            () => {
+              f.doubleBranch(
+                f.equal(f.bitwiseAnd(lrR2, myBitR), myBitR),
+                () => { f.printString('run-leave-ignored') },     // 已经拒绝过
+                () => {
+                  // 换票：之前点过同意 ⇒ 先清同意位
+                  f.doubleBranch(f.equal(f.bitwiseAnd(lrA, myBitR), myBitR), () => {
+                    f.set('leaveReq', f.subtraction(lrA, myBitR))
+                  }, () => {})
+                  f.set('leaveRej', f.bitwiseOr(lrR2, myBitR))
+                  bumpVersion(f)
+                  f.printString('run-leave-reject')
+                }
+              )
+            }
+          )
+        } else {
+          f.printString('run-leave-ignored')
+        }
+      }
+      // ---- 撤回回大厅请求（kind=12）：清空两个位图，两端面板由 leavePending 归 0 自动收起 ----
       if (f.equal(kind, KIND_LEAVE_CANCEL)) {
         const lrC = f.get('leaveReq')
+        const lrRC = f.get('leaveRej')
         f.doubleBranch(
           f.logicalAndOperation(
             f.equal(f.get('active'), 1n),
-            f.logicalNotOperation(f.equal(lrC, 0n))),
+            f.logicalNotOperation(f.equal(f.addition(lrC, lrRC), 0n))),
           () => {
             f.set('leaveReq', 0n)
+            f.set('leaveRej', 0n)
             f.printString('run-leave-cancel')
           },
           () => {

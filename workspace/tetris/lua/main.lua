@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.78'
+BUILD_TAG = 'v6.79'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -560,7 +560,8 @@ FN.MP = { M = loadModule('core_mp'), S = nil, V = loadModule('view_mpplay'),
   -- v2.1：回大厅双方确认面板（view_mpvote）；面板状态由服务端 seatHi.bit30 单一驱动。
   VO = loadModule('view_mpvote'),
   gateR = nil, gateV = nil, tm = nil,
-  voteR = nil, voteV = nil, voteMode = nil, voteHover = nil, votePress = nil, leaveSent = false }
+  voteR = nil, voteV = nil, voteMode = nil, voteHover = nil, votePress = nil,
+  voteSig = nil, leaveSent = false, localVote = nil, voteDone = false }
 if not (PLATFORM_M and VIEW_LAYERS_M and RENDER_M and VIEW_BOARD_M) then
   print('v6 modules MISSING: platform/view_layers/render/view_board（棋盘会退回旧路径）')
 end
@@ -4611,7 +4612,8 @@ FN.mpLeaveVote = function(via)
   -- （wait 面板：我发起等对方；ask 面板：对方发起我确认）。旧提示「按 V 也可同意」是误导：
   -- 自己再按 V 会被服务端当成 first==who 的重复请求直接 ignored（f22 里 20+ 条 run-leave-ignored）。
   FN.MP.leaveSent = ok == true
-  FN.mpPrompt(ok and '已请求回大厅 · 等待对方同意' or '回大厅请求发送失败', 5)
+  FN.MP.localVote = nil          -- 新发起时清掉上一次的投票态（换房间/重开）
+  FN.mpPrompt(ok and '已请求回大厅 · 等待其他人投票' or '回大厅请求发送失败', 5)
   print('mp leave vote via=' .. tostring(via) .. ' sent=' .. tostring(ok))
   return true
 end
@@ -6624,10 +6626,29 @@ function OnStart()
   --   leaveSent=false + leavePending=1 → ask 面板（对方发起，我确认/拒绝）
   --   leavePending=0  + leaveSent=true → 请求落空（对方拒绝/取消）→ 提示并清状态
   --   voteDone=true 用于「已点按钮、等下一拍变量落下」的本地抑制，防止面板闪回。
+  -- v2.3（用户「要看到同意和拒绝的实时人数，超过半数认为同意。少数服从多数。」）：
+  -- 进度源 = 服务端每拍下发的两个计数。state 的 coopVotes/pvpVotes 两个 4 位字段在对局阶段
+  -- 借给「同意/拒绝人数」（大厅 VOTE 阶段才是真票数，那时面板不显示），客户端 decode 即
+  -- frame.votes.coop / frame.votes.pvp；total = 在场玩家数（frame.players）。
+  FN.mpVoteProgress = function()
+    local f = FN.LOBBY and FN.LOBBY.S and FN.LOBBY.S.frame and FN.LOBBY.S.frame()
+    if not f then return { agree = 0, reject = 0, total = 0 } end
+    local v = f.votes or {}
+    return { agree = tonumber(v.coop) or 0, reject = tonumber(v.pvp) or 0,
+      total = tonumber(f.players) or 0 }
+  end
   FN.mpVoteRender = function(mode)
     local V, R = FN.MP and FN.MP.voteV, FN.MP and FN.MP.voteR
     if not (V and R) then return end
-    local nodes = V.panel({ mode = mode }, {
+    local model = { mode = mode, progress = FN.mpVoteProgress() }
+    if FN.MP.localVote and not FN.MP.leaveSent then
+      -- 普通玩家已投票：面板保留（noButtons）继续显示人数涨落 —— 否则一点就收起来，
+      -- 玩家就看不到「同意/拒绝的实时人数」了（用户明确要求看得到）。
+      model.noButtons = true
+      model.desc = (FN.MP.localVote == 'agree') and '你已同意 · 等待其他人投票…'
+        or '你已拒绝 · 等待其他人投票…'
+    end
+    local nodes = V.panel(model, {
       canvas = { W = CANVAS_W or 1600, H = CANVAS_H or 900 },
       device = IS_MOBILE and 'mobile' or 'pc',
       hover = FN.MP.voteHover, press = FN.MP.votePress,
@@ -6656,13 +6677,14 @@ function OnStart()
     end
     FN.MP.voteMode = mode
     FN.MP.voteHover, FN.MP.votePress = nil, nil
+    FN.MP.voteSig = nil
     FN.mpVoteRender(mode)
     print('mp vote panel ' .. tostring(mode))
   end
   FN.mpVoteHide = function()
     if not (FN.MP and FN.MP.voteR) then return end
     if FN.MP.voteMode == nil then return end
-    FN.MP.voteMode, FN.MP.voteHover, FN.MP.votePress = nil, nil, nil
+    FN.MP.voteMode, FN.MP.voteHover, FN.MP.votePress, FN.MP.voteSig = nil, nil, nil, nil
     pcall(FN.MP.voteR.clear)
     print('mp vote panel hide')
   end
@@ -6672,22 +6694,23 @@ function OnStart()
       .. ' ok=' .. tostring(ok))
     return ok == true
   end
+  -- 投票三态（与服务端 v2.3 的 kind 对应）：10 同意 / 11 拒绝 / 12 撤回
   FN.mpVoteAgree = function()
-    FN.MP.leaveSent, FN.MP.voteDone = false, true
+    FN.MP.localVote, FN.MP.voteDone = 'agree', true
     FN.mpVoteSend(10, 'agree')
-    FN.mpPrompt('已同意回大厅 · 等待房间返回大厅', 4)
-    FN.mpVoteHide()
+    FN.mpPrompt('已同意回大厅 · 等待其他人投票', 4)
+    if FN.MP.voteMode then FN.mpVoteRender(FN.MP.voteMode) end
   end
   FN.mpVoteReject = function()
-    FN.MP.leaveSent, FN.MP.voteDone = false, true
+    FN.MP.localVote, FN.MP.voteDone = 'reject', true
     FN.mpVoteSend(11, 'reject')
-    FN.mpPrompt('已拒绝回大厅请求', 3)
-    FN.mpVoteHide()
+    FN.mpPrompt('已拒绝回大厅 · 等待其他人投票', 3)
+    if FN.MP.voteMode then FN.mpVoteRender(FN.MP.voteMode) end
   end
   FN.mpVoteCancel = function()
-    FN.MP.leaveSent, FN.MP.voteDone = false, true
-    FN.mpVoteSend(11, 'cancel')
-    FN.mpPrompt('已取消回大厅请求', 3)
+    FN.MP.leaveSent, FN.MP.localVote, FN.MP.voteDone = false, nil, true
+    FN.mpVoteSend(12, 'cancel')
+    FN.mpPrompt('已撤回回大厅请求', 3)
     FN.mpVoteHide()
   end
   -- 每帧：读服务端 leavePending（seatHi.bit30）→ 面板显示/收起（单一数据源，不做本地猜测）
@@ -6699,25 +6722,28 @@ function OnStart()
     if st < 5 then
       -- 回到大厅/标题：面板与本地状态一律清（下一局重新开始）
       if FN.MP.voteMode then FN.mpVoteHide() end
-      FN.MP.leaveSent, FN.MP.voteDone = false, false
+      FN.MP.leaveSent, FN.MP.localVote, FN.MP.voteDone = false, nil, false
       return
-    end
-    if FN.MP.voteDone then
-      local f0 = S.frame and S.frame()
-      local p0 = f0 and (tonumber(f0.leavePending) or 0) == 1
-      if p0 then return end          -- 已点按钮，等下一拍变量落下（防面板闪回）
-      FN.MP.voteDone = false
     end
     local f = S.frame and S.frame()
     local pending = f and (tonumber(f.leavePending) or 0) == 1 or false
-    local sent = FN.MP.leaveSent == true
-    local want = pending and (sent and 'wait' or 'ask') or nil
-    if want == FN.MP.voteMode then return end
-    if (not pending) and sent then
-      FN.MP.leaveSent = false
-      FN.mpPrompt('回大厅请求未通过（对方取消或拒绝）', 4)
+    if not pending then
+      -- 请求结束（过半通过 / 被否决 / 撤回）：清状态并收起；发起方给一句提示
+      if FN.MP.voteDone and FN.MP.leaveSent then FN.mpPrompt('回大厅请求已结束', 3) end
+      FN.MP.leaveSent, FN.MP.localVote, FN.MP.voteDone = false, nil, false
+      if FN.MP.voteMode then FN.mpVoteHide() end
+      return
     end
-    if want then FN.mpVoteShow(want) else FN.mpVoteHide() end
+    local want
+    if FN.MP.localVote or FN.MP.leaveSent then want = 'wait' else want = 'ask' end
+    if want ~= FN.MP.voteMode then FN.mpVoteShow(want) end
+    -- 进度随服务端变量更新：用签名节流重绘（render 增量 diff，同 key 不重建）
+    local p = FN.mpVoteProgress()
+    local sig = tostring(p.agree) .. '/' .. tostring(p.reject) .. '/' .. tostring(p.total)
+    if sig ~= FN.MP.voteSig then
+      FN.MP.voteSig = sig
+      FN.mpVoteRender(FN.MP.voteMode)
+    end
   end
   -- 控制器装配（视图/渲染/传输/状态回调全部注入；scr_mp 本身不 require 任何模块）
   if FN.MP and FN.MP.M and FN.MP.S == nil and RENDER_M and PT and CFG then

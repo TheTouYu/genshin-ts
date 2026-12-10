@@ -464,6 +464,8 @@ end
 ----------------------------------------------------------------------------
 do
   local LEAVE = SRV.KIND.LEAVE
+  local REJECT = SRV.KIND.LEAVE_REJECT
+  local CANCEL = SRV.KIND.LEAVE_CANCEL
   local srv = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
   -- 摆一局「1v1 对局中」：mode=1 / 两个 solo 对都坐满且就绪
   srv.modeVal = 1
@@ -472,54 +474,117 @@ do
   srv.ready[1], srv.ready[2], srv.ready[3], srv.ready[4] = true, true, true, true
   srv.playReady[1], srv.playReady[2], srv.playReady[3], srv.playReady[4] = true, true, true, true
 
-  -- 门槛：READY 阶段不允许回大厅（stage 不变、不广播、不记 leaveReq）
+  -- 门槛：READY 阶段不允许回大厅（stage 不变、不广播、不记位图）
   srv.enter(SEAT.STAGE.READY, 'test')
   local gateRejected = srv.send(5, 5, LEAVE, 0)
-  -- 进 RUN（对局中）后，A 单独按：只记录 + 中继给 B，不回 VOTE、座位仍在
+  -- 进 RUN 后，5 单独同意：置同意位 bit4（16）+ 中继给 6，不回 VOTE
   srv.enter(SEAT.STAGE.RUN, 'test')
   local first = srv.send(5, 5, LEAVE, 0)
   local relay = srv.mpOut[1] or {}
   ok(gateRejected == false and first == true and srv.stage == SEAT.STAGE.RUN
-    and srv.leaveReq == 5 and srv.seats[1] == 5 and #srv.mpOut == 1
+    and srv.leaveReq == 16 and srv.seats[1] == 5 and #srv.mpOut == 1
     and relay.to == 6 and relay.from == 5 and relay.kind == 22,
-    'leave⑪A：单独请求不回 VOTE，B 侧收到 leave-req（kind=22 from=5）；READY 阶段被门槛拒绝',
+    'leave⑪A：单独同意（位图 bit4=16）不回 VOTE，B 侧收到 leave-req（kind=22 from=5）；READY 阶段被门槛拒绝',
     'gate=' .. tostring(gateRejected) .. ' stage=' .. srv.stageName()
       .. ' leaveReq=' .. tostring(srv.leaveReq) .. ' out=' .. #srv.mpOut)
 
-  -- 同一人重复按：无效（停在 RUN、leaveReq 不变、不再广播）
+  -- 2 人局「超过半数」：1/2 票 = 1*2>2 为假 ⇒ 不通过（少数服从多数要求 >50%）
+  srv.tick(1)
+  ok(srv.leaveCount == 1 and srv.stage == SEAT.STAGE.RUN,
+    'leave⑪B：2 人局 1/2 同意未过半（1*2>2 为假），仍停在对局',
+    'count=' .. tostring(srv.leaveCount) .. ' stage=' .. srv.stageName())
+
+  -- 同一人重复同意：无效（位图已置，不再广播）
   local again5 = srv.send(5, 5, LEAVE, 0)
-  ok(again5 == false and srv.stage == SEAT.STAGE.RUN and srv.leaveReq == 5
-    and #srv.mpOut == 1 and srv.stats.leaveReqSent == 1,
-    'leave⑪C：同一人重复按无效（停在 RUN、不再广播、leaveReq 不变）',
+  ok(again5 == false and srv.leaveReq == 16 and #srv.mpOut == 1,
+    'leave⑪C：同一人重复同意无效（位图不变、不再广播）',
+    'leaveReq=' .. tostring(srv.leaveReq))
+
+  -- 第二人同意：只置位（bit5=32 ⇒ 48），回 VOTE 留给 tick
+  local agreed6 = srv.send(6, 6, LEAVE, 0)
+  ok(agreed6 == true and srv.leaveReq == 48 and srv.stage == SEAT.STAGE.RUN,
+    'leave⑪D：第二人同意只置位（leaveReq=48），本拍仍在对局',
+    'leaveReq=' .. tostring(srv.leaveReq))
+  srv.tick(1)
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.leaveReq == 0 and srv.leaveCount == 0
+    and srv.stats.leaveAgreed == 1 and srv.modeVal == 0
+    and srv.seats[1] == 0 and srv.seats[3] == 0
+    and srv.ready[1] == false and srv.playReady[1] == false,
+    'leave⑪E：2/2 同意（2*2>2）⇒ tick 当拍回 VOTE，mode/座位/位图全清',
     'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
 
-  -- 第二位「不同」玩家同意 ⇒ 回 VOTE，本局状态全清
-  local agreed = srv.send(6, 6, LEAVE, 0)
-  ok(agreed == true and srv.stage == SEAT.STAGE.VOTE and srv.modeVal == 0
-    and srv.leaveReq == 0 and srv.stats.leaveAgreed == 1
-    and srv.seats[1] == 0 and srv.seats[2] == 0 and srv.seats[3] == 0 and srv.seats[4] == 0
-    and srv.ready[1] == false and srv.ready[3] == false
-    and srv.playReady[1] == false and srv.playReady[3] == false
-    and srv.coopVotes == 0 and srv.pvpVotes == 0 and srv.votedCount == 0,
-    'leave⑪B：第二位不同玩家同意 → 回 VOTE，mode/票数/座位/就绪/leaveReq 全清',
-    'stage=' .. srv.stageName() .. ' mode=' .. tostring(srv.modeVal)
-      .. ' seats=' .. srv.seats[1] .. ',' .. srv.seats[3])
+  -- ⑪F：3 人局 2/3 同意 = 4>3 ⇒ 通过（真正的"超过半数"，不是"全员"也不是"第二位即通过"）
+  local srv3 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 1, 2, 3 }, maxPairs = 1 }
+  srv3.enter(SEAT.STAGE.RUN, 'test')
+  srv3.send(1, 1, LEAVE, 0)
+  srv3.send(2, 2, LEAVE, 0)
+  srv3.tick(1)
+  ok(srv3.stage == SEAT.STAGE.VOTE,
+    'leave⑪F：3 人局 2/3 同意（4>3）⇒ 回 VOTE（少数服从多数）',
+    'stage=' .. srv3.stageName() .. ' count=' .. tostring(srv3.leaveCount))
 
-  -- ⑪D（v2.1，2026-12-10 用户「直接结算退出也要全体玩家同意」）：SETTLE 阶段也能发起。
-  -- 旧版 canLeave 只放 PLAY/COUNT/RUN，结算页的「回主页/再来一局」走 kind=6/7 直通、没有投票。
+  -- ⑪G：3 人局 1/3 同意不够 ⇒ 停在原阶段
+  local srv4 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 1, 2, 3 }, maxPairs = 1 }
+  srv4.enter(SEAT.STAGE.RUN, 'test')
+  srv4.send(1, 1, LEAVE, 0)
+  srv4.tick(1)
+  ok(srv4.stage == SEAT.STAGE.RUN and srv4.leaveCount == 1,
+    'leave⑪G：3 人局 1/3 同意（2>3 为假）不够，仍在对局',
+    'stage=' .. srv4.stageName())
+
+  -- ⑪H：3 人局拒绝过半（2/3 = 4>3）⇒ 请求作废，两个位图清空
+  local srv5 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 1, 2, 3 }, maxPairs = 1 }
+  srv5.enter(SEAT.STAGE.RUN, 'test')
+  srv5.send(1, 1, LEAVE, 0)
+  srv5.send(2, 2, REJECT, 0)
+  srv5.send(3, 3, REJECT, 0)
+  srv5.tick(1)
+  ok(srv5.stage == SEAT.STAGE.RUN and srv5.leaveReq == 0 and srv5.leaveRej == 0
+    and (srv5.stats.leaveRejected or 0) == 1,
+    'leave⑪H：拒绝 2/3 过半（4>3）⇒ 请求作废（两位图清空、阶段不变）',
+    'stage=' .. srv5.stageName() .. ' req=' .. tostring(srv5.leaveReq)
+      .. ' rej=' .. tostring(srv5.leaveRej))
+
+  -- ⑪I：换票 —— 先拒绝再同意，拒绝位被清、同意位置上
+  local srv6 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 1, 2 }, maxPairs = 1 }
+  srv6.enter(SEAT.STAGE.RUN, 'test')
+  srv6.send(1, 1, LEAVE, 0)
+  srv6.send(2, 2, REJECT, 0)
+  srv6.send(2, 2, LEAVE, 0)
+  ok(srv6.leaveRej == 0 and srv6.leaveReq == 3,
+    'leave⑪I：换票（拒绝→同意）清掉拒绝位、置上同意位',
+    'req=' .. tostring(srv6.leaveReq) .. ' rej=' .. tostring(srv6.leaveRej))
+
+  -- ⑪J：4 人局 2/2 同意 = 4>4 为假 ⇒ 不通过（"超过"半数不是"达到"半数）
+  local srv7 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 1, 2, 3, 4 }, maxPairs = 1 }
+  srv7.enter(SEAT.STAGE.RUN, 'test')
+  srv7.send(1, 1, LEAVE, 0)
+  srv7.send(2, 2, LEAVE, 0)
+  srv7.tick(1)
+  ok(srv7.stage == SEAT.STAGE.RUN,
+    'leave⑪J：4 人局 2/4 同意（4>4 为假）不算过半，仍在对局',
+    'stage=' .. srv7.stageName())
+  srv7.send(3, 3, LEAVE, 0)
+  srv7.tick(1)
+  ok(srv7.stage == SEAT.STAGE.VOTE,
+    'leave⑪K：4 人局 3/4 同意（6>4）⇒ 回 VOTE',
+    'stage=' .. srv7.stageName())
+
+  -- ⑪L（v2.1）：SETTLE 阶段也能发起。
   srv.enter(SEAT.STAGE.SETTLE, 'test')
   local settleReq = srv.send(5, 5, LEAVE, 0)
-  ok(settleReq == true and srv.leaveReq == 5 and srv.stage == SEAT.STAGE.SETTLE,
-    'leave⑪D：SETTLE 阶段可发起回大厅投票（v2.1；旧门槛把结算退出挡在投票外）',
-    'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
+  ok(settleReq == true and srv.leaveReq == 16 and srv.stage == SEAT.STAGE.SETTLE,
+    'leave⑪L：SETTLE 阶段可发起回大厅投票（结算退出也走投票）',
+    'stage=' .. srv.stageName())
 
-  -- ⑪E（v2.1）：kind=11 = 取消/拒绝 —— 清 leaveReq、阶段不变；seatHi.bit30 下一拍由它派生归 0。
-  local canceled = srv.send(6, 6, SRV.KIND.LEAVE_CANCEL, 0)
-  ok(canceled == true and srv.leaveReq == 0 and srv.stage == SEAT.STAGE.SETTLE,
-    'leave⑪E：kind=11 取消回大厅请求（清 leaveReq，阶段保持 SETTLE）',
-    'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
-  local cancelAgain = srv.send(6, 6, SRV.KIND.LEAVE_CANCEL, 0)
-  ok(cancelAgain == false, 'leave⑪F：无未决请求时 kind=11 幂等返回 false（不报错）',
+  -- ⑪M（v2.3）：kind=12 撤回 —— 清两个位图、阶段不变。
+  local canceled = srv.send(6, 6, CANCEL, 0)
+  ok(canceled == true and srv.leaveReq == 0 and srv.leaveRej == 0
+    and srv.stage == SEAT.STAGE.SETTLE,
+    'leave⑪M：kind=12 撤回清空位图（阶段保持 SETTLE）',
+    'stage=' .. srv.stageName() .. ' req=' .. tostring(srv.leaveReq))
+  local cancelAgain = srv.send(6, 6, CANCEL, 0)
+  ok(cancelAgain == false, 'leave⑪N：无请求时 kind=12 幂等返回 false（不报错）',
     'ret=' .. tostring(cancelAgain))
 end
 

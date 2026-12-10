@@ -16,5 +16,6 @@ await runShots({
     ['vote-ask', 'pc-16-9', 'mpvote-ask', 6],
     ['vote-wait', 'pc-16-9', 'mpvote-wait', 6],
     ['vote-ask', 'mobile-16-9', 'mpvote-ask-mb', 6],
+    ['vote-ask-16', 'pc-16-9', 'mpvote-ask-16', 6],
   ],
 })

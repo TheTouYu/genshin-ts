@@ -344,8 +344,10 @@ ok(B.nodes.length >= 300 && B.nodes.length <= 750,
 const bVarNames = B.variables.map((v) => v.name)
 const B_VARS = ['runStage', 'mode', 'players', 'secsLeft', 'version', 'seatLo', 'seatHi',
   'readyLo', 'readyHi', 'readyMask', 'readyCount', 'fullPairs', 'activePairs', 'active',
-  'who', 'whoSeen', 'leaveReq', 'hoState', 'hoSeats', 'hoSeatsHi']
-ok(bVarNames.length === B_VARS.length, 'B: 图变量数 = 20（对局状态 + 交接三字）', bVarNames.length)
+  'who', 'whoSeen', 'leaveReq', 'leaveRej', 'leaveCount', 'leaveRejCount', 'hoState', 'hoSeats',
+  'hoSeatsHi']
+ok(bVarNames.length === B_VARS.length, 'B: 图变量数 = 23（对局状态 + 回大厅同意/拒绝双计数 + 交接三字）',
+  bVarNames.length)
 ok(B_VARS.every((n) => bVarNames.includes(n)), 'B: 图变量表齐全',
   B_VARS.filter((n) => !bVarNames.includes(n)).join(','))
 ok(!bVarNames.includes('stage'), 'B: 阶段变量用独立名 runStage（不与 A 的 stage 混用）')
@@ -457,9 +459,16 @@ ok(bPrints.has('run-playready-on') && bPrints.has('run-playready-off') &&
   'B: PLAY_READY 逐人就绪位翻转有打点（与 A 的 READY 共享 shared/seat.ts 的 toggleReady）')
 ok(bPrints.has('run->vote-again') && bPrints.has('run->vote-back'),
   'B: AGAIN/BACK 结算后回大厅有打点')
-ok(bPrints.has('run-leave-req') && bPrints.has('run->vote-leave') &&
-  bPrints.has('run-leave-ignored'),
-  'B: LEAVE 投票回大厅三个打点齐全（发起 / 同意达成 / 忽略）')
+ok(bPrints.has('run-leave-req') && bPrints.has('run-leave-agree') &&
+  bPrints.has('run->vote-leave') && bPrints.has('run-leave-ignored'),
+  'B: LEAVE 投票回大厅四个打点齐全（发起 / 逐人同意 / 过半达成 / 忽略）')
+ok(bPrints.has('run-leave-reject') && bPrints.has('run-leave-rejected') &&
+  bPrints.has('run-leave-reject-none'),
+  'B: v2.3 拒绝通道三个打点齐全（逐人拒绝 / 拒绝过半作废 / 无请求时拒绝）')
+ok(bPrints.has('run-leave-cancel') && bPrints.has('run-leave-cancel-none'),
+  'B: v2.3 撤回通道打点齐全（kind=12）')
+ok(bVarNames.includes('leaveCount'),
+  'B: v2.2 回大厅投票计数变量 leaveCount 在位（16 位位图 → 每拍计数，客户端显示 X/Y）')
 ok(B.consts().has(7), 'B: BACK kind=7 常量在位（AGAIN=6/BACK=7 都回 VOTE）')
 ok(B.consts().has(10), 'B: LEAVE kind=10 常量在位')
 // ---- v2.1（2026-12-10 用户「回主页重开/直接结算退出都要全体玩家同意」）----
