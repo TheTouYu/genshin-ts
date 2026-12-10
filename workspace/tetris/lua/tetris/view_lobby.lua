@@ -938,8 +938,11 @@ M.new = function(spec)
       readyTeams = readyTeams,
       myNo = myNo,
       spectator = (me.spectator == 1),
+      -- 卡死兜底（2026-12-11 复核）：left <= 0 时**如实给 0**，不再 clamp 成 1。
+      -- 服务端 COUNT 在 left <= 1 就转 PLAY ⇒ 正常不会出现 0；一旦出现就是 A→B 交接卡住/掉线，
+      -- 屏上若还写「1 秒后开局」会永久自相矛盾（环已空、数字仍是 1，见 .scratch/mp-shell/probe-count.mjs）。
       countdown = (stage == M.STAGE.COUNT)
-        and math.max(1, math.min(3, math.ceil(left - 0.001))) or 0,
+        and (left <= 0 and 0 or math.max(1, math.min(3, math.ceil(left - 0.001)))) or 0,
     }
   end
 

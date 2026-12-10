@@ -750,6 +750,15 @@ local function sCopy()
       .. ' · ' .. CFG.COPY.lobby.modeNote.majorityPvp,
     '④-13 倒计时摘要来自 config.COPY.lobby.count.summaryPvp（%d 占位被真实对数填充）',
     textOf(n2count, 'mpCountSum'))
+  -- ④-15 卡死兜底：COUNT 且 left 走表到 0（服务端交接卡住）⇒ 数字如实显示 0，不再冻在「1 秒后开局」
+  local fCountZero = mkFrame { stage = 4, mode = 1, slots = FULL, ready = 15, players = 8,
+    left = 0, version = 12, coop = 3, pvp = 5 }
+  local mCountZero = S2.model(fCountZero, oCount)
+  local nCountZero = S2.screen(mCountZero, { canvas = { 1600, 900 } })
+  ok(mCountZero.countdown == 0 and textOf(nCountZero, 'mpCountDigit') == '0'
+      and textOf(nCountZero, 'mpCountSub') == string.format(cfg2.COPY.lobby.count.subFmt, 0),
+    '④-15 COUNT 走到 0（交接卡死）⇒ 数字显示 0、副行「0 秒后开局」，不再冻在 1',
+    tostring(mCountZero.countdown) .. '/' .. tostring(textOf(nCountZero, 'mpCountDigit')))
 
   -- ④-14 契约反向证明：把 copy 整段换成 ASCII（保留 %d/%s）⇒ 输出里一个汉字都不剩
   -- 注：ASCII 从 **config.COPY.lobby** 派生（真实文案源）。不用 M.TEXT —— 它是缺键兜底，
