@@ -29,11 +29,13 @@
      readyMask  [16,4)  bit i = 第 i 对已准备（i=0..3）
      secondsLeft[20,6)  0..60 本阶段剩余秒
      version    [26,5)  0..31 每次状态变化 +1（回绕）
-   SEAT（一座位表的一半，25 位）
+   SEAT（一座位表的一半，30 位；v1.1 起从 25 位扩到 30 位）
      slot0..slot3 [0,4) 每个槽的玩家号（0=空）—— 槽序 = 对序优先、旋转手在前
      stage      [16,3)
      version    [19,5)
      half       [24,1)  0=第 1–2 对 1=第 3–4 对
+     ready      [25,4)  v1.1 逐人就绪位（bit i-1 = 本半第 i 槽的玩家已准备）
+     waiting    [29,1)  v1.3 服务端在等在场玩家客户端载入（1 = 投票倒计时不开始）
      槽序（唯一口径，别在别处再排一遍）：
        slot1 = 对1 旋转手  slot2 = 对1 行动手  slot3 = 对2 旋转手  slot4 = 对2 行动手
        SEAT_HI 同理（对3/对4）
@@ -46,17 +48,24 @@
      spectator  [11,1)  1=观战
      version    [12,5)
 
- 三、数值口径（全部来自设计 v7 §14）
+ 三、数值口径（全部来自设计 v7 §14；v1.3 起两条变化见下）
    投票 20s（2026-12-08 用户口径：窗口最多等 20s、不等设备，晚加载进来的不参与本局投票）；
-   准备 60s 超时回投票（N6）；开局倒计时 3s；轮询 1s。
-   平票 → 合作（N1）；20s 到只算已投的票，0 票 → 合作（N2）；奇数落单者进观战席（N5）。
+   准备 60s 超时回投票（N6）；开局倒计时 3s；轮询 1s；奇数落单者进观战席（N5）。
+   · v1.3 平票（服务端图 v1.4）：VOTE 阶段 **双方都有票且相等** ⇒ 服务端不推进，
+     倒计时到点重置 20 秒、票保留、可改票，等玩家点同一张卡统一模式（不再自动按合作开局）。
+     0 票仍按 N2 判合作（"没意见" ≠ "意见相反"）。
+   · v1.3 ACK：服务端用 ACK 判断该玩家客户端**已载入**（全员 ACK 才开投票倒计时）⇒
+     客户端在 selfNo 从 nil/0 变成有效值后必须**补发一次** ACK（见 scr_lobby.tick）。
+   ⚠ M.next() 是**白盒阶段机规格**（core_seatwire_test 钉住）：平票分支已同步服务端图 v1.4
+     （tie-hold：不裁决、重置计时、票保留）；但 **ACK 载入闸只在服务端图实现**（M.next 是阶段机上层，
+     不含 ACK 位图），真规则以 examples/tetris-lobby/src/graph.ts 为准，客户端不裁决。
 
  四、契约：Lua 5.3；纯函数；不 print；不 require 任何 tetris 模块；chunk 顶层只有表与函数。
  ========================================================================]]
 
 local M = {}
 
-M.VERSION = 'v1.2-seatwire'
+M.VERSION = 'v1.3-seatwire'
 
 -- v1.1（2026-12-09，T14 真机打回后）：
 --   · STAGE 扩到 RUN(6)/SETTLE(7)：PLAY(5) 改成「对局屏准备闸」，全员在游玩界面按「我准备好了」才进 RUN。
@@ -66,6 +75,12 @@ M.VERSION = 'v1.2-seatwire'
 --   · SEAT 30s 超时不再直接回投票：能自动补齐（有未就座玩家 + 有空槽）就自动分配进 READY，
 --     否则才回投票。这是 N3「自选 + 随机按钮兜底」的服务端兜底，专治 P1「永远坐不满」
 --     （真机 2026-12-09 两次 30s 超时回投票死循环）。
+-- v1.3（2026-12-10，服务端图 v1.4 同步）：
+--   · 座位表高位新增 waiting [29,1)：1 = 服务端在等在场玩家客户端载入，投票倒计时不开始。
+--     空闲位正好剩 29..30（31 位是符号位）⇒ 不新增第 4 个 int，也不动既有字段偏移。
+--   · 平票不再自动按合作：双方都有票且相等 ⇒ 不推进、20s 到点重置、票保留可改票。
+--   · ACK 语义升级：服务端靠 ACK 判「客户端已载入」，没 ACK 的玩家不开倒计时
+--     ⇒ 客户端 identity 就绪后要补发 ACK（客户端侧实现见 scr_lobby.tick）。
 
 -- ===== 位宽安全线 =====
 M.BITS_MAX = 31          -- 第 31 位是符号位，禁用
@@ -104,6 +119,14 @@ M.BITS = {
     -- 为什么塞进座位表而不是 SINT：SINT 31 位已经用满；座位表 25 位用了 25，正好剩 6 位。
     -- 版本栅栏天然覆盖它（同一份 SEAT word 一次性写），不需要第 4 个 int。
     ready = { 25, 4 },
+    -- v1.3：服务端"等客户端载入"位。写在 **seatHi** 的 bit 29（0x20000000）；
+    -- 1 = 还在等在场玩家载入，投票倒计时不开始（客户端显示「等待队友进入房间…」）。
+    -- 布局在两张 SEAT 表里是同一套（half 区分），decode 时以 seatHi 为准。
+    waiting = { 29, 1 },
+    -- v2.1（2026-12-10「回主页要全体玩家同意」）：有未决的回大厅请求。
+    -- 写在 **seatHi** 的 bit 30（0x40000000）；1 = 某一方已发起、等对方同意。
+    -- 客户端面板状态由这一位单一驱动（0→1 对方弹确认；1→0 等待面板收起），不需要额外中继 kind。
+    leavePending = { 30, 1 },
   },
   assign = {
     pair = { 0, 2 }, role = { 2, 1 }, team = { 3, 1 }, mate = { 4, 4 },
@@ -118,7 +141,7 @@ M.DOMAIN = {
   stage = { 0, 7 }, mode = { 0, 1 }, coopVotes = { 0, 8 }, pvpVotes = { 0, 8 },
   players = { 0, 8 }, readyMask = { 0, 15 }, secondsLeft = { 0, 60 }, version = { 0, 31 },
   slot0 = { 0, 8 }, slot1 = { 0, 8 }, slot2 = { 0, 8 }, slot3 = { 0, 8 }, half = { 0, 1 },
-  ready = { 0, 15 },
+  ready = { 0, 15 }, waiting = { 0, 1 }, leavePending = { 0, 1 },
   pair = { 0, 3 }, role = { 0, 1 }, team = { 0, 1 }, mate = { 0, 8 },
   spectator = { 0, 1 },
 }
@@ -183,12 +206,13 @@ end
 
 -- 把一帧拆成客户端要用的结构（大厅 UI 直接吃这个）
 -- 返回 { stage, mode, votes = {coop,pvp}, players, ready = {bool×4}, left, version,
---        pairs = { {tag='P12', players={1,2}}, … } }
+--        waiting = 0/1, pairs = { {tag='P12', players={1,2}}, … } }
 M.decode = function(sint, seatLo, seatHi)
   local s = M.unpackState(sint)
   local out = {
     stage = s.stage, mode = s.mode, players = s.players, left = s.secondsLeft,
     version = s.version, votes = { coop = s.coopVotes, pvp = s.pvpVotes }, ready = {},
+    waiting = 0, leavePending = 0,
   }
   for i = 1, 4 do out.ready[i] = ((s.readyMask >> (i - 1)) & 1) == 1 end
   local slots = {}
@@ -198,11 +222,14 @@ M.decode = function(sint, seatLo, seatHi)
     local a = M.unpackSeat(seatLo)
     slots[1], slots[2], slots[3], slots[4] = a.slot0, a.slot1, a.slot2, a.slot3
     for i = 1, 4 do rdy[i] = ((a.ready >> (i - 1)) & 1) == 1 end
+    out.waiting = a.waiting            -- 低半只是兜底（服务端把 waiting 写在 seatHi）
   end
   if seatHi then
     local b = M.unpackSeat(seatHi)
     slots[5], slots[6], slots[7], slots[8] = b.slot0, b.slot1, b.slot2, b.slot3
     for i = 1, 4 do rdy[4 + i] = ((b.ready >> (i - 1)) & 1) == 1 end
+    out.waiting = b.waiting            -- v1.3 契约位：seatHi.bit29（高半为准）
+    out.leavePending = b.leavePending  -- v2.1 契约位：seatHi.bit30（回大厅请求未决）
   end
   out.slots = slots
   out.readySlots = {}
@@ -283,13 +310,20 @@ M.next = function(st, ev)
     end
     if votes.pvp > votes.coop then return 1, 'majority-pvp' end
     if votes.coop > votes.pvp then return 0, 'majority-coop' end
-    return 0, 'tie-or-empty->coop'          -- N1 平票 / N2 零票
+    return 0, 'tie-or-empty->coop'          -- N2 零票→合作（v1.4 起平票在调用点先拦成 tie-hold，不再到这里）
   end
 
   if stage == S.VOTE then
+    -- v1.3/v1.4 平票（与服务端图 v1.4 同口径）：双方都有票且相等 ⇒ 不裁决、不推进；
+    -- 倒计时到点只把本阶段计时清零（票保留，等玩家改票破平）。0 票仍走 N2（按合作）。
+    local tie = (votes.coop or 0) > 0 and (votes.coop or 0) == (votes.pvp or 0)
     if ev.startNow or t >= M.TIME.VOTE then
-      out.mode, out.why = decideMode()
-      out.stage, out.t = S.SEAT, 0
+      if tie then
+        out.stage, out.t, out.why = S.VOTE, 0, 'tie-hold'
+      else
+        out.mode, out.why = decideMode()
+        out.stage, out.t = S.SEAT, 0
+      end
     end
   elseif stage == S.SEAT then
     -- seatsFilled = 已经"两人齐"的对数（0..activePairs）。**不能写死 4**：

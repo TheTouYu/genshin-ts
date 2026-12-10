@@ -28,6 +28,8 @@
    ⑬ 规则结果说明（modeNote）
    ⑭ P5 回归（条件节点后创建时的 z 序与不遮字）
    ⑮ 与 core_seatwire 的单源对拍（STAGE / assignFor）
+   ⑯ v1.4（服务端图 v1.4）：waiting 等待载入文案（不显示秒数 + 小字）/ 平票提示（2 人两种方向 +
+      多人泛化 + 0 票不算）/ 提示带位置与 px 缩放 / 文案单一来源 / 新增节点 key 唯一
 
  已知缺口（view/config 侧 bug，本文件不修，只登记）：
    · config.COPY.lobby 缺 lobby.seat.helpSolo（M.COPY_KEY/M.TEXT 有；view 也没有绘制路径）
@@ -157,7 +159,8 @@ local function mkFrame(t)
   local lo = SEAT.packSeat { slot0 = slots[1] or 0, slot1 = slots[2] or 0, slot2 = slots[3] or 0,
     slot3 = slots[4] or 0, stage = stage, version = ver, half = 0, ready = rs & 0xF }
   local hi = SEAT.packSeat { slot0 = slots[5] or 0, slot1 = slots[6] or 0, slot2 = slots[7] or 0,
-    slot3 = slots[8] or 0, stage = stage, version = ver, half = 1, ready = (rs >> 4) & 0xF }
+    slot3 = slots[8] or 0, stage = stage, version = ver, half = 1, ready = (rs >> 4) & 0xF,
+    waiting = t.waiting or 0 }          -- v1.4 契约位：seatHi bit 29（服务端等客户端载入）
   return SEAT.decode(sint, lo, hi)
 end
 
@@ -166,6 +169,11 @@ end
 local fVote = mkFrame { stage = 1, slots = FULL, coop = 5, pvp = 3, players = 8, left = 12, version = 7 }
 local fVote2 = mkFrame { stage = 1, slots = { 0, 0 }, coop = 0, pvp = 2, players = 2, left = 12, version = 4 }
 local fVote3 = mkFrame { stage = 1, slots = { 0, 0, 0 }, coop = 1, pvp = 1, players = 3, left = 12, version = 3 }
+-- ①b v1.4：waiting（服务端等在场玩家客户端载入）/ 平票（双方票数相等且 >0，服务端不推进、20s 重置）
+local fVoteWait = mkFrame { stage = 1, slots = { 0, 0 }, players = 2, left = 20, version = 12, waiting = 1 }
+local fVoteTie2 = mkFrame { stage = 1, slots = { 0, 0 }, coop = 1, pvp = 1, players = 2, left = 12, version = 13 }
+local fVoteTie8 = mkFrame { stage = 1, slots = FULL, coop = 4, pvp = 4, players = 8, left = 12, version = 14 }
+local fVoteNoTie = mkFrame { stage = 1, slots = { 0, 0 }, coop = 2, pvp = 0, players = 2, left = 12, version = 15 }
 -- ② coop 单人队（2 人 = 1 对）：SEAT / SEAT-有空槽 / READY（自己已准备）
 local fCoopS = mkFrame { stage = 2, slots = { 1, 2 }, players = 2, left = 25, version = 8, coop = 3, pvp = 3 }
 local fCoopOpen = mkFrame { stage = 2, slots = { 1, 0 }, players = 2, left = 25, version = 8, coop = 3, pvp = 3 }
@@ -364,6 +372,11 @@ local function sModel()
   ok(mSolo6.me.pair == 1 and mSolo6.me.role == 0 and mSolo6.me.team == 1,
     '①-18 solo 玩家 6 = 对 2 旋转手、team 原样来自 teamOfPair（红）',
     tostring(mSolo6.me.pair) .. '/' .. tostring(mSolo6.me.team))
+  -- ①-21 v1.4：waiting（seatHi bit29）解出并透传进 model；普通帧 waiting=false
+  local mWaitF = S.model(fVoteWait, { playerNo = 1, activePairs = 1 })
+  ok(mWaitF.waiting == true and mVote.waiting == false,
+    '①-21 waiting = (decode().waiting==1)：等待载入帧 true、普通帧 false',
+    tostring(mWaitF.waiting) .. '/' .. tostring(mVote.waiting))
 end
 sModel()
 
@@ -627,7 +640,7 @@ local function sCopy()
     if type(textLeaves[path]) ~= 'string' then missingDefault[#missingDefault + 1] = path end
   end
   for _ in pairs(textLeaves) do nTexts = nTexts + 1 end
-  ok(nKeys == 57 and nTexts == 57, '④-1 M.COPY_KEY 共 57 条点路径，M.TEXT 也正好 57 条（一一对应）',
+  ok(nKeys == 65 and nTexts == 65, '④-1 M.COPY_KEY 共 65 条点路径（v2.1 新增 helpMobile/helpSoloMobile），M.TEXT 也正好 65 条（一一对应）',
     nKeys .. '/' .. nTexts)
   ok(#missingDefault == 0, '④-2 M.COPY_KEY 的每条点路径在 M.TEXT 里都有缺省（契约不漂）',
     table.concat(missingDefault, ','))
@@ -1717,6 +1730,196 @@ local function sP5()
     '⑭-8 判据自检：旧实心胶囊（200×62）与玩家号文字重叠 ⇒ ⑭-5 的几何判据会红')
 end
 sP5()
+
+----------------------------------------------------------------------------
+-- ⑯ v1.4（服务端图 v1.4）：waiting 等待载入 + 平票提示（服务端不再自动按合作开局）
+--   契约：core_seatwire 的 seatHi bit29 = waiting（1 = 服务端在等在场玩家客户端载入，倒计时不开始）；
+--   平票 = coopVotes == pvpVotes > 0 ⇒ 服务端不推进、20s 到点重置、票保留可改票。
+--   客户端可见结果：① 胶囊改等待文案、不显示秒数 + 一行小字；② 模式卡下方提示玩家统一模式
+--   （2 人局写「你=… / 对方=…」方向；多人/方向未知写泛化文案；0:0 不算平票）。测试会查：
+--   文案键全在 config.COPY.lobby.vote + M.TEXT（单一来源）、新 key 唯一、提示带几何不压卡片。
+----------------------------------------------------------------------------
+local function sV14Vote()
+  local cP = CFG.COPY.lobby.vote
+  local function screenOf(frame, o)
+    local m = S.model(frame, o)
+    return m, S.screen(m, { canvas = o.canvas or { 1600, 900 }, device = o.device or 'pc',
+      myVote = o.myVote })
+  end
+
+  -- ① waiting（seatHi bit29=1）：胶囊改等待文案（不显示秒数）+ 倒计时下一行小字 + 模式卡仍可点
+  local mWait, nWait = screenOf(fVoteWait, { playerNo = 1, activePairs = 1 })
+  ok(mWait.waiting == true, '⑯-1 waiting=1 ⇒ model.waiting = true（从 seatHi bit29 解出）')
+  ok(textOf(nWait, 'mpVoteTimeT') == cP.waiting,
+    '⑯-2 waiting ⇒ 倒计时胶囊文字 =「' .. cP.waiting .. '」', textOf(nWait, 'mpVoteTimeT'))
+  ok((textOf(nWait, 'mpVoteTimeT') or ''):find('%d') == nil,
+    '⑯-3 waiting ⇒ 胶囊不显示秒数（服务端还没开倒计时，不能画「还剩 20 秒」）',
+    textOf(nWait, 'mpVoteTimeT'))
+  ok(textOf(nWait, 'mpVoteWaitHint') == cP.waitHint and countText(nWait, cP.waitHint) == 1,
+    '⑯-4 waiting ⇒ 倒计时附近一行小字「' .. cP.waitHint .. '」')
+  ok(hitById(nWait, 'vote.coop').hitEnabled == true and hitById(nWait, 'vote.pvp').hitEnabled == true,
+    '⑯-5 waiting 期两张模式卡仍可点（服务端允许等待期投票/改票，等待文案不锁交互）')
+  ok(textOf(nWait, 'mpVoteTieHint') == nil, '⑯-6 waiting 且两边 0 票 ⇒ 不画平票提示（不编造状态）')
+
+  -- ② 平票（2 人局）：方向由 myVote 决定；两种方向 + 不知道方向时的泛化文案
+  local _, nTieA = screenOf(fVoteTie2, { playerNo = 1, activePairs = 1, myVote = 0 })
+  local _, nTieB = screenOf(fVoteTie2, { playerNo = 1, activePairs = 1, myVote = 1 })
+  local _, nTieN = screenOf(fVoteTie2, { playerNo = 1, activePairs = 1 })
+  local sCoop, sPvp = cP.modeShortCoop, cP.modeShortPvp
+  ok(textOf(nTieA, 'mpVoteTieHint') == string.format(cP.tieFmt, sCoop, sPvp),
+    '⑯-7 2 人局平票 + myVote=合作 ⇒「你=合作 · 对方=1v1」', textOf(nTieA, 'mpVoteTieHint'))
+  ok(textOf(nTieB, 'mpVoteTieHint') == string.format(cP.tieFmt, sPvp, sCoop),
+    '⑯-8 2 人局平票 + myVote=1v1 ⇒ 方向对调「你=1v1 · 对方=合作」', textOf(nTieB, 'mpVoteTieHint'))
+  ok(textOf(nTieN, 'mpVoteTieHint') == cP.tieGeneric,
+    '⑯-9 2 人局平票但不知道投了哪边 ⇒ 泛化文案', textOf(nTieN, 'mpVoteTieHint'))
+
+  -- ③ 多人平票用泛化文案；非平票 / 0:0 都不出提示
+  local _, nTie8 = screenOf(fVoteTie8, { playerNo = 1, activePairs = 4, myVote = 0 })
+  ok(textOf(nTie8, 'mpVoteTieHint') == cP.tieGeneric,
+    '⑯-10 >2 人平票 ⇒ 泛化文案「票数相同 · 请统一模式后再开局」', textOf(nTie8, 'mpVoteTieHint'))
+  local _, nNoTie = screenOf(fVoteNoTie, { playerNo = 1, activePairs = 1, myVote = 0 })
+  ok(textOf(nNoTie, 'mpVoteTieHint') == nil and textOf(nNoTie, 'mpVoteWaitHint') == nil,
+    '⑯-11 非平票（2:0）⇒ 不出平票提示（也不出等待小字）')
+  local fZero = mkFrame { stage = 1, slots = { 0, 0 }, players = 2, left = 12, version = 16 }
+  local _, nZero = screenOf(fZero, { playerNo = 1, activePairs = 1 })
+  ok(textOf(nZero, 'mpVoteTieHint') == nil, '⑯-12 两边 0 票不算平票（0 票按 N2 判合作，不催改票）')
+
+  -- ④ 提示带版面：在两张模式卡下方、夹在倒计时胶囊与底注之间，单行居中，金色可辨且不在红线内
+  local tieNode = V.get(nTieA, 'mpVoteTieHint')
+  local _, cy0 = unionRect(byPrefix(nTieA, 'mpVoteCard'))
+  local tx0, ty0, tx1, ty1 = V.rect(tieNode)
+  local cardBody = V.get(nTieA, 'mpLobbyCardB')
+  local bx0, _, bx1 = V.rect(cardBody)
+  ok(ty1 < cy0, '⑯-13 平票提示整体在模式卡下方（y 向上：提示顶 < 卡底）',
+    string.format('%.1f < %.1f', ty1, cy0))
+  local pb0 = select(2, V.rect(V.get(nTieA, 'mpVoteTimeB')))
+  local fb1 = select(4, V.rect(V.get(nTieA, 'mpLobbyFoot')))
+  ok(ty1 < pb0 and ty0 > fb1,
+    '⑯-14 提示带夹在倒计时胶囊与底注之间（不压胶囊、不压底注）',
+    string.format('%.1f<%.1f / %.1f>%.1f', ty1, pb0, ty0, fb1))
+  ok(tieNode.pos[1] == 0 and tx0 >= bx0 - 0.5 and tx1 <= bx1 + 0.5,
+    '⑯-15 提示单行居中且不超出奶油卡（x 中心 = 0、宽度落在卡内）',
+    string.format('x=%.1f [%.1f,%.1f]', tieNode.pos[1], tx0, tx1))
+  ok(tieNode.fcolor == S.COLOR.goldDeep and LOBBY.isRed(tieNode.fcolor) == false
+    and LOBBY.lum(S.COLOR.card) - LOBBY.lum(tieNode.fcolor) >= 60,
+    '⑯-16 平票提示用金色（goldDeep：显眼且不在红色红线内）',
+    string.format('lum=%.1f', LOBBY.lum(tieNode.fcolor)))
+  -- px() 缩放：1600×900（k=1.25）vs 1280×720（k=1），位置与宽度同步 ×1.25（漏 px 会停在 1×）
+  local _, nTieSmall = screenOf(fVoteTie2, { playerNo = 1, activePairs = 1, myVote = 0,
+    canvas = { 1280, 720 } })
+  local tieSmall = V.get(nTieSmall, 'mpVoteTieHint')
+  ok(near(tieNode.pos[2] / tieSmall.pos[2], 1.25, 0.02)
+    and near(tieNode.size[1] / tieSmall.size[1], 1.25, 0.02),
+    '⑯-17 提示带随画布 px() 缩放（1600×900 / 1280×720 = 1.25）',
+    string.format('%.2f / %.2f', tieNode.pos[2] / tieSmall.pos[2], tieNode.size[1] / tieSmall.size[1]))
+
+  -- ⑤ 新提示帧的 lint / 预算 / 文字不裁 / 不同版面单元零重叠 / 图元在画布内（沿用 ③ 同口径）
+  local newScreens = {
+    { 'vote-wait', fVoteWait, { playerNo = 1, activePairs = 1 } },
+    { 'vote-tie2', fVoteTie2, { playerNo = 1, activePairs = 1, myVote = 0 } },
+    { 'vote-tie8', fVoteTie8, { playerNo = 1, activePairs = 4, myVote = 0 } },
+  }
+  local geoBad, geoKey, over = 0, nil, 0
+  for _, sc in ipairs(newScreens) do
+    for _, cv in ipairs(CANVAS) do
+      for _, dev in ipairs({ 'pc', 'mobile' }) do
+        local list = S.screen(S.model(sc[2], sc[3]),
+          { canvas = { cv[1], cv[2] }, device = dev, myVote = sc[3].myVote })
+        local issues = V.lint(list)
+        if #issues > 0 then
+          geoBad = geoBad + 1
+          if geoKey == nil then geoKey = sc[1] .. ' lint ' .. issues[1].code .. ' ' .. tostring(issues[1].key) end
+        end
+        if #list > 130 then over = over + 1 end
+        for i = 1, #list do
+          local n = list[i]
+          if n.text and n.text ~= '' then
+            local needH, needW = V.textNeed(n.text, n.font, n.size[1])
+            if needH > n.size[2] + 0.01 or needW > n.size[1] + 0.01 then over = over + 1 end
+          end
+          if not n.container then
+            local x0, y0, x1, y1 = V.rect(n)
+            if x0 < -cv[1] / 2 - 1 or x1 > cv[1] / 2 + 1
+              or y0 < -cv[2] / 2 - 1 or y1 > cv[2] / 2 + 1 then over = over + 1 end
+          end
+        end
+        for i = 1, #list do
+          for j = i + 1, #list do
+            local a, b = list[i], list[j]
+            if not a.container and not b.container and a.layout ~= b.layout
+              and V.overlap(a, b) > 0 then
+              geoBad = geoBad + 1
+              if geoKey == nil then geoKey = sc[1] .. ' overlap ' .. a.key .. ' x ' .. b.key end
+            end
+          end
+        end
+      end
+    end
+  end
+  ok(geoBad == 0, '⑯-18 新提示帧 × 三画布 × 两设备：lint 0 / 不同版面单元零重叠',
+    geoBad .. ' ' .. tostring(geoKey))
+  ok(over == 0, '⑯-19 新提示帧：节点 ≤130、所有文字不裁不折、所有图元在画布内', over)
+
+  -- ⑥ 文案单一来源：改 config.COPY.lobby.vote 后重建实例，输出逐字跟着变（两处都必须同步）
+  local cfgV = deepCopy(CFG)
+  cfgV.COPY.lobby.vote.waiting = 'WAIT|cfg'
+  cfgV.COPY.lobby.vote.waitHint = 'WAITHINT|cfg'
+  cfgV.COPY.lobby.vote.tieFmt = 'TIE|%s/%s'
+  cfgV.COPY.lobby.vote.tieGeneric = 'TIEGEN|cfg'
+  cfgV.COPY.lobby.vote.modeShortCoop = 'C'
+  cfgV.COPY.lobby.vote.modeShortPvp = 'V'
+  local SV = LOBBY.new { config = cfgV, layers = LAY, kit = KITI, copy = cfgV.COPY }
+  local function svScreen(frame, o)
+    return SV.screen(SV.model(frame, { playerNo = o.playerNo, activePairs = o.activePairs }),
+      { canvas = { 1600, 900 }, myVote = o.myVote })
+  end
+  local svWait = svScreen(fVoteWait, { playerNo = 1, activePairs = 1 })
+  ok(textOf(svWait, 'mpVoteTimeT') == 'WAIT|cfg' and textOf(svWait, 'mpVoteWaitHint') == 'WAITHINT|cfg',
+    '⑯-20 waiting 文案来自 config.COPY.lobby.vote（waiting / waitHint 改即变）')
+  local svTie = svScreen(fVoteTie2, { playerNo = 1, activePairs = 1, myVote = 0 })
+  ok(textOf(svTie, 'mpVoteTieHint') == 'TIE|C/V',
+    '⑯-21 2 人平票文案来自 config（tieFmt + 短模式名），不是模块内硬编码',
+    textOf(svTie, 'mpVoteTieHint'))
+  local svTie8 = svScreen(fVoteTie8, { playerNo = 1, activePairs = 4, myVote = 0 })
+  ok(textOf(svTie8, 'mpVoteTieHint') == 'TIEGEN|cfg',
+    '⑯-22 多人平票泛化文案也来自 config（tieGeneric）')
+
+  -- ⑦ 单一来源另半边：6 条新键在 config 与 M.TEXT 两边都能解析（缺一就是静默回落、两份文案分叉）
+  local newPaths = { 'lobby.vote.waiting', 'lobby.vote.waitHint', 'lobby.vote.tieFmt',
+    'lobby.vote.tieGeneric', 'lobby.vote.modeShortCoop', 'lobby.vote.modeShortPvp' }
+  local bothBad = 0
+  for _, p in ipairs(newPaths) do
+    if type(LOBBY.resolve(CFG.COPY, p)) ~= 'string'
+      or type(LOBBY.resolve(LOBBY.TEXT, p)) ~= 'string' then bothBad = bothBad + 1 end
+  end
+  ok(bothBad == 0, '⑯-23 6 条新文案键在 config.COPY.lobby.vote 与 M.TEXT 双份存在（单一来源不漂）', bothBad)
+
+  -- ⑧ 新增节点 key 唯一：不与既有 VOTE key 撞、单屏内不重复（render 按 key 增量协调，重名会静默丢件）
+  local existing = {}
+  for i = 1, #nodesVote do existing[tostring(nodesVote[i].key)] = true end
+  local collide = 0
+  for _, k in ipairs({ 'mpVoteTieHint', 'mpVoteWaitHint' }) do
+    if existing[k] then collide = collide + 1 end
+  end
+  ok(collide == 0, '⑯-24 新节点 key（mpVoteTieHint / mpVoteWaitHint）不与既有 VOTE 屏 key 冲突', collide)
+  local dupBad, dupKey = 0, nil
+  for _, list in ipairs({ nWait, nTieA, nTie8, nZero }) do
+    local seen = {}
+    for i = 1, #list do
+      local k = tostring(list[i].key)
+      if seen[k] then
+        dupBad = dupBad + 1
+        if dupKey == nil then dupKey = k end
+      end
+      seen[k] = true
+    end
+  end
+  ok(dupBad == 0, '⑯-25 新提示帧内节点 key 无重复（render 按 key 增量协调的硬前提）', tostring(dupKey))
+  ok(#byPrefix(nWait, 'mpVoteWaitHint') == 1 and #byPrefix(nTieA, 'mpVoteTieHint') == 1
+    and #byPrefix(nTie8, 'mpVoteTieHint') == 1,
+    '⑯-26 等待小字/平票提示各屏最多一件（条件节点不会重复创建）')
+end
+sV14Vote()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))

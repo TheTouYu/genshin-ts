@@ -55,6 +55,11 @@ M.COPY_KEY = {
   statusFmt = 'mp.play.statusFmt',
   btnReady = 'mp.play.btnReady', btnCancel = 'mp.play.btnCancel',
   tip = 'mp.play.hint',
+  -- v2.1（2026-12-10 真机「移动端的文案是错误的」）：键位说明必须按设备分叉 ——
+  -- 触屏玩家看到「W 旋转 · G 暂存 · Z 技能 · 空格 直落」是完全错误的信息（他没有键盘）。
+  -- 新键缺失时回落 PC 键（copy 缺键不报错，但真机文案会错，所以 config 两套都要写）。
+  hintHostM = 'mp.play.hintHostMobile', hintMirrorM = 'mp.play.hintMirrorMobile',
+  hintSoloM = 'mp.play.hintSoloMobile', tipM = 'mp.play.hintMobile',
 }
 
 -- ===== 缺省文案（只在注入 copy 缺键时兜底；改文案只改 config.COPY.mp.play）=====
@@ -65,10 +70,16 @@ M.TEXT = {
       hintHost = '你是 行动手 %s · ←→ 移动 · ↓ 软降 · 空格 直落',
       hintMirror = '你是 旋转手 %s · W 旋转 · G 暂存 · Z 技能',
       hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      -- 移动端（触屏）：屏幕上只有 UI4 的 pad 按钮（左/右/旋转/缓降/锁定/暂存/技能），
+      -- 文案按**按钮上的字**写，不写键盘键名。
+      hintHostMobile = '你是 行动手 %s · 屏幕按钮：左/右 移动 · 缓降 · 锁定',
+      hintMirrorMobile = '你是 旋转手 %s · 屏幕按钮：旋转 · 暂存 · 技能1',
+      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能',
       spectator = '观战中 · 只能看，不能操作',
       statusFmt = '已就绪 %d/%d',
       btnReady = '我准备好了', btnCancel = '取消准备',
       hint = '点按钮或按回车',
+      hintMobile = '点按钮',
     },
   },
 }
@@ -415,15 +426,20 @@ M.new = function(spec)
     local pTag = (myNo > 0) and ('P' .. tostring(myNo)) or '你'
 
     -- 角色裁剪的操作说明（用户：只渲染「对于的操作文案」；队友的键不写）
+    -- v2.1：再做**设备裁剪** —— 触屏端取 *Mobile 文案（屏幕按钮），PC 端取键盘键位。
+    local mobileDev = (device == 'mobile')
     local hint
     if spec then
       hint = S.copy(M.COPY_KEY.spectator) or ''
     elseif solo then
-      hint = string.format(S.copy(M.COPY_KEY.hintSolo) or '你是 %s', pTag)
+      local k = mobileDev and M.COPY_KEY.hintSoloM or M.COPY_KEY.hintSolo
+      hint = string.format(S.copy(k) or '你是 %s', pTag)
     elseif role == 1 then
-      hint = string.format(S.copy(M.COPY_KEY.hintHost) or '你是 行动手 %s', pTag)
+      local k = mobileDev and M.COPY_KEY.hintHostM or M.COPY_KEY.hintHost
+      hint = string.format(S.copy(k) or '你是 行动手 %s', pTag)
     else
-      hint = string.format(S.copy(M.COPY_KEY.hintMirror) or '你是 旋转手 %s', pTag)
+      local k = mobileDev and M.COPY_KEY.hintMirrorM or M.COPY_KEY.hintMirror
+      hint = string.format(S.copy(k) or '你是 旋转手 %s', pTag)
     end
 
     local allReady = readyCount >= total

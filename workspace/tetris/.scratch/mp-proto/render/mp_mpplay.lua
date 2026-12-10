@@ -106,8 +106,12 @@ local function build()
   MP = MPPL.new { config = CFG, layers = LAY, kit = KIT.new { layers = LAY }, copy = CFG.COPY }
 
   drawBoards()
+  -- v2.1（2026-12-10 移动端文案分叉）：出图矩阵没有 device 通道，按画布宽判 ——
+  -- pc-16-9 = 1600×900、mobile-16-9 = 1280×720（见 shot-lib 的 canvas 表）。真机移动端更宽，
+  -- 但这里只验「文案选择走的是 mobile 分支」，不验具体像素。
+  local device = cs.device or ((W >= 1500) and 'pc' or 'mobile')
   local nodes = MP.gate(cs.model, {
-    canvas = { W, H }, device = cs.device or 'pc',
+    canvas = { W, H }, device = device,
     focus = cs.o.focus, hover = cs.o.hover, press = cs.o.press,
   })
   LAST_NODES, LAST_SPEC = nodes, SPEC

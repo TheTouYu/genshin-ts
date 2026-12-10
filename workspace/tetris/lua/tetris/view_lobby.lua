@@ -38,9 +38,9 @@
    服务端倒计时 1Hz 且**不进 version**（multiplayer-server-data §4.3）⇒ 屏上必须自己走表。
 
  ----------------------------------------------------------------------------
- 三、文案：单一来源 config.COPY.lobby（58 条键），模块 M.TEXT 只做缺键兜底
+ 三、文案：单一来源 config.COPY.lobby（63 条键，v1.4 起），模块 M.TEXT 只做缺键兜底
    所有字符串走 S.copy('lobby…')：先查注入的 config.COPY，缺键才用 M.TEXT。
-   M.COPY_KEY 把语义位映射到点路径；测试逐条断言 ① config 覆盖全部 58 条、② M.TEXT 也覆盖、
+   M.COPY_KEY 把语义位映射到点路径；测试逐条断言 ① config 覆盖全部 63 条、② M.TEXT 也覆盖、
    ③ deepCopy(config) 改文案后重建实例 ⇒ 输出逐字跟着变、④ 注入全 ASCII 后一个汉字都不剩。
 
  ----------------------------------------------------------------------------
@@ -68,13 +68,21 @@
      规则结果 modeNote（平票→合作 / 人数不足 4 人→合作 / 多数决）追加在 SEAT/READY/COUNT 眉标，
      COUNT 还追加在模式摘要行。VOTE 屏 players<4 时对抗卡灰掉 + 「需 4 人」（model.pvpEnabled）。
 
- 六、几何：设计单位 1280×720 板，卡 960×560，k = clamp(min(W/1280, H/720), 1, 2)
+ 六、v1.4（2026-12-10，服务端图 v1.4 契约；客户端只显示、不裁决）
+   · waiting（seatwire 的 seatHi bit29）：服务端还在等在场玩家客户端载入 ⇒ **投票倒计时不开始**。
+     屏上：倒计时胶囊改「等待队友进入房间…」（不显示秒数）+ 下方一行小字「队友进入后开始 20 秒投票」；
+     两张模式卡仍可点（服务端允许等待期投票/改票），等待文案优先于秒数。
+   · 平票（coopVotes == pvpVotes > 0）：服务端**不再自动按合作开局**，20s 到点重置、票保留、可改票。
+     屏上：模式卡下方一行金色提示 —— 2 人局写明「你=… / 对方=…」让双方点同一张卡；人数 >2 用泛化文案。
+   · 文案键 6 条：lobby.vote.{waiting,waitHint,tieFmt,tieGeneric,modeShortCoop,modeShortPvp}。
+
+ 七、几何：设计单位 1280×720 板，卡 960×560，k = clamp(min(W/1280, H/720), 1, 2)
    1600×900 / 1280×720 / 2100×900 三画布都装得下（k=1.25 / 1 / 1.25）。
    节点带两个测试用字段（render 不读，纯判据）：
      layout    最小版面单元 id —— 同一 layout 内 pill 与字**允许重叠**（字压在胶囊上）；
                不同 layout 的两个非容器节点**必须零重叠**（V.overlap == 0）。
      container 卡底/行底/队头底这类「底」节点，是容器，不参与两两重叠判据。
-   节点预算：每屏 ≤ 130（实测 VOTE 45–49 / SEAT 合作 73、对抗 89 / READY ~63 / COUNT 22）。
+   节点预算：每屏 ≤ 130（实测 VOTE 45–53（含 v1.4 等待/平票提示）/ SEAT 合作 73、对抗 89 / READY ~63 / COUNT 22）。
 
  坐标口径：**画布中心原点、y 向上**（与 view_* / mp_common 一致）。
  层：卡骨架 panel(50) → 卡内内容 card(60)。**不用 wash**（wash=10 在 hud 之下；
@@ -83,7 +91,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.3-lobby'
+M.VERSION = 'v1.4-lobby'
 
 -- ===== 阶段号（= core_seatwire.M.STAGE 的逐值副本；测试对拍，别在这里改单边）=====
 -- v1.1：seatwire 扩到 7 段（PLAY=对局屏准备闸、RUN=正式开打、SETTLE=结算）。大厅只画 1–4；
@@ -116,6 +124,8 @@ M.ROLE = {
   readyPill = 'readyPill', seatCard = 'seatCard', seatIcon = 'seatIcon',
   seatMark = 'seatMark', teamCard = 'teamCard', vs = 'vs', meTag = 'meTag',
   readyBtn = 'readyBtn',
+  -- v1.4 VOTE 提示带（等待载入 / 平票统一模式；只出文字，不出方形描边）
+  notice = 'notice',
 }
 
 -- ===== 卡与字号（**设计单位**；改版面只改这几张表）=====
@@ -147,6 +157,9 @@ M.VOTE = {
   barY = -36, barW = 300, barH = 10,
   mineY = -78, mineW = 168, mineH = 30,
   timeY = -148, timeW = 220, timeH = 40,
+  -- v1.4 提示带：模式卡底（18-124=-106）与倒计时胶囊（-148±20）之下、底注（-232）之上的空档。
+  -- 只放**一行**：等待小字或平票提示二选一（平票优先；两者互斥场景：平票 = 都已经投过票）。
+  noticeY = -190, noticeW = 880, noticeFont = 16, waitFont = 14,
 }
 
 -- 第二步屏（SEAT + READY 合并成同一屏：「选位置 + 准备」不再分两页，用户 2026-12-10 裁决）
@@ -254,6 +267,13 @@ M.COPY_KEY = {
     countFmt = 'lobby.vote.countFmt', leftFmt = 'lobby.vote.leftFmt',
     hint = 'lobby.vote.hint', mine = 'lobby.vote.mine',
     need4 = 'lobby.vote.need4',              -- players<4 时对抗卡上的「需 4 人」
+    -- v1.4（服务端图 v1.4）：等待客户端载入 / 平票不自动开局
+    waiting = 'lobby.vote.waiting',          -- 倒计时胶囊里的等待文案（不显示秒数）
+    waitHint = 'lobby.vote.waitHint',        -- 胶囊下一行小字（载入后开始 20 秒投票）
+    tieFmt = 'lobby.vote.tieFmt',            -- 2 人局平票：你=%s · 对方=%s（短模式名）
+    tieGeneric = 'lobby.vote.tieGeneric',    -- 多人/方向未知时的泛化平票提示
+    modeShortCoop = 'lobby.vote.modeShortCoop',   -- 短模式名「合作」
+    modeShortPvp = 'lobby.vote.modeShortPvp',     -- 短模式名「1v1」
   },
   seat = {
     hint = 'lobby.seat.hint', specHint = 'lobby.seat.specHint', specSeat = 'lobby.seat.specSeat',
@@ -263,6 +283,8 @@ M.COPY_KEY = {
     autoAssign = 'lobby.seat.autoAssign',
     randomBtn = 'lobby.seat.randomBtn', randomNone = 'lobby.seat.randomNone',
     help = 'lobby.seat.help', helpSolo = 'lobby.seat.helpSolo',
+    -- v2.1（2026-12-10 真机「移动端的文案是错误的」）：触屏端图例写 pad 按钮名，不写 W/G/Z/空格。
+    helpM = 'lobby.seat.helpMobile', helpSoloM = 'lobby.seat.helpSoloMobile',
     closed = 'lobby.seat.closed',
     pairFull = 'lobby.seat.pairFull', pairWait = 'lobby.seat.pairWait',
   },
@@ -307,6 +329,10 @@ M.TEXT = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
       hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
       need4 = '需 2 人',
+      waiting = '等待队友进入房间…', waitHint = '队友进入后开始 20 秒投票',
+      tieFmt = '你们选了不同模式：你=%s · 对方=%s · 请点同一张卡统一（不会自动开局）',
+      tieGeneric = '票数相同 · 请统一模式后再开局（不会自动开局）',
+      modeShortCoop = '合作', modeShortPvp = '1v1',
     },
     seat = {
       hint = '点角色卡认领位置 · 自己的位置不能改 · 随机分配兜底',
@@ -319,7 +345,9 @@ M.TEXT = {
       randomBtn = '随机分配', randomNone = '无空槽',
       help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · 空格 直落',
       helpSolo = '全操作：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
-      helpSolo = '全操作：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      -- v2.1：移动端图例缺省（触屏端不写键盘键名；config.COPY.lobby.seat.helpMobile 同文）
+      helpMobile = '★=旋转手：旋转 · 暂存 · 技能1 ｜ ▲=行动手：左/右 移动 · 缓降 · 锁定',
+      helpSoloMobile = '全操作：屏幕按钮（左/右移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能）',
       closed = '本局不开放',
       pairFull = '两人齐', pairWait = '待补位',
     },
@@ -884,6 +912,8 @@ M.new = function(spec)
       votes = { coop = tonumber(votes.coop) or 0, pvp = tonumber(votes.pvp) or 0 },
       players = players,
       left = left,
+      -- v1.4：服务端在等在场玩家客户端载入（seatHi bit29）⇒ 投票倒计时不开始，屏上改等待文案。
+      waiting = (tonumber(frame.waiting) == 1),
       version = tonumber(frame.version) or 0,
       activePairs = active,
       pairs = pairsOut,
@@ -1078,9 +1108,45 @@ M.new = function(spec)
         end
       end
       push(pil('mpVoteTime', 0, V.timeY, V.timeW, V.timeH, COL.gold, M.ROLE.time, 'voteTime'))
-      out[#out + 1] = lbl('mpVoteTimeT', 0, V.timeY, V.timeW - 8,
-        string.format(S.copy(M.COPY_KEY.vote.leftFmt) or '%d', math.max(0, math.ceil((m.left or 0) - 0.001))),
+      -- v1.4：waiting=1 ⇒ 倒计时还没开始，胶囊写等待文案、**不显示秒数**（服务端 v1.4 开倒计时条件）
+      local pillText
+      if m.waiting then
+        pillText = S.copy(M.COPY_KEY.vote.waiting) or ''
+      else
+        pillText = string.format(S.copy(M.COPY_KEY.vote.leftFmt) or '%d',
+          math.max(0, math.ceil((m.left or 0) - 0.001)))
+      end
+      out[#out + 1] = lbl('mpVoteTimeT', 0, V.timeY, V.timeW - 8, pillText,
         M.FONT.time, COL.ink, M.ROLE.time, 'voteTime')
+
+      -- v1.4 提示带：模式卡/倒计时胶囊下方一行字（不压卡片；无方形描边，只出文字）。
+      --   · 平票（双方都有票且相等）：服务端不推进、20s 重置、票保留 ⇒ 必须让玩家知道要统一模式。
+      --     2 人局且知道自己投了哪边 ⇒ 写方向（你=… · 对方=…）；否则（多人/方向未知）写泛化文案。
+      --   · 等待载入：只写「队友进入后开始 20 秒投票」小字。
+      --   · 两者同时出现时平票优先（平票意味着票都投过了，等待小字让位给更重要的行动提示）。
+      local coopN, pvpN = tonumber(m.votes.coop) or 0, tonumber(m.votes.pvp) or 0
+      local tie = (coopN > 0 and pvpN > 0 and coopN == pvpN)
+      local noticeText, noticeColor, noticeKey
+      if tie then
+        local shortCoop = S.copy(M.COPY_KEY.vote.modeShortCoop) or '合作'
+        local shortPvp = S.copy(M.COPY_KEY.vote.modeShortPvp) or '1v1'
+        if m.players == 2 and myVote ~= nil then
+          local mineVote = (myVote == 0) and shortCoop or shortPvp
+          local theirVote = (myVote == 0) and shortPvp or shortCoop
+          noticeText = string.format(S.copy(M.COPY_KEY.vote.tieFmt) or '你=%s · 对方=%s',
+            mineVote, theirVote)
+        else
+          noticeText = S.copy(M.COPY_KEY.vote.tieGeneric) or ''
+        end
+        noticeColor, noticeKey = COL.goldDeep, 'mpVoteTieHint'
+      elseif m.waiting then
+        noticeText = S.copy(M.COPY_KEY.vote.waitHint) or ''
+        noticeColor, noticeKey = COL.dim, 'mpVoteWaitHint'
+      end
+      if noticeText ~= nil and noticeText ~= '' then
+        out[#out + 1] = lbl(noticeKey, 0, V.noticeY, V.noticeW, noticeText,
+          tie and V.noticeFont or V.waitFont, noticeColor, M.ROLE.notice, 'voteNotice')
+      end
     end
 
     -- 槽位文字：占位显示「★ 3号」，空位显示「★ 空」，不开放的对显示「本局不开放」
@@ -1253,8 +1319,15 @@ M.new = function(spec)
         hy = hy or SE.helpY
         sy = sy or SE.specY
         if not spec then
+          -- v2.1：图例按设备分叉 —— 触屏端取 helpMobile（按钮名），PC 端才是键盘键位。
+          local hk = helpKey
+          if not hk then
+            hk = (device == 'mobile' and M.COPY_KEY.seat.helpM) or M.COPY_KEY.seat.help
+          elseif device == 'mobile' and hk == M.COPY_KEY.seat.help then
+            hk = M.COPY_KEY.seat.helpM
+          end
           out[#out + 1] = lbl('mpSeatHelp', 0, hy, 900,
-            S.copy(helpKey or M.COPY_KEY.seat.help) or '', M.FONT.help, COL.sub,
+            S.copy(hk) or '', M.FONT.help, COL.sub,
             M.ROLE.hint, 'seatHelp')
         end
         out[#out + 1] = sh('mpSeatSpec', 0, sy, 780, 30,

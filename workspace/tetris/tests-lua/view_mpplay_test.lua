@@ -285,7 +285,7 @@ local function sec1()
     if type(texts[path]) ~= 'string' then missing[#missing + 1] = path end
   end
   for _ in pairs(texts) do nt = nt + 1 end
-  ok(nk == 9 and nt == 9, '①-13 M.COPY_KEY 9 条点路径，M.TEXT 也 9 条（一一对应）',
+  ok(nk == 13 and nt == 13, '①-13 M.COPY_KEY 13 条点路径（v2.1 新增 4 条移动端键），M.TEXT 也 13 条（一一对应）',
     nk .. '/' .. nt)
   ok(#missing == 0 and #badPath == 0 and not dup,
     '①-14 COPY_KEY 每条都在 M.TEXT 有缺省、全为 mp.play.* 且不重复（契约不漂）',
@@ -297,14 +297,14 @@ local function sec1()
   for _, path in pairs(keys) do
     if type(MP.resolve(CFG.COPY, path)) ~= 'string' then cfgMiss[#cfgMiss + 1] = path end
   end
-  ok(#cfgMiss == 0, '①-16 config.COPY.mp.play 覆盖全部 9 条文案键（单一来源）',
+  ok(#cfgMiss == 0, '①-16 config.COPY.mp.play 覆盖全部 13 条文案键（单一来源）',
     table.concat(cfgMiss, ','))
   local leafCount = 0
   for _ in pairs(MP.leaves(MP.COPY_KEY)) do leafCount = leafCount + 1 end
   ok(MP.resolve(CFG.COPY, 'mp.play.btnReady') == CFG.COPY.mp.play.btnReady
     and MP.resolve(CFG.COPY, 'mp.play.nope') == nil
-    and leafCount == 9,
-    '①-17 M.resolve / M.leaves 工具语义：点路径逐段解析，缺段返回 nil，COPY_KEY 9 叶',
+    and leafCount == 13,
+    '①-17 M.resolve / M.leaves 工具语义：点路径逐段解析，缺段返回 nil，COPY_KEY 13 叶',
     leafCount)
 
   local fPc = S.fontOf(10, 1, 'pc')
@@ -344,7 +344,7 @@ local function sec2()
   for _, path in pairs(MP.leaves(MP.COPY_KEY)) do
     if S.copy(path) ~= MP.resolve(CFG.COPY, path) then copyBad = copyBad + 1 end
   end
-  ok(copyBad == 0, '②-4 9 条键 S.copy 全部优先取 config.COPY（不取模块缺省）', copyBad)
+  ok(copyBad == 0, '②-4 13 条键 S.copy 全部优先取 config.COPY（不取模块缺省）', copyBad)
 
   -- deepCopy(config) 改 mp.play 文案 → 重建实例 → 输出逐字跟着变
   local cfg2 = deepCopy(CFG)
@@ -384,13 +384,13 @@ local function sec2()
     '②-6 局部 copy 注入：给了用给的、没给回落 M.TEXT 缺省',
     tostring(textOf(nSP, 'mpPlayHintT')) .. '/' .. tostring(textOf(nSP, 'mpPlayBtnT')))
 
-  -- 缺省文案本身是完整表：9 条非空字符串（兜底不出现 nil）
+  -- 缺省文案本身是完整表：13 条非空字符串（兜底不出现 nil）
   local emptyText = 0
   for path, v in pairs(MP.leaves(MP.TEXT)) do
     if type(v) ~= 'string' or v == '' then emptyText = emptyText + 1 end
   end
   ok(emptyText == 0 and MP.TEXT.mp.play.hint == CFG.COPY.mp.play.hint,
-    '②-7 M.TEXT 9 条缺省全为非空字符串（兜底完整）', emptyText)
+    '②-7 M.TEXT 13 条缺省全为非空字符串（兜底完整）', emptyText)
 
   -- 登记缺口：config 里 v1.2 遗留的 title 与未落地的 subtitle/tip 都不被任何节点渲染
   local allTexts = {}

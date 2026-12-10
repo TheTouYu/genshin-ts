@@ -20,7 +20,7 @@
 按顺序执行，每步都会备份：
 
 ```bash
-cd E:/h/genshin-ts
+cd <hostRoot>
 
 # 1) 注册两条信号（显式给 4 个 id：本图自动分配会报 "must be distinct positive safe integers"，
 #    根因未查；先 inspect 取本图占用的最大 id，再 +100 起分配）

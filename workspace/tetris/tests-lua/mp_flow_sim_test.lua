@@ -16,6 +16,9 @@
       与 P3（2 人局只有一人按准备就进 COUNT）。
    ② v11 语义（本机改造版）必须**跑通** VOTE→SEAT→READY→COUNT→PLAY→RUN→SETTLE→VOTE，
       并且 P1 场景（两人抢同一槽）被 SEAT 超时自动补齐救回来。
+   ③ v1.4（⑫–⑭）补 2026-12-10 真机反馈两条：平票不自动开局（⑫）；全员 ACK 才开投票
+      倒计时 + waitT 60 拍兜底（⑬）；未开局前新人进场回 VOTE（⑭）。客户端 ACK 不需要仿真器
+      额外加：真实 scr_lobby 每次版本变化自动补一次 ACK（v1.4 服务端幂等）。
  ========================================================================]]
 
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
@@ -83,6 +86,9 @@ local function newSim(opts)
     return c
   end
   for i = 1, #(opts.players or { 5, 6 }) do addClient(opts.players[i]) end
+  -- v1.4：仿真中途「玩家实体进场」（客户端还没载入）与「客户端载入完成」（会自动 ACK）
+  function sim:addPlayerOnly(id) server.addPlayer(id) end
+  function sim:addClientFor(id) return addClient(id) end
   function sim:step(dt)
     local d = dt or self.clientStep
     self.now = self.now + d
@@ -183,7 +189,9 @@ end
 ----------------------------------------------------------------------------
 do
   local sim = newSim { mode = 'v1', players = { 5, 6 }, seatKnownAfter = 13 }
-  run(sim, 100, { votes = { [5] = 0, [6] = 1 }, seatSlot = { [5] = 1, [6] = 1 } })
+  -- ⚠ v1.4（2026-12-10）起 M.next 的平票语义改成 tie-hold（不裁决）⇒ 本条 P1 复现改用
+  -- 「两人都投合作」（不再靠 1:1 平票进 SEAT）；复现目标不变：抢同一槽 → SEAT 30s 超时 → 回投票。
+  run(sim, 130, { votes = { [5] = 0, [6] = 0 }, seatSlot = { [5] = 1, [6] = 1 } })
   local srv = sim.server
   ok(srv.stats.seatTimeouts >= 2, 'P1-repro(v1)：SEAT 30s 超时回投票发生 ≥2 次（真机日志同款循环）',
     'timeouts=' .. srv.stats.seatTimeouts)
@@ -192,7 +200,7 @@ do
   ok((function()
     for _, s in ipairs(stages(sim)) do if s == SEAT.STAGE.READY then return false end end
     return true
-  end)(), 'P1-repro(v1)：100s 内从未进入 READY（主流程走不完）')
+  end)(), 'P1-repro(v1)：130s 内从未进入 READY（主流程走不完）')
   ok(srv.stats.claimOk <= 2, 'P1-repro(v1)：抢槽只成功 ≤2 次（另一人一直抢不到）', srv.stats.claimOk)
 end
 
@@ -376,6 +384,9 @@ end
 ----------------------------------------------------------------------------
 do
   local srv2 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
+  -- v1.4：VOTE 推进前要求全员 ACK（客户端进大厅载入完成即发）——这里直接补两端的回执
+  srv2.ack(5)
+  srv2.ack(6)
   srv2.send(5, 5, SCR.KIND.VOTE, 1)
   srv2.send(6, 6, SCR.KIND.VOTE, 1)
   srv2.tick(1)
@@ -383,6 +394,9 @@ do
   ok(srv2.activePairs() == 2, 'pvp2⑨：mode=1 且 2 人 ⇒ activePairs=2（两个 solo 对）', srv2.activePairs())
 
   local srv3 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6, 7 }, maxPairs = 1 }
+  srv3.ack(5)
+  srv3.ack(6)
+  srv3.ack(7)
   srv3.send(5, 5, SCR.KIND.VOTE, 1)
   srv3.send(6, 6, SCR.KIND.VOTE, 1)
   srv3.send(7, 7, SCR.KIND.VOTE, 1)
@@ -490,6 +504,134 @@ do
     'leave⑪B：第二位不同玩家同意 → 回 VOTE，mode/票数/座位/就绪/leaveReq 全清',
     'stage=' .. srv.stageName() .. ' mode=' .. tostring(srv.modeVal)
       .. ' seats=' .. srv.seats[1] .. ',' .. srv.seats[3])
+
+  -- ⑪D（v2.1，2026-12-10 用户「直接结算退出也要全体玩家同意」）：SETTLE 阶段也能发起。
+  -- 旧版 canLeave 只放 PLAY/COUNT/RUN，结算页的「回主页/再来一局」走 kind=6/7 直通、没有投票。
+  srv.enter(SEAT.STAGE.SETTLE, 'test')
+  local settleReq = srv.send(5, 5, LEAVE, 0)
+  ok(settleReq == true and srv.leaveReq == 5 and srv.stage == SEAT.STAGE.SETTLE,
+    'leave⑪D：SETTLE 阶段可发起回大厅投票（v2.1；旧门槛把结算退出挡在投票外）',
+    'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
+
+  -- ⑪E（v2.1）：kind=11 = 取消/拒绝 —— 清 leaveReq、阶段不变；seatHi.bit30 下一拍由它派生归 0。
+  local canceled = srv.send(6, 6, SRV.KIND.LEAVE_CANCEL, 0)
+  ok(canceled == true and srv.leaveReq == 0 and srv.stage == SEAT.STAGE.SETTLE,
+    'leave⑪E：kind=11 取消回大厅请求（清 leaveReq，阶段保持 SETTLE）',
+    'stage=' .. srv.stageName() .. ' leaveReq=' .. tostring(srv.leaveReq))
+  local cancelAgain = srv.send(6, 6, SRV.KIND.LEAVE_CANCEL, 0)
+  ok(cancelAgain == false, 'leave⑪F：无未决请求时 kind=11 幂等返回 false（不报错）',
+    'ret=' .. tostring(cancelAgain))
+end
+
+----------------------------------------------------------------------------
+-- ⑫ v1.4 目标 1：平票不自动开局（真 scr_lobby 客户端 ×2，2026-12-10 真机反馈 bug ①）
+--    旧行为：2 人各投不同 → allVoted 一成立就 tie→coop 裁决、直接进 SEAT。
+--    新行为：平票（coopVotes==pvpVotes 且票和>0）不推进；倒计时到点只重计倒计时、票保留；
+--           改票破平后按新票数裁决。客户端 ACK 由 scr_lobby「版本变化补一次」自动发出。
+----------------------------------------------------------------------------
+do
+  local sim = newSim { mode = 'v11', players = { 5, 6 }, maxPairs = 1 }
+  local srv = sim.server
+  run(sim, 1.5, { votes = { [5] = 0, [6] = 1 } })
+  if os.getenv('MP_FLOW_DEBUG') then print(table.concat(sim.logs, '\n')) end
+  ok(srv.stage == SEAT.STAGE.VOTE, 'tie⑫：1:1 平票停在 VOTE（旧版立刻按合作进 SEAT）', srv.stageName())
+  ok(srv.coopVotes == 1 and srv.pvpVotes == 1, 'tie⑫：票数解包 1:1',
+    (srv.coopVotes or '?') .. ':' .. (srv.pvpVotes or '?'))
+  ok(srv.modeVal == 0, 'tie⑫：平票未裁决（没写 mode）', srv.modeVal)
+  -- 倒计时走到 20s 到点：只重计倒计时，票一律保留
+  run(sim, 18.5, {})
+  ok(srv.stage == SEAT.STAGE.VOTE, 'tie⑫：倒计时到点仍停在 VOTE', srv.stageName())
+  ok(srv.secondsLeft == SEAT.TIME.VOTE, 'tie⑫：到点后 left 重置回 20（不是按合作开局）',
+    srv.secondsLeft)
+  ok(srv.coopVotes == 1 and srv.pvpVotes == 1, 'tie⑫：平票挂起后票保留（玩家可改票）',
+    (srv.coopVotes or '?') .. ':' .. (srv.pvpVotes or '?'))
+  ok(srv.stats.tieWait == 1, 'tie⑫：平票重计倒计时真的发生（stats.tieWait=1）', srv.stats.tieWait)
+  -- 其中一人改票 → 不再平票 → 按新票数推进
+  local c6 = sim.clients[2]
+  c6.ctl.vote(0)
+  run(sim, 1.5, {})
+  ok(srv.stage == SEAT.STAGE.SEAT, 'tie⑫：改票破平后推进到 SEAT', srv.stageName())
+  ok(srv.modeVal == 0, 'tie⑫：2:0 合作票 → mode=0（裁决按改后票数）', srv.modeVal)
+end
+
+----------------------------------------------------------------------------
+-- ⑬ v1.4 目标 2：全员 ACK 才开投票倒计时（真机反馈 bug ②：移动端载入 20~40s）
+--    b) 2 人只有 1 人 ACK → VOTE 不推进、left 不变；第二人 ACK 后才开始倒计时。
+--    d) waitT>=60 兜底：一人 ACK、另一人永不 ACK → 60 拍后放行（不卡死）。
+----------------------------------------------------------------------------
+do
+  -- b) 半到齐：模型直驱（真实链路里 ACK 由 scr_lobby 版本变化自动发）
+  local srv = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
+  srv.ack(5)                                   -- 只有 PC 端载入完成
+  srv.tick(1)
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.secondsLeft == SEAT.TIME.VOTE
+    and srv.waitT == 1,
+    'ack⑬b：只 1 人 ACK → VOTE 不推进、left 保持 20、waitT=1',
+    srv.stageName() .. ' left=' .. tostring(srv.secondsLeft) .. ' waitT=' .. tostring(srv.waitT))
+  for _ = 1, 5 do srv.tick(1) end
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.secondsLeft == SEAT.TIME.VOTE and srv.waitT == 6,
+    'ack⑬b：等 6 拍仍不推进（倒计时原地）',
+    srv.stageName() .. ' left=' .. tostring(srv.secondsLeft) .. ' waitT=' .. tostring(srv.waitT))
+  srv.ack(6)                                   -- 移动端载入完成
+  srv.tick(1)
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.secondsLeft == SEAT.TIME.VOTE - 1 and srv.waitT == 0,
+    'ack⑬b：第二人 ACK 后开始倒计时（left 20→19）',
+    srv.stageName() .. ' left=' .. tostring(srv.secondsLeft) .. ' waitT=' .. tostring(srv.waitT))
+
+  -- d) 兜底：一人 ACK、另一人永不 ACK
+  local srv2 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6 }, maxPairs = 1 }
+  srv2.ack(5)
+  for _ = 1, 60 do srv2.tick(1) end
+  ok(srv2.stage == SEAT.STAGE.VOTE and srv2.secondsLeft == SEAT.TIME.VOTE
+    and srv2.waitT == 60 and srv2.stats.ackTimeout == 0,
+    'ack⑬d：等满 60 拍：仍停 VOTE、left 保持 20、waitT=60、未提前放行',
+    srv2.stageName() .. ' left=' .. tostring(srv2.secondsLeft) .. ' waitT=' .. tostring(srv2.waitT))
+  srv2.tick(1)
+  ok(srv2.stats.ackTimeout == 1 and srv2.stage == SEAT.STAGE.VOTE
+    and srv2.secondsLeft == SEAT.TIME.VOTE - 1,
+    'ack⑬d：第 61 拍兜底视为到齐 → 开始倒计时（不卡死）',
+    srv2.stageName() .. ' left=' .. tostring(srv2.secondsLeft)
+      .. ' timeouts=' .. tostring(srv2.stats.ackTimeout))
+end
+
+----------------------------------------------------------------------------
+-- ⑭ v1.4 目标 2 后半：未开局前新人回 VOTE（模拟移动端晚加载，实体先到、客户端后到）
+--    2 人已投票进 SEAT、座位已认领 → 第 3 人实体进场 ⇒ 整局重置回 VOTE（票/座位清空）；
+--    此时门闩等新人的 ACK（waitT 重新累加、left 保持 20）→ 新客户端载入完成才重新倒计时。
+----------------------------------------------------------------------------
+do
+  local sim = newSim { mode = 'v11', players = { 5, 6 }, maxPairs = 1 }
+  local srv = sim.server
+  run(sim, 1.5, { votes = { [5] = 1, [6] = 1 }, seatSlot = { [5] = 1, [6] = 3 } })
+  ok(srv.stage == SEAT.STAGE.SEAT and srv.modeVal == 1,
+    'newcomer⑭：2 人投对抗 → SEAT（1v1 两个 solo 对）',
+    srv.stageName() .. ' mode=' .. tostring(srv.modeVal))
+  ok(srv.seats[1] == 5 and srv.seats[2] == 5 and srv.seats[3] == 6 and srv.seats[4] == 6,
+    'newcomer⑭：座位已认领（重置前有东西可清）',
+    table.concat({ srv.seats[1], srv.seats[2], srv.seats[3], srv.seats[4] }, ','))
+  ok(srv.pvpVotes == 2, 'newcomer⑭：重置前票数=2（对抗票）', tostring(srv.pvpVotes))
+  -- 移动端：实体进场（客户端尚未载入，不会 ACK）
+  sim:addPlayerOnly(7)
+  run(sim, 1, {})
+  ok(srv.stage == SEAT.STAGE.VOTE, 'newcomer⑭：新人进场 → 整局重置回 VOTE', srv.stageName())
+  ok(srv.seats[1] == 0 and srv.seats[2] == 0 and srv.seats[3] == 0 and srv.seats[4] == 0,
+    'newcomer⑭：座位清空', table.concat({ srv.seats[1], srv.seats[2], srv.seats[3], srv.seats[4] }, ','))
+  ok(srv.coopVotes == 0 and srv.pvpVotes == 0 and srv.votedCount == 0,
+    'newcomer⑭：票清空', tostring(srv.coopVotes) .. ':' .. tostring(srv.pvpVotes))
+  ok(srv.secondsLeft == SEAT.TIME.VOTE and srv.stats.newcomerResets == 1,
+    'newcomer⑭：倒计时重置回 20（stats.newcomerResets=1）',
+    'left=' .. tostring(srv.secondsLeft) .. ' resets=' .. tostring(srv.stats.newcomerResets))
+  -- 新人没 ACK ⇒ waiting 重新成立（waitT 累加、left 原地）
+  run(sim, 2, {})
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.waitT >= 2 and srv.secondsLeft == SEAT.TIME.VOTE,
+    'newcomer⑭：等新人 ACK 时倒计时不推进（waiting 重新成立）',
+    'waitT=' .. tostring(srv.waitT) .. ' left=' .. tostring(srv.secondsLeft))
+  -- 移动端客户端载入完成（自动 ACK）→ 重新开始倒计时
+  sim:addClientFor(7)
+  run(sim, 1.5, {})
+  ok(srv.stage == SEAT.STAGE.VOTE and srv.secondsLeft < SEAT.TIME.VOTE,
+    'newcomer⑭：新人载入完成 ACK 后重新开始倒计时（left<20）',
+    srv.stageName() .. ' left=' .. tostring(srv.secondsLeft))
 end
 
 print(string.format('\n== mp_flow_sim_test: %d passed, %d failed ==', pass, fail))

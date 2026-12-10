@@ -28,6 +28,19 @@
         图变量 leaveReq 低 4 位，并向其他玩家中继 tetris_mp_msg kind=22（from=发起者）；第二位
         **不同**玩家同意 ⇒ stage=VOTE，并清空 mode/票数/座位/就绪/leaveReq；同一人重复按无效。
         服务端图同口径 = graph.ts KIND_LEAVE 分支（'lobby-leave-req' / 'lobby->vote-leave'）。
+     ⑥ v1.4 平票不自动开局（2026-12-10 真机反馈 bug ①）：coopVotes==pvpVotes 且票和>0 时
+        VOTE **不推进**（倒计时照走）；走到 TIME.VOTE 只把 stageT 归零、secondsLeft 回
+        TIME.VOTE 并 bump（'vote-tie-wait' 事件），票一律保留、允许改票（S.votes 覆盖）；
+        S.secondsLeft 与 stageT 一旦判平就不再裁决，票不再相等后按原规则裁决。0 票→合作、
+        只有一方投票→到点按那一方，两条不变。graph.ts 同口径 = VOTE 分支的 tie doubleBranch。
+     ⑦ v1.4 全员 ACK 才开投票倒计时（真机反馈 bug ②：移动端载入 20~40s 超过 20s 投票窗口）：
+        S.ack(no) 置 ackMask 第 (no-1) 位（幂等：已置位不 bump）；每拍由在场玩家重算 pmask。
+        门闩 = (ackMask & pmask)==pmask 且人数>=2；等 ACK 时 secondsLeft 保持 TIME.VOTE、
+        waitT 累加（第 1 拍 'wait-ack' 事件）；waitT 到 60 兜底 ackMask=pmask + 'ack-timeout'
+        并同拍继续裁决。单人房（人数<2）不倒计时、不计 waitT（等第二人）。
+     ⑧ v1.4 未开局（VOTE..PLAY）前新人进场 ⇒ 整局重置回 VOTE：票/座位/就绪/leaveReq/ackMask/
+        waitT 全清，secondsLeft=TIME.VOTE，'vote-newcomer' 事件；每拍末尾 lastPlayers=n。
+        lastPlayers==0 表示还没有上一拍快照（会话首拍）⇒ 不判新人，避免把开局前已投的票清掉。
 
  v1 与 v11 的差异（每条都对应一个真机问题编号）：
    P1a 身份：v1 只用客户端自报 seat 反查实体（tetris_seat 由结算图每 10s 才盖一次
@@ -44,7 +57,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.1-server-model'
+M.VERSION = 'v1.4-server-model'
 
 -- 阶段码（与 core_seatwire.M.STAGE 同值）
 local ST = { VOTE = 1, SEAT = 2, READY = 3, COUNT = 4, PLAY = 5, RUN = 6, SETTLE = 7 }
@@ -55,7 +68,7 @@ M.STAGE = ST
 -- 注意：本局结束在真图走中继信号 tetris_mp_msg kind=20（MP_KIND_SETTLE），不是大厅动作 kind；
 -- 模型侧只暴露 S.setGameOver，v1.3 前那个 kind=10=GAME_OVER 的旧口径已删（10 现在是 LEAVE）。
 local K = { VOTE = 1, CLAIM = 2, READY = 3, PLAY_READY = 4, FORCE = 5, AGAIN = 6, BACK = 7,
-  ACK = 9, LEAVE = 10 }
+  ACK = 9, LEAVE = 10, LEAVE_CANCEL = 11 }
 M.KIND = K
 
 local function clamp(v, lo, hi)
@@ -99,10 +112,15 @@ M.new = function(spec)
   S.gameOver = false
   S.againReq, S.backReq = false, false
   S.leaveReq = 0                 -- v1.3 回大厅投票位：低 4 位=第一位同意者，高 4 位=第二位
+  S.ackMask = 0                  -- v1.4 载入回执位图：第 (玩家号-1) 位 = 该玩家客户端已载入完成
+  S.pmask = 0                    -- v1.4 本拍在场玩家位图（S.tick 每拍重算）
+  S.waitT = 0                    -- v1.4 等全员 ACK 的拍数（1..60，到 60 兜底放行）
+  S.lastPlayers = 0              -- v1.4 上一拍人数快照（0=还没有快照，首拍不判新人）
   S.mpOut = {}                   -- 中继通道模型：{t,to,from,seq,kind}（见 relayMp）
   S.stats = { nobody = 0, busy = 0, ignored = 0, ack = 0, seatTimeouts = 0,
     claimOk = 0, readyOn = 0, readyOff = 0, playReadyOn = 0, autofill = 0,
-    leaveReqSent = 0, leaveAgreed = 0, leaveIgnored = 0 }
+    leaveReqSent = 0, leaveAgreed = 0, leaveIgnored = 0,
+    ackPlayer = 0, ackTimeout = 0, tieWait = 0, newcomerResets = 0 }
   S.events = {}                                 -- 阶段迁移等（{t, kind, why}）
 
   local function bump()
@@ -286,6 +304,20 @@ M.new = function(spec)
   end
   S.enter = enter
 
+  -- v1.4：未开局（VOTE..PLAY）前新人进场 ⇒ 整局重置回 VOTE（graph.ts 'lobby->vote-newcomer' 同口径）。
+  -- 注意与 leave-agreed 的差别：这里**不清 mode**（graph.ts 的重置清单里没有 mode），
+  -- 票/座位/就绪/leaveReq/ackMask/waitT 全清；voteMap 在模型里就是 S.votes 表。
+  local function newcomerReset()
+    for i = 1, 8 do S.seats[i] = 0 S.ready[i] = false S.playReady[i] = false end
+    S.leaveReq = 0
+    S.ackMask = 0
+    S.waitT = 0
+    S.votes = {}
+    S.coopVotes, S.pvpVotes, S.votedCount, S.voters = 0, 0, 0, 0
+    S.stats.newcomerResets = S.stats.newcomerResets + 1
+    enter(ST.VOTE, 'vote-newcomer')   -- enter 负责 stage/倒计时/版本/事件（并再清一次票数）
+  end
+
   -- ===== 每拍（1Hz）：人数/座位/投票人集合/阶段机 =====
   local function timeLimitOf(stage)
     local key = ({ [ST.VOTE] = 'VOTE', [ST.SEAT] = 'SEAT', [ST.READY] = 'READY',
@@ -297,9 +329,22 @@ M.new = function(spec)
     dt = tonumber(dt) or 1
     S.t = S.t + dt
     S.stageT = S.stageT + dt
+    -- ===== v1.4 每拍：在场玩家掩码 + 新人进场检查（graph.ts tick 同序：人数/掩码 → 新人 → 清理）=====
+    local n = #S.players
+    local pmask = 0
+    for i = 1, n do
+      local pid = S.players[i]
+      if pid >= 1 and pid <= 16 then pmask = pmask + 2 ^ (pid - 1) end
+    end
+    S.pmask = pmask
+    -- lastPlayers==0 = 还没有上一拍快照（会话首拍）⇒ 不判新人（否则会把开局前已投的票清掉）
+    if (not isV1) and S.lastPlayers > 0 and n > S.lastPlayers
+        and S.stage >= ST.VOTE and S.stage <= ST.PLAY then
+      newcomerReset()
+    end
+    S.lastPlayers = n
     cleanAbsent()
     recountVotes()
-    local n = #S.players
     local active = S.activePairs()
 
     -- v1.3（2026-12-10 用户裁决）：2 人 1v1 每人各控一块盘，**不需要玩家选座** ——
@@ -318,6 +363,45 @@ M.new = function(spec)
         -- 防御：若第一拍之前就有票落下（仿真里客户端可能先于首个 tick 动作），
         -- 投票人集合按"实时人数"补上，否则 allVoted 永远为假、VOTE 会白等满 20s。
         S.voters = math.max(n, S.votedCount)
+      end
+    end
+
+    -- ===== v1.4 VOTE：全员 ACK 门闩 + 平票不裁决（graph.ts VOTE 分支同口径）=====
+    -- 门闩 = ackMask 覆盖本拍在场玩家 pmask，且人数>=2。单人房（<2）不倒计时、不计 waitT，
+    -- 等第二人（第二人进场由上面的 newcomerReset 清 ackMask/waitT，等其 ACK 再开）。
+    if (not isV1) and S.stage == ST.VOTE then
+      local allAcked = (S.ackMask & S.pmask) == S.pmask     -- Lua 5.3 位运算
+      if n < 2 then
+        S.stageT = 0
+        S.secondsLeft = W.TIME.VOTE
+        return
+      elseif not allAcked then
+        if S.waitT < 60 then
+          S.waitT = S.waitT + 1
+          S.stageT = 0
+          S.secondsLeft = W.TIME.VOTE
+          if S.waitT == 1 then ev('wait-ack', '') end      -- 只第 1 拍打点，别每拍刷
+          return
+        end
+        -- 60 拍仍未齐：视为到齐（防一端永不 ACK 把大厅卡死），同拍继续正常裁决
+        S.ackMask = S.pmask
+        S.stats.ackTimeout = S.stats.ackTimeout + 1
+        ev('ack-timeout', '')
+      else
+        S.waitT = 0
+      end
+      -- 平票：票数相等且有人投过 ⇒ 不裁决（倒计时照走；到点只重计倒计时，票不动）
+      if S.coopVotes == S.pvpVotes and (S.coopVotes + S.pvpVotes) > 0 then
+        if S.stageT >= W.TIME.VOTE then
+          S.stageT = 0
+          S.secondsLeft = W.TIME.VOTE
+          S.stats.tieWait = S.stats.tieWait + 1
+          bump()
+          ev('vote-tie-wait', '')
+        else
+          S.secondsLeft = math.max(0, W.TIME.VOTE - S.stageT)
+        end
+        return
       end
     end
 
@@ -377,6 +461,23 @@ M.new = function(spec)
     end
   end
 
+  -- ===== v1.4 载入回执（ACK）=====
+  -- 与 graph.ts KIND_ACK 分支同口径：阶段 VOTE..COUNT 内、身份合法才置位；**幂等**——
+  -- 已置位不再 bump（否则「版本变化→ACK→bump→版本变化」会形成 ACK 风暴）。
+  -- S.ack(no) 是测试/客户端模型的显式入口；真实链路仍走 S.send(sender, seat, K.ACK, arg)。
+  local function ackBy(pid)
+    if S.stage < ST.VOTE or S.stage > ST.COUNT then return false end
+    if not pid or pid < 1 or pid > 16 or not S.isOnField(pid) then return false end
+    local bit = 2 ^ (pid - 1)
+    if math.floor(S.ackMask / bit) % 2 == 1 then return true end   -- 已置位：成功但不 bump
+    S.ackMask = S.ackMask + bit
+    S.stats.ackPlayer = S.stats.ackPlayer + 1
+    bump()
+    ev('ack-player', 'who=' .. pid)
+    return true
+  end
+  function S.ack(pid) return ackBy(pid) end
+
   -- ===== 动作入口 =====
   -- sender = 真实发送者（传输层知道；v11 主身份）；seatSent = 客户端自报（v1 唯一身份；v11 兜底）
   function S.send(sender, seatSent, kind, arg)
@@ -400,13 +501,18 @@ M.new = function(spec)
         ev('action-fallback-seat', tostring(seatSent))
       else
         S.stats.nobody = S.stats.nobody + 1
-        ev('action-nobody', 'seat=' .. tostring(seatSent))
+        -- v1.4：ACK 是载入完成回执，身份没解析出来时单独记（graph.ts 'lobby-ack-nobody'）
+        if kind == K.ACK then ev('ack-nobody', 'seat=' .. tostring(seatSent))
+        else ev('action-nobody', 'seat=' .. tostring(seatSent)) end
         return false
       end
     end
 
     if kind == K.ACK then
       S.stats.ack = S.stats.ack + 1
+      -- v1.4：载入完成回执置位（幂等；阶段 VOTE..COUNT 之外不置位，与 graph.ts 同口径）；
+      -- 模型 'v1' 模式是旧图复现，不接 ACK 门闩。
+      if not isV1 then ackBy(who) end
       return true
     end
 
@@ -535,7 +641,9 @@ M.new = function(spec)
     -- 并向**其他**玩家中继 tetris_mp_msg kind=22（from=发起者）；第二位**不同**玩家同意 ⇒ 回 VOTE
     -- 并清空本局状态（同房间重开）；同一人重复按无效（不会自己把自己放回大厅）。
     if kind == K.LEAVE then
+      -- v2.1（2026-12-10「直接结算退出也要全体玩家同意」）：SETTLE 也允许发起回大厅投票。
       local canLeave = S.stage == ST.PLAY or S.stage == ST.COUNT or S.stage == ST.RUN
+        or S.stage == ST.SETTLE
       if not canLeave then
         S.stats.leaveIgnored = S.stats.leaveIgnored + 1
         ev('leave-ignored', 'stage=' .. S.stage)
@@ -568,6 +676,19 @@ M.new = function(spec)
         ev('leave-ignored', 'first=' .. first .. ' who=' .. who)
         return false
       end
+    end
+
+    -- ---- 取消/拒绝回大厅请求（v2.1，KIND_LEAVE_CANCEL=11，与 graph.ts 同口径）----
+    -- 只清 leaveReq（seatHi.bit30 由 leaveReq~=0 派生，下一拍归 0）；不存在就不动。
+    if kind == K.LEAVE_CANCEL then
+      if S.leaveReq ~= 0 then
+        S.leaveReq = 0
+        S.stats.leaveCancel = (S.stats.leaveCancel or 0) + 1
+        ev('leave-cancel', 'who=' .. who)
+        return true
+      end
+      ev('leave-cancel-none', 'who=' .. who)
+      return false
     end
 
     if kind == K.FORCE then

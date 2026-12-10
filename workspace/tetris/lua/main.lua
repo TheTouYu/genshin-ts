@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.76'
+BUILD_TAG = 'v6.78'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -557,7 +557,10 @@ FN.LOBBY.SW = loadModule('core_seatwire')  -- 位布局/阶段机/版本栅栏�
 FN.LOBBY.SCR = loadModule('scr_lobby')     -- 客户端控制器（纯逻辑，无引擎）
 -- v1.1 联机对局（T14）：线协议 core_mp + 对局控制器 scr_mp + 准备闸视图 view_mpplay
 FN.MP = { M = loadModule('core_mp'), S = nil, V = loadModule('view_mpplay'),
-  gateR = nil, gateV = nil, tm = nil }
+  -- v2.1：回大厅双方确认面板（view_mpvote）；面板状态由服务端 seatHi.bit30 单一驱动。
+  VO = loadModule('view_mpvote'),
+  gateR = nil, gateV = nil, tm = nil,
+  voteR = nil, voteV = nil, voteMode = nil, voteHover = nil, votePress = nil, leaveSent = false }
 if not (PLATFORM_M and VIEW_LAYERS_M and RENDER_M and VIEW_BOARD_M) then
   print('v6 modules MISSING: platform/view_layers/render/view_board（棋盘会退回旧路径）')
 end
@@ -4604,7 +4607,11 @@ end
 FN.mpLeaveVote = function(via)
   keyConsumedFrame = frameSeq
   local ok = FN.lobbySendAction and FN.lobbySendAction(10, 0)
-  FN.mpPrompt(ok and '已请求回大厅 · 等待对方同意（按 V 也可同意）' or '回大厅请求发送失败', 5)
+  -- v2.1：记「我方是发起方」——面板状态由它 + 服务端 leavePending 位共同决定
+  -- （wait 面板：我发起等对方；ask 面板：对方发起我确认）。旧提示「按 V 也可同意」是误导：
+  -- 自己再按 V 会被服务端当成 first==who 的重复请求直接 ignored（f22 里 20+ 条 run-leave-ignored）。
+  FN.MP.leaveSent = ok == true
+  FN.mpPrompt(ok and '已请求回大厅 · 等待对方同意' or '回大厅请求发送失败', 5)
   print('mp leave vote via=' .. tostring(via) .. ' sent=' .. tostring(ok))
   return true
 end
@@ -6255,8 +6262,10 @@ function OnStart()
         read = function() return FN.lobbyReadVars() end,
         send = function(kind, arg) return FN.lobbySendAction(kind, arg) end,
         now = function() return LB.nowT end,
-        selfNo = function() return FN.lobbySelf() end,
+        selfNo = function() FN.lobbySelf() end,
         onExit = function() FN.lobbyExit() end,
+        -- v2.1：点击被拒时的可见反馈（真机「点了没反应」的直接修复：旧实现只写 log）
+        onHint = function(msg) FN.mpPrompt(msg, 2) end,
         -- T10c：三态音效放在接线层（view 只出描述、控制器只持状态）。
         -- 悬停音是**进**才响（on=false 是离开）；按下音只在按下那一刻（不是抬起）。
         -- 两条 print 是 L1 的锚：鼠标/手指事件真的打到了热区上没有，看日志比看画面快。
@@ -6316,7 +6325,9 @@ function OnStart()
     -- v1.3 大厅投票控制包（服务端中继，不进 core_mp 线协议）：kind 22 = 队友请求回大厅
     if pkt.kind == 22 then
       local me = (FN.lobbySelf and FN.lobbySelf()) or -1
-      if pkt.from ~= me then FN.mpPrompt('队友请求回大厅 · 按 V 同意', 10) end
+      -- v2.1：真正的交互是 view_mpvote 面板（由 leavePending 位驱动）；这里只留一条可读提示与日志锚。
+      -- 旧文案「按 V 同意」对触屏端是死路（没有 V 键），对方永远同意不了 —— 真机第四条反馈的根因之一。
+      if pkt.from ~= me then FN.mpPrompt('队友请求回大厅 · 请看确认面板', 5) end
       print('mp leave req from=' .. tostring(pkt.from))
       return
     end
@@ -6373,6 +6384,16 @@ function OnStart()
     pcall(FN.enterMode)
     guideStage = 1
     startIfWaiting()
+    -- v2.1（2026-12-10 真机「小草神的技能施放不了」）：准备闸 = 熟悉按键，技能必须能试放。
+    -- 充能型技能（纳西妲 40 点）在闸期从 0 起，玩家按 Z 只会拿到 why=energy 的拒绝（f23 实证
+    -- rec1302 skill fail why=energy n=24.00）——闸期把能量充满，正式开打由 mpResetBoards 清零重新攒。
+    if SK and SK.energy and SKILLS and SKILLS.NUM then
+      local role = (FN.skillRoleOf and FN.skillRoleOf(1)) or 'nahida'
+      local cap = tonumber(SKILLS.NUM.energyCapOf and SKILLS.NUM.energyCapOf(role)) or 40
+      SK.energy[role] = cap
+      print('mp prepare energy full role=' .. tostring(role) .. ' cap=' .. tostring(cap))
+      if FN.skillHud then pcall(FN.skillHud) end
+    end
     print('mp prepare boards mode=' .. tostring(MODE) .. ' solo=' .. tostring(soloPvp))
   end
   -- RUN：两盘重开（闸期的本地试控不带到对局里）
@@ -6394,6 +6415,11 @@ function OnStart()
     renderAll()
     renderPiece()
     renderHud()
+    -- v2.1：正式开打从 0 充能（闸期的满能量只用于试放，不带到对局里）
+    if SK and SK.energy then
+      for _, role in ipairs(SK.roles or {}) do SK.energy[role] = 0 end
+      if FN.skillHud then pcall(FN.skillHud) end
+    end
     print('mp reset boards')
   end
   FN.mpClearBoards = function()
@@ -6512,25 +6538,29 @@ function OnStart()
     renderNext()
   end
   -- 底栏键位提示（v1.2 起文案单一来源 = config.COPY.mp.hints；main 只做拼接）
+  -- v2.1（2026-12-10 真机「移动端的文案是错误的」）：按设备取 *Mobile 键 ——
+  -- 触屏端写 pad 按钮名（左/右·旋转·缓降·锁定·暂存·技能），PC 端才写键盘键名。
   FN.mpSetHints = function(kind, r)
     local CP = (CFG.COPY and CFG.COPY.mp and CFG.COPY.mp.hints) or {}
+    local MOB = IS_MOBILE and 'Mobile' or ''
     local text
     if kind == 'solo' then
       local me = (r and r.myNo) or (FN.lobbySelf and FN.lobbySelf()) or 0
       local opp = (r and r.oppNo) or 0
       local meTag = (tonumber(me) or 0) > 0 and ('P' .. tostring(me)) or '你'
       if (tonumber(opp) or 0) > 0 then
-        text = string.format(CP.solo or '你是 %s（1v1 对抗 · 全操作）　　对手 %s',
+        text = string.format(CP['solo' .. MOB] or CP.solo or '你是 %s（1v1 对抗 · 全操作）　　对手 %s',
           meTag, 'P' .. tostring(opp))
       else
-        text = string.format(CP.soloNoOpp or '你是 %s（1v1 对抗 · 全操作）· 等待对手接入', meTag)
+        text = string.format(CP['soloNoOpp' .. MOB] or CP.soloNoOpp
+          or '你是 %s（1v1 对抗 · 全操作）· 等待对手接入', meTag)
       end
     else
       local tag = (r and r.pairTag) or 'P??'
       if kind == 'host' then
-        text = string.format(CP.host or '你是 行动手 %s', tag)
+        text = string.format(CP['host' .. MOB] or CP.host or '你是 行动手 %s', tag)
       else
-        text = string.format(CP.mirror or '你是 旋转手 %s', tag)
+        text = string.format(CP['mirror' .. MOB] or CP.mirror or '你是 旋转手 %s', tag)
       end
     end
     setText(botBanner, text)
@@ -6585,6 +6615,110 @@ function OnStart()
   FN.mpCloseGate = function()
     if FN.MP and FN.MP.gateR then pcall(FN.MP.gateR.clear) end
   end
+
+  -- ===== v2.1 回大厅双方确认面板（view_mpvote）=====
+  -- 为什么放在 main 而不是 scr_mp：面板是**跨阶段浮层**（COUNT/PLAY/RUN/SETTLE 都可能出现），
+  -- 而 scr_mp 的 phase 只描述对局形态；面板还需要 LOBBY 的帧数据（leavePending）与 lobbySendAction。
+  -- 状态机：
+  --   leaveSent=true  + leavePending=1 → wait 面板（我发起，等对方）
+  --   leaveSent=false + leavePending=1 → ask 面板（对方发起，我确认/拒绝）
+  --   leavePending=0  + leaveSent=true → 请求落空（对方拒绝/取消）→ 提示并清状态
+  --   voteDone=true 用于「已点按钮、等下一拍变量落下」的本地抑制，防止面板闪回。
+  FN.mpVoteRender = function(mode)
+    local V, R = FN.MP and FN.MP.voteV, FN.MP and FN.MP.voteR
+    if not (V and R) then return end
+    local nodes = V.panel({ mode = mode }, {
+      canvas = { W = CANVAS_W or 1600, H = CANVAS_H or 900 },
+      device = IS_MOBILE and 'mobile' or 'pc',
+      hover = FN.MP.voteHover, press = FN.MP.votePress,
+      onHover = function(id, on)
+        FN.MP.voteHover = on and id or nil
+        if FN.MP.voteMode then FN.mpVoteRender(FN.MP.voteMode) end
+      end,
+      onPress = function(id, on)
+        FN.MP.votePress = on and id or nil
+        if FN.MP.voteMode then FN.mpVoteRender(FN.MP.voteMode) end
+      end,
+      onActivate = function(id)
+        if id == 'mpvote.yes' then
+          if FN.MP.voteMode == 'wait' then FN.mpVoteCancel() else FN.mpVoteAgree() end
+        elseif id == 'mpvote.no' then
+          FN.mpVoteReject()
+        end
+      end,
+    })
+    R.apply(nodes)
+  end
+  FN.mpVoteShow = function(mode)
+    if not (FN.MP and FN.MP.voteR and FN.MP.voteV) then
+      print('mp vote panel missing (view_mpvote/render)')
+      return
+    end
+    FN.MP.voteMode = mode
+    FN.MP.voteHover, FN.MP.votePress = nil, nil
+    FN.mpVoteRender(mode)
+    print('mp vote panel ' .. tostring(mode))
+  end
+  FN.mpVoteHide = function()
+    if not (FN.MP and FN.MP.voteR) then return end
+    if FN.MP.voteMode == nil then return end
+    FN.MP.voteMode, FN.MP.voteHover, FN.MP.votePress = nil, nil, nil
+    pcall(FN.MP.voteR.clear)
+    print('mp vote panel hide')
+  end
+  FN.mpVoteSend = function(kind, tag)
+    local ok = FN.lobbySendAction and FN.lobbySendAction(kind, 0)
+    print('mp vote send kind=' .. tostring(kind) .. ' via=' .. tostring(tag)
+      .. ' ok=' .. tostring(ok))
+    return ok == true
+  end
+  FN.mpVoteAgree = function()
+    FN.MP.leaveSent, FN.MP.voteDone = false, true
+    FN.mpVoteSend(10, 'agree')
+    FN.mpPrompt('已同意回大厅 · 等待房间返回大厅', 4)
+    FN.mpVoteHide()
+  end
+  FN.mpVoteReject = function()
+    FN.MP.leaveSent, FN.MP.voteDone = false, true
+    FN.mpVoteSend(11, 'reject')
+    FN.mpPrompt('已拒绝回大厅请求', 3)
+    FN.mpVoteHide()
+  end
+  FN.mpVoteCancel = function()
+    FN.MP.leaveSent, FN.MP.voteDone = false, true
+    FN.mpVoteSend(11, 'cancel')
+    FN.mpPrompt('已取消回大厅请求', 3)
+    FN.mpVoteHide()
+  end
+  -- 每帧：读服务端 leavePending（seatHi.bit30）→ 面板显示/收起（单一数据源，不做本地猜测）
+  FN.mpVoteTick = function()
+    local LB = FN.LOBBY
+    local S = LB and LB.S
+    if not S then return end
+    local st = (S.stage and S.stage()) or 0
+    if st < 5 then
+      -- 回到大厅/标题：面板与本地状态一律清（下一局重新开始）
+      if FN.MP.voteMode then FN.mpVoteHide() end
+      FN.MP.leaveSent, FN.MP.voteDone = false, false
+      return
+    end
+    if FN.MP.voteDone then
+      local f0 = S.frame and S.frame()
+      local p0 = f0 and (tonumber(f0.leavePending) or 0) == 1
+      if p0 then return end          -- 已点按钮，等下一拍变量落下（防面板闪回）
+      FN.MP.voteDone = false
+    end
+    local f = S.frame and S.frame()
+    local pending = f and (tonumber(f.leavePending) or 0) == 1 or false
+    local sent = FN.MP.leaveSent == true
+    local want = pending and (sent and 'wait' or 'ask') or nil
+    if want == FN.MP.voteMode then return end
+    if (not pending) and sent then
+      FN.MP.leaveSent = false
+      FN.mpPrompt('回大厅请求未通过（对方取消或拒绝）', 4)
+    end
+    if want then FN.mpVoteShow(want) else FN.mpVoteHide() end
+  end
   -- 控制器装配（视图/渲染/传输/状态回调全部注入；scr_mp 本身不 require 任何模块）
   if FN.MP and FN.MP.M and FN.MP.S == nil and RENDER_M and PT and CFG then
     FN.MP.S = FN.MP.M and nil
@@ -6626,6 +6760,14 @@ function OnStart()
     else
       print('v1.1 mp MISSING（scr_mp）')
     end
+  end
+  -- v2.1 回大厅确认面板实例（与 gateR 同一套 render 基建；面板节点全走 modal 层）
+  if FN.MP and FN.MP.VO and RENDER_M and PT and CFG and not FN.MP.voteR then
+    FN.MP.voteV = FN.MP.VO.new { config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT,
+      copy = CFG.COPY }
+    FN.MP.voteR = RENDER_M.new { platform = PT, layers = VIEW_LAYERS_M,
+      log = function(m) print(m) end }
+    print('v2.1 mp vote panel assembled (view_mpvote)')
   end
   -- ===== v6.68 多人大厅接线（T10）=====
   -- 读 3 个 int：与 tetris_seat 同一条已验证通道（PlayerSelf 作用域；v6.42 真机实证可读）。
@@ -7203,8 +7345,13 @@ function OnStart()
   --   ③ 平局/暂停等分支靠 guideStage 判断，与键路径的 (g.gameOver or MODE_OVER) 口径不同。
   -- 现在它就是 restartMatch 本身：一份实现，键/点/手柄三条入口共用，不会再漂。
   SETTLE_ACT.restart = function()
-    -- v1.1 联机：结算后再来一局 = 发大厅动作 kind=6（服务端回 VOTE，同一房间重开）
-    if FN.MP and FN.MP.S and FN.MP.S.active() then FN.MP.S.again() return end
+    -- v2.1（2026-12-10 用户「直接结算退出也要全体玩家同意」）：结算页「再来一局」不再 kind=6 直通，
+    -- 改走回大厅投票（kind=10）——对方同意后全房间回 VOTE，再在同一个大厅里重开/改模式。
+    if FN.MP and FN.MP.S and FN.MP.S.active() then
+      keyConsumedFrame = frameSeq
+      FN.mpLeaveVote('settle-again')
+      return
+    end
     startIfWaiting()
     if guideStage == 2 then guideStage = 1 setText(hint, '') end
     restartMatch()
@@ -7217,10 +7364,10 @@ function OnStart()
       FN.mpLeaveVote('V')
       return
     end
-    -- v1.1 联机：结算后回主页 = 回本局大厅投票屏（发 kind=7，服务端把 stage 推回 VOTE）
+    -- v2.1：结算后回主页同样走投票（旧实现 kind=7 直通，另一端被强制带走——用户否决）
     if FN.MP and FN.MP.S and FN.MP.S.active() and (g.gameOver or MODE_OVER) then
       keyConsumedFrame = frameSeq
-      FN.MP.S.back()
+      FN.mpLeaveVote('settle-back')
       return
     end
     if g.gameOver or MODE_OVER then
@@ -7473,6 +7620,8 @@ function OnStart()
       FN.LOBBY.S.onAction(action, keyName, phase)
       return true
     end
+    -- v2.1：回大厅确认面板是**模态**（开着时所有玩法键让位，防止误操作棋盘/技能）
+    if FN.MP and FN.MP.voteMode then return true end
     -- v1.1 联机对局：闸期/对局期由 scr_mp 决定哪些键归自己
     -- （主机只吃行动手动作；镜像把旋转手动作编成请求发给主机；两边都不本地模拟对方的部分）
     if FN.MP and FN.MP.S and FN.MP.S.active() then
@@ -7769,6 +7918,9 @@ function OnUpdate(dt)
   -- v6.68 多人大厅：读变量 → 版本栅栏 → 自动开屏 / PLAY 切屏 / 出描述。
   -- 放在时停判据之前：大厅不算一局，浮层（角色/说明）开着时也应该继续收到服务端帧。
   if FN.lobbyTick then pcall(FN.lobbyTick, d) end
+  -- v2.1 回大厅确认面板 tick（读 leavePending 位 → 显示/收起；必须在 lobbyTick 之后：
+  -- lobbyTick 在 stage>=5 会早退，面板 tick 不能跟着被跳过）
+  if FN.mpVoteTick then pcall(FN.mpVoteTick) end
   -- v1.1 联机对局 tick（准备闸重绘 / 主机差分发包 / 镜像重同步心跳）
   if FN.MP and FN.MP.S then pcall(FN.MP.S.tick, d) end
   local paused = helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn) or (CHGV and CHGV.open)
