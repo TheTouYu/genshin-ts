@@ -55,6 +55,9 @@
     // 任意一次 assets:signals register 覆写该文件就会让全量 npm run build 报 TS2339。
     // 根治=删除/重建该目录（见 fix(tetris): 报告），这里先保证干净检出与残留目录都能构建。
     "examples/tetris-production",
+    // 证据快照里的 .ts 会 import 快照当下的兄弟文件（如 ./signals.js），它们随会话冻结、
+    // 不是可编译源（正源在 examples/football/src-fb3/）。任何未跟踪的历史快照被 tsc 扫到都会挡红构建。
+    "examples/*/evidence/**/*.ts",
     "examples/*/dist",
     "examples/*/dist-*",
     "examples/*/.gsts"
