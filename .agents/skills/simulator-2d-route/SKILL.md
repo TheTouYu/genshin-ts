@@ -5,6 +5,8 @@ description: 千星模拟器「2D 界面 + Lua」生产线——把 UI 控件与
 
 # 模拟器 2D 生产线（simulator-2d-route）
 
+方块大战常规 Lua 部署入口为 `node qxqy/deploy-quick.mjs`，一分钟目标及实测见 [快速部署](../lua-2d-ui-game-build/references/25-fast-deploy.md)。
+
 ## 定位：它在我方生态里的位置
 
 我方千星生产能力有三条生产线，**先选线再动手**：

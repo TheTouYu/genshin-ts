@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveDeployPaths } from './deploy-paths.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
@@ -30,19 +31,18 @@ const PARAMS = ['from:int', 'seq:int', 'kind:int', 'a:int', 'b:int', 'c:int', 'd
 function gsts(argv, cwd = repoRoot) {
   const cli = join(repoRoot, 'dist', 'src', 'cli', 'gsts.js')
   if (!existsSync(cli)) throw new Error('缺少 dist CLI：先在仓库根 npm run build')
-  const r = spawnSync(process.execPath, [cli, ...argv], { cwd, encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [cli, ...argv], { cwd, encoding: 'utf8',
+    env: { ...process.env, GSTS_LOCALLOW_DIR: resolveDeployPaths().localLowRoot } })
   const out = ((r.stdout || '') + (r.stderr || '')).trim()
   if (r.status !== 0) throw new Error('gsts ' + argv[0] + ' 失败：\n' + out)
   return out
 }
 
-console.log('== 多人联机 v6.74 部署' + (CHECK ? '（CHECK 只读模式）' : '（--yes 执行）') + ' ==')
+console.log('== 多人完整部署' + (CHECK ? '（CHECK 只读模式）' : '（--yes 执行）') + ' ==')
 console.log('map=' + MAP_ID + ' uid=' + UID)
 console.log('\n[1/3] 检查信号 ' + SIGNAL)
 // 真实存档路径（Win11：%LOCALAPPDATA% 的兄弟目录 LocalLow）；CLI 的多账号解析需要 --gil 显式给路径
-const LOCAL_LOW = process.env.GSTS_LOCALLOW_DIR
-  || join(process.env.LOCALAPPDATA ? dirname(process.env.LOCALAPPDATA) : 'C:/Users/Administrator/AppData',
-    'LocalLow', 'miHoYo', '原神')
+const { gameRoot: LOCAL_LOW } = resolveDeployPaths()
 const GIL = join(LOCAL_LOW, 'BeyondLocal', UID, 'Beyond_Local_Save_Level', MAP_ID, MAP_ID + '.gil')
 if (!existsSync(GIL)) throw new Error('真实存档不存在：' + GIL)
 const inspect = gsts(['assets:signals', 'inspect', '--gil', GIL])
@@ -66,7 +66,7 @@ if (names.has(SIGNAL)) {
   }
 }
 
-console.log('\n[2/3] 编译 + 注入服务端图 _GSTS_lobby v1.1（880 节点 / 21 图变量）')
+console.log('\n[2/3] 编译 + 注入当前大厅/对局双图（以本次回读为准）')
 if (CHECK) {
   console.log('  计划：node dist/src/cli/gsts.js --config examples/tetris-lobby/gsts.config.ts')
   console.log('  计划：node examples/tetris-lobby/tools/verify-graph.mjs')
@@ -79,7 +79,7 @@ if (CHECK) {
   if (v.status !== 0) throw new Error('verify-graph 失败，停止部署')
 }
 
-console.log('\n[3/3] 部署客户端 v6.74（deploy.mjs --device 直写 .gil）')
+console.log('\n[3/3] 部署当前客户端（deploy.mjs --device）')
 if (CHECK) {
   console.log('  计划：node qxqy/deploy.mjs --device --map ' + MAP_ID + ' --uid ' + UID)
   console.log('\nCHECK 完成：未写入任何文件。确认后执行：node qxqy/deploy-mp-t14.mjs --yes')

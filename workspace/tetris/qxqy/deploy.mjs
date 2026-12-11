@@ -20,6 +20,8 @@ import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveDeployPaths } from './deploy-paths.mjs'
+import { parseScriptRegistry } from '../../../dist/src/cli/gil_scripts.js'
 import { buildStudio } from './build.mjs'
 import { buildTag, moduleFingerprint } from './buildtag.mjs'
 
@@ -36,8 +38,7 @@ const opt = (name, fallback) => {
 
 const mapId = opt('--map', '1073741834')
 const uid = opt('--uid', '110170759')
-const localLow = process.env.GSTS_LOCALLOW_DIR
-  || join(process.env.HOME, '.local/share/anime-game-launcher/prefix/drive_c/users/h/AppData/LocalLow/miHoYo/原神')
+const { gameRoot: localLow, localLowRoot } = resolveDeployPaths()
 const saveDir = join(localLow, 'BeyondLocal', uid, 'Beyond_Local_Save_Level', mapId)
 const gilPath = join(saveDir, `${mapId}.gil`)
 const exportDir = join(localLow, 'BeyondLocal', 'Beyond_Local_Export')
@@ -49,7 +50,7 @@ function calibrate() {
   const out = execFileSync(
     'npx',
     ['tsx', 'src/cli/gsts.ts', 'assets:ui', 'list', '--gil', gilPath, '--flat'],
-    { cwd: repoRoot, env: { ...process.env, GSTS_LOCALLOW_DIR: localLow }, encoding: 'utf8', maxBuffer: 32 << 20 },
+    { cwd: repoRoot, env: { ...process.env, GSTS_LOCALLOW_DIR: localLowRoot }, encoding: 'utf8', maxBuffer: 32 << 20 },
   )
   const grab = (name) => {
     const hits = [...out.matchAll(new RegExp(`\\[[^\\]]*\\] ${name} id=(\\d+)`, 'g'))].map((m) => m[1])
@@ -122,7 +123,7 @@ if (existsSync(exportDir)) {
   copyFileSync(join(root, 'device-package/tetris-整合包.gia'), target)
   deployed.push(`GIA → ${target}`)
 }
-if (existsSync(dirname(externalLua))) {
+if (!flag('--device') && existsSync(dirname(externalLua))) {
   writeFileSync(externalLua, injectedLua)
   deployed.push(`Lua → ${externalLua}`)
   // v4.0（2026-10-29）：**模块文件也要部署**。main 用 loadModule('config'|'widgets'|'audio'|'skills')
@@ -151,7 +152,7 @@ function runGsts(args) {
   const cli = join(repoRoot, 'dist/src/cli/gsts.js')
   return execFileSync(process.execPath, [cli, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, GSTS_LOCALLOW_DIR: localLow },
+    env: { ...process.env, GSTS_LOCALLOW_DIR: localLowRoot },
     maxBuffer: 64 * 1024 * 1024
   })
 }
@@ -170,11 +171,22 @@ function deviceDeploy() {
   const scriptGuid = inst?.mounts?.[0]?.scriptGuids?.[0]
   if (!scriptGuid) throw new Error('设备部署失败：默认布局的容器实例上没有挂脚本（先导入一次 GIA 或手动挂载）')
   const listRaw = runGsts(['assets:scripts', 'list', '--gil', gilPath])
+  const initialBytes = readFileSync(gilPath)
+  const entries = parseScriptRegistry(initialBytes.subarray(20, initialBytes.length - 4))
+  const expectedSources = new Map()
+  const sameSource = (entry, source) => {
+    const external = entry && join(saveDir, 'external_lua_file', entry.filePath)
+    return entry?.source === source && existsSync(external)
+      && readFileSync(external, 'utf8').replace(/^\uFEFF/, '') === source
+  }
   const scriptName = (listRaw.match(new RegExp(`guid=${scriptGuid} name=(\\S+)`)) || [])[1]
   if (!scriptName) throw new Error(`设备部署失败：登记表里找不到 guid=${scriptGuid}`)
   console.log(`设备部署：布局实例=${inst.name || '?'} node=${hostId} → 脚本 ${scriptName}(guid=${scriptGuid})`)
-  const upd = runGsts(['assets:scripts', 'update', '--gil', gilPath, '--name', scriptName,
-    '--source-file', tmp, '--map-id', MAP_ID, '--write'])
+  expectedSources.set(scriptName, injectedLua)
+  const upd = sameSource(entries.find((entry) => entry.name === scriptName), injectedLua)
+    ? 'unchanged active script'
+    : runGsts(['assets:scripts', 'update', '--gil', gilPath, '--name', scriptName,
+      '--source-file', tmp, '--map-id', MAP_ID, '--write'])
   for (const line of upd.split('\n')) if (/sourceBytes|temp-sync|backup=|writePerformed/.test(line)) console.log('  ' + line.trim())
 
   // ② 模块脚本（require 按路径读 external，但登记表里同步一份更稳）
@@ -195,7 +207,11 @@ function deviceDeploy() {
     const src = join(root, 'lua/tetris', file)
     if (!existsSync(src)) continue
     const injectedMod = join(root, 'device-package', `inject-${file}`)
-    writeFileSync(injectedMod, subst(readFileSync(src, 'utf8')))
+    const source = subst(readFileSync(src, 'utf8'))
+    writeFileSync(injectedMod, source)
+    const entry = entries.find((entry) => entry.name === name)
+    expectedSources.set(name, source)
+    if (sameSource(entry, source)) continue
     const registered = listRaw.includes(`name=${name} `)
     const base = ['--gil', gilPath, '--name', name, '--source-file', injectedMod, '--map-id', MAP_ID, '--write']
     if (registered) {
@@ -209,14 +225,22 @@ function deviceDeploy() {
   }
 
   // ③ 验收：挂载 + Save/Temp 同 sha
+  const finalBytes = readFileSync(gilPath)
+  const finalEntries = parseScriptRegistry(finalBytes.subarray(20, finalBytes.length - 4))
+  for (const [name, source] of expectedSources) {
+    const entry = finalEntries.find((entry) => entry.name === name)
+    if (!sameSource(entry, source)) throw new Error(`脚本回读不一致：${name}`)
+  }
+  console.log(`  源码回读：${expectedSources.size} 份一致`)
   const mounts = runGsts(['assets:scripts', 'mounts', '--gil', gilPath])
   const mountLines = mounts.split('\n').filter((l) => l.includes('host='))
   console.log(`  挂载：${mountLines.length} 处`)
   for (const line of mountLines) console.log('    ' + line.trim())
   // Temp 与 Save_Level 平级：<...>/BeyondLocal/<uid>/Temp/<id>.gil（不是 <saveDir>/Temp！）
   const tempPath = join(saveDir, '..', '..', 'Temp', `${MAP_ID}.gil`)
-  const sha = (f) => (existsSync(f) ? crypto.createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 16) : 'MISSING')
+  const sha = (f) => (existsSync(f) ? crypto.createHash('sha256').update(readFileSync(f)).digest('hex') : 'MISSING')
   const a = sha(gilPath), b = sha(tempPath)
+  if (a !== b || a === 'MISSING') throw new Error('Save/Temp SHA 不一致，停止交付')
   console.log(`  双址：Save_Level=${a} Temp=${b} ${a === b && a !== 'MISSING' ? 'OK（编辑器/游戏读的是同一份）' : '⚠ 不一致'}`)
   console.log('\n下一步：真机里直接切到这张图（' + MAP_ID + '）试玩；不用再开编辑器导入。')
   console.log('网页试玩注意：**正在运行的试玩不会热更 Lua** —— 存档更新只会刷新预览画面；'

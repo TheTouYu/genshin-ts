@@ -9,6 +9,8 @@ description: 从空工程做到「能玩、能结算、有数值、有反馈、�
 > **每条判据都有代价**：全部可在 `references/18-evidence.md` 找到出处（39 条用户原话 + 代价 + 根因）。没出处的规则不许进本技能。
 > **参考实现**（7000 行 / 48 用例 / 真机跑通）：`workspace/tetris`；工具：`workspace/tetris/qxqy/*.mjs`。
 
+常规 Lua 反馈部署与一分钟目标，先读 [25-fast-deploy.md](references/25-fast-deploy.md)，入口为 `node qxqy/deploy-quick.mjs`。
+
 ## 控件填充/遮罩（fill API）——水位/进度环/血条的唯一正解
 
 官方 `ClientUIControl` 自带 `fillType`（Horizontal / Vertical / Radial90 / Radial180 / Radial360）与 `fillAmount`(0..1)，
