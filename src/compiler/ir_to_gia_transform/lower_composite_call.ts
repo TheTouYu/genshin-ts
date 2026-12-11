@@ -123,6 +123,9 @@ function groupEdgesBySourceIndex(edges: readonly ImplEdge[]): Map<number, ImplEd
 
 function argVarBaseClass(argType: string): number {
   switch (argType) {
+    // Editor materialized struct definitions: Struct -> StructBase; StructList stays ArrayBase.
+    case 'struct': return VarBase_Class.StructBase
+    case 'struct_list': return VarBase_Class.ArrayBase
     case 'int': return VarBase_Class.IntBase
     case 'float': return VarBase_Class.FloatBase
     case 'bool': return VarBase_Class.EnumBase
@@ -144,6 +147,8 @@ function argVarBaseClass(argType: string): number {
 
 function argVarType(argType: string): number {
   switch (argType) {
+    case 'struct': return VarType.Struct
+    case 'struct_list': return VarType.StructList
     case 'bool': return VarType.Boolean
     case 'int': return VarType.Integer
     case 'float': return VarType.Float
@@ -208,19 +213,29 @@ function makeVarBaseValue(
 }
 
 /** Connection placeholder pin for a composite-call InParam. No ordinary concrete wrapping. */
+function isStructValueType(typeName: string): boolean {
+  return typeName === 'struct' || typeName === 'struct_list'
+}
+
 function buildCallConnPin(pinIndex: number, typeName: string): NodePin {
   const varType = argVarType(typeName)
   const varClass = argVarBaseClass(typeName)
   return {
     i1: { kind: NodePin_Index_Kind.InParam, index: pinIndex },
     i2: { kind: NodePin_Index_Kind.InParam, index: pinIndex },
-    value: makeVarBaseValue(varClass, varType, false) as any,
+    // Editor samples keep struct connection pins value-less (type 25/26 only).
+    value: isStructValueType(typeName) ? (null as any) : (makeVarBaseValue(varClass, varType, false) as any),
     type: varType
   } as NodePin
 }
 
 /** Literal pin for a composite-call InParam. No ordinary concrete wrapping. */
 function buildCallLiteralPin(pinIndex: number, argType: string, value: unknown): NodePin {
+  if (isStructValueType(argType)) {
+    throw new Error(
+      '[error] struct composite-call input "' + argType + '" cannot be a literal; wire it from a node'
+    )
+  }
   const varType = argVarType(argType)
   const varClass = argVarBaseClass(argType)
   const itemType = { classBase: 1, type_server: { type: varType, kind: 0 } }
@@ -466,11 +481,13 @@ export function buildCompositeCallPins(
     pins.push({
       i1: { kind: NodePin_Index_Kind.OutParam, index: outputIndex },
       i2: { kind: NodePin_Index_Kind.OutParam, index: outputIndex },
-      value: makeVarBaseValue(
-        argVarBaseClass(output.type as string),
-        argVarType(output.type as string),
-        false
-      ) as any,
+      value: isStructValueType(output.type as string)
+        ? (null as any)
+        : (makeVarBaseValue(
+            argVarBaseClass(output.type as string),
+            argVarType(output.type as string),
+            false
+          ) as any),
       type: argVarType(output.type as string)
     } as NodePin)
   }

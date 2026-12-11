@@ -50,6 +50,23 @@ export type NormalAchievement = {
   rarity?: AchievementRarity
 }
 
+/**
+ * 成就表的 JSON 视图：**不含原始图片字节**。
+ * 原始 `image` 是 Uint8Array，直接塞进 canonical JSON 会被当成 "0"/"1"... 对象展开
+ * （1834 的 70KB 极致成就图标 = 7 万个键），所以 CLI 输出必须走本函数。
+ */
+export type AchievementTableJson = {
+  extreme: { id: number; name: string; imageBytes?: number }
+  normal: NormalAchievement[]
+  flags: { f5?: number; f6?: number }
+}
+
+export function achievementTableJson(table: AchievementTable): AchievementTableJson {
+  const extreme: AchievementTableJson['extreme'] = { id: table.extreme.id, name: table.extreme.name }
+  if (table.extreme.imageBytes !== undefined) extreme.imageBytes = table.extreme.imageBytes
+  return { extreme, normal: table.normal, flags: table.flags }
+}
+
 export type AchievementTable = {
   extreme: {
     id: number
@@ -131,24 +148,30 @@ export function readAchievements(bytes: Uint8Array): AchievementTable {
   const normal: NormalAchievement[] = entries.map((entry) => {
     const fields = parse(entry)
     const rarityCode = varintOf(fields, 7) ?? 0
-    return {
+    // 可选字段不写 undefined 键：CLI 的 canonical JSON 输出遇到 undefined 会直接抛错
+    // （assets:achievements list --format json 曾经因此崩溃）。
+    const result: NormalAchievement = {
       id: varintOf(fields, 1) ?? 0,
       name: textOf(fields, 2),
-      desc: textOf(fields, 4) || undefined,
-      hidden: (varintOf(fields, 5) ?? 0) === 1 ? true : undefined,
       count: varintOf(fields, 6) ?? 10,
       rarity: RARITY_BY_CODE[rarityCode] ?? 'gold'
     }
+    const desc = textOf(fields, 4)
+    if (desc) result.desc = desc
+    if ((varintOf(fields, 5) ?? 0) === 1) result.hidden = true
+    return result
   })
-  return {
-    extreme: {
-      id: varintOf(groupFields, EXTREME_ID_FIELD) ?? 1,
-      name: textOf(groupFields, EXTREME_NAME_FIELD),
-      ...readExtremeImage(groupFields)
-    },
-    normal,
-    flags: { f5: varintOf(groupFields, 5), f6: varintOf(groupFields, 6) }
+  const extreme: AchievementTable['extreme'] = {
+    id: varintOf(groupFields, EXTREME_ID_FIELD) ?? 1,
+    name: textOf(groupFields, EXTREME_NAME_FIELD),
+    ...readExtremeImage(groupFields)
   }
+  const flags: AchievementTable['flags'] = {}
+  const f5 = varintOf(groupFields, 5)
+  const f6 = varintOf(groupFields, 6)
+  if (f5 !== undefined) flags.f5 = f5
+  if (f6 !== undefined) flags.f6 = f6
+  return { extreme, normal, flags }
 }
 
 /**
@@ -180,7 +203,9 @@ export function normalizeRarity(value: string | undefined): AchievementRarity {
   return hit
 }
 
-function encodeEntry(entry: NormalAchievement): Uint8Array {
+const ENTRY_KNOWN_FIELDS = new Set([1, 2, 4, 5, 6, 7])
+
+function encodeEntry(entry: NormalAchievement, extraFields: readonly WireField[] = []): Uint8Array {
   const fields: WireField[] = [varintField(1, entry.id), textField(2, entry.name)]
   if (entry.desc && entry.desc.length > 0) fields.push(textField(4, entry.desc))
   if (entry.hidden) fields.push(varintField(5, 1))
@@ -188,18 +213,66 @@ function encodeEntry(entry: NormalAchievement): Uint8Array {
   fields.push(varintField(6, count))
   const code = RARITY_CODE[entry.rarity ?? 'gold'] ?? 0
   if (code !== 0) fields.push(varintField(7, code))
+  // 条目里的未知字段（例如默认成就的 f3）原样跟在末尾：写回不静默丢编辑器私有位。
+  fields.push(...extraFields)
   return emitWireMessage(fields)
 }
+
+/** 把地图现值里「序号 → 未知字段」抽出来，供写回时按序号回填。 */
+function previousEntryExtras(groupFields: readonly WireField[] | undefined): Map<number, WireField[]> {
+  const extras = new Map<number, WireField[]>()
+  for (const entryBytes of messagesOf(groupFields, NORMAL_ENTRY_FIELD)) {
+    const fields = parse(entryBytes) ?? []
+    const id = varintOf(fields, 1)
+    if (id === undefined) continue
+    extras.set(
+      id,
+      fields.filter((field) => !ENTRY_KNOWN_FIELDS.has(field.number))
+    )
+  }
+  return extras
+}
+
+/** 序号上限：节点图里序号按 32 位有符号 int 传递，超过 int32 上限没有 wire 证据可支持。 */
+export const ACHIEVEMENT_ID_MAX = 2147483647
+
+/**
+ * 成就计数上限：与序号同口径（节点图计数走 32 位 int）。
+ * 不加这条会**静默写坏**：spec 里 count=1e20 能通过 Number.isInteger，
+ * encodeVarint 的 `value >>> 0` 会把它截断成 uint32 落盘（实测 1e20 → 1661992960）。
+ */
+export const ACHIEVEMENT_COUNT_MAX = 2147483647
 
 export function validateAchievementTable(table: AchievementTable): void {
   if (!table.extreme || !table.extreme.name?.trim()) {
     throw new Error('[error] extreme achievement name is required')
   }
-  if (table.extreme.id < 1) throw new Error('[error] extreme achievement id must be >= 1')
+  if (!Number.isSafeInteger(table.extreme.id) || table.extreme.id < 1) {
+    throw new Error('[error] extreme achievement id must be an integer >= 1')
+  }
+  if (table.extreme.id > ACHIEVEMENT_ID_MAX) {
+    throw new Error(
+      `[error] extreme achievement id must be <= ${ACHIEVEMENT_ID_MAX} (int32, got ${table.extreme.id})`
+    )
+  }
+  // 开关位是布尔语义（是否开启成就 / 允许房间内结算）；非 0/1 的值写进去只会变成编辑器看不懂的字节。
+  for (const [name, value] of [
+    ['f5', table.flags?.f5],
+    ['f6', table.flags?.f6]
+  ] as const) {
+    if (value !== undefined && value !== 0 && value !== 1) {
+      throw new Error(`[error] achievement flags.${name} must be 0 or 1 (got ${value})`)
+    }
+  }
   const ids = new Set<number>()
   for (const entry of table.normal) {
     if (!Number.isInteger(entry.id) || entry.id < 2) {
       throw new Error(`[error] normal achievement id must be an integer >= 2 (got ${entry.id})`)
+    }
+    if (!Number.isSafeInteger(entry.id) || entry.id > ACHIEVEMENT_ID_MAX) {
+      throw new Error(
+        `[error] normal achievement id must be <= ${ACHIEVEMENT_ID_MAX} (int32, got ${entry.id})`
+      )
     }
     if (entry.id === table.extreme.id) {
       throw new Error(`[error] achievement id ${entry.id} collides with the extreme achievement`)
@@ -208,8 +281,10 @@ export function validateAchievementTable(table: AchievementTable): void {
     ids.add(entry.id)
     if (!entry.name?.trim()) throw new Error(`[error] achievement ${entry.id} has empty name`)
     const count = entry.count ?? 10
-    if (!Number.isInteger(count) || count < 1) {
-      throw new Error(`[error] achievement ${entry.id} count must be a positive integer`)
+    if (!Number.isSafeInteger(count) || count < 1 || count > ACHIEVEMENT_COUNT_MAX) {
+      throw new Error(
+        `[error] achievement ${entry.id} count must be an integer in 1..${ACHIEVEMENT_COUNT_MAX} (int32, got ${count})`
+      )
     }
   }
 }
@@ -217,6 +292,13 @@ export function validateAchievementTable(table: AchievementTable): void {
 /**
  * 写成就表：**只重建 `root25.f3` 成就组**，计分组（f2）、排行榜（f4）与组内未知字段原样保留。
  */
+function groupFieldBytes(rootFields: readonly WireField[] | undefined): WireField[] | undefined {
+  const hit = (rootFields ?? []).find(
+    (field) => field.number === ACHIEVEMENT_GROUP_FIELD && field.wire === 2
+  )
+  return hit ? parse(hit.value as Uint8Array) : undefined
+}
+
 export function writeAchievements(bytes: Uint8Array, input: AchievementTable): AchievementWriteResult {
   validateAchievementTable(input)
   const previous = readAchievements(bytes)
@@ -242,12 +324,18 @@ export function writeAchievements(bytes: Uint8Array, input: AchievementTable): A
   const rootFields = parse(section.value as Uint8Array)
   if (!rootFields) throw new Error('[error] malformed root25 container')
 
+  const previousGroupFields = groupFieldBytes(rootFields)
+  const entryExtras = previousEntryExtras(previousGroupFields)
   const group: WireField[] = [
     varintField(EXTREME_ID_FIELD, table.extreme.id),
     textField(EXTREME_NAME_FIELD, table.extreme.name)
   ]
   for (const entry of table.normal) {
-    group.push({ number: NORMAL_ENTRY_FIELD, wire: 2, value: encodeEntry(entry) })
+    group.push({
+      number: NORMAL_ENTRY_FIELD,
+      wire: 2,
+      value: encodeEntry(entry, entryExtras.get(entry.id))
+    })
   }
   group.push(...extraFlags)
   // 极致成就图标：spec 没给就沿用地图现值（不能因为「没提到」就把玩家配好的图片清掉）。
@@ -255,9 +343,10 @@ export function writeAchievements(bytes: Uint8Array, input: AchievementTable): A
   if (image && image.length > 0) {
     group.push({ number: 501, wire: 2, value: encodeExtremeImage(image) })
   }
-  // 组内其余字段（未来编辑器新增）原样追加，避免写回时静默丢失。
+  // 组内其余字段（编辑器私有位 / 未来新增）原样追加，避免写回时静默丢失。
+  // 注意取的是**成就组自己的字段**：root25 层的未知字段留在 root25 层，混进组里会变成重复写。
   const known = new Set([EXTREME_ID_FIELD, EXTREME_NAME_FIELD, NORMAL_ENTRY_FIELD, 5, 6, 501])
-  group.push(...(rootFields ?? []).filter((f) => !known.has(f.number)))
+  group.push(...(previousGroupFields ?? []).filter((f) => !known.has(f.number)))
 
   const nextRootFields: WireField[] = []
   const groupBytes = emitWireMessage(group)
@@ -269,6 +358,23 @@ export function writeAchievements(bytes: Uint8Array, input: AchievementTable): A
     } else nextRootFields.push(field)
   }
   if (!replaced) throw new Error('[error] achievement group (root25.f3) not found')
+
+  // 未知字段保留断言：除成就组 f3 之外，root25 的每个字段（计分组 f2 / 排行榜 f4 / 未来字段）
+  // 必须逐字节不变。写入路径只允许替换 f3，静默丢字段要当场炸掉。
+  const encodeHex = (fields: readonly WireField[]): string[] =>
+    fields
+      .filter((f) => f.number !== ACHIEVEMENT_GROUP_FIELD)
+      .map((f) => Buffer.from(emitWireMessage([f])).toString('hex'))
+  const beforeOther = encodeHex(rootFields ?? [])
+  const afterOther = encodeHex(nextRootFields)
+  if (beforeOther.length !== afterOther.length) {
+    throw new Error('[error] root25 field count changed while replacing the achievement group')
+  }
+  for (let i = 0; i < beforeOther.length; i++) {
+    if (beforeOther[i] !== afterOther[i]) {
+      throw new Error('[error] root25 non-achievement field changed while replacing the achievement group')
+    }
+  }
 
   const nextTop = top.map((field, index) =>
     index === sectionIndex

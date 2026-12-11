@@ -43,6 +43,13 @@ import {
   validateCompositeCallOutflowConnections
 } from './lower_composite_call.js'
 import { buildConnTypeIndex, resolveGiaNodeId, type ConnTypeInfo } from './node_id.js'
+import {
+  buildStructConcreteValue,
+  buildStructUsingEntry,
+  structNodeType,
+  structProfileOf,
+  structVarType
+} from './struct_pin_specialization.js'
 import { optimizeTimerDispatchAggregate } from './optimize_timer_dispatch.js'
 import {
   applyEditorConnectionWireRules,
@@ -486,6 +493,159 @@ function extractCompositeIdFromArgs(args: Argument[] | undefined): number | unde
   return Number(arg.value)
 }
 
+function readStructConn(arg: Argument | null | undefined): { structId: number; kind: 'struct' | 'struct_list' } | null {
+  if (!arg || arg.type !== 'conn') return null
+  const value = (arg as ConnectionArgument).value as { type?: string; structId?: number } | undefined
+  if (!value || (value.type !== 'struct' && value.type !== 'struct_list')) return null
+  if (typeof value.structId !== 'number') {
+    throw new Error('[error] struct connection missing structId（IR conn.value.structId 必填）')
+  }
+  return { structId: value.structId, kind: value.type as 'struct' | 'struct_list' }
+}
+
+function findOrCreateParamPin(giaNode: any, kind: number, index: number) {
+  const pins = (giaNode.pins = giaNode.pins || [])
+  let pin = pins.find((p: any) => {
+    const pk = p.i1 ? Number(p.i1.kind) : Number(p.kind)
+    const pi = p.i1 ? Number(p.i1.index ?? 0) : Number(p.index ?? 0)
+    return pk === kind && pi === index
+  })
+  if (!pin) {
+    pin = new Pin(giaNode.ConcreteId ?? giaNode.GenericId, kind, index)
+    pins.push(pin)
+  }
+  return pin
+}
+
+/** 给 Pin 写结构体具体化：type=Struct/StructList + indexOfConcrete(ioc) + ConcreteBase value。 */
+function setStructPin(pin: any, nodeId: number, kind: 'struct' | 'struct_list', structId: number) {
+  const profile = structProfileOf(nodeId, kind)
+  if (!profile) {
+    throw new Error('[error] struct concrete profile missing for nodeId=' + nodeId + ' kind=' + kind)
+  }
+  const concrete = buildStructConcreteValue(kind, structId, profile.ioc)
+  if (typeof pin.setType === 'function') {
+    pin.setType(structNodeType(kind))
+    pin.indexOfConcrete = profile.ioc
+    pin.value = concrete
+  } else {
+    pin.type = structVarType(kind)
+    pin.value = concrete
+  }
+}
+
+/**
+ * 原生泛型节点的结构体具体化（usingStruct + ConcreteBase）。
+ * 输入侧类型来自 args 里 conn 的 {type:'struct'|'struct_list', structId}；
+ * 输出侧来自 irNode.structOutput（get 类节点）或从输入推导（list item）。
+ */
+const STRUCT_NODE_ID_BY_IR_TYPE: Record<string, number> = {
+  set_custom_variable: 22,
+  set_node_graph_variable: 323,
+  get_node_graph_variable: 337,
+  get_custom_variable: 50,
+  assembly_list: 169,
+  get_corresponding_value_from_list: 128
+}
+
+type StructPinSpec = { irNodeId: number; nodeId: number; pinKind: number; pinIndex: number; kind: 'struct' | 'struct_list'; structId: number }
+const STRUCT_PIN_SPECS: StructPinSpec[] = []
+const STRUCT_USING_ENTRIES = new Map<number, any[]>()
+
+function recordStructPin(giaNode: any, irNodeId: number, pinKind: number, pinIndex: number, kind: 'struct' | 'struct_list', structId: number, nodeId: number) {
+  if (!structProfileOf(nodeId, kind)) {
+    throw new Error('[error] struct concrete profile missing for nodeId=' + nodeId + ' kind=' + kind)
+  }
+  // 给 Pin 一个可比较的占位类型（数字 VarType）：materializeOrdinaryGraphEdges 的 assertDataPins
+  // 会比对边两端 type；struct pin 编码在 encode 后单独补（vendor Pin.encode 不认 struct）。
+  const pins = (giaNode.pins = giaNode.pins || [])
+  let pin = pins.find((p: any) => (p.i1 ? Number(p.i1.kind) : Number(p.kind)) === pinKind && (p.i1 ? Number(p.i1.index ?? 0) : Number(p.index ?? 0)) === pinIndex)
+  if (!pin) {
+    pin = new Pin(giaNode.ConcreteId ?? giaNode.GenericId, pinKind, pinIndex)
+    pins.push(pin)
+  }
+  pin.type = structNodeType(kind)
+  pin.value = null
+  STRUCT_PIN_SPECS.push({ irNodeId, nodeId, pinKind, pinIndex, kind, structId })
+  const list = STRUCT_USING_ENTRIES.get(irNodeId) ?? []
+  list.push(buildStructUsingEntry(nodeId, kind, structId))
+  STRUCT_USING_ENTRIES.set(irNodeId, list)
+}
+
+/**
+ * 记录原生泛型节点的结构体具体化需求。真正的 pin 写入在 graph.encode() 之后做：
+ * vendor Pin.encode 不支持 struct/struct_list（all_value_var/list_pin_body 均不认），
+ * 所以这里不动 pin，只在 encode 后按编辑器样本形态补 NodePin + usingStruct。
+ */
+function applyStructNodeSpecialization(giaNode: any, irNode: any, _resolvedNodeId: number) {
+  const kindNodeId = STRUCT_NODE_ID_BY_IR_TYPE[String(irNode.type ?? '')]
+  if (!kindNodeId) return
+  const nodeId = kindNodeId
+  const args = (irNode.args ?? []) as Array<Argument | null>
+  const recordInput = (pinIndex: number, kind: 'struct' | 'struct_list', structId: number) =>
+    recordStructPin(giaNode, irNode.id, 3, pinIndex, kind, structId, nodeId)
+  const recordOutput = (pinIndex: number, kind: 'struct' | 'struct_list', structId: number) =>
+    recordStructPin(giaNode, irNode.id, 4, pinIndex, kind, structId, nodeId)
+
+  if (nodeId === 50 || nodeId === 337) {
+    if (irNode.structOutput && typeof irNode.structOutput.structId === 'number') {
+      recordOutput(0, irNode.structOutput.kind, irNode.structOutput.structId)
+    }
+  }
+  if (nodeId === 22 || nodeId === 323) {
+    for (let i = 0; i < args.length; i += 1) {
+      const conn = readStructConn(args[i])
+      if (conn) recordInput(i, conn.kind, conn.structId)
+    }
+  }
+  // assembly_list 只在存在 struct 元素时才做结构体具体化；普通 int_list 等字面量列表走 vendor 原编码
+  // （2026-12-10 回归修复：expandListLiterals 把 int_list 字面量展开成 assembly_list，不能强制要求 struct conn）。
+  if (nodeId === 169) {
+    const structConns: Array<{ argIndex: number; structId: number }> = []
+    for (let i = 0; i < args.length; i += 1) {
+      const conn = readStructConn(args[i])
+      if (!conn) continue
+      if (conn.kind !== 'struct') {
+        throw new Error('[error] assembly_list struct 元素必须是 struct（收到 ' + conn.kind + '）')
+      }
+      structConns.push({ argIndex: i, structId: conn.structId })
+    }
+    if (structConns.length === 0) return
+    for (const item of structConns) recordInput(item.argIndex + 1, 'struct', item.structId)
+    recordOutput(0, 'struct_list', structConns[0].structId)
+  }
+  if (nodeId === 128) {
+    const listConn = readStructConn(args[0])
+    if (listConn && listConn.kind === 'struct_list') {
+      recordInput(0, 'struct_list', listConn.structId)
+      recordOutput(0, 'struct', listConn.structId)
+    }
+  }
+}
+
+function applyCompositeCallPinType(
+  pin: Pin,
+  typeName: string | null | undefined
+): boolean {
+  const type = String(typeName ?? '')
+  // 2026-12-09 编辑器物化结构体差分：struct -> {t:'s'}；struct_list -> L<Struct>。
+  // 结构体 id 不在 pin 上（由被调 CompositeDef 的 valueId/usingStruct 携带），pin 类型即可。
+  if (type === 'struct') {
+    pin.setType({ t: 's', f: [] } as any)
+    return true
+  }
+  if (type === 'struct_list') {
+    pin.setType({ t: 'l', i: { t: 's', f: [] } } as any)
+    return true
+  }
+  const bt = compositeTypeToBaseTag(type)
+  if (!bt) return false
+  pin.setType(
+    type.endsWith('_list') ? ({ t: 'l', i: { t: 'b', b: bt } } as any) : ({ t: 'b', b: bt } as any)
+  )
+  return true
+}
+
 function compositeTypeToBaseTag(
   type: string
 ): 'Str' | 'Bol' | 'Int' | 'Flt' | 'Vec' | 'Ety' | 'Gid' | 'Cfg' | 'Fct' | 'Pfb' | null {
@@ -850,11 +1010,7 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
           const arg: Argument | null = ai < callArgs.length ? (callArgs[ai] ?? null) : null
           const p = new Pin(giaNode.ConcreteId!, 3, input.index) // InParam
           ;(p as any).compositePinIndex = input.pinIndex
-          const type = input.type as string
-          const bt = compositeTypeToBaseTag(type)
-          if (bt) {
-            p.setType(type.endsWith('_list') ? { t: 'l', i: { t: 'b', b: bt } } : { t: 'b', b: bt })
-          }
+          applyCompositeCallPinType(p, input.type as string)
           giaNode.pins.push(p)
         }
         // 从 IR args[1..] 填充 InParam 字面量值（args[0] 是 compositeId）。
@@ -871,10 +1027,16 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
         if (cdef.inflows.length > 0) {
           for (const output of cdef.outputs) {
             const p = new Pin(giaNode.ConcreteId!, 4, output.index) // OutParam
-            const bt = compositeTypeToBaseTag(output.type as string)
-            if (bt) p.setType({ t: 'b', b: bt })
+            applyCompositeCallPinType(p, output.type as string)
             giaNode.pins.push(p)
           }
+        }
+        // 复合调用带执行流（如 修改结构体）：InFlow pin 必须显式物化，否则上游 flow 边指向不存在的 pin。
+        for (const inflow of cdef.inflows) {
+          const p = new Pin(giaNode.ConcreteId!, 1, inflow.index) // InFlow
+          ;(p as any).compositePinIndex = inflow.pinIndex
+          ;(p as any).type = 0
+          giaNode.pins.push(p)
         }
         // 不在此处添加 OutFlow pin。graph.flow() 在循环中为有下游连接的 outflow 创建 pin，
         // 无下游连接的 outflow 在终端节点生成阶段通过连接 Print_String 节点创建 pin。
@@ -917,6 +1079,7 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
       applyGenericArgs(nodeType, giaNode, irNode)
     }
     ensureIRConnectionPins(giaNode, irNode)
+    applyStructNodeSpecialization(giaNode, irNode, nodeId)
 
     filterUnkPins(giaNode)
 
@@ -1055,6 +1218,19 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
     }
   }
 
+  // struct 具化 pin 在 vendor Pin.encode 不可编码（all_value_var/list_pin_body 不认 struct）：
+  // 先从 Pin 列表摘掉，encode 后按编辑器样本补等价 NodePin（type 25/26 + ConcreteBase + usingStruct）。
+  const structRemovedPins: Array<{ spec: StructPinSpec; pin: any }> = []
+  for (const spec of STRUCT_PIN_SPECS) {
+    const node = nodesById.get(spec.irNodeId)
+    if (!node) continue
+    const idx = (node.pins || []).findIndex((p: any) => p.kind === spec.pinKind && p.index === spec.pinIndex)
+    if (idx >= 0) {
+      structRemovedPins.push({ spec, pin: node.pins[idx] })
+      node.pins.splice(idx, 1)
+    }
+  }
+
   let root: GiaRoot
   try {
     root = graph.encode()
@@ -1072,6 +1248,50 @@ export function irToGia(ir: IRDocument, opts: IrToGiaOptions): Uint8Array {
     }
     const mainNodes = (root.graph as any)?.graph?.inner?.graph?.nodes as any[] | undefined
     normalizeNodePinValuesEditorWire(mainNodes)
+    // 结构体具化 pin 回填（在 encode 之后，按编辑器样本：type 25/26 + ConcreteBase{ioc,StructBase/ArrayBase} + usingStruct）
+    if (mainNodes && STRUCT_PIN_SPECS.length > 0) {
+      const encodedByIndex = new Map<number, any>(mainNodes.map((n: any) => [Number(n.nodeIndex), n]))
+      const encodedConnectsFor = (targetNode: any, pinIndex: number) => {
+        const connects: any[] = []
+        for (const c of graph.get_connects() as any[]) {
+          if (c.to !== targetNode || c.to_index !== pinIndex) continue
+          connects.push({ id: c.from.NodeIndex, connect: { kind: 4, index: c.from_index }, connect2: { kind: 4, index: c.from_index } })
+        }
+        return connects
+      }
+      for (const spec of STRUCT_PIN_SPECS) {
+        const node = encodedByIndex.get(spec.irNodeId)
+        if (!node) throw new Error('[error] encoded struct node missing: ' + spec.irNodeId)
+        const rawUsing = STRUCT_USING_ENTRIES.get(spec.irNodeId) ?? []
+        const dedup = new Map<string, any>()
+        for (const entry of rawUsing) dedup.set(String(entry.typeXxx) + ':' + Number(entry.structId?.structId), entry)
+        node.usingStruct = [...dedup.values()]
+        const profile = structProfileOf(spec.nodeId, spec.kind)
+        if (!profile) throw new Error('[error] struct profile missing at encode for node ' + spec.nodeId)
+        node.pins = node.pins ?? []
+        const concrete = buildStructConcreteValue(spec.kind, spec.structId, profile.ioc)
+        const connects = spec.pinKind === 3 ? encodedConnectsFor(nodesById.get(spec.irNodeId), spec.pinIndex) : []
+        const encodedPin: any = {
+          i1: { kind: spec.pinKind, index: spec.pinIndex },
+          i2: { kind: spec.pinKind, index: spec.pinIndex },
+          type: spec.kind === 'struct' ? 25 : 26,
+          value: concrete
+        }
+        if (connects.length) encodedPin.connects = connects
+        // 先移除同类同序号的旧 pin（vendor schema 可能已物化 int/dict 占位），再放编辑器形态 pin
+        node.pins = node.pins.filter((p: any) => !(Number(p.i1?.kind) === spec.pinKind && Number(p.i1?.index ?? 0) === spec.pinIndex))
+        node.pins.push(encodedPin)
+        // 拼装列表：编辑器把 1..100 号元素 pin 全部物化成同一 struct 具体化（样本如此）
+        if (spec.nodeId === 169 && spec.pinKind === 3) {
+          for (const p of node.pins) {
+            if (Number(p.i1?.kind) === 3 && Number(p.i1?.index ?? 0) >= 1) {
+              p.type = 25
+              p.value = concrete
+            }
+          }
+        }
+      }
+    }
     if (signalSource) {
       const parts = root.filePath.split('-')
       if (parts.length >= 4) {
