@@ -36,8 +36,10 @@ const config: GstsConfig = {
   outDir: './dist',
   inject: {
     gameRegion: 'China',
-    playerId: 110170759,
-    mapId: 1073741848
+    playerId: Number(process.env.GSTS_TEST_PLAYER_ID ?? 110170759),
+    // 修复：原来写死 1073741848，本机存档里没有这张图会让整条 npm test 在编译步 exit 1、0 条断言执行。
+    // 现在可用 GSTS_TEST_MAP_ID 覆盖（CI 必须显式设置，保证不同图的信号注册表不影响结果）。
+    mapId: Number(process.env.GSTS_TEST_MAP_ID ?? 1073741848)
   },
   options: {
     optimize: {
