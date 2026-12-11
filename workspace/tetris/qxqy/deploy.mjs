@@ -182,12 +182,19 @@ function deviceDeploy() {
   const scriptName = (listRaw.match(new RegExp(`guid=${scriptGuid} name=(\\S+)`)) || [])[1]
   if (!scriptName) throw new Error(`设备部署失败：登记表里找不到 guid=${scriptGuid}`)
   console.log(`设备部署：布局实例=${inst.name || '?'} node=${hostId} → 脚本 ${scriptName}(guid=${scriptGuid})`)
-  expectedSources.set(scriptName, injectedLua)
-  const upd = sameSource(entries.find((entry) => entry.name === scriptName), injectedLua)
-    ? 'unchanged active script'
-    : runGsts(['assets:scripts', 'update', '--gil', gilPath, '--name', scriptName,
-      '--source-file', tmp, '--map-id', MAP_ID, '--write'])
-  for (const line of upd.split('\n')) if (/sourceBytes|temp-sync|backup=|writePerformed/.test(line)) console.log('  ' + line.trim())
+  // 地图可能保留多个 main_N 登记，切换布局实例后任何一条旧源码都可能重新成为入口。
+  // 所有 main_N 都同步到同一份注入源码，避免只更新当前 discover 选中的挂载而留下漂移。
+  const mainEntries = entries.filter((entry) => /^main_\d+$/.test(entry.name))
+  if (!mainEntries.length) throw new Error('设备部署失败：登记表里没有 main_N 脚本')
+  for (const entry of mainEntries) {
+    expectedSources.set(entry.name, injectedLua)
+    const upd = sameSource(entry, injectedLua)
+      ? 'unchanged main script'
+      : runGsts(['assets:scripts', 'update', '--gil', gilPath, '--name', entry.name,
+        '--source-file', tmp, '--map-id', MAP_ID, '--write'])
+    console.log(`  主脚本 ${entry.name}${upd === 'unchanged main script' ? ' 已一致' : ' 已更新'}`)
+    for (const line of upd.split('\n')) if (/sourceBytes|temp-sync|backup=|writePerformed/.test(line)) console.log('    ' + line.trim())
+  }
 
   // ② 模块脚本（require 按路径读 external，但登记表里同步一份更稳）
   // v5.0：模块清单必须与 main.lua 的 loadModule 列表逐一对齐，否则新模块只在仓库里、

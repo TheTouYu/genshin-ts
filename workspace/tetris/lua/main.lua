@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.85'
+BUILD_TAG = 'v6.86'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -3081,7 +3081,7 @@ FN.layoutDual = function()
     tryCall(HUD_INST.keyA, 'SetAnchoredPosition', 600, -40) tryCall(HUD_INST.keyA, 'SetVisible', true)
   end
   if HUD_INST.keyB then
-    tryCall(HUD_INST.keyB, 'SetSizeDelta', 360, 40) trySet(HUD_INST.keyB, 'fontSize', seatFs)
+    tryCall(HUD_INST.keyB, 'SetSizeDelta', 360, 40) trySet(HUD_INST.keyB, 'fontSize', 16)
     tryCall(HUD_INST.keyB, 'SetAnchoredPosition', 600, -90) tryCall(HUD_INST.keyB, 'SetVisible', true)
   end
   if HUD_INST.keyC then
@@ -6152,14 +6152,6 @@ function OnStart()
     print('seat handler=' .. (okReg and 'ok' or ('fail ' .. tostring(errReg))))
   end
 
-  -- v1.1：订阅联机中继（服务端把 tetris_mp_msg 原样转发给房里其他玩家；本机解析 10 个 int）
-  do
-    local okMp, errMp = pcall(function()
-      script:RegisterServerSignalHandler('tetris_mp_msg', FN.onMpRelay)
-    end)
-    print('mp handler=' .. (okMp and 'ok' or ('fail ' .. tostring(errMp))))
-  end
-
   -- v6.49：订阅「成就通知」（服务器用「发送客户端脚本信号」定向推 tetris_ach_toast(id)）
   do
     local okReg, errReg = pcall(function()
@@ -6987,6 +6979,13 @@ function OnStart()
       print('v1.1 mp MISSING（scr_mp）')
     end
   end
+  -- v1.1：订阅联机中继。放在 FN.onMpRelay 和控制器装配之后，注册时必须传入函数。
+  do
+    local okMp, errMp = pcall(function()
+      script:RegisterServerSignalHandler('tetris_mp_msg', FN.onMpRelay)
+    end)
+    print('mp handler=' .. (okMp and 'ok' or ('fail ' .. tostring(errMp))))
+  end
   -- v2.1 回大厅确认面板实例（与 gateR 同一套 render 基建；面板节点全走 modal 层）
   if FN.MP and FN.MP.VO and RENDER_M and PT and CFG and not FN.MP.voteR then
     FN.MP.voteV = FN.MP.VO.new { config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT,
@@ -7236,7 +7235,8 @@ function OnStart()
         SH.bootDone = true
         if SH.pendingMenu then
           SH.pendingMenu = false
-          pcall(FN.exitToMenu)      -- 落到真正的标题页（菜单卡/横幅/AI 自演一起就位）
+          -- 服务端 PLAY 可能早于 boot 完成，已接管的联机局继续留在棋盘。
+          if not (FN.MP and FN.MP.S and FN.MP.S.active()) then pcall(FN.exitToMenu) end
         end
         print('shell boot done t=' .. string.format('%.2f', SH.t))
       end
@@ -7440,8 +7440,8 @@ function OnStart()
   local function isP2(keyName) return INPUT_M.playerOf(keyName) == 'p2' end
   local function routePlayer(keyName)
     -- v1.2 联机 1v1：一台客户端只有一名玩家，全操作自己的盘 ⇒ 不按 P1/P2 分盘
-    local mpSolo = FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() == true
-    if MODE == 'pvp' and not mpSolo and isP2(keyName) and G[2] then return G[2] end
+    local multiplayer = FN.MP and FN.MP.S and FN.MP.S.active()
+    if MODE == 'pvp' and not multiplayer and isP2(keyName) and G[2] then return G[2] end
     return G[1]
   end
   -- coop 分工过滤（裁决① 用户方案）：P1=旋转手（只 rot/hold），P2=行动手（只 left/right/soft/hard）
@@ -7724,11 +7724,6 @@ function OnStart()
   -- ===== v4.0 设备适配接线（移动端按钮 / 手柄 / 焦点导航）=====
   -- 动作派发一律走键盘同一条链（act(key, fn) + doPlay）：于是"帮助页开着先关页""入场态按键
   -- 既开局也执行动作""MODE_OVER 冻结输入""接管中按键交还"这些语义自动一致，不用重写第二套。
-  UI4.runAct = function(action)                 -- 手机按钮冒充的键名：真源在 input_map.M.PHONE
-    local key = INPUT_M.PHONE[action]
-    if not key then return end
-    act(key, function() doPlay(action, key) end)()
-  end
   UI4.helpToggle = function()
     if helpOpen then closeHelp() else toggleHelp() end
   end
@@ -7892,6 +7887,13 @@ function OnStart()
   -- 返回值 true = 已消费（栈式分发约定）；INPUT:dispatch 还会先问栈顶（说明页/结算等场景可压栈）。
   local INPUT
   local function dispatch(action, keyName, phase)
+    -- 松开先清本地输入，避免联机控制器和模态层消费 Up 后遗留 DAS。
+    if phase == 'up' and (action == 'left' or action == 'right') then
+      g = routePlayer(keyName:gsub('Up$', 'Down'))
+      local direction = action == 'left' and -1 or 1
+      if g.das.dir == direction then g.das.dir = 0 end
+      return true
+    end
     if UI4.noteOn then
       if phase ~= 'up' then
         keyConsumedFrame = frameSeq
@@ -7940,10 +7942,6 @@ function OnStart()
     if action == 'left' or action == 'right' or action == 'rot'
       or action == 'soft' or action == 'hard' or action == 'hold' then
       if phase == 'up' then
-        local dk = keyName:gsub('Up$', 'Down')
-        g = routePlayer(dk)   -- 事件回调必须先路由（ai-battle 下 g 会被 OnUpdate 留成 G[2]）
-        if action == 'left' and g.das.dir == -1 then g.das.dir = 0 end
-        if action == 'right' and g.das.dir == 1 then g.das.dir = 0 end
         return true
       end
       act(keyName, function() doPlay(action, keyName) end)()
@@ -8016,6 +8014,13 @@ function OnStart()
       return true
     end
     return false
+  end
+
+  -- 触屏玩法键复用键盘派发，联机权限、准备期操作和模态消费在同一入口处理。
+  UI4.runAct = function(action)
+    local key = INPUT_M.PHONE[action]
+    if not key then return end
+    return dispatch(action, key, 'down')
   end
 
   -- 触屏键「抬起」入口（v6.12）：手机胶囊的 Up/CursorExit 走这里补派发一次 phase='up'，

@@ -252,4 +252,79 @@ run(fragment('  FN.mpResetBoards = function()', '    local save = g') .. ' end',
 resetEnv.FN.mpResetBoards()
 check(resetCount == 1 and next(skillState.cd) == nil and next(skillState.tal) == nil
   and skillState.freezeT == 0, 'formal run clears practice takeover cooldown and delayed effects')
+-- Startup must register a callable relay handler after defining the receiver.
+local receiverCalled, registeredHandler = false, nil
+local registerBlock = fragment('  -- v1.1：订阅联机中继', '  -- v2.1 回大厅确认面板实例')
+local registrationAt = assert(source:find(registerBlock, 1, true))
+local definitionAt = assert(source:find('  FN.onMpRelay = function(signalName, params)', 1, true))
+check(registrationAt > definitionAt, 'relay registration follows receiver definition in actual startup')
+local receiveEnv = { FN = { mpParseParams = function(params) return params end,
+  MP = { S = { onRelay = function(pkt) receiverCalled = pkt.kind == 2 and pkt.a == 123 end } } },
+  print = function() end, script = { RegisterServerSignalHandler = function(_, name, callback)
+    check(name == 'tetris_mp_msg' and type(callback) == 'function', 'startup installs callable relay receiver')
+    registeredHandler = callback
+  end } }
+run(fragment('  FN.onMpRelay = function(signalName, params)', '  -- 直接执行一个玩法动作'), receiveEnv)
+run(registerBlock, receiveEnv)
+registeredHandler('tetris_mp_msg', { 6, 1000001, 2, 123 })
+check(receiverCalled, 'registered startup receiver forwards peer piece to controller')
+local bootExitCount = 0
+local bootEnv = { FN = { SHELL = { t = 2, bootDur = 1, pendingMenu = true },
+  MP = { S = { active = function() return true end } },
+  exitToMenu = function() bootExitCount = bootExitCount + 1 end },
+  d = 2, print = function() end }
+local shellTickCode = fragment('  FN.shellTick = function(d)', '  -- v6.4 档案页')
+local bootFirst = assert(shellTickCode:find('    if not SH.bootDone then', 1, true))
+local bootLast = assert(shellTickCode:find('    FN.roomState()', bootFirst, true))
+local bootCode = shellTickCode:sub(bootFirst, bootLast - 1)
+run('local SH = FN.SHELL\n' .. bootCode, bootEnv)
+check(bootExitCount == 0 and bootEnv.FN.SHELL.bootDone and not bootEnv.FN.SHELL.pendingMenu,
+  'boot completion preserves early multiplayer takeover')
+bootEnv.FN.SHELL = { t = 2, bootDur = 1, pendingMenu = true }
+bootEnv.FN.MP.S.active = function() return false end
+run('local SH = FN.SHELL\n' .. bootCode, bootEnv)
+check(bootExitCount == 1, 'boot completion opens title during local play')
+-- Release events must clear the local board before multiplayer and modal consumers.
+local inputEnv = { FN = { MP = { S = {} } }, UI4 = {}, INPUT_M = assert(loadfile(root .. '/lua/tetris/input_map.lua'))(),
+  MODE = 'pvp', G = { { das = { dir = 0 } }, { das = { dir = 0 } } } }
+local localPhase = 'gate'
+inputEnv.FN.MP.S.active = function() return localPhase ~= 'idle' end
+inputEnv.FN.MP.S.isSolo = function() return localPhase == 'solo' end
+inputEnv.FN.MP.S.onAction = function(_, phase) return phase == 'up' end
+local routeCode = fragment('  local function isP2(keyName)', '  -- coop 分工过滤')
+inputEnv.routePlayer = run(routeCode .. ' return routePlayer', inputEnv)
+local dispatchCode = fragment('  local function dispatch(action, keyName, phase)', '    -- 手柄：')
+local releaseDispatch = run(dispatchCode .. ' return false end return dispatch', inputEnv)
+run(fragment('  UI4.release = function(action)', '  if INPUT_M and PT then'),
+  setmetatable({ UI4 = inputEnv.UI4, INPUT_M = inputEnv.INPUT_M, dispatch = releaseDispatch }, { __index = _G }))
+for _, phase in ipairs({ 'gate', 'host', 'mirror', 'solo' }) do
+  localPhase = phase
+  check(inputEnv.routePlayer('KeyboardCraftspersonKey38Down') == inputEnv.G[1],
+    phase .. ' arrow keys select local multiplayer board')
+  for _, action in ipairs({ 'left', 'right' }) do
+    local direction = action == 'left' and -1 or 1
+    local key = action == 'left' and 'KeyboardCraftspersonKey38Up' or 'KeyboardCraftspersonKey39Up'
+    inputEnv.G[1].das.dir, inputEnv.G[2].das.dir = direction, direction
+    check(releaseDispatch(action, key, 'up'), phase .. ' keyboard release is consumed')
+    check(inputEnv.G[1].das.dir == 0 and inputEnv.G[2].das.dir == direction,
+      phase .. ' keyboard release stops local DAS and preserves opponent')
+    inputEnv.G[1].das.dir = direction
+    inputEnv.UI4.release(action)
+    check(inputEnv.G[1].das.dir == 0, phase .. ' touch release stops local DAS')
+    inputEnv.G[1].das.dir = -direction
+    releaseDispatch(action, key, 'up')
+    check(inputEnv.G[1].das.dir == -direction, phase .. ' opposite release preserves held direction')
+  end
+end
+for _, modal in ipairs({ 'note', 'charge', 'vote', 'lobby' }) do
+  inputEnv.UI4.noteOn = modal == 'note'
+  inputEnv.CHGV = { open = modal == 'charge' }
+  inputEnv.FN.MP.voteMode = modal == 'vote'
+  inputEnv.FN.LOBBY = { live = modal == 'lobby', S = { isPreview = function() return false end } }
+  inputEnv.G[1].das.dir = -1
+  releaseDispatch('left', 'KeyboardCraftspersonKey38Up', 'up')
+  check(inputEnv.G[1].das.dir == 0, modal .. ' overlay cannot swallow directional release')
+end
+localPhase = 'idle'
+check(inputEnv.routePlayer('KeyboardCraftspersonKey38Down') == inputEnv.G[2], 'local two-player arrow routing remains intact')
 print('main_entry_test: ' .. pass .. ' passed, 0 failed')
