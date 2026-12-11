@@ -23,11 +23,16 @@
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
-const PROTO = new URL(
-  '../src/thirdparty/Genshin-Impact-Miliastra-Wonderland-Code-Node-Editor-Pack/protobuf/gia.proto',
-  import.meta.url
-).pathname
+// Windows：URL.pathname 会得到 "/E:/..."，protobufjs 再与 cwd 拼成 "E:\E:\..."（ENOENT）。
+// fileURLToPath 给出平台原生路径（C:\... 或 /home/...）。
+const PROTO = fileURLToPath(
+  new URL(
+    '../src/thirdparty/Genshin-Impact-Miliastra-Wonderland-Code-Node-Editor-Pack/protobuf/gia.proto',
+    import.meta.url
+  )
+)
 
 interface CheckResult {
   level: 'PASS' | 'WARN' | 'FAIL'
@@ -275,7 +280,9 @@ async function checkIrMode(entry: string) {
   const { setRuntimeOptions } = await import('../dist/src/runtime/runtime_config.js')
   setRuntimeOptions({ optimize: { precompileExpression: false, removeUnusedNodes: false } })
   // 直接执行入口文件以注册 server（相对路径按项目根解析）
-  const absEntry = entry.startsWith('/') ? entry : new URL('../' + entry, import.meta.url).pathname
+  const absEntry = entry.startsWith('/')
+    ? entry
+    : fileURLToPath(new URL('../' + entry, import.meta.url))
   await import(absEntry)
   const docs = buildServerGraphRegistriesIRDocuments()
   let composites = 0
