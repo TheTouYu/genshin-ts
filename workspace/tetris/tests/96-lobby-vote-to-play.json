@@ -1,7 +1,7 @@
 {
  "format": "qxqy-autotest",
  "version": 1,
- "name": "96 多人大厅 v1.1：VOTE→SEAT→READY(逐人)→COUNT→PLAY(准备闸)→RUN→SETTLE",
+ "name": "96 多人大厅 v6.85：VOTE→SEAT→READY(逐人)→COUNT→PLAY(准备闸)→RUN→SETTLE",
  "dt": 0.016666666666666666,
  "canvasId": "mobile-16-9",
  "events": [
@@ -24,7 +24,7 @@
    }
   },
   {
-   "t": 0.4,
+   "t": 1.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -33,7 +33,7 @@
    }
   },
   {
-   "t": 0.4,
+   "t": 1.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -42,7 +42,7 @@
    }
   },
   {
-   "t": 0.4,
+   "t": 1.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -51,21 +51,28 @@
    }
   },
   {
-   "t": 0.9,
-   "kind": "key",
-   "payload": {
-    "typeName": "KeyboardCraftspersonKey1Down"
-   }
+   "t": 1.9,
+   "kind": "pointer",
+   "type": "move",
+   "x": 430,
+   "y": 378
   },
   {
-   "t": 0.92,
-   "kind": "key",
-   "payload": {
-    "typeName": "KeyboardCraftspersonKey1Up"
-   }
+   "t": 1.95,
+   "kind": "pointer",
+   "type": "down",
+   "x": 430,
+   "y": 378
   },
   {
-   "t": 1.6,
+   "t": 2,
+   "kind": "pointer",
+   "type": "up",
+   "x": 430,
+   "y": 378
+  },
+  {
+   "t": 2.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -74,7 +81,7 @@
    }
   },
   {
-   "t": 1.6,
+   "t": 2.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -83,7 +90,7 @@
    }
   },
   {
-   "t": 1.6,
+   "t": 2.6,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -92,7 +99,7 @@
    }
   },
   {
-   "t": 2.3,
+   "t": 3.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -101,7 +108,7 @@
    }
   },
   {
-   "t": 2.3,
+   "t": 3.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -110,7 +117,7 @@
    }
   },
   {
-   "t": 2.3,
+   "t": 3.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -119,7 +126,7 @@
    }
   },
   {
-   "t": 2.9,
+   "t": 3.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -128,7 +135,7 @@
    }
   },
   {
-   "t": 2.9,
+   "t": 3.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -137,7 +144,7 @@
    }
   },
   {
-   "t": 2.9,
+   "t": 3.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -146,21 +153,28 @@
    }
   },
   {
-   "t": 3.1,
-   "kind": "key",
-   "payload": {
-    "typeName": "KeyboardCraftspersonKey1Down"
-   }
+   "t": 4.1,
+   "kind": "pointer",
+   "type": "move",
+   "x": 940,
+   "y": 172
   },
   {
-   "t": 3.12,
-   "kind": "key",
-   "payload": {
-    "typeName": "KeyboardCraftspersonKey1Up"
-   }
+   "t": 4.12,
+   "kind": "pointer",
+   "type": "down",
+   "x": 940,
+   "y": 172
   },
   {
-   "t": 3.4,
+   "t": 4.14,
+   "kind": "pointer",
+   "type": "up",
+   "x": 940,
+   "y": 172
+  },
+  {
+   "t": 4.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -169,7 +183,7 @@
    }
   },
   {
-   "t": 3.4,
+   "t": 4.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -178,7 +192,7 @@
    }
   },
   {
-   "t": 3.4,
+   "t": 4.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -187,7 +201,7 @@
    }
   },
   {
-   "t": 3.9,
+   "t": 4.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -196,7 +210,7 @@
    }
   },
   {
-   "t": 3.9,
+   "t": 4.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -205,7 +219,7 @@
    }
   },
   {
-   "t": 3.9,
+   "t": 4.9,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -214,7 +228,7 @@
    }
   },
   {
-   "t": 4.3,
+   "t": 5.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -223,7 +237,7 @@
    }
   },
   {
-   "t": 4.3,
+   "t": 5.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -232,7 +246,7 @@
    }
   },
   {
-   "t": 4.3,
+   "t": 5.3,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -241,7 +255,7 @@
    }
   },
   {
-   "t": 5.2,
+   "t": 6.2,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -250,7 +264,7 @@
    }
   },
   {
-   "t": 5.2,
+   "t": 6.2,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -259,7 +273,7 @@
    }
   },
   {
-   "t": 5.2,
+   "t": 6.2,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -268,21 +282,21 @@
    }
   },
   {
-   "t": 5.7,
+   "t": 6.7,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Down"
    }
   },
   {
-   "t": 5.7,
+   "t": 6.72,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Up"
    }
   },
   {
-   "t": 6.4,
+   "t": 7.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -291,7 +305,7 @@
    }
   },
   {
-   "t": 6.4,
+   "t": 7.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -300,7 +314,7 @@
    }
   },
   {
-   "t": 6.4,
+   "t": 7.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -309,7 +323,7 @@
    }
   },
   {
-   "t": 7.4,
+   "t": 8.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -318,7 +332,7 @@
    }
   },
   {
-   "t": 7.4,
+   "t": 8.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -327,7 +341,7 @@
    }
   },
   {
-   "t": 7.4,
+   "t": 8.4,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -338,102 +352,186 @@
  ],
  "asserts": [
   {
-   "at": 0.9,
+   "at": 1.9,
    "kind": "log",
    "source": "client",
    "contains": "lobby open"
   },
   {
-   "at": 1.1,
+   "at": 2.1,
    "kind": "control",
-   "name": "mpLobbyCardB",
+   "name": "win.lobby.body",
    "field": "visible",
    "equals": true
   },
   {
-   "at": 2,
-   "kind": "control",
-   "name": "mpSeatChipT1",
-   "field": "text",
-   "equals": "P5·"
+   "at": 2.1,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=1 arg=0"
   },
   {
-   "at": 2.75,
-   "kind": "control",
-   "name": "mpSeatChipT1",
-   "field": "text",
-   "equals": "P57"
+   "at": 2.4,
+   "kind": "signal",
+   "direction": "inbound",
+   "name": "tetris_lobby_action",
+   "values": [
+    1,
+    0,
+    5
+   ]
   },
   {
-   "at": 3.25,
+   "at": 3,
    "kind": "control",
-   "name": "mpReadyBadgeT1",
+   "name": "win.lobby.mpSeatCard1bPT",
+   "field": "text",
+   "equals": "P5"
+  },
+  {
+   "at": 3,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1aPT",
+   "field": "text",
+   "equals": "空"
+  },
+  {
+   "at": 3.75,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1aPT",
+   "field": "text",
+   "equals": "P7"
+  },
+  {
+   "at": 3.75,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1bPT",
+   "field": "text",
+   "equals": "P5"
+  },
+  {
+   "at": 4.25,
+   "kind": "control",
+   "name": "win.lobby.mpSeatReadyBtnT",
    "field": "text",
    "equals": "我准备好了"
   },
   {
-   "at": 3.6,
-   "kind": "control",
-   "name": "mpReadyRoleA1",
-   "field": "text",
-   "equals": "★ 7号 · 旋转手 ×"
+   "at": 4.25,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=3 arg=1"
   },
   {
-   "at": 3.85,
+   "at": 4.25,
+   "kind": "signal",
+   "direction": "inbound",
+   "name": "tetris_lobby_action",
+   "values": [
+    3,
+    1,
+    5
+   ]
+  },
+  {
+   "at": 4.6,
    "kind": "control",
-   "name": "mpReadyBadgeT1",
+   "name": "win.lobby.mpSeatCard1aPT",
+   "field": "text",
+   "equals": "P7"
+  },
+  {
+   "at": 4.6,
+   "kind": "control",
+   "name": "win.lobby.mpSeatReadyPillT",
+   "field": "text",
+   "equals": "1/2 人已准备"
+  },
+  {
+   "at": 4.6,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1aI",
+   "field": "text",
+   "equals": "★"
+  },
+  {
+   "at": 5.15,
+   "kind": "control",
+   "name": "win.lobby.mpSeatReadyBtnT",
    "field": "text",
    "equals": "取消准备"
   },
   {
-   "at": 3.95,
+   "at": 5.15,
    "kind": "control",
-   "name": "mpReadyRoleB1",
+   "name": "win.lobby.mpSeatCard1bPT",
    "field": "text",
-   "equals": "▲ 5号 · 行动手 √"
+   "equals": "P5 √"
   },
   {
-   "at": 4.7,
+   "at": 5.15,
    "kind": "control",
-   "name": "mpCountDigit",
+   "name": "win.lobby.mpSeatCard1aPT",
+   "field": "text",
+   "equals": "P7 √"
+  },
+  {
+   "at": 5.15,
+   "kind": "control",
+   "name": "win.lobby.mpSeatReadyPillT",
+   "field": "text",
+   "equals": "2/2 人已准备"
+  },
+  {
+   "at": 5.15,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1bI",
+   "field": "text",
+   "equals": "▲"
+  },
+  {
+   "at": 5.7,
+   "kind": "control",
+   "name": "win.lobby.mpCountDigit",
    "field": "text",
    "equals": "3"
   },
   {
-   "at": 5.6,
+   "at": 6.6,
    "kind": "log",
    "source": "client",
    "contains": "lobby close mp"
   },
   {
-   "at": 5.8,
+   "at": 6.8,
    "kind": "log",
    "source": "client",
    "contains": "mp gate role=1"
   },
   {
-   "at": 6,
+   "at": 7,
    "kind": "log",
    "source": "client",
    "contains": "mp prepare boards"
   },
   {
-   "at": 6.3,
+   "at": 7.3,
    "kind": "log",
    "source": "client",
    "contains": "mp gate ready=true"
   },
   {
-   "at": 6.8,
+   "at": 7.8,
    "kind": "log",
    "source": "client",
    "contains": "mp host start"
   },
   {
-   "at": 8,
+   "at": 9,
    "kind": "log",
    "source": "client",
    "contains": "mp settle result=0"
   }
- ]
+ ],
+ "note": "v6.85 多人态数字模式键只弹入口说明，因此 VOTE 与 READY 使用实际热区中心的 pointer move/down/up。PLAY 准备闸保留数字键1确认。三份 serverSet 同时写入，每组保留原有 stage/version 配对，首帧延后至 boot 结束后；收到第二人准备的 4.9s 帧后，5.15s 再检查双人就绪，覆盖 0.25s 轮询。阶段帧由 fixture 注入，客户端控件、输入和信号通过真实模拟器执行。"
 }

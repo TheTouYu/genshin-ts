@@ -897,9 +897,10 @@ local function sColor()
   local pcBad = 0
   for i = 1, 4 do if S.pairColor(i) ~= PAIRC[i] then pcBad = pcBad + 1 end end
   ok(pcBad == 0, '⑦-1 对色 4 套 = config 的方块色板（青/橙/紫/绿，不新造颜色）', pcBad)
-  ok(V.get(nodesVote, 'mpLobbyRule').color == CFG.THEME.goldDeep
+  ok(V.get(nodesVote, 'mpLobbyRule').color == LOBBY.mix(CFG.THEME.card, CFG.THEME.textDim, 0.18)
+    and V.get(nodesCoopS, 'mpLobbyRule').color == CFG.THEME.goldDeep
     and V.get(nodesVote, 'mpLobbyTitleT') ~= nil and V.get(nodesVote, 'mpLobbyEyebrow') ~= nil,
-    '⑦-2 奶油卡四件套 = THEME.card / THEME.bezel / THEME.gold / THEME.goldDeep（单源）')
+    '⑦-2 VOTE 标题分隔线使用中性色，第二步保留现有配色')
 
   -- ⑦-3 真实各屏（含观战）× 三画布红审计：白名单 = 队伍身份标识所在的节点族
   --     （v1.3 的红只可能出现在：多队角色卡的队伍色图标/胶囊、solo 红队胶囊）
@@ -1426,8 +1427,8 @@ local function sReadyScreen()
     '⑪-5d 多队 READY：玩家 3 在第 2 对且未备 ⇒「我准备好了」', tostring(textOf(nodesTeamsR, 'mpSeatReadyBtnT')))
   -- ⑪-6 观战者没有可点的就绪/座位徽章（在 ⑤ 已覆盖，这里只剩「你」标记）
   ok(textOf(nodesCoopS, 'mpSeatCard1aMeT') == CFG.COPY.lobby.seat.meTag
-    and #byPrefix(nodesCoopS, 'mpSeatCard1aMe') == 2,
-    '⑪-6 自己那张角色卡有「你」标记（v11 胶囊=单件椭圆+文字 = 2 节点），队友那张没有',
+    and #byPrefix(nodesCoopS, 'mpSeatCard1aMe') == 4,
+    '⑪-6 自己那张角色卡有「你」标记（胶囊 B/L/R + 文字 = 4 节点），队友那张没有',
     #byPrefix(nodesCoopS, 'mpSeatCard1aMe'))
 
   -- ⑪-7 阶段扩到 7 段：RUN/SETTLE 不是大厅屏（screen 返回空表，模型仍报阶段名）
@@ -1534,8 +1535,8 @@ local function sSoloTeams()
   ok(V.get(nodesSoloS, 'mpSeatTeamCard1B') and V.get(nodesSoloS, 'mpSeatTeamCard2B')
     and V.get(nodesSoloS, 'mpSeatVs') ~= nil,
     '⑫b-5 solo：两张队伍卡（mpSeatTeamCard1/2）+ VS 中缝都在')
-  ok(#byPrefix(nodesSoloS, 'mpSeatMeTag') == 2 and countText(nodesSoloS, CFG.COPY.lobby.seat.meTag) == 1,
-    '⑫b-6 solo：自己那一队有且只有一处「你」标记（单件胶囊 + 文字）',
+  ok(#byPrefix(nodesSoloS, 'mpSeatMeTag') == 4 and countText(nodesSoloS, CFG.COPY.lobby.seat.meTag) == 1,
+    '⑫b-6 solo：自己那一队有且只有一处「你」标记（胶囊 B/L/R + 文字）',
     #byPrefix(nodesSoloS, 'mpSeatMeTag'))
   local mSolo6Ready = S.model(fSoloR, oSolo6)
   ok(mSolo6Ready.me.team == 1 and mSolo6Ready.me.seatLabel == '红队 · P6'
@@ -1760,8 +1761,8 @@ local function sP5()
     end
   end
   ok(ovBad == 0, '⑭-5 「你」标记与玩家号胶囊/文字矩形零重叠（与 z 序无关的可执行判据）', ovBad)
-  ok(#byPrefix(nodes2, 'mpSeatCard1aMe') == 2 and #byPrefix(nodes2, 'mpSeatCard1bMe') == 0,
-    '⑭-6 「你」标记只跟自己那张卡（单件胶囊 + 文字），队友的卡没有')
+  ok(#byPrefix(nodes2, 'mpSeatCard1aMe') == 4 and #byPrefix(nodes2, 'mpSeatCard1bMe') == 0,
+    '⑭-6 「你」标记只跟自己那张卡（胶囊 B/L/R + 文字），队友的卡没有')
 
   -- 判据自检 ①：把"后建的实心胶囊"种在文字上 ⇒ 遮挡检测必须抓到（否则 ⑭-4 是假绿）
   local P2 = PLAT.new { mock = true, canvas = { 1600, 900 },
@@ -1976,6 +1977,97 @@ local function sV14Vote()
     '⑯-26 等待小字/平票提示各屏最多一件（条件节点不会重复创建）')
 end
 sV14Vote()
+
+-- VOTE 视觉返工：圆角、轻量勾选与普通倒计时的中性底。
+local function sVoteRework()
+  local selected = S.screen(mVote, { canvas = { 1600, 900 }, myVote = 0 })
+  local corners, goldShapes = 0, 0
+  for _, n in ipairs(selected) do
+    if n.key:match('^mpVoteCard[12]C') then
+      if n.image and n.image.s == 'circle' and near(n.size[1], n.size[2], 0.01) then
+        corners = corners + 1
+      end
+    end
+    if n.color == S.COLOR.gold or n.color == S.COLOR.goldDeep then
+      goldShapes = goldShapes + 1
+    end
+  end
+  ok(corners == 8, '⑰-1 两张 VOTE 卡各有四个等宽高圆角图元', corners)
+  local mine = byPrefix(selected, 'mpVoteMine')
+  ok(#mine == 2 and mine[1].text == '√' and mine[2].text == CFG.COPY.lobby.vote.mine,
+    '⑰-2 你的选择由勾和文字组成，无椭圆或按钮底', #mine)
+  ok(goldShapes == 0, '⑰-3 普通 VOTE 内容零金色形状，金色只用于平票提醒文字', goldShapes)
+  local timeCorners = byPrefix(selected, 'mpVoteTimeC')
+  ok(#timeCorners == 4 and V.get(selected, 'mpVoteTimeB').image == nil,
+    '⑰-4 倒计时容器使用柔和圆角矩形')
+  local disabled = S.screen(S.model(fVote3, { playerNo = 1 }), { canvas = { 1280, 720 } })
+  ok(textOf(disabled, 'mpVoteDesc2') == CFG.COPY.lobby.vote.need4
+    and CFG.COPY.lobby.vote.need4 == '当前人数无法组队',
+    '⑰-5 三人不可投对抗的说明与当前人数一致')
+end
+sVoteRework()
+
+-- 用可见填充采样，排除整圆端帽造成的断面缺口和半透明叠色。
+local function sRoundedGeometry()
+  local angleOf = { Top = 0, Right = 90, Bottom = 180, Left = 270 }
+  local function paints(n, x, y)
+    local dx, dy = x - n.pos[1], y - n.pos[2]
+    local a, b = n.size[1] / 2, n.size[2] / 2
+    if math.abs(dx) >= a or math.abs(dy) >= b then return false end
+    if n.image and n.image.s == 'circle' and (dx / a)^2 + (dy / b)^2 >= 1 then return false end
+    if not n.fill then return true end
+    local start = angleOf[n.fill.type]
+    return n.fill.mode == 'r360' and start ~= nil
+      and (math.deg(math.atan(dx, dy)) - start) % 360 < 360 * n.fill.amount
+  end
+  local function matchesSilhouette(nodes, x, y, w, h, radius)
+    for iy = -12, 12 do
+      for ix = -24, 24 do
+        local dx, dy = (ix + 0.27) * w / 48, (iy + 0.39) * h / 24
+        local ax = math.max(0, math.abs(dx) - (w / 2 - radius))
+        local ay = math.max(0, math.abs(dy) - (h / 2 - radius))
+        local want = ax * ax + ay * ay < radius * radius and 1 or 0
+        local got = 0
+        for _, n in ipairs(nodes) do if paints(n, x + dx, y + dy) then got = got + 1 end end
+        if got ~= want then return false, string.format('x=%.2f y=%.2f 覆盖=%d 预期=%d', dx, dy, got, want) end
+      end
+    end
+    return true
+  end
+  for _, dims in ipairs({ { 120, 24 }, { 24, 120 }, { 24, 24 }, { 32, 24 } }) do
+    local w, h = dims[1], dims[2]
+    local nodes = S.pill('pill', 5, 7, w, h, S.COLOR.card, 'card', LOBBY.ROLE.readyPill, 'pill')
+    local fits, detail = matchesSilhouette(nodes, 5, 7, w, h, math.min(w, h) / 2)
+    ok(fits, '⑰-6 胶囊可见填充连续且单层 ' .. w .. '×' .. h, detail)
+  end
+  local rect = S.rrect('card', 5, 7, 112, 68, 18, S.COLOR.card, 'card', LOBBY.ROLE.teamCard, 'card', true)
+  local fits, detail = matchesSilhouette(rect, 5, 7, 112, 68, 18)
+  ok(fits, '⑰-7 圆角卡面可见填充只有一层，四个外角留空', detail)
+  local function checkCard(nodes, key, role, layout)
+    local dirs = { ['C-1-1'] = 'Bottom', ['C-11'] = 'Right', ['C1-1'] = 'Left', C11 = 'Top' }
+    local body = V.get(nodes, key .. 'B')
+    local contract = body and body.container and body.role == role and body.layout == layout
+    for suffix, dir in pairs(dirs) do
+      local n = V.get(nodes, key .. suffix)
+      if not (n and n.container and n.role == role and n.layout == layout
+        and body and n.color == body.color and n.image and n.image.s == 'circle'
+        and n.fill and n.fill.mode == 'r360' and n.fill.type == dir and n.fill.amount == 0.25) then
+        contract = false
+      end
+    end
+    ok(contract, '⑰-8 容器契约和四个裁切角 ' .. key)
+  end
+  checkCard(nodesVote, 'mpVoteCard1', LOBBY.ROLE.modeCard, 'voteCard1')
+  checkCard(nodesVote, 'mpVoteCard2', LOBBY.ROLE.modeCard, 'voteCard2')
+  checkCard(nodesCoopS, 'mpSeatCard1a', LOBBY.ROLE.seatCard, 'seatCard1a')
+  checkCard(nodesTeamsS, 'mpSeatCard2b', LOBBY.ROLE.seatCard, 'seatCard2b')
+  for i = 1, 2 do
+    local key = 'mpSeatTeamCard' .. i
+    local body = V.get(nodesSoloS, key .. 'B')
+    checkCard(nodesSoloS, key, LOBBY.ROLE.teamCard, body and body.layout)
+  end
+end
+sRoundedGeometry()
 
 ----------------------------------------------------------------------------
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))

@@ -62,7 +62,7 @@ SH.register('lobby', {
   build = function(ctx) opened = opened + 1 return content end,
   sig = function() return 's1' end,
   badge = function() return 2 end,
-  alpha = { hot = 0.9, idle = 0.8 },
+  alpha = { hot = 0.9, idle = 0.7 },
   hitIds = { window = 'win', minimize = 'win.min' },
   restoreWhen = function() return SH_restore end,
 })
@@ -82,7 +82,7 @@ for i = 1, #(R.applied or {}) do
 end
 ok(body and title, '①-4 内容 key 统一前缀 win.<id>.（win.lobby.body / win.lobby.title）')
 ok(winHit ~= nil and minHit ~= nil, '①-5 整窗热区 + 最小化热区都由 shell 出')
-ok(body and alphaOf(body.color) == 204, '①-6 指针在外（初始）= idle 0.8（统一可调）', body and alphaOf(body.color))
+ok(body and alphaOf(body.color) == 179, '①-6 指针在外（初始）= idle 0.7（用户口径）', body and alphaOf(body.color))
 -- 指针进窗（整窗 Enter）
 SH.setHover('lobby', 'win', true)
 SH.tick(0)
@@ -101,6 +101,26 @@ SH.setHover('lobby', 'vote.coop', false)
 local rim = nil
 for i = 1, #(R.applied or {}) do if R.applied[i].key == 'win.lobby.rimT' then rim = R.applied[i] end end
 ok(rim and alphaOf(rim.color) == 242, '①-9 chrome 恒实心 0.95（A=242）', rim and alphaOf(rim.color))
+local cornerCount, badCorner, dropCount, topBar = 0, 0, 0, nil
+for i = 1, #(R.applied or {}) do
+  local node = R.applied[i]
+  if node.key:match('^win%.lobby%.rim[TB][LR]$') then
+    if node.image and node.image.s == 'ring' and node.fill and node.fill.mode == 'r360'
+      and near(node.fill.amount, 0.25) then
+      cornerCount = cornerCount + 1
+    else
+      badCorner = badCorner + 1
+    end
+  end
+  if node.key == 'win.lobby.drop' then dropCount = dropCount + 1 end
+  if node.key == 'win.lobby.topBar' then topBar = node end
+end
+ok(cornerCount == 4 and badCorner == 0,
+  '①-10 四角圆弧由圆环裁成四分之一，保留圆角窗框', cornerCount .. '/' .. badCorner)
+ok(dropCount == 0, '①-11 窗口底部不再绘制装饰性长阴影', dropCount)
+ok(topBar and topBar.size[2] == SHELL.CHROME.topBarH * 1.25
+  and topBar.color == SHELL.withAlpha(SHELL.mix(CFG.THEME.card, CFG.THEME.textDim, 0.12), 0.95),
+  '①-12 顶部条细且使用弱化中性色')
 
 -- ② 最小化 / 还原 / 关闭
 ok(SH.minimize('lobby') and SH.isMinimized('lobby'), '②-1 minimize 后 isMinimized=true')
@@ -161,6 +181,24 @@ DOCK.last.onActivate('dock.lobby')
 ok(not SH.isMinimized('lobby'), '⑤-3 再点 ⇒ 还原')
 DOCK.last.onActivate('dock.roster')
 ok(SH_dockAction == 'dock.roster', '⑤-4 非窗口项 ⇒ 交给注入的 dockAction', SH_dockAction)
+
+-- gate 只提供覆盖条，chrome=false 的窗口也经过同一壳层。
+SH.close('lobby')
+SH.register('gate', { title = '准备闸', chrome = false, dim = false, hit = false, dock = false,
+  build = function() return { { key = 'status', layer = 'card', tpl = 'stext',
+    pos = { 0, 0 }, size = { 200, 40 }, text = '已就绪 0/2', font = 20,
+    fcolor = 0xFFFFFFFF, bg = 0 } } end,
+})
+SH.open('gate')
+SH.tick(0)
+local gateChrome, gateStatus = 0, nil
+for _, node in ipairs(R.applied or {}) do
+  if node.key:sub(1, 9) == 'win.gate.' then
+    if node.key == 'win.gate.status' then gateStatus = node else gateChrome = gateChrome + 1 end
+  end
+end
+ok(gateChrome == 0, '⑥-1 gate 覆盖层没有 body/rim/drop/minHit 等壳节点', gateChrome)
+ok(gateStatus and gateStatus.fcolor == 0xFFFFFFFF, '⑥-2 gate 内容颜色保持原值')
 
 print(string.format('\n== shell_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

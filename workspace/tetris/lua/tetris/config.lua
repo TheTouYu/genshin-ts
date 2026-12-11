@@ -623,6 +623,22 @@ M.MODE_BG, M.MODE_BG_POOL = MODE_BG, MODE_BG_POOL
 --   D_PETAL 少女樱粉 #FFA8C8 / D_ICE 甘雨冰蓝 #8FD8F0
 local DEEP_BOLT = C(255, 124, 99, 201)      -- 雷紫深档（同 ai-battle 模式 frame 色，用于 3 行）
 local COPY = {
+  entryNotice = {
+    room = {
+      title = '多人玩法请在大厅选择',
+      body1 = '当前房间有多位玩家。',
+      body2 = '请在大厅投票，一起选择本局玩法。',
+      body3 = '想单人游玩，请另开一个房间。',
+      btn = '知道了',
+    },
+    solo = {
+      title = '大厅至少需要 2 人',
+      body1 = '当前只有你一人。',
+      body2 = '邀请一位好友进入同一房间，即可联机。',
+      body3 = '队友加入后，就可以一起投票选择玩法。',
+      btn = '知道了',
+    },
+  },
   -- ① 标题屏「旅行者手记」轮播（实例文字；位置=左栏两张模式卡之间的下方空带）
   title = {
     { id = 'T01', text = '旅行者，提瓦特的风一直在等你。', color = THEME.gold, kind = '旁白',
@@ -799,9 +815,9 @@ local COPY = {
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
-      hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
+      hint = '点卡片投票，可改选 · 倒计时结束按多数票开局', mine = '你的选择',
       -- 对抗不可用时（1 人或 3 人凑不齐两队）对抗卡上的角标文字。
-      need4 = '需 2 人',
+      need4 = '当前人数无法组队',
       -- v1.4（服务端图 v1.4 契约；客户端只显示、不裁决）
       -- waiting（seatHi bit29=1）：服务端在等在场玩家客户端载入，投票倒计时不开始。
       waiting = '等待队友进入房间…',

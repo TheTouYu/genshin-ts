@@ -51,9 +51,9 @@ M.ROLE = { body = 'winBody', chrome = 'winChrome', min = 'winMin', hit = 'winHit
 -- 两档透明度（统一可调）：指针在窗内 = hot，出界 = idle（2026-12-11 用户：出界统一 0.8）。
 M.ALPHA = { hot = 0.9, idle = 0.7, chrome = 0.95 }
 M.CHROME = {
-  rim = 3, topBarW = 880, topBarH = 8, topGap = 9,
+  rim = 3, topBarW = 840, topBarH = 2, topGap = 14,
   minW = 42, minH = 26, minInsetX = 28, minInsetY = 30, minFont = 18,
-  dropH = 10, dropDy = 6, dropAlpha = 60, cornerR = 8,
+  cornerR = 26,
 }
 
 -- ===== 颜色工具（与 view_lobby/view_dock 同口径；不 require）=====
@@ -263,23 +263,15 @@ M.new = function(spec)
     local sz = def.size or { w = 960, h = 560 }
     local w, h = sz.w * k, sz.h * k
     local card = CFG.THEME and CFG.THEME.card or C(255, 255, 255, 255)
-    local gold = CFG.THEME and CFG.THEME.gold or C(255, 232, 200, 138)
-    local goldDeep = CFG.THEME and CFG.THEME.goldDeep or C(255, 185, 138, 60)
-    local bezel = CFG.THEME and CFG.THEME.bezel or C(255, 226, 213, 184)
+    local dim = CFG.THEME and CFG.THEME.textDim or C(255, 86, 95, 108)
+    local bezel = M.mix(card, dim, 0.28)
     local ink = CFG.THEME and CFG.THEME.textMain or C(255, 62, 74, 99)
-    -- 落影：只画窗口下沿外的一条（在 body 之外，不会透过半透明窗口染色）
-    local drop = shape('win.' .. id .. '.drop', 0, -h / 2 - M.CHROME.dropDy * k, w + 10 * k,
-      M.CHROME.dropH * k, C(M.CHROME.dropAlpha, 40, 45, 55), nil,
-      M.LAYER.body, M.ROLE.chrome, 'win.drop')
-    drop.noDim = true
-    out[#out + 1] = drop
-    -- 窗口主体：暖色底（0.7/0.9 在浅色桌面上可辨）+ 圆角（四角圆与中段重叠，alpha 下会有
-    -- 极轻角斑；§14.13.6 用户允许「极轻接缝」）。若后续要求零接缝，改回单件直角矩形。
+    -- 四个角裁为外侧四分之一圆，与中条/侧条零面积重叠，保留透明桌面。
     -- chrome=false 的「覆盖层窗口」（准备闸等按 v2.0 明确不要大卡片的层）不画 body/frame，
     -- 只由 shell 管 open/minimize/restore/dock。
     local chromeOn = def.chrome ~= false
     local dimOn = def.dim ~= false
-    local bodyColor = M.withAlpha(M.mix(card, goldDeep, 0.32), alpha)
+    local bodyColor = M.withAlpha(M.mix(card, dim, 0.04), alpha)
     local rr = M.CHROME.cornerR * k
     local bodyW = w - 2 * rr
     local barH = h - 2 * rr
@@ -297,12 +289,16 @@ M.new = function(spec)
       local cy = h / 2 - rr
       out[#out + 1] = shape('win.' .. id .. '.cTL', -(w / 2 - rr), cy, 2 * rr, 2 * rr,
         bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out].fill = { mode = 'r360', type = 'Left', amount = 0.25 }
       out[#out + 1] = shape('win.' .. id .. '.cTR', (w / 2 - rr), cy, 2 * rr, 2 * rr,
         bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out].fill = { mode = 'r360', type = 'Top', amount = 0.25 }
       out[#out + 1] = shape('win.' .. id .. '.cBL', -(w / 2 - rr), -cy, 2 * rr, 2 * rr,
         bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out].fill = { mode = 'r360', type = 'Bottom', amount = 0.25 }
       out[#out + 1] = shape('win.' .. id .. '.cBR', (w / 2 - rr), -cy, 2 * rr, 2 * rr,
         bodyColor, 'circle', M.LAYER.body, M.ROLE.body, 'win.body', true)
+      out[#out].fill = { mode = 'r360', type = 'Right', amount = 0.25 }
     end
     -- 内容（build 的节点；统一前缀 + 透明度；只改颜色，不重建）
     local nodes = {}
@@ -340,12 +336,20 @@ M.new = function(spec)
     local minY = halfH - M.CHROME.minInsetY * k
     local minW, minH = M.CHROME.minW * k, M.CHROME.minH * k
     if chromeOn then
-      chrome('rimT', 0, halfH + rim / 2, w + rim, rim, bezel)
-      chrome('rimB', 0, -halfH - rim / 2, w + rim, rim, bezel)
-      chrome('rimL', -halfW - rim / 2, 0, rim, h, bezel)
-      chrome('rimR', halfW + rim / 2, 0, rim, h, bezel)
+      chrome('rimT', 0, halfH + rim / 2, w - 2 * rr, rim, bezel)
+      chrome('rimB', 0, -halfH - rim / 2, w - 2 * rr, rim, bezel)
+      chrome('rimL', -halfW - rim / 2, 0, rim, h - 2 * rr, bezel)
+      chrome('rimR', halfW + rim / 2, 0, rim, h - 2 * rr, bezel)
+      for _, corner in ipairs({
+        { 'TL', -1, 1, 'Left' }, { 'TR', 1, 1, 'Top' },
+        { 'BL', -1, -1, 'Bottom' }, { 'BR', 1, -1, 'Right' },
+      }) do
+        chrome('rim' .. corner[1], corner[2] * (halfW - rr), corner[3] * (halfH - rr),
+          2 * (rr + rim), 2 * (rr + rim), bezel, 'ring')
+        out[#out].fill = { mode = 'r360', type = corner[4], amount = 0.25 }
+      end
       chrome('topBar', 0, halfH - M.CHROME.topGap * k, M.CHROME.topBarW * k,
-        M.CHROME.topBarH * k, gold)
+        M.CHROME.topBarH * k, M.mix(card, dim, 0.12))
       chrome('minB', minX, minY, minW, minH, bezel)
       local minT = label('win.' .. id .. '.minT', minX, minY, minW, '—',
         math.max(12, math.floor(M.CHROME.minFont * k + 0.5)), M.withAlpha(ink, ca),

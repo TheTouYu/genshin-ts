@@ -92,6 +92,7 @@ M.new = function(spec)
 
   local S = {}
   S.live = false
+  local previewEnabled = spec.preview == true
 
   local lastSint = nil
   local frame = nil
@@ -121,8 +122,15 @@ M.new = function(spec)
   function S.setDevice(d) device = (d == 'mobile') and 'mobile' or 'pc' end
   function S.setView(v) V = v end
   function S.setSeatwire(m) SW = m end
+  function S.setPreview(on) previewEnabled = on == true end
+  function S.openPreview() previewEnabled = true end
+  function S.closePreview() previewEnabled = false end
+  function S.isPreview()
+    return previewEnabled and not (frame and (tonumber(frame.stage) or 0) > 0
+      and (tonumber(frame.players) or 0) > 1)
+  end
 
-  function S.stage() return (frame and frame.stage) or 0 end
+  function S.stage() return (S.isPreview() and 1) or (frame and frame.stage) or 0 end
   function S.frame() return frame end
   function S.version() return (frame and frame.version) or -1 end
   function S.selection() return sel end
@@ -151,7 +159,7 @@ M.new = function(spec)
   function S.sigKey()
     local m = S.model()
     if not m then return 'none' end
-    return table.concat({ tostring(m.stage), tostring(m.version),
+    return table.concat({ tostring(m.stage), tostring(m.version), tostring(S.isPreview()),
       string.format('%.1f', tonumber(m.left) or 0), tostring(sel), tostring(myVote),
       tostring(m.players), tostring(m.me and m.me.pair or -1),
       tostring(m.me and m.me.role or -1), tostring(m.me and m.me.spectator or 0),
@@ -174,7 +182,16 @@ M.new = function(spec)
 
   -- ===== 模型 / 描述 =====
   function S.model()
-    if not (frame and V) then return nil end
+    if not V then return nil end
+    if S.isPreview() then
+      local preview = V.model({ stage = 1, mode = 0, players = 1, waiting = 1,
+        left = 0, version = -1, slots = {}, votes = {}, ready = {}, pairs = {}, readySlots = {} },
+        { playerNo = 0, now = nowFn(), recvAt = nowFn(), activePairs = 1 })
+      preview.preview = true
+      preview.readOnly = true
+      return preview
+    end
+    if not frame then return nil end
     -- 本局对数 = floor(非观战人数 / 2)，clamp 1..4 —— 与大厅图 graph.ts 的 activePairs 同一条公式。
     -- 必须从 players 推：SINT 里没有 activePairs 字段；不传的话 view_lobby 会退化成"按已坐满的对数推、
     -- 空盘按 4 对"，2 人局会显示「0/4 对已准备」并放开 8 个槽（服务端只收 1..2 ⇒ 点 3 号槽静默无效）。
@@ -187,8 +204,11 @@ M.new = function(spec)
       active = math.floor(players / 2)
       if active < 1 then active = 1 elseif active > maxPairs then active = maxPairs end
     end
-    return V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
+    local model = V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
       activePairs = active })
+    model.preview = false
+    model.readOnly = false
+    return model
   end
 
   -- v11：内容节点只给 view_lobby（不再带窗口 alpha/minimized —— 那是 shell 的事）。
@@ -262,11 +282,12 @@ M.new = function(spec)
   end
 
   function S.ack()
-    if lastVer < 0 then return false end
+    if S.isPreview() or lastVer < 0 then return false end
     return emit(M.KIND.ACK, lastVer, 'ack=' .. lastVer)
   end
 
   function S.vote(arg)
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.VOTE or 1) then return false end
     arg = tonumber(arg) or 0
     if arg ~= 0 and arg ~= 1 then return false end
@@ -295,6 +316,7 @@ M.new = function(spec)
   end
 
   function S.claim(slot)
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.SEAT or 2) then return false end
     slot = math.floor(tonumber(slot) or 0)
     local m = S.model()
@@ -310,6 +332,7 @@ M.new = function(spec)
   -- v1.1：准备是**逐人**语义（服务端按发送者身份置自己那一槽）；arg 仍带本对号，
   -- 只用于兜底与日志可读性。第一次按=准备，再按=取消。
   function S.ready(pair)
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.READY or 3) then return false end
     pair = math.floor(tonumber(pair) or 0)
     local m = S.model()
@@ -324,6 +347,7 @@ M.new = function(spec)
 
   -- 对局屏准备闸（stage=PLAY）：每人一次，服务端收齐才 RUN。
   function S.playReady()
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.PLAY or 5) then return false end
     local m = S.model()
     local slot = (m and m.me and m.me.spectator == 0) and (m.me.pair * 2 + m.me.role + 1) or 0
@@ -331,11 +355,13 @@ M.new = function(spec)
   end
 
   function S.again()
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
     return emit(M.KIND.AGAIN, 0, 'again')
   end
 
   function S.back()
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.SETTLE or 7) then return false end
     return emit(M.KIND.BACK, 0, 'back')
   end
@@ -356,7 +382,7 @@ M.new = function(spec)
   end
 
   function S.activate(id)
-    if id == nil then return false end
+    if S.isPreview() or id == nil then return false end
     local parser = (V and V.parseId) or M.parseId
     local kind, arg = parser(id)
     log('lobby act id=' .. tostring(id))     -- L1 锚：点击真的落到控制器上了没有
@@ -395,6 +421,7 @@ M.new = function(spec)
   -- 随机分配（设计 §14 N3「自选 + 随机按钮兜底」）：只挑**本局对内的空槽**；
   -- 乱数源可注入（spec.random），否则 headless 测不出"挑中的是不是空槽"。
   function S.randomSeat()
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.SEAT or 2) then return false end
     local m = S.model()
     if not m then return false end
@@ -415,6 +442,7 @@ M.new = function(spec)
   end
 
   function S.force()
+    if S.isPreview() then return false end
     if S.stage() ~= (SW.STAGE and SW.STAGE.READY or 3) then return false end
     return emit(M.KIND.FORCE, 0, 'force')
   end
@@ -446,7 +474,8 @@ M.new = function(spec)
       -- 快照没变（同一次读重复）⇒ 正常不重建；但若刚补到身份，必须把当前版本 ACK 补出去
       if frame and lastAckVer ~= frame.version then
         lastAckVer = frame.version
-        S.ack()
+        if not S.isPreview() and (tonumber(frame.stage) or 0) > 0
+            and (tonumber(frame.players) or 0) > 1 then S.ack() end
       end
       return false
     end
@@ -484,7 +513,8 @@ M.new = function(spec)
     -- ACK：每个 version 一次；身份刚就绪时 lastAckVer=-1 ⇒ 这里补发同一版本
     if lastAckVer ~= frame.version then
       lastAckVer = frame.version
-      S.ack()
+      if not S.isPreview() and (tonumber(frame.stage) or 0) > 0
+          and (tonumber(frame.players) or 0) > 1 then S.ack() end
     end
     return true
   end
@@ -494,6 +524,7 @@ M.new = function(spec)
   -- phase=='up' 直接吞掉：大厅没有长按语义，但抬起若漏下去会去清底层盘的 DAS。
   function S.onAction(action, keyName, phase)
     if not S.live then return false end
+    if S.isPreview() then return true end
     if phase == 'up' then return true end
     local st = S.stage()
     local m = S.model()

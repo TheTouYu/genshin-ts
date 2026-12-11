@@ -27,7 +27,7 @@
 
 local M = {}
 
-M.VERSION = 'v1.2-scr-mp'
+M.VERSION = 'v1.3-gate-sync'
 
 M.PHASE = { IDLE = 0, GATE = 1, HOST = 2, MIRROR = 3, SOLO = 4 }
 
@@ -96,7 +96,9 @@ M.new = function(spec)
 
   local function sendPkt(pkt)
     if not send then return false end
-    local ok, err = pcall(send, nextSeq(), pkt.kind, pkt.a or 0, pkt.b or 0, pkt.c or 0,
+    -- 用独立序号区间区分练习与正式局，保留 BOARD 的全部七个负载字段。
+    local sequenceBase = S.phase == M.PHASE.GATE and 1000000 or 2000000
+    local ok, err = pcall(send, sequenceBase + nextSeq(), pkt.kind, pkt.a or 0, pkt.b or 0, pkt.c or 0,
       pkt.d or 0, pkt.e or 0, pkt.f or 0, pkt.g or 0)
     if not ok then log('mp send fail :: ' .. tostring(err)) return false end
     return true
@@ -175,12 +177,14 @@ M.new = function(spec)
     S.phase = M.PHASE.GATE
     S.readySent = nil
     S.settled = false
-    S.lastSeq, S.seq = nil, 0
+    S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
     S.lastHud = nil
     S.lastRows[0], S.lastRows[1] = {}, {}
     S.soloLastRows, S.soloLastHud = {}, nil
-    S.soloLastSeq, S.soloWantResync, S.soloResyncT, S.soloDiffT = nil, false, 0, 0
+    S.soloLastSeq, S.soloWantResync, S.soloResyncT, S.soloDiffT = nil, true, 0, 0
+    S.wantFull = true
+    S.lastSeq, S.wantResync, S.resyncT = nil, true, 0
     if env.prepare then pcall(env.prepare) end
     S.renderGate()
     log('mp gate role=' .. tostring(S.role) .. ' slot=' .. tostring(S.mySlot))
@@ -234,7 +238,7 @@ M.new = function(spec)
     if env.closeGate then pcall(env.closeGate) end
     if env.resetForRun then pcall(env.resetForRun) end
     S.settled = false
-    S.lastSeq, S.seq = nil, 0
+    S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
     S.lastHud = nil
     S.lastRows[0], S.lastRows[1] = {}, {}
@@ -245,7 +249,7 @@ M.new = function(spec)
       S.solo = true
       S.wantFull = true
       S.soloLastRows, S.soloLastHud = {}, nil
-      S.soloLastSeq, S.soloWantResync, S.soloResyncT, S.soloDiffT = nil, false, 0, 0
+      S.soloLastSeq, S.soloWantResync, S.soloResyncT, S.soloDiffT = nil, true, 0, 0
       if env.setHints then pcall(env.setHints, 'solo', r) end
       log('mp solo start opp=' .. tostring(r.oppNo))
       return true
@@ -328,17 +332,21 @@ M.new = function(spec)
   end
 
   function S.hostTick(dt)
-    if S.phase ~= M.PHASE.HOST then return end
+    local gateHost = S.phase == M.PHASE.GATE and not S.solo and S.role == 1
+    if S.phase ~= M.PHASE.HOST and not gateHost then return end
     local g1, g2 = readBoard(1), readBoard(2)
     if not g1 then return end
-    sendPiece(W.KIND.PIECE, 0, g1)
-    sendPiece(W.KIND.AI_PIECE, 1, g2)
+    if not S.wantFull then
+      sendPiece(W.KIND.PIECE, 0, g1)
+      sendPiece(W.KIND.AI_PIECE, 1, g2)
+    end
     S.diffT = S.diffT + (tonumber(dt) or 0)
     if S.diffT < 0.1 then return end
     S.diffT = 0
     if S.wantFull then
       S.wantFull = false
       sendPkt { kind = W.KIND.FULL, a = 0 }
+      S.lastPiece[0], S.lastPiece[1], S.lastHud = -1, -1, nil
       local all = {}
       for r = 1, ROWS do all[#all + 1] = r end
       local pkts = W.boardPackets(0, all, g1.board, P)
@@ -347,6 +355,8 @@ M.new = function(spec)
         local pkts2 = W.boardPackets(1, all, g2.board, P)
         for i = 1, #pkts2 do sendPkt(pkts2[i]) end
       end
+      sendPiece(W.KIND.PIECE, 0, g1)
+      sendPiece(W.KIND.AI_PIECE, 1, g2)
     else
       diffBoard(0, g1)
       diffBoard(1, g2)
@@ -360,7 +370,7 @@ M.new = function(spec)
       sendPkt { kind = W.KIND.HUD, a = a, b = b, c = c, d = d, e = e, f = f }
     end
     -- 本局结束：任一盘顶死 ⇒ 上报 SETTLE（服务端推进阶段）+ 给镜像发 EVENT
-    if not S.settled then
+    if not gateHost and not S.settled then
       local over = (g1.gameOver == true) or (g2 and g2.gameOver == true)
       if over then
         S.settled = true
@@ -427,25 +437,29 @@ M.new = function(spec)
   end
 
   function S.soloTick(dt)
-    if S.phase ~= M.PHASE.SOLO then return end
+    local gateSolo = S.phase == M.PHASE.GATE and S.solo
+    if S.phase ~= M.PHASE.SOLO and not gateSolo then return end
     if S.settled then return end            -- 本局已结束：不再发块/盘面/HUD，省中继负载
     local g1 = readBoard(1)
     if not g1 then return end
-    -- 1) 自己的活动块：每帧变化就发（对手盘要看到"对手的块在动"）
-    sendPiece(W.KIND.PIECE, 0, g1)
-    -- 2) 盘面 + HUD：10Hz 节流（信号是事件级的，10Hz 足够；1Hz 是服务端阶段机不是它）
+    -- 活动块变化每帧发送，全量恢复先发 FULL 再补活动块。
+    if not S.wantFull then sendPiece(W.KIND.PIECE, 0, g1) end
+    -- 盘面 + HUD：10Hz 节流（信号是事件级的，10Hz 足够；1Hz 是服务端阶段机不是它）
     S.soloDiffT = (S.soloDiffT or 0) + (tonumber(dt) or 0)
     if S.soloDiffT < 0.1 and not S.wantFull then return end
     S.soloDiffT = 0
     if S.wantFull then
       S.wantFull = false
       sendSoloFull(g1)
+      S.lastPiece[0], S.soloLastHud = -1, nil
       -- 全量后基线对齐（否则下一拍又把 20 行当"变化"重发）
       for r = 1, ROWS do
         local lo, hi = W.packRowCells(g1.board[r], P, COLS)
         S.soloLastRows[r] = W.rowWord(lo, hi)
       end
+      sendPiece(W.KIND.PIECE, 0, g1)
     else
+      sendPiece(W.KIND.PIECE, 0, g1)
       soloDiffBoard(g1)
     end
     local hud = buildSoloHud(g1)
@@ -457,7 +471,7 @@ M.new = function(spec)
     end
     -- 3) 自己顶死 = 输：先通知对手 + 上报服务端，再让 main 出「你输了」结算。
     --    必须由这里（而不是 main 的本地 gameover 分支）出结算：本地分支只有通用标题。
-    if not S.settled and g1.gameOver == true then
+    if not gateSolo and not S.settled and g1.gameOver == true then
       S.settled, S.settleShown = true, true
       sendPkt(W.packSoloGameOver())
       sendPkt { kind = W.KIND.SETTLE, a = W.SOLO.RESULT_LOSE }
@@ -492,7 +506,12 @@ M.new = function(spec)
     local me = env.selfId and env.selfId() or nil
     if me and from == me then return end
     if kind == W.KIND.RESYNC then
-      S.wantFull = true                       -- 对手请求全量 ⇒ 下一拍发 FULL
+      local seq = tonumber(pkt.seq) or 0
+      if not S.soloLastSeq or seq > S.soloLastSeq then
+        if S.soloLastSeq and seq > S.soloLastSeq + 1 then S.soloWantResync = true end
+        S.soloLastSeq = seq
+      end
+      S.wantFull = true
       return
     end
     if kind == W.KIND.FULL then
@@ -566,7 +585,8 @@ M.new = function(spec)
   end
 
   function S.mirrorTick(dt)
-    if S.phase ~= M.PHASE.MIRROR then return end
+    local gateMirror = S.phase == M.PHASE.GATE and not S.solo and S.role == 0
+    if S.phase ~= M.PHASE.MIRROR and not gateMirror then return end
     S.resyncT = (S.resyncT or 0) + (tonumber(dt) or 0)
     if S.wantResync and S.resyncT >= 1 then
       S.resyncT = 0
@@ -576,6 +596,16 @@ M.new = function(spec)
 
   function S.tick(dt)
     if S.phase == M.PHASE.GATE then
+      if S.solo then S.soloTick(dt)
+      elseif S.role == 1 then S.hostTick(dt)
+      elseif S.role == 0 then S.mirrorTick(dt) end
+      if S.solo then
+        S.soloResyncT = S.soloResyncT + (tonumber(dt) or 0)
+        if S.soloWantResync and S.soloResyncT >= 1 then
+          S.soloResyncT = 0
+          sendPkt { kind = W.KIND.RESYNC, a = 0 }
+        end
+      end
       S.renderGate()
     elseif S.phase == M.PHASE.HOST then
       S.hostTick(dt)
@@ -595,12 +625,23 @@ M.new = function(spec)
   -- ===== 收包（中继通道；from 是发送者玩家号）=====
   function S.onRelay(pkt)
     if not pkt then return end
+    local packetPhase = math.floor((tonumber(pkt.seq) or 0) / 1000000)
+    local currentPhase = S.phase == M.PHASE.GATE and 1 or 2
+    if packetPhase > 0 and packetPhase ~= currentPhase then return end
     local kind = tonumber(pkt.kind) or 0
-    if S.phase == M.PHASE.SOLO then
+    if S.phase == M.PHASE.GATE then
+      local terminal = kind == W.KIND.SETTLE
+        or (kind == W.KIND.EVENT and ((tonumber(pkt.a) or 0) & 15) == W.EV.GAMEOVER)
+      if terminal then return end
+    end
+    local gateSolo = S.phase == M.PHASE.GATE and S.solo
+    local gateHost = S.phase == M.PHASE.GATE and not S.solo and S.role == 1
+    local gateMirror = S.phase == M.PHASE.GATE and not S.solo and S.role == 0
+    if S.phase == M.PHASE.SOLO or gateSolo then
       S.onSoloRelay(pkt)
       return
     end
-    if S.phase == M.PHASE.HOST then
+    if S.phase == M.PHASE.HOST or gateHost then
       if kind == W.KIND.REQ then
         if W.seqNewer(tonumber(pkt.seq) or 0, S.lastReqSeq) then
           S.lastReqSeq = tonumber(pkt.seq) or 0
@@ -608,7 +649,7 @@ M.new = function(spec)
           local action = nil
           if code == W.REQ.ROTATE then action = 'rot'
           elseif code == W.REQ.HOLD then action = 'hold'
-          elseif code == W.REQ.SKILL then action = 'skill' end
+          elseif code == W.REQ.SKILL then action = tonumber(pkt.b) == 2 and 'skill2' or 'skill' end
           if action and env.applyRemote then pcall(env.applyRemote, action) end
         end
       elseif kind == W.KIND.RESYNC then
@@ -616,7 +657,7 @@ M.new = function(spec)
       end
       return
     end
-    if S.phase ~= M.PHASE.MIRROR then return end
+    if S.phase ~= M.PHASE.MIRROR and not gateMirror then return end
     if kind ~= W.KIND.FULL then
       if S.wantResync then return end
       local seq = tonumber(pkt.seq) or 0
@@ -667,14 +708,15 @@ M.new = function(spec)
         S.toggleReady()
         return true
       end
-      -- 闸期允许各自试控自己的角色动作（本地演示，不联网）
-      -- v1.2 SOLO：每名玩家全操作自己的盘 ⇒ 旋转+移动键都允许本地试控
+      -- 闸期冻结重力，沿用正式对局的棋盘与操作中继。
+      -- v1.2 SOLO：每名玩家全操作自己的盘。合作模式仍按角色限制操作集。
       if S.solo and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
         if env.applyLocal then pcall(env.applyLocal, action) end
         return true
       end
       if S.role == 0 and ROT_ACTIONS[action] then
-        if env.applyLocal then pcall(env.applyLocal, action) end
+        sendPkt { kind = W.KIND.REQ, a = (action == 'rot' and W.REQ.ROTATE)
+          or (action == 'hold' and W.REQ.HOLD) or W.REQ.SKILL, b = action == 'skill2' and 2 or 1 }
         return true
       end
       if S.role == 1 and MOVE_ACTIONS[action] then
@@ -696,7 +738,7 @@ M.new = function(spec)
       if action == 'rot' then sendPkt { kind = W.KIND.REQ, a = W.REQ.ROTATE, b = 1 } return true end
       if action == 'hold' then sendPkt { kind = W.KIND.REQ, a = W.REQ.HOLD } return true end
       if action == 'skill1' or action == 'skill2' or action == 'skillP2' then
-        sendPkt { kind = W.KIND.REQ, a = W.REQ.SKILL }
+        sendPkt { kind = W.KIND.REQ, a = W.REQ.SKILL, b = action == 'skill2' and 2 or 1 }
         return true
       end
       if MOVE_ACTIONS[action] then return true end   -- 镜像不本地移动
@@ -709,7 +751,8 @@ M.new = function(spec)
   -- 线协议 EVENT GARBAGE 的 b = 行数；对手收到后落自己盘。
   function S.sendGarbage(n)
     n = math.floor(tonumber(n) or 0)
-    if S.phase ~= M.PHASE.SOLO or n <= 0 then return false end
+    local gateSolo = S.phase == M.PHASE.GATE and S.solo
+    if (S.phase ~= M.PHASE.SOLO and not gateSolo) or n <= 0 then return false end
     if n > 4 then n = 4 end
     return sendPkt(W.packSoloEvent(W.EV.GARBAGE, n))
   end

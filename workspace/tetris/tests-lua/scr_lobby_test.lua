@@ -594,6 +594,50 @@ local function sShellOld()
 end
 sShellContent()
 
+-- ⑯ 纯模块单人预览：仅显式开启，inactive frame 也允许预览，真实多人帧优先且无动作发送。
+local function sPreview()
+  local st = { sint = nil, lo = nil, hi = nil }
+  local previewSent = {}
+  local CPreview = SCR.new {
+    seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return st.sint, st.lo, st.hi end,
+    send = function(k, a) previewSent[#previewSent + 1] = { kind = k, arg = a } return true end,
+    now = function() return nowT end, selfNo = function() return 0 end, log = function() end,
+  }
+  CPreview.live = true
+  CPreview.setPreview(true)
+  local pm = CPreview.model()
+  ok(CPreview.isPreview() and pm and pm.stage == 1 and pm.players == 1 and pm.waiting == true,
+    '⑯-1 显式预览提供 stage=1/players=1/waiting=1 模型')
+  local pnodes = CPreview.nodes()
+  local hits = 0
+  for i = 1, #pnodes do if pnodes[i].tpl == 'hit' then hits = hits + 1 end end
+  ok(hits == 0, '⑯-2 预览视图不生成交互热区', hits)
+  ok(not CPreview.vote(0) and not CPreview.claim(1) and not CPreview.ready(1)
+      and not CPreview.playReady() and not CPreview.randomSeat() and not CPreview.force()
+      and not CPreview.ack() and #previewSent == 0,
+    '⑯-3 预览动作入口只读，不发送 ACK/投票/准备等信号', #previewSent)
+  local key = CPreview.sigKey()
+  CPreview.closePreview()
+  ok(not CPreview.isPreview() and CPreview.model() == nil and CPreview.sigKey() ~= key,
+    '⑯-4 closePreview 清除预览并使签名变化')
+  st.sint, st.lo, st.hi = frame(0, 30, { players = 1 })
+  local sentBeforeInactive = #previewSent
+  ok(CPreview.tick() == true and not CPreview.isPreview() and CPreview.stage() == 0,
+    '⑯-5 stage=0 inactive frame 被接受但不自行启用预览')
+  ok(#previewSent == sentBeforeInactive, '⑯-5b inactive 单人帧不发 ACK', #previewSent)
+  CPreview.setPreview(true)
+  ok(CPreview.isPreview() and CPreview.model().stage == 1 and CPreview.model().players == 1,
+    '⑯-5c 先接受 stage=0 再显式开启时回退到本地预览')
+  st.sint, st.lo, st.hi = frame(1, 30, { players = 1 })
+  ok(CPreview.tick() == true and CPreview.isPreview() and CPreview.model().players == 1,
+    '⑯-5c stage=1 单人 inactive frame 仍显示本地预览')
+  st.sint, st.lo, st.hi = frame(1, 31, { players = 2 })
+  ok(CPreview.tick() == true and not CPreview.isPreview() and CPreview.model().players == 2,
+    '⑯-6 有效真实大厅帧优先于预览')
+end
+sPreview()
+
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
 

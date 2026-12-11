@@ -156,12 +156,12 @@ M.FRAME = {
 
 -- VOTE 屏（两张模式卡 + 倒计时胶囊）
 M.VOTE = {
-  cardX = { -210, 210 }, cardY = 18, cardW = 396, cardH = 248, cardR = 20,
+  cardX = { -210, 210 }, cardY = 18, cardW = 396, cardH = 248, cardR = 26,
   accentY = 126, accentW = 300, accentH = 8,
   nameY = 90, nameW = 340, descY = 48, countY = 4,
   barY = -36, barW = 300, barH = 10,
-  mineY = -78, mineW = 168, mineH = 30,
-  timeY = -148, timeW = 220, timeH = 40,
+  mineY = -78, mineCheckDX = -60, mineTextDX = 12, mineTextW = 124,
+  timeY = -148, timeW = 300, timeH = 44,
   -- v1.4 提示带：模式卡底（18-124=-106）与倒计时胶囊（-148±20）之下、底注（-232）之上的空档。
   -- 只放**一行**：等待小字或平票提示二选一（平票优先；两者互斥场景：平票 = 都已经投过票）。
   noticeY = -190, noticeW = 880, noticeFont = 16, waitFont = 14,
@@ -339,8 +339,8 @@ M.TEXT = {
     },
     vote = {
       countFmt = '%d/%d 票', leftFmt = '还剩 %d 秒',
-      hint = '点模式卡投票 · 20 秒后按多数决开局', mine = '你的选择',
-      need4 = '需 2 人',
+      hint = '点卡片投票，可改选 · 倒计时结束按多数票开局', mine = '你的选择',
+      need4 = '当前人数无法组队',
       waiting = '等待队友进入房间…', waitHint = '队友进入后开始 20 秒投票',
       tieFmt = '你们选了不同模式：你=%s · 对方=%s · 请点同一张卡统一（不会自动开局）',
       tieGeneric = '票数相同 · 请统一模式后再开局（不会自动开局）',
@@ -662,29 +662,46 @@ M.new = function(spec)
   end
   S.label = label
 
-  -- 胶囊 = **单件椭圆**（v11）。为什么不再用「中段矩形 + 两端整圆」：
-  -- 那两个圆与中段的重叠宽度是 h/2 —— 不透明时看不出来，半透明时 alpha 叠加
-  -- （1-(1-a)² 在 a=0.7 时是 0.91）会让两端出现两颗明显更实的端帽。
-  -- 单件椭圆与胶囊同族（两端圆、中段略鼓），且只有一个 key ⇒ 两档透明度零接缝。
+  -- 半圆的直径边贴着中段，实际填充没有交叠，也不会在接缝处缺角。
   local function pill(key, x, y, w, h, color, layer, role, layout)
-    return { shape(key .. 'B', x, y, w, h, color, 'circle', layer, role, layout) }
+    if w == h then
+      return { shape(key .. 'B', x, y, w, h, color, 'circle', layer, role, layout) }
+    end
+    local horizontal = w > h
+    local d = math.min(w, h)
+    local mid = math.abs(w - h)
+    local dx, dy = horizontal and mid / 2 or 0, horizontal and 0 or mid / 2
+    local body = shape(key .. 'B', x, y, horizontal and mid or w, horizontal and h or mid, color, nil, layer, role, layout)
+    local first = shape(key .. 'L', x - dx, y - dy, d, d, color, 'circle', layer, role, layout)
+    local last = shape(key .. 'R', x + dx, y + dy, d, d, color, 'circle', layer, role, layout)
+    -- r360 从指定边顺时针扫过 180°。
+    first.fill = { mode = 'r360', type = horizontal and 'Bottom' or 'Right', amount = 0.5 }
+    last.fill = { mode = 'r360', type = horizontal and 'Top' or 'Left', amount = 0.5 }
+    return { body, first, last }
   end
   S.pill = pill
 
-  -- 圆角矩形 = **三段不重叠矩形**（v11）。为什么删掉四角圆：
-  -- 四角圆与中段/侧条互相重叠（四分之一圆面积），半透明时叠出四个更实的角斑。
-  -- 半透明窗口内的一切「底」都必须是单件或互不重叠的拼装 ⇒ 本函数退化为直角卡片，
-  -- 圆角改由窗口边框的视觉语言承担（chrome 恒实心，见 M.WIN）。
-  -- 头段的 bodyW = w-2r 保持不变（既有测试按它量卡面尺寸）。
+  -- 圆角矩形 = 中段 + 左右侧条 + 四个四分之一圆。
+  -- 面、边条与裁角仅在切线上相接，半透明时不会在接缝叠色。
   local function rrect(key, x, y, w, h, r, color, layer, role, layout, container)
     r = math.max(0, math.min(r or 18, math.min(w, h) / 2))
-    local bodyW = math.max(0, w - 2 * r)
+    local bodyW, bodyH = math.max(0, w - 2 * r), math.max(0, h - 2 * r)
     local out = { shape(key .. 'B', x, y, bodyW, h, color, nil, layer, role, layout, container) }
     if r > 0 then
-      out[#out + 1] = shape(key .. 'LB', x - bodyW / 2 - r / 2, y, r, h, color, nil,
+      out[#out + 1] = shape(key .. 'LB', x - w / 2 + r / 2, y, r, bodyH, color, nil,
         layer, role, layout, container)
-      out[#out + 1] = shape(key .. 'RB', x + bodyW / 2 + r / 2, y, r, h, color, nil,
+      out[#out + 1] = shape(key .. 'RB', x + w / 2 - r / 2, y, r, bodyH, color, nil,
         layer, role, layout, container)
+      for _, sy in ipairs({ -1, 1 }) do
+        for _, sx in ipairs({ -1, 1 }) do
+          out[#out + 1] = shape(key .. 'C' .. sy .. sx,
+            x + sx * (w / 2 - r), y + sy * (h / 2 - r), 2 * r, 2 * r, color,
+            'circle', layer, role, layout, container)
+          local start = sy > 0 and (sx < 0 and 'Left' or 'Top')
+            or (sx < 0 and 'Bottom' or 'Right')
+          out[#out].fill = { mode = 'r360', type = start, amount = 0.25 }
+        end
+      end
     end
     return out
   end
@@ -1003,6 +1020,7 @@ M.new = function(spec)
     -- y/w/h 都是**设计单位**（本函数里只有 px() 一个缩放入口）；hx/hy = 邻居间隙允许的最大外扩。
     -- enabled 只影响「选中描边画不画」和审计，**不影响 cursor 绑定**（见末尾热区节点的注释）。
     local function addHit(id, key, x, y, w, h, enabled, accent, padMaxX, padMaxY)
+      if m.preview then return end
       local hw, hh = S.hitBox(w, h, padMaxX or M.HIT.PAD_MAX, padMaxY or M.HIT.PAD_MAX)
       hits[#hits + 1] = { id = id, key = key, x = x, y = y, w = hw, h = hh,
         enabled = enabled ~= false }
@@ -1027,7 +1045,8 @@ M.new = function(spec)
 
     -- ===== 卡内内容 + 标题（窗框/chrome/最小化键由 lua/tetris/shell.lua 画）=====
     local F = M.FRAME
-    out[#out + 1] = sh('mpLobbyRule', 0, F.ruleY, F.ruleW, 2, COL.goldDeep, nil,
+    local ruleColor = stage == M.STAGE.VOTE and M.mix(COL.card, COL.dim, 0.18) or COL.goldDeep
+    out[#out + 1] = sh('mpLobbyRule', 0, F.ruleY, F.ruleW, 2, ruleColor, nil,
       M.ROLE.rule, 'rule', true)
     out[#out + 1] = lbl('mpLobbyTitleT', 0, F.titleY, 840,
       S.copy(M.COPY_KEY.title[stageKey]) or '', M.FONT.title, COL.ink, M.ROLE.title, 'title')
@@ -1051,7 +1070,7 @@ M.new = function(spec)
     -- ① 投票：两张模式卡 + 票数条 + 倒计时胶囊
     local function voteScreen()
       local V = M.VOTE
-      -- P6：players<4 时对抗卡禁用（凑不出两队），模型用 pvpEnabled 表达；禁用卡灰掉 + 「需 4 人」
+      -- 1 人/3 人无法组成两队，禁用卡使用灰底和人数说明。
       local list = {
         { key = 'coop', vote = m.votes.coop, accent = COL.coopAccent, enabled = true },
         { key = 'pvp', vote = m.votes.pvp, accent = COL.pvpAccent, enabled = (m.pvpEnabled == true) },
@@ -1077,7 +1096,7 @@ M.new = function(spec)
         local descKey = (i == 1) and M.COPY_KEY.mode.coopDesc or M.COPY_KEY.mode.pvpDesc
         local desc = S.copy(descKey) or ''
         if not d.enabled then
-          desc = desc .. ' · ' .. (S.copy(M.COPY_KEY.vote.need4) or '需 4 人')
+          desc = S.copy(M.COPY_KEY.vote.need4) or '当前人数无法组队'
         end
         local ink = d.enabled and COL.ink or COL.dim
         out[#out + 1] = lbl('mpVoteName' .. i, x, V.nameY + vdy, V.nameW,
@@ -1100,14 +1119,15 @@ M.new = function(spec)
             accent, nil, M.ROLE.voteBar, 'voteBar' .. i)
         end
         if myVote ~= nil and myVote == (i - 1) then
-          push(pil('mpVoteMine' .. i, x, V.mineY + vdy, V.mineW, V.mineH, COL.gold,
-            M.ROLE.mine, 'voteMine' .. i))
-          out[#out + 1] = lbl('mpVoteMineT' .. i, x, V.mineY + vdy, V.mineW - 8,
+          out[#out + 1] = lbl('mpVoteMine' .. i .. 'Check', x + V.mineCheckDX, V.mineY + vdy, 28,
+            '√', M.FONT.chip, COL.ink, M.ROLE.mine, 'voteMine' .. i)
+          out[#out + 1] = lbl('mpVoteMineT' .. i, x + V.mineTextDX, V.mineY + vdy, V.mineTextW,
             S.copy(M.COPY_KEY.vote.mine) or '', M.FONT.chip, COL.ink, M.ROLE.mine,
             'voteMine' .. i)
         end
       end
-      push(pil('mpVoteTime', 0, V.timeY, V.timeW, V.timeH, COL.gold, M.ROLE.time, 'voteTime'))
+      push(rrect('mpVoteTime', 0, px(V.timeY), px(V.timeW), px(V.timeH), px(14),
+        M.mix(COL.card, COL.dim, 0.08), M.LAYER.shape, M.ROLE.time, 'voteTime', true))
       -- v1.4：waiting=1 ⇒ 倒计时还没开始，胶囊写等待文案、**不显示秒数**（服务端 v1.4 开倒计时条件）
       local pillText
       if m.waiting then
@@ -1139,6 +1159,10 @@ M.new = function(spec)
           noticeText = S.copy(M.COPY_KEY.vote.tieGeneric) or ''
         end
         noticeColor, noticeKey = COL.goldDeep, 'mpVoteTieHint'
+      elseif m.preview then
+        noticeText = S.copy('lobby.needPlayersPreview')
+          or S.copy(M.COPY_KEY.vote.waitHint) or '等待其他玩家加入后开始'
+        noticeColor, noticeKey = COL.dim, 'mpVoteWaitHint'
       elseif m.waiting then
         noticeText = S.copy(M.COPY_KEY.vote.waitHint) or ''
         noticeColor, noticeKey = COL.dim, 'mpVoteWaitHint'
@@ -1512,7 +1536,8 @@ M.new = function(spec)
     -- SEAT 屏底部右侧要让给「随机分配」按钮（T10c）：提示文字收窄 + 左移，其余三屏不动。
     local footX, footW = 0, 960
     if stage == M.STAGE.SEAT then footX, footW = -150, 640 end
-    out[#out + 1] = lbl('mpLobbyFoot', footX, F.footY, footW, foot, M.FONT.hint,
+    local footFont = stage == M.STAGE.VOTE and M.FONT.modeDesc or M.FONT.hint
+    out[#out + 1] = lbl('mpLobbyFoot', footX, F.footY, footW, foot, footFont,
       spec and COL.dim or COL.sub, M.ROLE.hint, 'foot')
 
     -- 选中态不画方形描边（用户 2026-12-10：「又是方框，不要再出现了」）：

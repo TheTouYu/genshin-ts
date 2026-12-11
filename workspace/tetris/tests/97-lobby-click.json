@@ -1,198 +1,275 @@
 {
-  "format": "qxqy-autotest",
-  "version": 1,
-  "name": "97 多人大厅 T10c：鼠标点模式卡/空槽/随机分配 → 真的发信号（指针事件走热区）",
-  "dt": 0.016666666666666666,
-  "canvasId": "pc-16-9",
-  "events": [
-    {
-      "t": 0.2,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_seat",
-        "value": 5
-      }
-    },
-    {
-      "t": 0.4,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_state",
-        "value": 82845713
-      }
-    },
-    {
-      "t": 0.4,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_seats",
-        "value": 589941
-      }
-    },
-    {
-      "t": 0.4,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_seats_hi",
-        "value": 17367040
-      }
-    },
-    {
-      "t": 0.9,
-      "kind": "pointer",
-      "type": "move",
-      "x": 537.5,
-      "y": 472.5
-    },
-    {
-      "t": 1,
-      "kind": "pointer",
-      "type": "down",
-      "x": 537.5,
-      "y": 472.5
-    },
-    {
-      "t": 1.1,
-      "kind": "pointer",
-      "type": "up",
-      "x": 537.5,
-      "y": 472.5
-    },
-    {
-      "t": 1.6,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_state",
-        "value": 155205650
-      }
-    },
-    {
-      "t": 1.6,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_seats",
-        "value": 1179681
-      }
-    },
-    {
-      "t": 1.6,
-      "kind": "serverSet",
-      "payload": {
-        "entityType": "PlayerSelf",
-        "name": "tetris_lobby_seats_hi",
-        "value": 17956864
-      }
-    },
-    {
-      "t": 2.1,
-      "kind": "pointer",
-      "type": "move",
-      "x": 587.5,
-      "y": 485
-    },
-    {
-      "t": 2.2,
-      "kind": "pointer",
-      "type": "down",
-      "x": 587.5,
-      "y": 485
-    },
-    {
-      "t": 2.3,
-      "kind": "pointer",
-      "type": "up",
-      "x": 587.5,
-      "y": 485
-    },
-    {
-      "t": 2.8,
-      "kind": "pointer",
-      "type": "move",
-      "x": 1168.8,
-      "y": 160
-    },
-    {
-      "t": 2.9,
-      "kind": "pointer",
-      "type": "down",
-      "x": 1168.8,
-      "y": 160
-    },
-    {
-      "t": 3,
-      "kind": "pointer",
-      "type": "up",
-      "x": 1168.8,
-      "y": 160
-    }
-  ],
-  "asserts": [
-    {
-      "at": 0.7,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby open"
-    },
-    {
-      "at": 1.2,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby hover vote.coop"
-    },
-    {
-      "at": 1.2,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby press vote.coop"
-    },
-    {
-      "at": 1.4,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby act id=vote.coop"
-    },
-    {
-      "at": 1.4,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby send kind=1 arg=0"
-    },
-    {
-      "at": 2.4,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby act id=seat.3"
-    },
-    {
-      "at": 2.4,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby send kind=2 arg=3"
-    },
-    {
-      "at": 3.15,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby act id=seat.random"
-    },
-    {
-      "at": 3.15,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby random slot="
-    },
-    {
-      "at": 3.15,
-      "kind": "log",
-      "source": "client",
-      "contains": "lobby send kind=2 arg="
-    }
-  ],
-  "note": "pointer 三步（move/down/up 同点）才产生 CursorClick；坐标 = 画布中心 + 设计坐标×k(1.25)，左下原点。VOTE 帧 players=2、SEAT 帧 players=4（activePairs=2 ⇒ 槽 3/4 是空槽）。这条用例只证到 '客户端真的发了信号'；服务端在 examples/tetris-lobby。"
+ "format": "qxqy-autotest",
+ "version": 1,
+ "name": "97 大厅真实 pointer：共享窗口 hover/press + vote + 空位认领 + 随机分配",
+ "dt": 0.016666666666666666,
+ "canvasId": "pc-16-9",
+ "events": [
+  {
+   "t": 0.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_seat",
+    "value": 5
+   }
+  },
+  {
+   "t": 0.2,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_me",
+    "value": 5
+   }
+  },
+  {
+   "t": 1.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 82845713
+   }
+  },
+  {
+   "t": 1.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 589941
+   }
+  },
+  {
+   "t": 1.4,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 17367040
+   }
+  },
+  {
+   "t": 1.9,
+   "kind": "pointer",
+   "type": "move",
+   "x": 537.5,
+   "y": 472.5
+  },
+  {
+   "t": 2,
+   "kind": "pointer",
+   "type": "down",
+   "x": 537.5,
+   "y": 472.5
+  },
+  {
+   "t": 2.1,
+   "kind": "pointer",
+   "type": "up",
+   "x": 537.5,
+   "y": 472.5
+  },
+  {
+   "t": 2.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_state",
+    "value": 155205650
+   }
+  },
+  {
+   "t": 2.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats",
+    "value": 1179649
+   }
+  },
+  {
+   "t": 2.6,
+   "kind": "serverSet",
+   "payload": {
+    "entityType": "PlayerSelf",
+    "name": "tetris_lobby_seats_hi",
+    "value": 17956864
+   }
+  },
+  {
+   "t": 3.1,
+   "kind": "pointer",
+   "type": "move",
+   "x": 1025,
+   "y": 467.5
+  },
+  {
+   "t": 3.2,
+   "kind": "pointer",
+   "type": "down",
+   "x": 1025,
+   "y": 467.5
+  },
+  {
+   "t": 3.3,
+   "kind": "pointer",
+   "type": "up",
+   "x": 1025,
+   "y": 467.5
+  },
+  {
+   "t": 3.8,
+   "kind": "pointer",
+   "type": "move",
+   "x": 400,
+   "y": 215
+  },
+  {
+   "t": 3.9,
+   "kind": "pointer",
+   "type": "down",
+   "x": 400,
+   "y": 215
+  },
+  {
+   "t": 4,
+   "kind": "pointer",
+   "type": "up",
+   "x": 400,
+   "y": 215
+  }
+ ],
+ "asserts": [
+  {
+   "at": 1.7,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby open"
+  },
+  {
+   "at": 1.8,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby selfNo=5 ack-resend armed"
+  },
+  {
+   "at": 1.98,
+   "kind": "control",
+   "name": "win.lobby.mpVoteCard1B",
+   "field": "imageColor",
+   "equals": -422777351
+  },
+  {
+   "at": 1.98,
+   "kind": "control",
+   "name": "win.lobby.mpHitVote1",
+   "field": "pressed",
+   "equals": false
+  },
+  {
+   "at": 2.05,
+   "kind": "control",
+   "name": "win.lobby.mpHitVote1",
+   "field": "pressed",
+   "equals": true
+  },
+  {
+   "at": 2.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby act id=vote.coop"
+  },
+  {
+   "at": 2.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=1 arg=0"
+  },
+  {
+   "at": 2.4,
+   "kind": "control",
+   "name": "win.lobby.mpHitVote1",
+   "field": "pressed",
+   "equals": false
+  },
+  {
+   "at": 2.4,
+   "kind": "signal",
+   "direction": "inbound",
+   "name": "tetris_lobby_action",
+   "values": [
+    1,
+    0,
+    5
+   ]
+  },
+  {
+   "at": 2.8,
+   "kind": "control",
+   "name": "win.lobby.mpSeatCard1bPT",
+   "field": "text",
+   "equals": "空"
+  },
+  {
+   "at": 3.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby act id=seat.2"
+  },
+  {
+   "at": 3.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=2 arg=2"
+  },
+  {
+   "at": 3.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby frame v=2 st=2"
+  },
+  {
+   "at": 3.4,
+   "kind": "signal",
+   "direction": "inbound",
+   "name": "tetris_lobby_action",
+   "values": [
+    2,
+    2,
+    5
+   ]
+  },
+  {
+   "at": 4.15,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby act id=seat.random"
+  },
+  {
+   "at": 4.15,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby random slot="
+  },
+  {
+   "at": 4.15,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=2 arg="
+  },
+  {
+   "at": 4.15,
+   "kind": "log",
+   "source": "client",
+   "contains": "lobby send kind=2 arg=2"
+  },
+  {
+   "at": 4.15,
+   "kind": "lua",
+   "source": "local count = 0\nfor _, signal in ipairs(query.signals(\"inbound\")) do\n  if signal.name == \"tetris_lobby_action\" and signal.values[1] == 2 and signal.values[2] == 2 and signal.values[3] == 5 then\n    count = count + 1\n  end\nend\nassert(count == 2, \"claim and random must each send [2, 2, 5], got \" .. tostring(count))"
+  }
+ ],
+ "note": "v6.85 共享窗口在 1.2s 结束 boot，首帧 1.4s 下发后由 scr_lobby 的 0.25s 轮询与版本栅栏接收。pointer 使用实际运行树 box 中心，move/down/up 三步同点，左下原点。合作局 maxPairs=1，SEAT 保留槽1=P1、槽2为空，因此认领与随机分配均发 arg=2；未注入认领回包，随机点击仍须独立发送第二条 [2,2,5]。hover/press 由 shell 聚合，以卡片颜色和热区 pressed 验证。此用例验证客户端交互及真实信号入站，阶段帧由 serverSet 提供。"
 }

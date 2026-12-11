@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.84'
+BUILD_TAG = 'v6.85'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -1716,6 +1716,11 @@ local function startIfWaiting()
   end
   if pendingMode then return end       -- v2.1 ②：模式名动画窗独占（0.5s），任意键不打断
   if helpOpen then toggleHelp() return end   -- v2.1 ③：说明层开着时任意键=先关层不开局
+  if UI4.noteOn then UI4.noteClose() return end
+  if FN.LOBBY and FN.LOBBY.S and FN.LOBBY.S.isPreview() then
+    FN.lobbyClose('solo-start')
+    FN.LOBBY.S.setPreview(false)
+  end
   guideStage = 1
   -- v4.0 ③：解锁计数（局数 / 对战局数）——放在"玩家真正开局"这一刻，AI 自演与复局不算新局
   if SK then
@@ -2414,6 +2419,7 @@ local function buildHelpLayer()
 end
 -- 关页：恢复开页前的 stage（局内=1 继续，标题页=0 继续演出）
 closeHelp = function()
+  if UI4 and UI4.noteOn then UI4.noteClose() return end
   if not helpOpen then return end
   helpOpen = false
   destroyHelpLayer()
@@ -2512,6 +2518,9 @@ FN.syncStage = function()
   local has = (MS and MS.stageOn) and true or false
   if want and not has then
     if buildMenuCards then pcall(buildMenuCards) end
+    -- 标题展台因弹窗关闭而重建后，重新套用桌面壳，保持大厅窗口位于主页上方。
+    local LB = FN.LOBBY
+    if LB and LB.SH and LB.live and LB.SH.applyNow then pcall(LB.SH.applyNow) end
   elseif (not want) and has then
     if MS.teardown then pcall(MS.teardown) end
   end
@@ -2589,7 +2598,7 @@ FN.overlayOpen = function()
 end
 
 menuSelectMode = function(i)
-  if guideStage ~= 0 or pendingMode then return end
+  if guideStage ~= 0 or pendingMode or FN.overlayOpen() then return end
   -- v11 桌面壳门闩（§14.13.1）：房间态下 1–4 模式卡/数字键只弹通知，不选模式
   local SH = FN.SHELL
   if SH then
@@ -2617,6 +2626,10 @@ menuSelectMode = function(i)
   end
   local mname = ({ 'casual', 'ai-battle', 'pvp', 'coop' })[i]
   if not mname then return end
+  if FN.LOBBY and FN.LOBBY.S and FN.LOBBY.S.isPreview() then
+    FN.lobbyClose('solo-mode')
+    FN.LOBBY.S.setPreview(false)
+  end
   MODE = mname
   TITLEV.sel = i
   print('mode=' .. MODE)                             -- 选模式锚（用例断言）
@@ -4210,7 +4223,7 @@ FN.skillCastOn = function(slot, seat)
     -- 少女：引力涟漪——对抗里真的把垃圾推给对手（v4.0 这里只打一行文案，等于没做）
     local layers = res.n or 2
     if opp and (MODE == 'ai-battle' or MODE == 'pvp' or MODE == 'coop') then
-      if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() then
+      if FN.MP and FN.MP.S and FN.MP.S.active() and FN.MP.S.state().solo then
         -- v1.2 1v1：对手盘在远端客户端 ⇒ 垃圾行必须走中继（EVENT GARBAGE），
         -- 本地写 G[2] 只会污染镜像（下一次行差量就把本地写覆盖掉，白做）。
         if FN.MP.S.sendGarbage then FN.MP.S.sendGarbage(layers) end
@@ -5842,8 +5855,8 @@ do
         FN.U.sig = nil            -- 强制下一帧重排（页码进签名）
         return
       end
-      if action == 'skill1' then if FN.skillCast then FN.skillCast(1) end return end
-      if action == 'skill2' then if FN.skillCast then FN.skillCast(2) end return end
+      if action == 'skill1' then FN.skillInput(1, 1) return end
+      if action == 'skill2' then FN.skillInput(2, 1) return end
       if action == 'switch' then if FN.skillSwitch then FN.skillSwitch() end return end
       if UI4.dispatch then UI4.dispatch(action, id, rep) end
     end
@@ -5987,7 +6000,8 @@ end
 -- 旧实现的 SetAsFirstSibling 反而会把浮层压到标题页底下（官方 :4803「数值越大越靠上」）。
 UI4.noteOpen = function(which)
   if UI4.noteOn then return end
-  local N = NUM.PAD_NOTE or {}
+  local entry = CFG.COPY and CFG.COPY.entryNotice
+  local N = (entry and entry[which]) or NUM.PAD_NOTE or {}
   local W, H = CANVAS_W or 1280, CANVAS_H or 720
   if not (NOTEV.S and NOTEV.R) then
     print('pad note missing view_note :: which=' .. tostring(which))
@@ -6021,6 +6035,7 @@ end
 UI4.noteClose = function()
   if not UI4.noteOn then return end
   UI4.noteOn = false
+  keyConsumedFrame = frameSeq
   if NOTEV.R then NOTEV.R.clear() end
   NOTEV.live = false
   print('pad note close')
@@ -6227,7 +6242,7 @@ function OnStart()
         CursorExit = function() z.ui.hover = false z.ui.down = false end,
         CursorDown = function() z.ui.down = true if SFX and sfx then sfx(SFX.press, true) end end,
         CursorUp = function() z.ui.down = false end,
-        CursorClick = function() if FN.skillCast then FN.skillCast(1, seat) end end,
+        CursorClick = function() FN.skillInput(1, seat) end,
       }
       SKV.list[seat] = z
     end
@@ -6335,6 +6350,17 @@ function OnStart()
       })
       if LB.DOCKV and LB.SHELLV then
         LB.DOCK = LB.DOCKV.new({ config = CFG, layers = VIEW_LAYERS_M, kit = SETTLEV.KIT })
+        do
+          local screen = LB.DOCK.screen
+          LB.DOCK.screen = function(opts)
+            local activate = opts.onActivate
+            opts.onActivate = function(id)
+              if FN.overlayOpen() then return end
+              return activate(id)
+            end
+            return screen(opts)
+          end
+        end
         LB.SH = LB.SHELLV.new({
           platform = PT, config = CFG, layers = VIEW_LAYERS_M, dock = LB.DOCK,
           render = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end }),
@@ -6397,6 +6423,11 @@ function OnStart()
           onOpen = function()
             LB.live = true
             LB.S.live = true
+            FN.roomState()
+            if not (FN.SHELL and FN.SHELL.room) then
+              LB.S.setPreview(true)
+              LB.notePending = 'solo'
+            end
             print('lobby open stage=' .. tostring(LB.S.stage()) .. ' players=' .. tostring(
               (LB.S.model() or {}).players or '?'))
           end,
@@ -6406,8 +6437,18 @@ function OnStart()
             print('lobby close (shell)')
           end,
           onMinimize = function() print('lobby minimize') end,
-          onRestore = function() print('lobby restore') end,
-          onActivate = function(id) return LB.S.activate(id) end,
+          onRestore = function()
+            FN.roomState()
+            if not (FN.SHELL and FN.SHELL.room) then
+              LB.S.setPreview(true)
+              LB.notePending = 'solo'
+            end
+            print('lobby restore')
+          end,
+          onActivate = function(id)
+            if FN.overlayOpen() then return false end
+            return LB.S.activate(id)
+          end,
         })
         -- §14.13.5/§14.13.6：对局屏准备闸 = 覆盖层窗口（v2.0 明确不要大卡片 ⇒ chrome=false/
         -- dim=false/hit=false），只由 shell 管 open/minimize/restore + dock 条目。
@@ -6493,8 +6534,8 @@ function OnStart()
         CORE.dispatch(g.core.hardDrop(g))
       elseif action == 'hold' then
         NUM.doHold()
-      elseif action == 'skill' then
-        if FN.skillCast then FN.skillCast(1, 1) end
+      elseif action == 'skill' or action == 'skill1' or action == 'skill2' or action == 'skillP2' then
+        if FN.skillCast then FN.skillCast(action == 'skill2' and 2 or 1, 1) end
       end
       -- v1.3 闸期试控：闸期没有 tick 循环替我们重画（mpNoSim 跳过 tickInstance），
       -- 所以每次动作后在这里统一重画当前盘，否则「按了没反应」（画面上块不动）。
@@ -6536,6 +6577,13 @@ function OnStart()
   end
   -- RUN：两盘重开（闸期的本地试控不带到对局里）
   FN.mpResetBoards = function()
+    if FN.takeoverReset then FN.takeoverReset('mp run') end
+    eachSeat(function(_, seat)
+      if seat.sk then
+        seat.sk.cd, seat.sk.tal = {}, {}
+        seat.sk.freezeT, seat.sk.freezeRows = 0, 0
+      end
+    end)
     local save = g
     if G[2] then g = G[2] newGame() end
     g = G[1]
@@ -6626,10 +6674,18 @@ function OnStart()
     g = save
     print('mp garbage recv n=' .. tostring(n))
   end
-  -- SOLO 本机顶死：不让本地 gameover 分支抢先弹通用结算（标题只有「游戏结束」且不通知对手），
-  -- 延迟到 scr_mp.soloTick 统一出「你输了」+ 发送 GAMEOVER。其它形态恒 false。
+  -- 准备期顶死不触发结算，正式 1v1 顶死由 scr_mp.soloTick 统一处理。
+  FN.skillInput = function(index, seat)
+    local mp = FN.MP and FN.MP.S
+    if mp and mp.active() then
+      if mp.onAction(index == 2 and 'skill2' or 'skill1', 'down') then return end
+      seat = 1
+    end
+    if FN.skillCast then FN.skillCast(index, seat) end
+  end
   FN.mpDeferGameOver = function()
-    return (FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() == true) and true or false
+    local mp = FN.MP and FN.MP.S
+    return mp and (mp.isGate() or mp.isSolo()) or false
   end
   FN.mpApplyPiece = function(boardId, piece)
     local idx = (boardId == 2) and 2 or 1
@@ -7076,10 +7132,11 @@ function OnStart()
       end
     end
     if not LB.live then
-      -- v11 房间态：阶段 ∈ 1..4 ⇒ 哪怕 players=1 也开窗（VOTE 走「等待队友进入房间…」）。
+      -- 多人房间自动开厅；单人通过 dock 主动打开本地等待预览。
       -- 本地单机局/引导正在跑也开（lobbyOpen 内部收局回标题，§14.13.1「中途来人」）。
       -- boot 窗期间不抢屏（§14.13.1：进关 1.0–1.5s 只显示「正在进入房间…」）。
-      if st >= 1 and st <= 4 and not (FN.SHELL and FN.SHELL.pendingMenu)
+      if st >= 1 and st <= 4 and (tonumber(m.players) or 0) >= 2
+        and not (FN.SHELL and FN.SHELL.pendingMenu)
         and not helpOpen and not (ROSTER and ROSTER.on)
         and not (UI4 and UI4.noteOn) and not (CHGV and CHGV.open) then
         FN.lobbyOpen()
@@ -7097,15 +7154,15 @@ function OnStart()
       end
       return
     end
-    if st == 0 then
-      -- 服务端没在跑（或变量读不到）⇒ 收屏回标题，别留一张空大厅
+    if st == 0 and not LB.S.isPreview() then
+      -- 服务端没在跑且未打开本地等待预览时收屏
       FN.lobbyClose('stage0')
       if TITLEV.open and not TITLEV.live then pcall(TITLEV.open) end
       return
     end
   end
   -- ===== v11 桌面壳（§14.13）：boot 窗 / 房间态门闩 / dock / 最小化 =====
-  -- 房间态判定唯一入口：服务端大厅阶段 1..4 = 房间（stage=0 或读不到 = 单机）。
+  -- 房间态判定唯一入口：服务端大厅阶段 1..4 且至少两人。
   -- 数据来自 scr_lobby 已解好的帧（0.25s 轮询 + 版本栅栏），不另开一条读变量链。
   FN.roomState = function()
     local LB = FN.LOBBY
@@ -7114,12 +7171,17 @@ function OnStart()
     SH.stage = (f and tonumber(f.stage)) or 0
     SH.players = (f and tonumber(f.players)) or 0
     SH.waiting = (f and f.waiting == 1) or false
-    SH.room = SH.stage >= 1 and SH.stage <= 4
+    SH.room = SH.stage >= 1 and SH.stage <= 4 and SH.players >= 2
     return SH
   end
   -- 单机拦截：房间态下 1–4 卡 / 数字键 / 任意键一律只弹通知（§14.13.1）
   FN.roomBlock = function(why)
-    FN.mpPrompt('为了大家的体验，单人游玩请单独重开', 3)
+    local LB = FN.LOBBY
+    if LB and LB.SH then
+      LB.SH.restore('lobby')
+      LB.SH.applyNow()
+    end
+    if UI4.noteOpen then UI4.noteOpen('room') end
     print('solo blocked room stage=' .. tostring(FN.SHELL.stage) .. ' via=' .. tostring(why or ''))
   end
   FN.lobbyMinimize = function(why)
@@ -7137,6 +7199,7 @@ function OnStart()
   end
   -- dock 动作（view_dock 的四个 hitId 的唯一消费者）
   FN.dockAct = function(id)
+    if FN.overlayOpen() then return false end
     local LB = FN.LOBBY
     if not (LB and LB.S) then return false end
     if id == 'dock.lobby' then
@@ -7144,9 +7207,7 @@ function OnStart()
         if LB.SH and LB.SH.isMinimized('lobby') then return FN.lobbyRestore('dock') end
         return FN.lobbyMinimize('dock')
       end
-      if FN.SHELL and FN.SHELL.room then return FN.lobbyOpen() end
-      FN.mpPrompt('还没有房间 · 等队友进房间后这里会自动亮起', 2)
-      return false
+      return FN.lobbyOpen()
     end
     if id == 'dock.home' then
       -- 房间态不能退出房间（§14.13.1）：大厅开着 = 收进 dock，桌面（主页）浮上来
@@ -7672,12 +7733,12 @@ function OnStart()
     if helpOpen then closeHelp() else toggleHelp() end
   end
   UI4.dispatch = function(action, id)
+    if UI4.noteOn then UI4.noteClose() return end
     if action == 'help' then UI4.helpToggle() return end
     if action == 'roster' then
       if FN.rosterToggle then FN.rosterToggle() end
       return
     end
-    if UI4.noteOn then UI4.noteClose() return end
     UI4.runAct(action)
   end
   UI4.menuMode = function()
@@ -7831,6 +7892,17 @@ function OnStart()
   -- 返回值 true = 已消费（栈式分发约定）；INPUT:dispatch 还会先问栈顶（说明页/结算等场景可压栈）。
   local INPUT
   local function dispatch(action, keyName, phase)
+    if UI4.noteOn then
+      if phase ~= 'up' then
+        keyConsumedFrame = frameSeq
+        UI4.noteClose()
+      end
+      return true
+    end
+    if FN.SHELL and FN.SHELL.room and action:match('^mode[1-4]$') then
+      if phase ~= 'up' then FN.roomBlock('key ' .. tostring(action)) end
+      return true
+    end
     -- v6.65：引导是模态——任意键先关它，且这一下不落到玩法/技能上（Z 不会顺手把大招放掉）
     if CHGV and CHGV.open then
       if phase ~= 'up' and FN.chargeGuideClose then FN.chargeGuideClose() end
@@ -7838,10 +7910,9 @@ function OnStart()
     end
     -- v6.68 多人大厅是**模态**：开着时所有已绑定动作都先给大厅，且无论它认不认都吃掉。
     -- 为什么必须全吃：未识别键会落到 anyKey 兜底 ⇒ startIfWaiting() 直接从大厅开一局。
-    if FN.LOBBY and FN.LOBBY.live and FN.LOBBY.S then
+    if FN.LOBBY and FN.LOBBY.live and FN.LOBBY.S and not FN.LOBBY.S.isPreview() then
       -- v11 房间态（§14.13.1）：窗口**收进 dock**（桌面态）时，数字键 1–4 与任意键都是「单机入口」，
-      -- 一律只弹「为了大家的体验，单人游玩请单独重开」；窗口展开时按键归大厅
-      -- （1/2=投票、3=催开、方向键/确认=选座位——既有 T10c 语义不变）。
+      -- 一律只弹入口说明；1–4 在前面的房间态分流消费，其余动作继续交给大厅。
       if FN.LOBBY.SH and FN.LOBBY.SH.isMinimized('lobby')
         and (action:match('^mode%d$') or action == 'anyKey') then
         if FN.roomBlock then FN.roomBlock('key ' .. tostring(action)) end
@@ -8153,7 +8224,13 @@ function OnUpdate(dt)
   -- v11 桌面壳 dock：在 lobbyTick 之后画（窗口刚重建时 dock 最后重建 ⇒ 永远压在窗口之上）
   -- v11 桌面 API：窗口 + dock 的绘制/置顶/hover 聚合全在 shell.tick（必须在大厅 open/close 之后）
   if FN.LOBBY and FN.LOBBY.SH then
-    local okT, errT = pcall(FN.LOBBY.SH.tick, d)
+    local okT, errT = true, nil
+    if not UI4.noteOn then okT, errT = pcall(FN.LOBBY.SH.tick, d) end
+    if FN.LOBBY.notePending and not UI4.noteOn then
+      local notice = FN.LOBBY.notePending
+      FN.LOBBY.notePending = nil
+      UI4.noteOpen(notice)
+    end
     if not okT and not FN.shTickErr then
       FN.shTickErr = true
       print('shell tick err :: ' .. tostring(errT))
@@ -8280,7 +8357,8 @@ function OnUpdate(dt)
   -- 现在拆成两段：①「闲置自动接管」只在 casual（idle 判定本局语义务）②「接管执行」所有模式共用。
   TK.takeFrame = false
   TAKE_FRAME[1], TAKE_FRAME[2] = false, false
-  if not g.gameOver then
+  local mpNoSim = FN.MP and FN.MP.S and (FN.MP.S.isGate() or FN.MP.S.isMirror())
+  if not g.gameOver and not mpNoSim then
     if MODE == 'casual' then
       TK.t = TK.t + d
       -- 技能横幅正在播（FN.SK.topT>0）时，闲置提示让位：否则会看到"小草神看着你的盘面"
@@ -8361,7 +8439,6 @@ function OnUpdate(dt)
     local skipTick = ((ACTIVE[i] == 1) and TAKE_FRAME[1])
       or ((ACTIVE[i] == 2) and TAKE_FRAME[2] and MODE == 'pvp')
     -- v1.1 联机：准备闸/镜像客户端不跑本地模拟（只有主机跑；镜像按增量包渲染）
-    local mpNoSim = FN.MP and FN.MP.S and (FN.MP.S.isGate() or FN.MP.S.isMirror())
     -- v1.2 1v1：自己的盘 G[1] 照常本地模拟；对手盘 G[2] 只按魔法包渲染，绝不 tick（否则会自己掉块）
     if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() and i == 2 then
       skipTick = true
