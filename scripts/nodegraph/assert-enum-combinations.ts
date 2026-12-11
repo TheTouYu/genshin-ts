@@ -7,6 +7,7 @@ import ts from 'typescript'
 import { irToGia } from '../../src/compiler/ir_to_gia_transform/index.js'
 import {
   ENUM_VALUE_MAPPINGS,
+  enumKeyLowerFromEnumId,
   parseEnumValue
 } from '../../src/compiler/ir_to_gia_transform/mappings.js'
 import * as ClientEnums from '../../src/definitions/client_enums.js'
@@ -286,11 +287,22 @@ function verifyServer() {
     }
 
     const sourceId = nextId++
+    // 混合用例的来源节点只用于承载「对象一侧是连接」这一形态：枚举种类由连接元数据
+    // （value.enum）声明，来源节点本身不能声明另一种枚举——旧实现固定连 946 的 pin3
+    // （记录里是 E<1>/comparison_operators），对另外 40 个族会被物化器以
+    // ordinary data edge pin type mismatch 拒绝。这里改用无数据输出的桩节点，
+    // 来源 pin 由管线按连接元数据合成（enum 元数据不带具体 tag，不参与 pin 类型比对）。
+    const stubRecord = NODE_PIN_RECORDS.find((candidate) => candidate.name === 'Break Loop')
+    assert.equal(stubRecord?.outputs.length, 0, 'mixed-case stub node must have no data outputs')
     nodes.push({
       id: sourceId,
-      type: 'when_character_movement_spd_meets_condition'
+      type: 'break_loop'
     })
-    const classKey = camelToSnake(values[0].className)
+    // 枚举种类元数据必须用 vendor 可解析的键（enum_id 表键）：camelToSnake(className) 对
+    // UIControlGroupStatus 这类缩写类名会得到 u_i_control_group_status，enumKeyLowerFromEnumName
+    // 解析不到 → E_UNKNOWN_NODE_VARIANT。这里按本族自己声明的 enumId 取规范键。
+    const classKey = enumKeyLowerFromEnumId(enumId)
+    assert.ok(classKey, `server enum id ${enumId} has no lower enum key`)
     for (const value of values) {
       for (const connectionOnLeft of [true, false]) {
         const id = nextId++

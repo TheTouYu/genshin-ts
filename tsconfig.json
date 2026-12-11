@@ -50,6 +50,11 @@
     "src/runtime/server_globals.d.ts",
     "examples/**/*.fragment.ts",
     "examples/rubik-2x2",
+    // 12-02 遗留的本地未跟踪产物（从未入版本库，已被 tracked 的 examples/tetris-authority +
+    // examples/tetris-settle 取代）；它 import 仓库根被 gitignore 的共享 src/resources/signals.ts，
+    // 任意一次 assets:signals register 覆写该文件就会让全量 npm run build 报 TS2339。
+    // 根治=删除/重建该目录（见 fix(tetris): 报告），这里先保证干净检出与残留目录都能构建。
+    "examples/tetris-production",
     "examples/*/dist",
     "examples/*/dist-*",
     "examples/*/.gsts"
