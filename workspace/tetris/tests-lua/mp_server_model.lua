@@ -471,7 +471,14 @@ M.new = function(spec)
       again = S.againReq, back = S.backReq })
     if nev.stage ~= S.stage then
       local why = nev.why or ''
-      if S.stage == ST.VOTE and nev.stage == ST.SEAT then S.modeVal = nev.mode end
+      if S.stage == ST.VOTE and nev.stage == ST.SEAT then
+        S.modeVal = nev.mode
+        -- 1v1 使用两个独立 solo 对，不能沿用合作局已经占满的第一对。
+        -- 真图在裁决同拍清槽，模型也要保持同一时序，才能覆盖残留座位回退。
+        if S.modeVal == 1 and #S.players == 2 then
+          for i = 1, 8 do S.seats[i] = 0 S.ready[i] = false S.playReady[i] = false end
+        end
+      end
       if S.stage == ST.SEAT and nev.stage == ST.READY and why == 'seat-timeout-autofill' then
         local filled = autoFill()
         S.stats.seatTimeouts = S.stats.seatTimeouts + 1

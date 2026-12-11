@@ -387,11 +387,20 @@ do
   -- v1.4：VOTE 推进前要求全员 ACK（客户端进大厅载入完成即发）——这里直接补两端的回执
   srv2.ack(5)
   srv2.ack(6)
+  -- 模拟上轮合作座位残留：两名玩家已占满同一对，切换 1v1 必须清空并重排。
+  srv2.seats[1], srv2.seats[2] = 5, 6
   srv2.send(5, 5, SCR.KIND.VOTE, 1)
   srv2.send(6, 6, SCR.KIND.VOTE, 1)
   srv2.tick(1)
   ok(srv2.modeVal == 1, 'pvp2⑨：2 人局对抗 2:0 → mode=1（1v1 合法；旧「<4 强制合作」作废）', tostring(srv2.modeVal))
   ok(srv2.activePairs() == 2, 'pvp2⑨：mode=1 且 2 人 ⇒ activePairs=2（两个 solo 对）', srv2.activePairs())
+  ok(srv2.stage == SEAT.STAGE.SEAT and srv2.seats[1] == 0 and srv2.seats[2] == 0,
+    'pvp2⑨：切换 1v1 清空上一轮合作座位', srv2.stageName())
+  srv2.tick(1)
+  ok(srv2.stage == SEAT.STAGE.READY and srv2.seats[1] == 5 and srv2.seats[2] == 5
+    and srv2.seats[3] == 6 and srv2.seats[4] == 6,
+    'pvp2⑨：残留合作座位重排成两个 solo 对并进入 READY',
+    srv2.stageName() .. ' slots=' .. table.concat(srv2.seats, ','))
 
   local srv3 = SRV.new { mode = 'v11', seatwire = SEAT, players = { 5, 6, 7 }, maxPairs = 1 }
   srv3.ack(5)

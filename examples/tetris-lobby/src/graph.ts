@@ -383,7 +383,15 @@ const graph = g
                     } else {
                       f.set('mode', 1n)
                       f.doubleBranch(f.equal(nPlayers, 2n),
-                        () => { f.printString('lobby-pvp-1v1') }, () => {})
+                        () => {
+                          // 合作座位不能直接复用于 1v1：1v1 要把每位玩家双填进独立 solo 对。
+                          // 清掉旧合作槽，让本拍/下一拍的自动分座循环按两队重排。
+                          f.set('seatLo', 0n)
+                          f.set('seatHi', 0n)
+                          f.set('fullPairs', 0n)
+                          f.printString('lobby-pvp-1v1')
+                        },
+                        () => {})
                     }
                   } else {
                     f.set('mode', 0n)
@@ -399,6 +407,11 @@ const graph = g
             }
           }
         }
+        // VOTE 分支可能在本拍刚把 mode 从合作裁决为 1v1 对抗。
+        // 立即同步 activePairs，避免下面同拍 SEAT→READY 用旧的 1 对判据放行；
+        // 下一拍的不变量会看到 activePairs=2、fullPairs=1，再把局面错误退回。
+        deriveActivePairs(f)
+
         if (f.equal(stage, S_SEAT)) {
           if (f.greaterThanOrEqualTo(f.get('fullPairs'), f.get('activePairs'))) {
             f.set('stage', S_READY)
