@@ -723,5 +723,40 @@ do
     srv.stageName() .. ' left=' .. tostring(srv.secondsLeft))
 end
 
+-- SETTLE restart cancellation and leave voting share transport, but keep separate state.
+do
+  local function settled()
+    local s = SRV.new { mode = 'v11', seatwire = SEAT, players = {5, 6}, maxPairs = 1 }
+    s.seats[1], s.seats[2] = 5, 6
+    s.enter(SEAT.STAGE.SETTLE, 'test')
+    return s
+  end
+  local s = settled()
+  ok(s.send(5, 5, 6, 0), 'restart 首位同意发送成功')
+  local bits = s.againReq
+  s.send(5, 5, 6, 0)
+  ok(s.againReq == bits, 'restart 重复同意幂等')
+  s.tick(1)
+  local a, b, c = s.frame()
+  local f = SEAT.decode(a, b, c)
+  ok(f.againPending == 1 and f.leavePending == 0 and f.votes.coop == 1,
+    'restart 独立pending位和实际同意人数')
+  ok(not s.send(6, 6, 10, 0), 'restart 未清除前禁止回大厅请求')
+  ok(s.send(6, 6, 12, 0), 'restart 任一方可取消整个请求')
+  s.tick(1)
+  a, b, c = s.frame()
+  f = SEAT.decode(a, b, c)
+  ok(f.againPending == 0 and s.stage == SEAT.STAGE.SETTLE, 'restart 取消清位且仍在结算')
+  ok(s.send(5, 5, 10, 0), 'restart 取消确认后允许回大厅')
+  s.tick(1)
+  a, b, c = s.frame()
+  f = SEAT.decode(a, b, c)
+  ok(f.leavePending == 1 and f.votes.coop == 1, 'SETTLE 回大厅人数未被重开计数覆盖')
+  ok(not s.send(6, 6, 6, 0), 'leave 未清除前禁止重开')
+  s.send(6, 6, 10, 0)
+  s.tick(1)
+  ok(s.stage == SEAT.STAGE.VOTE, 'SETTLE 双方回大厅投票通过')
+end
+
 print(string.format('\n== mp_flow_sim_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

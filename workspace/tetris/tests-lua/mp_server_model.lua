@@ -843,7 +843,8 @@ M.new = function(spec)
     if S.againReq ~= 0 then lo = lo + 2 ^ 30 end
     local hi = W.packSeat { slot0 = S.seats[5], slot1 = S.seats[6], slot2 = S.seats[7],
       slot3 = S.seats[8], stage = S.stage, version = S.version, half = 1,
-      ready = isV1 and 0 or readyWord(4) }
+      ready = isV1 and 0 or readyWord(4),
+      leavePending = (S.leaveReq ~= 0 or S.leaveRej ~= 0) and 1 or 0 }
     S._sint, S._lo, S._hi = sint, lo, hi
     S.activePairsVal = active
     return sint, lo, hi
