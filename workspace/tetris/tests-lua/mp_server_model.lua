@@ -110,7 +110,7 @@ M.new = function(spec)
   S.players = {}                                -- 顺序表：引擎玩家号（在场）
   S.knownSeat = {}                              -- 客户端侧"知不知道自己是谁"（v1 复现用）
   S.gameOver = false
-  S.againReq, S.backReq = false, false
+  S.againReq, S.againCount, S.backReq = 0, 0, false
   S.leaveReq = 0                 -- v2.3 回大厅投票=同意位图：第 (玩家号-1) 位 = 该玩家已同意（16 位）
   S.leaveRej = 0                 -- v2.3 回大厅投票=拒绝位图（少数服从多数：拒绝过半 ⇒ 请求作废）
   S.leaveCount = 0               -- 每拍数出的同意人数
@@ -281,6 +281,7 @@ M.new = function(spec)
     S.secondsLeft = W.TIME[({ [ST.VOTE] = 'VOTE', [ST.SEAT] = 'SEAT',
       [ST.READY] = 'READY', [ST.COUNT] = 'COUNT', [ST.PLAY] = 'PLAY' })[stage] or 'VOTE'] or 0
     if stage == ST.RUN or stage == ST.SETTLE then S.secondsLeft = 0 end
+    if stage == ST.SETTLE then S.againReq, S.againCount = 0, 0 end
     -- v1.3 leaveReq 生命周期（与 graph.ts 同：boot/进 RUN/leave-agreed/again-back 四处清零）
     if stage == ST.RUN then S.leaveReq = 0 end
     if stage == ST.SEAT then
@@ -288,14 +289,17 @@ M.new = function(spec)
       for i = 1, 8 do S.ready[i] = false S.playReady[i] = false end
     end
     if stage == ST.PLAY then
-      for i = 1, 8 do S.playReady[i] = false end
+      for i = 1, 8 do
+        S.ready[i] = false
+        S.playReady[i] = false
+      end
     end
     if stage == ST.VOTE then
       S.votes = {}
       S.votedCount, S.voters = 0, 0
       S.coopVotes, S.pvpVotes = 0, 0
       S.gameOver = false
-      S.againReq, S.backReq = false, false
+      S.againReq, S.againCount, S.backReq = 0, 0, false
       -- 结算后回大厅 = 下一局重排座位（设计 §14.5）；SEAT 超时回投票则保留座位（方便重试）
       if prev == ST.SETTLE then
         for i = 1, 8 do S.seats[i] = 0 S.ready[i] = false S.playReady[i] = false end
@@ -348,6 +352,20 @@ M.new = function(spec)
     S.lastPlayers = n
     cleanAbsent()
     recountVotes()
+    -- v2.4 重开计票范围暂按所有在场玩家（包含 spectator），与 players 字段一致。
+    S.againCount = 0
+    if S.stage == ST.SETTLE and S.againReq ~= 0 then
+      for i = 1, n do
+        local b = 2 ^ (S.players[i] - 1)
+        if math.floor(S.againReq / b) % 2 == 1 then S.againCount = S.againCount + 1 end
+      end
+      if n > 0 and S.againCount == n then
+        S.againReq = 0
+        S.leaveCount = 0
+        enter(ST.PLAY, 'rematch-agreed')
+        return
+      end
+    end
     -- v2.3 回大厅投票：同意/拒绝各数在场玩家，**过半**判据（同意*2>n 通过 / 拒绝*2>n 作废）。
     S.leaveCount, S.leaveRejCount = 0, 0
     if S.leaveReq ~= 0 or S.leaveRej ~= 0 then
@@ -468,7 +486,7 @@ M.new = function(spec)
       allPlayReady = playAllReady,
     }
     local nev = W.next(st, { dt = 0, gameOver = S.gameOver,
-      again = S.againReq, back = S.backReq })
+      again = false, back = S.backReq })
     if nev.stage ~= S.stage then
       local why = nev.why or ''
       if S.stage == ST.VOTE and nev.stage == ST.SEAT then
@@ -690,8 +708,24 @@ M.new = function(spec)
     end
     local function bitOf(pid) return 2 ^ (pid - 1) end
     local function hasBit(map, pid) return math.floor(map / bitOf(pid)) % 2 == 1 end
+    if kind == K.AGAIN then
+      if S.stage ~= ST.SETTLE or who < 1 or who > 16
+          or S.leaveReq ~= 0 or S.leaveRej ~= 0 then
+        ev('again-ignored', 'stage=' .. S.stage .. ' who=' .. who)
+        return false
+      end
+      local b = bitOf(who)
+      if hasBit(S.againReq, who) then
+        ev('again-duplicate', 'who=' .. who)
+        return true
+      end
+      S.againReq = S.againReq + b
+      bump()
+      ev('again-consent', 'who=' .. who)
+      return true
+    end
     if kind == K.LEAVE then
-      if not canLeaveStageNow() or who < 1 or who > 16 then
+      if not canLeaveStageNow() or who < 1 or who > 16 or S.againReq ~= 0 then
         S.stats.leaveIgnored = S.stats.leaveIgnored + 1
         ev('leave-ignored', 'stage=' .. S.stage .. ' who=' .. who)
         return false
@@ -714,7 +748,7 @@ M.new = function(spec)
       return true
     end
     if kind == K.LEAVE_REJECT then
-      if not canLeaveStageNow() or who < 1 or who > 16 then
+      if not canLeaveStageNow() or who < 1 or who > 16 or S.againReq ~= 0 then
         S.stats.leaveIgnored = S.stats.leaveIgnored + 1
         ev('leave-ignored', 'stage=' .. S.stage .. ' who=' .. who)
         return false
@@ -736,6 +770,12 @@ M.new = function(spec)
 
     -- ---- 撤回回大厅请求（v2.3，KIND_LEAVE_CANCEL=12）：清两个位图 ----
     if kind == K.LEAVE_CANCEL then
+      if S.againReq ~= 0 then
+        S.againReq, S.againCount = 0, 0
+        bump()
+        ev('again-cancel', 'who=' .. who)
+        return true
+      end
       if S.leaveReq ~= 0 or S.leaveRej ~= 0 then
         S.leaveReq, S.leaveRej = 0, 0
         S.stats.leaveCancel = (S.stats.leaveCancel or 0) + 1
@@ -761,10 +801,6 @@ M.new = function(spec)
       return false
     end
 
-    if kind == K.AGAIN then
-      if S.stage == ST.SETTLE then S.againReq = true return true end
-      return false
-    end
     if kind == K.BACK then
       if S.stage == ST.SETTLE then S.backReq = true return true end
       return false
@@ -785,7 +821,7 @@ M.new = function(spec)
     -- v2.3：PLAY 起把票数字段 coop/pvp 借给回大厅投票的同意/拒绝计数（graph.ts tick 同口径，饱和 15）
     local coopOut, pvpOut = S.coopVotes or 0, S.pvpVotes or 0
     if S.stage >= ST.PLAY then
-      coopOut = math.min(S.leaveCount or 0, 15)
+      coopOut = math.min((S.stage == ST.SETTLE and S.againReq ~= 0) and S.againCount or S.leaveCount or 0, 15)
       pvpOut = math.min(S.leaveRejCount or 0, 15)
     end
     local sint = W.packState {
@@ -804,6 +840,7 @@ M.new = function(spec)
     local lo = W.packSeat { slot0 = S.seats[1], slot1 = S.seats[2], slot2 = S.seats[3],
       slot3 = S.seats[4], stage = S.stage, version = S.version, half = 0,
       ready = isV1 and 0 or readyWord(0) }
+    if S.againReq ~= 0 then lo = lo + 2 ^ 30 end
     local hi = W.packSeat { slot0 = S.seats[5], slot1 = S.seats[6], slot2 = S.seats[7],
       slot3 = S.seats[8], stage = S.stage, version = S.version, half = 1,
       ready = isV1 and 0 or readyWord(4) }

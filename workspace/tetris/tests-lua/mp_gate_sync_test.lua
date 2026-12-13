@@ -301,8 +301,9 @@ local function testCoop()
     'coop requested hold and skill really change authoritative state')
   assertConverged(n, false, 'coop hold plus skill')
   local expected = copy(host.games[1])
+  apply(expected, 'left') apply(expected, 'rot')
   n.action(5, 'left') n.action(6, 'rot') n.pump()
-  equalGame(host.games[1], expected, true, 'coop role-disallowed actions preserve host')
+  equalGame(host.games[1], expected, true, 'coop both clients use the same full action set')
 
   -- Corrupt every receiver field. An unchanged sender must still replenish PIECE and HUD on FULL.
   rot.games[1].piece, rot.games[2].piece = nil, nil

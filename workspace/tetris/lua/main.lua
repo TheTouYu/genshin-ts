@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.86'
+BUILD_TAG = 'v6.87'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -1354,13 +1354,15 @@ SETTLEV.open = function(overTitle)
     end
   end
   local optv = CFG.SETTLE_OPT or {}
+  local mp = FN.MP and FN.MP.S
+  local mpModel = mp and mp.active() and mp.settleModel() or nil
   local nodes = SETTLEV.S.settle {
     canvas = { CANVAS_W, CANVAS_H },
     device = IS_MOBILE and 'mobile' or 'pc',
     -- 裁决 2026-10-31：PC 保持**胶囊**（就是今天的样子，用户红线是"PC 单人不退化"）。
     -- 模块自己的缺省是 PC=键位提示 ⇒ 这里必须显式给 'pill'；config 加 style='text' 才切回纯提示。
     style = optv.style or 'pill',
-    mode = MODE,
+    mode = (mpModel and mpModel.mode) or MODE, mp = mpModel,
     score = g.score, best = bestScore, lines = g.lines, level = g.level,
     pieceCount = g.pieceCount,
     noteIdx = g.settleNoteIdx,             -- 旁白文案与配色由模块从 copy.settle 取（零复制）
@@ -4661,6 +4663,13 @@ FN.mpPrompt = function(msg, dur)
 end
 FN.mpLeaveVote = function(via)
   keyConsumedFrame = frameSeq
+  local mp = FN.MP and FN.MP.S
+  local m = mp and mp.active() and mp.settleModel() or nil
+  if m and (m.againPending or m.readyPending) then
+    local sent = mp.cancelAgain()
+    FN.mpPrompt(sent and '先取消重开请求 · 确认后可投票回大厅' or '正在等待重开请求取消', 4)
+    return true
+  end
   local ok = FN.lobbySendAction and FN.lobbySendAction(10, 0)
   -- v2.1：记「我方是发起方」——面板状态由它 + 服务端 leavePending 位共同决定
   -- （wait 面板：我发起等对方；ask 面板：对方发起我确认）。旧提示「按 V 也可同意」是误导：
@@ -6398,7 +6407,7 @@ function OnStart()
           title = (CFG.COPY and CFG.COPY.dock and CFG.COPY.dock.lobby) or '大厅',
           size = { w = 960, h = 560 }, alwaysDock = true,
           hitIds = { window = 'win', minimize = 'win.min' },
-          alpha = { hot = 0.9, idle = 0.7 },
+          alpha = { hot = 0.96, idle = 0.86 },
           build = function(ctx)
             LB.S.setCanvas(ctx.canvas[1], ctx.canvas[2])
             LB.S.setDevice(IS_MOBILE and 'mobile' or 'pc')
@@ -6517,6 +6526,10 @@ function OnStart()
         g.pieceMoved = true
         g.das.dir, g.das.t, g.das.arr, g.das.hold = 1, 0, 0, 0
         moveBy(1)
+      elseif action == 'leftUp' then
+        if g.das.dir == -1 then g.das.dir, g.das.t, g.das.arr, g.das.hold = 0, 0, 0, 0 end
+      elseif action == 'rightUp' then
+        if g.das.dir == 1 then g.das.dir, g.das.t, g.das.arr, g.das.hold = 0, 0, 0, 0 end
       elseif action == 'rot' then
         g.pieceRotated = true
         rotate()
@@ -6546,10 +6559,10 @@ function OnStart()
   --   其余（mode=0 合作 / >=4 人旧 pvp）→ v1.1 的 coop 形态（行动手 host + 旋转手 mirror 共操一块）
   FN.mpPrepare = function()
     MODE_OVER = false
-    local LB = FN.LOBBY
-    local m = (LB and LB.S and LB.S.model and LB.S.model()) or nil
-    local soloPvp = (m and tonumber(m.mode) == 1 and tonumber(m.players) == 2) and true or false
-    MODE = soloPvp and 'pvp' or 'coop'
+    local mp = FN.MP and FN.MP.S
+    local m = mp and mp.state() or {}
+    local soloPvp = m.solo == true
+    MODE = tonumber(m.mode) == 1 and 'pvp' or 'coop'
     NUM.AI_LEVEL = 3
     if FN.takeoverReset then pcall(FN.takeoverReset) end
     pcall(FN.enterMode)
@@ -6801,7 +6814,8 @@ function OnStart()
     FN.MP.gateModel = model
     local m = model or {}
     FN.MP.gateSig = table.concat({ tostring(m.myReady), tostring(m.mateReady),
-      tostring(m.role), tostring(m.players), tostring(m.mode), tostring(m.pairTag) }, '|')
+      tostring(m.pendingReady), tostring(m.role), tostring(m.players), tostring(m.mode), tostring(m.pairTag),
+      tostring(m.nextAction), tostring(m.readyTarget), tostring(m.readyTimedOut) }, '|')
     FN.LOBBY.SH.open('gate')
   end
   FN.mpCloseGate = function()
@@ -6833,7 +6847,15 @@ function OnStart()
     local V, R = FN.MP and FN.MP.voteV, FN.MP and FN.MP.voteR
     if not (V and R) then return end
     local model = { mode = mode, progress = FN.mpVoteProgress() }
-    if FN.MP.localVote and not FN.MP.leaveSent then
+    if FN.MP.voteKind == 'again' then
+      local m = FN.MP.S.settleModel()
+      model.title = '再来一局'
+      model.desc = m.cancelPending and '正在取消 · 等待服务端确认'
+        or (m.readyPending and '你已同意 · 等待对方确认' or '对方请求重开，是否同意？')
+      model.yes, model.no = m.readyPending and '取消请求' or '同意重开', '取消请求'
+      model.noButtons = m.cancelPending
+      model.progress = { agree = m.agree, reject = 0, total = m.total }
+    elseif FN.MP.localVote and not FN.MP.leaveSent then
       -- 普通玩家已投票：面板保留（noButtons）继续显示人数涨落 —— 否则一点就收起来，
       -- 玩家就看不到「同意/拒绝的实时人数」了（用户明确要求看得到）。
       model.noButtons = true
@@ -6853,6 +6875,14 @@ function OnStart()
         if FN.MP.voteMode then FN.mpVoteRender(FN.MP.voteMode) end
       end,
       onActivate = function(id)
+        if FN.MP.voteKind == 'again' then
+          local m = FN.MP.S.settleModel()
+          if id == 'mpvote.yes' then
+            if m.readyPending then FN.MP.S.cancelAgain() else FN.MP.S.again() end
+          elseif id == 'mpvote.no' then FN.MP.S.cancelAgain() end
+          FN.mpVoteTick()
+          return
+        end
         if id == 'mpvote.yes' then
           if FN.MP.voteMode == 'wait' then FN.mpVoteCancel() else FN.mpVoteAgree() end
         elseif id == 'mpvote.no' then
@@ -6918,7 +6948,31 @@ function OnStart()
       return
     end
     local f = S.frame and S.frame()
+    local mp = FN.MP.S
+    local m = mp and mp.active() and mp.settleModel() or nil
+    if m and SETTLEV.live and SETTLEV.SR then
+      local text = SETTLEV.M.mpStatus(m)
+      SETTLEV.SR.write('settleNote', 'text', text.note)
+      SETTLEV.SR.write(IS_MOBILE and 'settleLabelRestart' or 'optT1', 'text',
+        IS_MOBILE and text.restart or ('[R] ' .. text.restart))
+      SETTLEV.SR.write(IS_MOBILE and 'settleLabelHome' or 'optT2', 'text',
+        IS_MOBILE and text.home or ('[V] ' .. text.home))
+    end
     local pending = f and (tonumber(f.leavePending) or 0) == 1 or false
+    if not pending and st == 7 and m and m.againPending then
+      local changed = FN.MP.voteKind ~= 'again'
+      FN.MP.voteKind = 'again'
+      if changed or FN.MP.voteMode ~= m.voteMode then FN.mpVoteShow(m.voteMode) end
+      local sig = tostring(m.agree) .. '/' .. tostring(m.total) .. '/' .. tostring(m.readyPending)
+        .. '/' .. tostring(m.cancelPending)
+      if sig ~= FN.MP.voteSig then
+        FN.MP.voteSig = sig
+        FN.mpVoteRender(m.voteMode)
+      end
+      return
+    end
+    if FN.MP.voteKind == 'again' and FN.MP.voteMode then FN.mpVoteHide() end
+    FN.MP.voteKind = 'leave'
     if not pending then
       -- 请求结束（过半通过 / 被否决 / 撤回）：清状态并收起；发起方给一句提示
       if FN.MP.voteDone and FN.MP.leaveSent then FN.mpPrompt('回大厅请求已结束', 3) end
@@ -7444,9 +7498,10 @@ function OnStart()
     if MODE == 'pvp' and not multiplayer and isP2(keyName) and G[2] then return G[2] end
     return G[1]
   end
-  -- coop 分工过滤（裁决① 用户方案）：P1=旋转手（只 rot/hold），P2=行动手（只 left/right/soft/hard）
+  -- 合作联机双方使用完整键位。旧的 P1/P2 分工仅保留给非联机兼容场景。
   local function coopAllowed(keyName, action)
     if MODE ~= 'coop' then return true end
+    if FN.MP and FN.MP.S and FN.MP.S.active() then return true end
     local isP1Key = not isP2(keyName)
     if isP1Key then return action == 'rot' or action == 'hold'
     else return action == 'left' or action == 'right' or action == 'soft' or action == 'hard' end
@@ -7628,11 +7683,10 @@ function OnStart()
   --   ③ 平局/暂停等分支靠 guideStage 判断，与键路径的 (g.gameOver or MODE_OVER) 口径不同。
   -- 现在它就是 restartMatch 本身：一份实现，键/点/手柄三条入口共用，不会再漂。
   SETTLE_ACT.restart = function()
-    -- v2.1（2026-12-10 用户「直接结算退出也要全体玩家同意」）：结算页「再来一局」不再 kind=6 直通，
-    -- 改走回大厅投票（kind=10）——对方同意后全房间回 VOTE，再在同一个大厅里重开/改模式。
+    -- SETTLE 重开与 R 快捷键走同一个控制器，kind=6 由服务端等双方同意后重开。
     if FN.MP and FN.MP.S and FN.MP.S.active() then
       keyConsumedFrame = frameSeq
-      FN.mpLeaveVote('settle-again')
+      FN.MP.S.again()
       return
     end
     startIfWaiting()
@@ -7647,7 +7701,7 @@ function OnStart()
       FN.mpLeaveVote('V')
       return
     end
-    -- v2.1：结算后回主页同样走投票（旧实现 kind=7 直通，另一端被强制带走——用户否决）
+    -- 返回大厅保留 kind=10/11/12 投票，kind=7 仅是服务端既有协议，客户端不直退。
     if FN.MP and FN.MP.S and FN.MP.S.active() and (g.gameOver or MODE_OVER) then
       keyConsumedFrame = frameSeq
       FN.mpLeaveVote('settle-back')
@@ -7892,6 +7946,10 @@ function OnStart()
       g = routePlayer(keyName:gsub('Up$', 'Down'))
       local direction = action == 'left' and -1 or 1
       if g.das.dir == direction then g.das.dir = 0 end
+      -- 镜像端没有本地 DAS，抬键必须继续进入 scr_mp，由主机清对应方向。
+      if FN.MP and FN.MP.S and FN.MP.S.active() then
+        FN.MP.S.onAction(action, phase)
+      end
       return true
     end
     if UI4.noteOn then

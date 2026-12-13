@@ -127,6 +127,8 @@ M.BITS = {
     -- 写在 **seatHi** 的 bit 30（0x40000000）；1 = 某一方已发起、等对方同意。
     -- 客户端面板状态由这一位单一驱动（0→1 对方弹确认；1→0 等待面板收起），不需要额外中继 kind。
     leavePending = { 30, 1 },
+    -- SETTLE 重开投票使用 seatLo.bit30，与 seatHi 的 leavePending 按 half 分离。
+    againPending = { 30, 1 },
   },
   assign = {
     pair = { 0, 2 }, role = { 2, 1 }, team = { 3, 1 }, mate = { 4, 4 },
@@ -141,7 +143,7 @@ M.DOMAIN = {
   stage = { 0, 7 }, mode = { 0, 1 }, coopVotes = { 0, 8 }, pvpVotes = { 0, 8 },
   players = { 0, 8 }, readyMask = { 0, 15 }, secondsLeft = { 0, 60 }, version = { 0, 31 },
   slot0 = { 0, 8 }, slot1 = { 0, 8 }, slot2 = { 0, 8 }, slot3 = { 0, 8 }, half = { 0, 1 },
-  ready = { 0, 15 }, waiting = { 0, 1 }, leavePending = { 0, 1 },
+  ready = { 0, 15 }, waiting = { 0, 1 }, leavePending = { 0, 1 }, againPending = { 0, 1 },
   pair = { 0, 3 }, role = { 0, 1 }, team = { 0, 1 }, mate = { 0, 8 },
   spectator = { 0, 1 },
 }
@@ -212,7 +214,7 @@ M.decode = function(sint, seatLo, seatHi)
   local out = {
     stage = s.stage, mode = s.mode, players = s.players, left = s.secondsLeft,
     version = s.version, votes = { coop = s.coopVotes, pvp = s.pvpVotes }, ready = {},
-    waiting = 0, leavePending = 0,
+    waiting = 0, leavePending = 0, againPending = 0,
     -- v2.2：回大厅投票的「已同意人数」。PLAY/RUN/SETTLE 阶段服务端把 4 位 readyMask 借给这个计数
     -- （该阶段大厅屏已关闭，对级就绪不再被消费）；READY 阶段仍是"对级就绪"位，两个含义按 stage 区分。
     -- 上限 15：16 人局第 16 人会直接触发回 VOTE（判据在服务端 tick），不会停在 15/16。
@@ -228,6 +230,7 @@ M.decode = function(sint, seatLo, seatHi)
     slots[1], slots[2], slots[3], slots[4] = a.slot0, a.slot1, a.slot2, a.slot3
     for i = 1, 4 do rdy[i] = ((a.ready >> (i - 1)) & 1) == 1 end
     out.waiting = a.waiting            -- 低半只是兜底（服务端把 waiting 写在 seatHi）
+    out.againPending = a.againPending -- SETTLE 重开请求只读 seatLo.bit30
   end
   if seatHi then
     local b = M.unpackSeat(seatHi)

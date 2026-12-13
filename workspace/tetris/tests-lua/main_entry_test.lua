@@ -290,11 +290,26 @@ local inputEnv = { FN = { MP = { S = {} } }, UI4 = {}, INPUT_M = assert(loadfile
 local localPhase = 'gate'
 inputEnv.FN.MP.S.active = function() return localPhase ~= 'idle' end
 inputEnv.FN.MP.S.isSolo = function() return localPhase == 'solo' end
-inputEnv.FN.MP.S.onAction = function(_, phase) return phase == 'up' end
-local routeCode = fragment('  local function isP2(keyName)', '  -- coop 分工过滤')
+local routedCoopActions, routedCoopReleases = {}, {}
+inputEnv.FN.MP.S.onAction = function(action, phase)
+  if phase == 'down' then routedCoopActions[#routedCoopActions + 1] = action end
+  if phase == 'up' then routedCoopReleases[#routedCoopReleases + 1] = action end
+  return true
+end
+local routeCode = fragment('  local function isP2(keyName)', '  local function coopAllowed(keyName, action)')
 inputEnv.routePlayer = run(routeCode .. ' return routePlayer', inputEnv)
 local dispatchCode = fragment('  local function dispatch(action, keyName, phase)', '    -- 手柄：')
 local releaseDispatch = run(dispatchCode .. ' return false end return dispatch', inputEnv)
+for _, phase in ipairs({ 'gate', 'host', 'mirror' }) do
+  localPhase = phase
+  routedCoopActions = {}
+  for _, action in ipairs({ 'left', 'right', 'soft', 'hard', 'rot', 'hold', 'skill1', 'skill2' }) do
+    check(releaseDispatch(action, 'KeyboardCraftspersonKey38Down', 'down'),
+      phase .. ' ' .. action .. ' down is consumed by multiplayer controller')
+  end
+  check(#routedCoopActions == 8 and routedCoopActions[1] == 'left' and routedCoopActions[8] == 'skill2',
+    phase .. ' full action set reaches multiplayer controller')
+end
 run(fragment('  UI4.release = function(action)', '  if INPUT_M and PT then'),
   setmetatable({ UI4 = inputEnv.UI4, INPUT_M = inputEnv.INPUT_M, dispatch = releaseDispatch }, { __index = _G }))
 for _, phase in ipairs({ 'gate', 'host', 'mirror', 'solo' }) do
@@ -309,8 +324,11 @@ for _, phase in ipairs({ 'gate', 'host', 'mirror', 'solo' }) do
     check(inputEnv.G[1].das.dir == 0 and inputEnv.G[2].das.dir == direction,
       phase .. ' keyboard release stops local DAS and preserves opponent')
     inputEnv.G[1].das.dir = direction
+    local beforeRelease = #routedCoopReleases
     inputEnv.UI4.release(action)
     check(inputEnv.G[1].das.dir == 0, phase .. ' touch release stops local DAS')
+    check(#routedCoopReleases == beforeRelease + 1 and routedCoopReleases[#routedCoopReleases] == action,
+      phase .. ' touch release also reaches multiplayer controller')
     inputEnv.G[1].das.dir = -direction
     releaseDispatch(action, key, 'up')
     check(inputEnv.G[1].das.dir == -direction, phase .. ' opposite release preserves held direction')

@@ -243,7 +243,7 @@ end
    PLAY 阶段同样的 4 位复用为「我准备好了」。⇒ 不新增第 4 个 int，版本栅栏天然覆盖。
 2. **阶段扩到 7 段**：PLAY(5) 改为**对局屏准备闸**（120→60s，注意 SINT 的 secondsLeft 只有 6 位
    0..63，120 会越界导致客户端整体读变量失败）；RUN(6) 正式开打；SETTLE(7) 结算，
-   AGAIN(6)/BACK(7) 动作都回 VOTE。
+   历史 v1.1 中 AGAIN(6)/BACK(7) 动作都回 VOTE，当前客户端行为以 §11 为准。
 3. **少于 4 人强制合作**：服务端裁决前查 activePairs<2 ⇒ mode=0（日志 `lobby-force-coop`）；
    客户端对 <4 人的对抗卡做禁用视觉且不发信号（P6 同一条口径）。
 4. **新信号 `tetris_mp_msg`（10 个 int，引擎上限）**：客户端 → 服务端 → 其余玩家，服务端只转发
@@ -253,3 +253,49 @@ end
    不再依赖结算图每 10s 才补盖的 tetris_seat。这是真机 `lobby-action-nobody` 的根因。
    注：`monitorSignal.signalSourceEntity` 在当前编译链未物化出参 pin（2026-12-09 实测
    ir_to_gia 报 ordinary data edge pin missing），要用它需先做一次编辑器差分确认 pin 布局。
+
+## 11 SETTLE 重开投票客户端契约（2026-12-14）
+
+本节记录客户端实现及与服务端协商的契约。客户端自动测试通过与真实图、真机行为分开验收，本节不代表已部署。
+
+| 字段或动作 | 当前约定 |
+|---|---|
+| seatLo bit30 | againPending，1 表示本局结算后存在重开请求 |
+| seatHi bit30 | leavePending，保留回大厅投票语义，与 againPending 按半表区分 |
+| votes.coop | 重开未决时复用为重开同意人数，由服务端计算 |
+| kind6 | SETTLE 发起或同意重开，单人重复发送不重复计票 |
+| kind12 | againPending 时优先取消重开，清位后客户端收起通知条 |
+| kind10/11/12 | 无重开未决时保持既有回大厅同意、拒绝、取消投票 |
+| kind7 | 服务端既有回大厅协议保留，当前客户端不以它绕过回大厅投票 |
+| 重开通过 | 服务端进入 PLAY(5)，保留本局 mode/slots，清逐人 ready，重新走准备闸 |
+
+两类请求互斥。重开未决时先用 kind12 取消并等待清位，随后才能发起回大厅投票。回大厅未决时客户端不发送 kind6。
+
+### 11.1 现有 UI 的表达范围
+
+现有结算页的操作带和顶部通用确认条足以表达此契约，无须新增窗口或改布局。
+
+- 结算胶囊和 R 快捷键都调用控制器 again，发送成功后显示等待同意，重复点击不会重复发包。
+- 收到 againPending 后，尚未同意者显示同意重开与取消请求，同意者显示等待与取消请求。
+- 发出 kind12 后显示取消中并禁用重复操作，服务端清位后收起通知条。
+- 取消发生得很快、客户端未见过中间置位帧时，以取消后版本变化且位为 0 的完整帧确认。
+- 同意人数只读 votes.coop。人数为零或未知时照实显示，不用本地点击次数伪造进度。
+- mode、seat、readyPending 由控制器提供。结算页只刷新文案，不重播开屏动画，返回大厅仍经过原投票链路。
+
+实现位于 [core_seatwire.lua](<../lua/tetris/core_seatwire.lua>)、[scr_mp.lua](<../lua/tetris/scr_mp.lua>)、
+[view_settle.lua](<../lua/tetris/view_settle.lua>) 和 [main.lua](<../lua/main.lua>)。
+
+### 11.2 准备闸确认与熟悉操作
+
+准备和取消准备共用 kind4 toggle。客户端记录目标 ready 值和发送前的服务端版本，只有读到版本变化且 ready 等于目标值时才解除等待。3 秒超时仍显示等待服务器确认，不自动重发 toggle。若请求丢失且没有后续 ACK，该按钮会继续禁用，玩家可通过既有回大厅流程离开准备阶段，阶段重置后解除等待。本轮未增加请求序号或幂等 ready 协议。大厅READY的kind3同样为toggle，现采用相同的确认等待策略；模式投票与选座保留3秒超时重试。
+
+gateModel 提供 pendingReady、readyTarget、readyTimedOut 与 nextAction，主链路重绘签名包含这些字段。熟悉操作按左移、右移、旋转、软降、硬降、暂存、技能的顺序提示，允许直接准备，不以完成引导作为开局门槛。合作镜像端在 GATE 和 RUN 的左右释放都发送 RELEASE，中继主机清除对应 DAS。
+
+### 11.3 自动回归与证据边界
+
+运行命令为 `node qxqy/run-l0.mjs mp_restart_client`、`node qxqy/run-l0.mjs mp_gate_pending`，再运行全量 `node qxqy/run-l0.mjs`。
+
+[mp_restart_client_test.lua](<../tests-lua/mp_restart_client_test.lua>) 覆盖双半表 bit30 分离、双方控制器、失败重试、重复抑制、取消和互斥、模式座位文案，并执行真实主链结算动作与确认条函数。
+[mp_gate_pending_test.lua](<../tests-lua/mp_gate_pending_test.lua>) 覆盖取消等待、目标与版本确认、3 秒后迟到 ACK、闸期左右释放和逐步操作提示。
+
+这些测试使用真实客户端模块和合成服务端帧，证明客户端契约及接线。真实服务端图发布、双端信号传输、真实引擎 UI 与游戏行为仍需各自证据。

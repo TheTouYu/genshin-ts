@@ -77,7 +77,7 @@ local function frame(stage, version, o)
   }
   local lo = SEAT.packSeat {
     slot0 = o.s0 or 5, slot1 = o.s1 or 7, slot2 = o.s2 or 0, slot3 = o.s3 or 0,
-    stage = stage, version = version, half = 0,
+    stage = stage, version = version, half = 0, ready = o.readySlots or 0,
   }
   -- v1.4：waiting（seatHi bit29）默认 0；只有显式传 o.waiting 才置位
   local hi = SEAT.packSeat { stage = stage, version = version, half = 1, waiting = o.waiting or 0 }
@@ -150,7 +150,7 @@ ok(C.myVote() == 0, '⑤ 本地记住投给合作')
 ----------------------------------------------------------------------------
 -- ⑥ 越界守卫（2 人局 activePairs=1 ⇒ 槽 1..2、对 1..1）
 ----------------------------------------------------------------------------
-setFrame(2, 7, { left = 30 })
+setFrame(2, 7, { left = 30, s0 = 0, s1 = 0 })
 C.tick()
 sent = {}   -- 丢掉这一拍的 ACK，只数动作
 ok(C.claim(3) == false, '⑥ 槽号 > activePairs*2 被拒')
@@ -246,8 +246,8 @@ C.tick()
 sent = {}
 ok(C.activate('seat.2') == false, '⑨-5 点别人的槽不发信号（slot2 = P7）')
 ok(#sent == 0, '⑨-5 一个信号都没发', #sent)
-ok(C.activate('seat.1') == true, '⑨-6 点自己的槽可以（重认领自己）')
-ok(lastSent().kind == SCR.KIND.CLAIM and lastSent().arg == 1, '⑨-6 CLAIM(1)')
+ok(C.activate('seat.1') == false, '⑨-6 已入座不重复认领')
+ok(#sent == 0, '⑨-6 不发送重复 CLAIM')
 
 -- ⑨-7 随机分配：只从**本局空槽**里挑（乱数源注入 ⇒ 可判定）
 local state2 = { sint = 0, lo = 0, hi = 0 }
@@ -258,7 +258,7 @@ local function mkC(pick)
     read = function() return state2.sint, state2.lo, state2.hi end,
     send = function(k, a) sent2[#sent2 + 1] = { kind = k, arg = a } return true end,
     now = function() return nowT end,
-    selfNo = function() return 5 end,
+    selfNo = function() return 9 end,
     random = pick,
     log = function() end,
   }
@@ -363,13 +363,12 @@ local function sV14()
   ok(C.vote(1) == true and #sent == 2 and sent[2].kind == SCR.KIND.VOTE and sent[2].arg == 1
     and C.myVote() == 1,
     '⑩-2 改票（合作→1v1）再发一次 VOTE(1, 1)：覆盖旧票，不是只在第一次发', #sent)
-  ok(C.vote(1) == true and #sent == 3,
-    '⑩-3 重复点同一张也照发（服务端先减后加，结果幂等；不静默吞掉）', #sent)
+  ok(C.vote(1) == false and #sent == 2 and C.model().pending ~= nil,
+    '⑩-3 重复点同一张不重发，并保留同步反馈', #sent)
   local jlog = table.concat(logs, '|')
   ok(jlog:find('lobby vote first=0', 1, true) ~= nil
-    and jlog:find('lobby vote change 0->1', 1, true) ~= nil
-    and jlog:find('lobby vote same=1', 1, true) ~= nil,
-    '⑩-4 日志区分 first / change / same（真机 f23 能看出改了几次票）')
+    and jlog:find('lobby vote change 0->1', 1, true) ~= nil,
+    '⑩-4 日志保留 first / change')
 
   -- ⑪ ACK 补发（独立控制器：selfNo 先 nil、后变 5）
   local state3 = { sint = 0, lo = 0, hi = 0 }
@@ -637,6 +636,48 @@ local function sPreview()
     '⑯-6 有效真实大厅帧优先于预览')
 end
 sPreview()
+
+do
+  C.reset()
+  nowT = 100
+  setFrame(3, 24, { ready = 0 })
+  C.tick()
+  sent = {}
+  ok(C.ready(1), 'pending 首次准备发送')
+  ok(not C.ready(1) and #sent == 1, 'pending 连点准备只发一次')
+  ok(C.model().pending.kind == SCR.KIND.READY, 'pending 模型带准备请求')
+  local sig = C.sigKey()
+  nowT = 100.6
+  ok(C.sigKey() ~= sig, 'guide 动画相位进入内容签名')
+  setFrame(3, 25, { ready = 1, readySlots = 1 })
+  C.tick()
+  ok(C.model().pending == nil and C.model().me.ready, 'pending 服务端本人准备位确认后解锁')
+  ok(C.ready(1), 'pending 确认后允许取消准备')
+  nowT = 104
+  ok(C.model().pending ~= nil, 'pending 准备toggle超时仍等待确认')
+  ok(not C.ready(1), 'pending 准备toggle超时不重发避免迟到反转')
+  setFrame(3, 26, { ready = 0, readySlots = 0 })
+  C.tick()
+  ok(C.model().pending == nil and not C.model().me.ready, 'pending 取消准备迟到确认后解锁')
+  setFrame(1, 26)
+  C.tick()
+  ok(C.model().pending == nil, 'pending 换阶段清理')
+  C.reset()
+  setFrame(2, 27, { s0 = 0, s1 = 0 })
+  C.tick()
+  sent = {}
+  ok(C.claim(1) and not C.claim(2) and #sent == 1, 'pending 选座期间阻止切槽重复请求')
+  setFrame(2, 28, { s0 = 5, s1 = 0 })
+  C.tick()
+  ok(C.model().pending == nil, 'pending 本人入座后确认')
+  local failure = SCR.new { seatwire = SEAT, view = VIEW,
+    read = function() return frame(1, 29) end,
+    send = function(kind) return kind == SCR.KIND.ACK end,
+    selfNo = function() return 5 end, now = function() return nowT end }
+  failure.tick()
+  ok(not failure.vote(0) and failure.myVote() == nil and failure.model().pending == nil,
+    'pending 发送失败不留选择和锁定')
+end
 
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end

@@ -307,6 +307,30 @@ if (aActivePairsBranch) {
 }
 ok(aActivePairsShape,
   'A: 每拍推导 activePairs = (mode==1 且 2 人) ? 2 : 1（与 B 共用 shared/seat.ts）')
+// 2026-12-11：合作座位残留后切 1v1，清槽和重新派生必须出现在裁决执行链上。
+const aPvpDecision = A.byType('print_string').find((n) =>
+  A.strArgs(n)[0] === 'lobby-pvp-1v1')
+let aResetNode = aPvpDecision
+const aResetVariables = []
+for (let i = 0; i < 3 && aResetNode; i++) {
+  aResetNode = A.nodes.find((n) => A.execNext(n).includes(aResetNode.id))
+  if (aResetNode && aResetNode.type === 'set_node_graph_variable' &&
+      A.intArgs(aResetNode).includes(0)) {
+    aResetVariables.push(A.strArgs(aResetNode)[0])
+  }
+}
+ok(aResetVariables.join(',') === 'fullPairs,seatHi,seatLo',
+  'A: 1v1 裁决执行链清空旧合作 seatLo/seatHi/fullPairs')
+const aSeatDecision = A.byType('print_string').find((n) =>
+  A.strArgs(n)[0] === 'lobby->seat')
+const aModeRecount = aSeatDecision && A.byId.get(A.execNext(aSeatDecision)[0])
+const aModeCounts = aModeRecount && A.execNext(aModeRecount).map((id) => A.byId.get(id))
+ok(aModeRecount && aModeRecount.type === 'double_branch' &&
+  aModeCounts.length === 2 && aModeCounts.every((n) =>
+    n && n.type === 'set_node_graph_variable' && A.strArgs(n)[0] === 'activePairs') &&
+  aModeCounts.map((n) => A.intArgs(n)[0]).sort().join(',') === '1,2',
+  'A: 投票进入 SEAT 后立即重算 activePairs，再进入座位判断')
+
 // 5) 座位齐的判据是 fullPairs（不是 seatsFilled）：B1 回归
 const aFullPairsCmp = A.nodes.some((n) => n.type === 'greater_than_or_equal_to' &&
   A.varsIn(n).includes('fullPairs') && A.varsIn(n).includes('activePairs'))
@@ -344,9 +368,9 @@ ok(B.nodes.length >= 300 && B.nodes.length <= 750,
 const bVarNames = B.variables.map((v) => v.name)
 const B_VARS = ['runStage', 'mode', 'players', 'secsLeft', 'version', 'seatLo', 'seatHi',
   'readyLo', 'readyHi', 'readyMask', 'readyCount', 'fullPairs', 'activePairs', 'active',
-  'who', 'whoSeen', 'leaveReq', 'leaveRej', 'leaveCount', 'leaveRejCount', 'hoState', 'hoSeats',
+  'who', 'whoSeen', 'leaveReq', 'againReq', 'againCount', 'displayCoop', 'leaveRej', 'leaveCount', 'leaveRejCount', 'hoState', 'hoSeats',
   'hoSeatsHi']
-ok(bVarNames.length === B_VARS.length, 'B: 图变量数 = 23（对局状态 + 回大厅同意/拒绝双计数 + 交接三字）',
+ok(bVarNames.length === B_VARS.length, 'B: 图变量数 = 26（重开位图/计数 + 回大厅双计数 + 交接三字）',
   bVarNames.length)
 ok(B_VARS.every((n) => bVarNames.includes(n)), 'B: 图变量表齐全',
   B_VARS.filter((n) => !bVarNames.includes(n)).join(','))
@@ -457,8 +481,10 @@ ok(bPrints.has('run-who-seat') && bPrints.has('run-action-nobody'),
 ok(bPrints.has('run-playready-on') && bPrints.has('run-playready-off') &&
   bPrints.has('run-playready-ignored'),
   'B: PLAY_READY 逐人就绪位翻转有打点（与 A 的 READY 共享 shared/seat.ts 的 toggleReady）')
-ok(bPrints.has('run->vote-again') && bPrints.has('run->vote-back'),
-  'B: AGAIN/BACK 结算后回大厅有打点')
+ok(bPrints.has('run->play-again') && bPrints.has('run->vote-back'),
+  'B: 全员 AGAIN 重开进入 PLAY、BACK 仍回大厅')
+ok(bVarNames.includes('againReq'),
+  'B: AGAIN 全员同意位图 againReq 在位')
 ok(bPrints.has('run-leave-req') && bPrints.has('run-leave-agree') &&
   bPrints.has('run->vote-leave') && bPrints.has('run-leave-ignored'),
   'B: LEAVE 投票回大厅四个打点齐全（发起 / 逐人同意 / 过半达成 / 忽略）')

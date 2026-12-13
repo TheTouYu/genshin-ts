@@ -37,7 +37,7 @@ M.KIND = { REQ = 1, PIECE = 2, AI_PIECE = 3, BOARD = 4, HUD = 5, EVENT = 6,
   RESYNC = 7, FULL = 8, SETTLE = 20 }
 
 -- 镜像 → 主机的操作请求
-M.REQ = { ROTATE = 1, HOLD = 2, SKILL = 3 }
+M.REQ = { ROTATE = 1, HOLD = 2, SKILL = 3, LEFT = 4, RIGHT = 5, SOFT = 6, HARD = 7, RELEASE = 8 }
 
 -- 主机 → 镜像的表现事件
 M.EV = { CLEAR = 1, GAMEOVER = 2, GARBAGE = 3, SKILL = 4 }

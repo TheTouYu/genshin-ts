@@ -15,7 +15,7 @@
                 谁顶死谁输：顶死方发 EVENT GAMEOVER(b=2)+SETTLE，自己显示「你输了」；
                 对手收到 GAMEOVER 显示「你赢了」。
    结算      = 主机上报 SETTLE → 服务端 stage=7 → 两端都走既有结算屏；
-              「再来一局 / 回主页」发大厅动作 kind=6/7，服务端回 VOTE（设计 14.5）。
+              「再来一局」kind=6 投票，双方同意后服务端原模式原座位重开；回大厅继续 kind=10/11/12 投票。
    回大厅    = stage 回到 1..4 时本层 reset，交给大厅屏。
 
  与 main.lua 的边界：本层不 require 任何模块（wire/config 注入），不直接碰 game.*——
@@ -30,6 +30,7 @@ local M = {}
 M.VERSION = 'v1.3-gate-sync'
 
 M.PHASE = { IDLE = 0, GATE = 1, HOST = 2, MIRROR = 3, SOLO = 4 }
+M.PRACTICE = { 'left', 'right', 'rot', 'soft', 'hard', 'hold', 'skill1' }
 
 -- 角色动作集（与 main 的 action 名同词表）
 local ROT_ACTIONS = { rot = true, hold = true, skill1 = true, skill2 = true, skillP2 = true }
@@ -63,7 +64,10 @@ M.new = function(spec)
   S.wantFull = false
   S.resyncT = 0
   S.settled = false
+  S.againSent, S.againObserved, S.againCancelSent = false, false, false
   S.readySent = nil
+  S.pendingReady = false
+  S.pendingReadyT = 0
   S.role = nil
   S.mySlot = nil
   S.pairTag = nil
@@ -175,7 +179,11 @@ M.new = function(spec)
       return false
     end
     S.phase = M.PHASE.GATE
+    S.againSent, S.againObserved, S.againCancelSent = false, false, false
     S.readySent = nil
+    S.pendingReady, S.pendingReadyT = false, 0
+    S.pendingReadyTarget, S.pendingReadyVersion = nil, nil
+    S.practiceStep = 1
     S.settled = false
     S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
@@ -200,6 +208,9 @@ M.new = function(spec)
       pairTag = r.pairTag or S.pairTag,
       myReady = myReady,
       mateReady = mateReady,
+      pendingReady = S.pendingReady == true,
+      readyTarget = S.pendingReadyTarget, readyTimedOut = S.pendingReady and S.pendingReadyT >= 3,
+      nextAction = M.PRACTICE[S.practiceStep or 1] or 'done',
       mateNo = r.mateNo or S.mateNo or 0,
       players = r.players or 0,
       mode = r.mode or S.mode or 0,
@@ -221,10 +232,16 @@ M.new = function(spec)
 
   -- 准备闸按钮/按键：发 PLAY_READY（大厅动作 kind=4，服务端按人记位）
   function S.toggleReady()
-    if S.phase ~= M.PHASE.GATE then return false end
+    if S.phase ~= M.PHASE.GATE or S.pendingReady then return false end
+    local r = readRoleInfo() or {}
+    local f = env.frame and env.frame() or {}
+    if not r.mySlot then return false end
+    local version, target = f.version, r.myReady ~= true
     if not (env.sendPlayReady and env.sendPlayReady()) then return false end
-    S.readySent = not S.readySent
-    log('mp gate ready=' .. tostring(S.readySent))
+    S.pendingReady, S.pendingReadyT = true, 0
+    S.pendingReadyTarget, S.pendingReadyVersion = target, version
+    log('mp gate ready request sent')
+    S.renderGate()
     return true
   end
 
@@ -237,6 +254,8 @@ M.new = function(spec)
     if not r then return false end
     if env.closeGate then pcall(env.closeGate) end
     if env.resetForRun then pcall(env.resetForRun) end
+    S.pendingReady, S.pendingReadyT = false, 0
+    S.pendingReadyTarget, S.pendingReadyVersion = nil, nil
     S.settled = false
     S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
@@ -596,6 +615,20 @@ M.new = function(spec)
 
   function S.tick(dt)
     if S.phase == M.PHASE.GATE then
+      if S.pendingReady then
+        local r = readRoleInfo() or {}
+        local f = env.frame and env.frame() or {}
+        local newer = S.pendingReadyVersion == nil or f.version ~= S.pendingReadyVersion
+        if r.mySlot and newer and (r.myReady == true) == S.pendingReadyTarget then
+          S.pendingReady, S.pendingReadyT = false, 0
+          S.pendingReadyTarget, S.pendingReadyVersion = nil, nil
+        else
+          local before = S.pendingReadyT
+          S.pendingReadyT = math.min(3, before + (tonumber(dt) or 0))
+          -- kind4 是 toggle，超时重发会把迟到的 ACK 反转。保持禁用直到真实目标值确认。
+          if before < 3 and S.pendingReadyT >= 3 then log('mp gate ready request timeout; awaiting ack') end
+        end
+      end
       if S.solo then S.soloTick(dt)
       elseif S.role == 1 then S.hostTick(dt)
       elseif S.role == 0 then S.mirrorTick(dt) end
@@ -649,7 +682,12 @@ M.new = function(spec)
           local action = nil
           if code == W.REQ.ROTATE then action = 'rot'
           elseif code == W.REQ.HOLD then action = 'hold'
-          elseif code == W.REQ.SKILL then action = tonumber(pkt.b) == 2 and 'skill2' or 'skill' end
+          elseif code == W.REQ.SKILL then action = tonumber(pkt.b) == 2 and 'skill2' or 'skill'
+          elseif code == W.REQ.LEFT then action = 'left'
+          elseif code == W.REQ.RIGHT then action = 'right'
+          elseif code == W.REQ.SOFT then action = 'soft'
+          elseif code == W.REQ.HARD then action = 'hard'
+          elseif code == W.REQ.RELEASE then action = tonumber(pkt.b) == 2 and 'rightUp' or 'leftUp' end
           if action and env.applyRemote then pcall(env.applyRemote, action) end
         end
       elseif kind == W.KIND.RESYNC then
@@ -695,12 +733,24 @@ M.new = function(spec)
     end
   end
 
+  local function practiced(action)
+    if action == M.PRACTICE[S.practiceStep or 1] then
+      S.practiceStep = (S.practiceStep or 1) + 1
+      S.renderGate()
+    end
+  end
+
   -- ===== 输入路由（main 的 dispatch 先问这里）=====
   function S.onAction(action, phaseName)
     if S.phase == M.PHASE.IDLE then return false end
     if phaseName == 'up' then
-      -- 联机对局里 Up 只清本地 DAS（主机在 main 的常规分支里清；镜像没有 DAS）
-      return (S.phase ~= M.PHASE.HOST)
+      local remoteGate = S.phase == M.PHASE.GATE and not S.solo and S.role == 0
+      if (S.phase == M.PHASE.MIRROR or remoteGate) and (action == 'left' or action == 'right') then
+        sendPkt { kind = W.KIND.REQ, a = W.REQ.RELEASE, b = action == 'right' and 2 or 1 }
+        return true
+      end
+      -- 主机本地 Up 由 main 清 DAS，镜像端 Up 由 RELEASE 请求清主机 DAS。
+      return not (S.phase == M.PHASE.HOST or (S.phase == M.PHASE.GATE and (S.solo or S.role == 1)))
     end
     if S.phase == M.PHASE.GATE then
       -- 回车/手柄 confirm、数字键 1（mode1）都能表示「我准备好了」；Z 留给旋转手的技能预览
@@ -710,18 +760,24 @@ M.new = function(spec)
       end
       -- 闸期冻结重力，沿用正式对局的棋盘与操作中继。
       -- v1.2 SOLO：每名玩家全操作自己的盘。合作模式仍按角色限制操作集。
-      if S.solo and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
+      if (S.solo or S.role == 1) and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
         if env.applyLocal then pcall(env.applyLocal, action) end
+        practiced(action)
         return true
       end
-      if S.role == 0 and ROT_ACTIONS[action] then
-        sendPkt { kind = W.KIND.REQ, a = (action == 'rot' and W.REQ.ROTATE)
-          or (action == 'hold' and W.REQ.HOLD) or W.REQ.SKILL, b = action == 'skill2' and 2 or 1 }
-        return true
-      end
-      if S.role == 1 and MOVE_ACTIONS[action] then
-        if env.applyLocal then pcall(env.applyLocal, action) end
-        return true
+      if S.role == 0 and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
+        local req = (action == 'rot' and W.REQ.ROTATE)
+          or (action == 'hold' and W.REQ.HOLD)
+          or ((action == 'skill1' or action == 'skill' or action == 'skillP2' or action == 'skill2') and W.REQ.SKILL)
+          or (action == 'left' and W.REQ.LEFT)
+          or (action == 'right' and W.REQ.RIGHT)
+          or (action == 'soft' and W.REQ.SOFT)
+          or (action == 'hard' and W.REQ.HARD)
+        if req then
+          sendPkt { kind = W.KIND.REQ, a = req, b = action == 'skill2' and 2 or 1 }
+          practiced(action)
+          return true
+        end
       end
       return ROT_ACTIONS[action] or MOVE_ACTIONS[action] or false
     end
@@ -730,18 +786,25 @@ M.new = function(spec)
       return false
     end
     if S.phase == M.PHASE.HOST then
-      -- 主机=行动手：旋转/暂存/技能不本地执行（那是镜像的活），吞掉
-      if ROT_ACTIONS[action] then return true end
+      -- 合作双方使用同一套完整操作。主机直接执行本地动作，镜像端的请求在 onRelay 中落到同一回调。
+      if ROT_ACTIONS[action] or MOVE_ACTIONS[action] then
+        if env.applyLocal then pcall(env.applyLocal, action) end
+        return true
+      end
       return false
     end
     if S.phase == M.PHASE.MIRROR then
-      if action == 'rot' then sendPkt { kind = W.KIND.REQ, a = W.REQ.ROTATE, b = 1 } return true end
-      if action == 'hold' then sendPkt { kind = W.KIND.REQ, a = W.REQ.HOLD } return true end
-      if action == 'skill1' or action == 'skill2' or action == 'skillP2' then
-        sendPkt { kind = W.KIND.REQ, a = W.REQ.SKILL, b = action == 'skill2' and 2 or 1 }
+      local req = (action == 'rot' and W.REQ.ROTATE)
+        or (action == 'hold' and W.REQ.HOLD)
+        or ((action == 'skill1' or action == 'skill' or action == 'skillP2' or action == 'skill2') and W.REQ.SKILL)
+        or (action == 'left' and W.REQ.LEFT)
+        or (action == 'right' and W.REQ.RIGHT)
+        or (action == 'soft' and W.REQ.SOFT)
+        or (action == 'hard' and W.REQ.HARD)
+      if req then
+        sendPkt { kind = W.KIND.REQ, a = req, b = action == 'skill2' and 2 or 1 }
         return true
       end
-      if MOVE_ACTIONS[action] then return true end   -- 镜像不本地移动
       return false
     end
     return false
@@ -766,19 +829,62 @@ M.new = function(spec)
     if env.showSettle then pcall(env.showSettle, result or 0) end
   end
 
-  function S.again()
-    if env.sendLobbyAction then pcall(env.sendLobbyAction, 6) end
-    log('mp again')
+  -- 结算页、快捷键和确认条共用一份投票状态。服务端位与人数仍是权威来源。
+  function S.settleModel()
+    local f = env.frame and env.frame() or {}
+    local pending = f.stage == 7 and tonumber(f.againPending) == 1
+    if pending then S.againObserved = true end
+    local cancelAck = S.againCancelSent and S.againCancelVersion ~= nil
+      and f.version ~= S.againCancelVersion
+    if not pending and (S.againObserved or cancelAck) then
+      S.againSent, S.againObserved, S.againCancelSent = false, false, false
+      S.againCancelVersion = nil
+    end
+    return {
+      mode = S.mode == 1 and 'pvp' or 'coop', seat = S.mySlot,
+      readyPending = S.againSent == true or S.againCancelSent == true, againPending = pending,
+      cancelPending = S.againCancelSent == true,
+      voteMode = pending and ((S.againSent or S.againCancelSent) and 'wait' or 'ask') or nil,
+      agree = tonumber((f.votes or {}).coop) or 0, total = tonumber(f.players) or 0,
+    }
   end
+
+  function S.again()
+    local f = env.frame and env.frame() or {}
+    if not S.settled or S.againSent or S.againCancelSent or tonumber(f.leavePending) == 1
+      or not env.sendLobbyAction then return false end
+    local ok, sent = pcall(env.sendLobbyAction, 6)
+    if not ok or sent ~= true then return false end
+    S.againSent = true
+    log('mp again')
+    return true
+  end
+  function S.cancelAgain()
+    local f = env.frame and env.frame() or {}
+    if not S.settled or S.againCancelSent or not env.sendLobbyAction
+      or (tonumber(f.againPending) ~= 1 and not S.againSent) then return false end
+    local version = f.version
+    local ok, sent = pcall(env.sendLobbyAction, 12)
+    if not ok or sent ~= true then return false end
+    S.againCancelSent, S.againCancelVersion = true, version
+    return true
+  end
+
   function S.back()
-    if env.sendLobbyAction then pcall(env.sendLobbyAction, 7) end
-    log('mp back-lobby')
+    local f = env.frame and env.frame() or {}
+    if tonumber(f.againPending) == 1 or S.againSent or S.againCancelSent then return false end
+    if not env.sendLobbyAction then return false end
+    local ok, sent = pcall(env.sendLobbyAction, 10)
+    log('mp back-lobby vote')
+    return ok and sent == true
   end
 
   function S.reset(why)
     if S.phase == M.PHASE.IDLE then return end
     S.phase = M.PHASE.IDLE
     S.settled, S.settleShown, S.readySent = false, false, nil
+    S.againSent, S.againObserved, S.againCancelSent = false, false, false
+    S.pendingReady, S.pendingReadyT = false, 0
     S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
     S.lastHud = nil
@@ -815,7 +921,8 @@ M.new = function(spec)
 
   -- 调试/测试用快照
   function S.state()
-    return { phase = S.phase, role = S.role, slot = S.mySlot, seq = S.seq,
+    return { phase = S.phase, role = S.role, slot = S.mySlot, seat = S.mySlot, mode = S.mode,
+      readyPending = S.pendingReady, seq = S.seq,
       lastSeq = S.lastSeq, wantFull = S.wantFull, wantResync = S.wantResync,
       settled = S.settled, gate = S.gateModel, solo = S.solo,
       oppNo = S.oppNo, oppSlot = S.oppSlot, soloLastSeq = S.soloLastSeq,

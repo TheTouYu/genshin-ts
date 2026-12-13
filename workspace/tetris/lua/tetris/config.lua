@@ -353,7 +353,7 @@ local STYLE_A = {
     { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = A_ICE, colorDeep = A_DEEP },
     { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = C(255, 126, 160, 226), colorDeep = C(255, 66, 92, 152) },
     { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = C(255, 155, 150, 220), colorDeep = C(255, 92, 82, 154) },
-    { key = '4', name = '双人合作', desc = '旋转手+行动手 · 共盘抗 AI', color = C(255, 92, 190, 214), colorDeep = C(255, 38, 122, 148) },
+    { key = '4', name = '双人合作', desc = '双方全操作 · 共盘抗 AI', color = C(255, 92, 190, 214), colorDeep = C(255, 38, 122, 148) },
   },
   modeTheme = {
     casual = { bg = C(255, 234, 246, 255), plate = C(255, 216, 238, 250), frame = C(255, 96, 170, 202), accent = A_ICE },
@@ -393,7 +393,7 @@ local STYLE_B = {
     { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = B_GREEN, colorDeep = B_DEEP },
     { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = C(255, 168, 198, 72), colorDeep = C(255, 106, 138, 40) },
     { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = C(255, 196, 176, 96), colorDeep = C(255, 138, 110, 48) },
-    { key = '4', name = '双人合作', desc = '旋转手+行动手 · 共盘抗 AI', color = C(255, 96, 186, 146), colorDeep = C(255, 40, 120, 92) },
+    { key = '4', name = '双人合作', desc = '双方全操作 · 共盘抗 AI', color = C(255, 96, 186, 146), colorDeep = C(255, 40, 120, 92) },
   },
   modeTheme = {
     casual = { bg = C(255, 246, 252, 236), plate = C(255, 228, 243, 214), frame = C(255, 110, 174, 78), accent = B_GREEN },
@@ -435,7 +435,7 @@ local STYLE_C = {
     { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = C(255, 140, 190, 214), colorDeep = C(255, 52, 118, 146) },
     { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = C(255, 176, 146, 240), colorDeep = C(255, 104, 74, 178) },
     { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = C(255, 200, 160, 236), colorDeep = C(255, 138, 92, 176) },
-    { key = '4', name = '双人合作', desc = '旋转手+行动手 · 共盘抗 AI', color = C(255, 150, 168, 236), colorDeep = C(255, 78, 96, 176) },
+    { key = '4', name = '双人合作', desc = '双方全操作 · 共盘抗 AI', color = C(255, 150, 168, 236), colorDeep = C(255, 78, 96, 176) },
   },
   modeTheme = {
     casual = { bg = C(255, 244, 250, 253), plate = C(255, 226, 240, 248), frame = C(255, 108, 170, 198), accent = C(255, 140, 190, 214) },
@@ -478,7 +478,7 @@ local STYLE_D = {
     { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = D_LEAF, colorDeep = C(255, 63, 139, 60) },
     { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = D_BOLT, colorDeep = C(255, 95, 76, 168) },
     { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = D_PETAL, colorDeep = C(255, 192, 78, 124) },
-    { key = '4', name = '双人合作', desc = '旋转手+行动手 · 共盘抗 AI', color = D_ICE, colorDeep = C(255, 47, 126, 158) },
+    { key = '4', name = '双人合作', desc = '双方全操作 · 共盘抗 AI', color = D_ICE, colorDeep = C(255, 47, 126, 158) },
   },
   modeTheme = {
     casual = { bg = C(255, 242, 250, 238), plate = C(255, 224, 241, 214), frame = C(255, 95, 168, 79), accent = D_LEAF },
@@ -558,13 +558,13 @@ local HELP = {
     { caps = { '←', '→' }, label = '移动' },
     { caps = { '↑' }, label = '旋转' },
     { caps = { '↓' }, label = '软降' },
-    { caps = { '空格' }, label = '直落（P2 右Shift）' },
-    { caps = { 'G' }, label = '暂存（P2 右Ctrl）' },
+    { caps = { '空格' }, label = '直落' },
+    { caps = { 'G' }, label = '存取' },
     { caps = { 'R', 'V' }, label = '重开 / 回标题' },
     { caps = { 'H' }, label = '说明 · 局内暂停' },
     -- v5.1（用户 2026-10-29：「帮助页没有告诉玩家怎么用技能」）：技能键进通用键表
     -- v6.37（用户 2026-11-27）：本版只有纳西妲可上场 ⇒ 只留 Z；U / 换台前不再出现在任何提示里。
-    { caps = { 'Z' }, label = '纳西妲技能（P2 /）' },
+    { caps = { 'Z' }, label = '纳西妲技能' },
   },
   scoreTitle = '怎么算分',
   score = {
@@ -581,9 +581,9 @@ local HELP = {
     { key = '2', name = 'AI 对抗', color = D_BOLT, deep = C(255, 95, 76, 168), tint = C(255, 238, 233, 251),
       lines = { '双屏 · 镜像出块', 'hard 档 AI 对战', '消 2/3/4 送它垃圾行' }, win = '任一方顶满 = 分胜负' },
     { key = '3', name = '双人对战', color = D_PETAL, deep = C(255, 192, 78, 124), tint = C(255, 255, 236, 245),
-      lines = { 'P1：A D 移动 · W 旋转', 'P2：← → 移动 · ↑ 旋转', '互送垃圾行 · 同屏 PK' }, win = '先顶满的一方失败' },
+      lines = { 'P1：WASD / 方向键都可操作', '空格下落 · Z技能 · G存取', '互送垃圾行 · 同屏 PK' }, win = '先顶满的一方失败' },
     { key = '4', name = '双人合作', color = D_ICE, deep = C(255, 47, 126, 158), tint = C(255, 231, 246, 252),
-      lines = { 'P1 = 旋转手（W / G）', 'P2 = 行动手（←→ / ↓）', '共守左盘 · 抗右盘 AI' }, win = '左盘顶满 = 失败' },
+      lines = { '双方都可移动、旋转、下落', '空格下落 · Z技能 · G存取', '共守左盘 · 抗右盘 AI' }, win = '左盘顶满 = 失败' },
   },
 }
 -- 结算三选项：主次层级（① 再来一局最容易点的路 ② 回主页 ③ 明细是信息不是行动）+ 三态。
@@ -765,21 +765,32 @@ local COPY = {
     -- ⑦.6d 对局屏准备闸（stage=PLAY；view_mpplay v2.0 的 COPY_KEY 全部落这里，
     -- 2026-12-10 用户裁决：不再用大卡片挡棋盘，只给「已就绪胶囊 + 就绪按钮 + 一行角色裁剪操作说明」）。
     play = {
+      done = '操作已熟悉，点「我准备好了」或按回车',
+      doneMobile = '操作已熟悉，点「我准备好了」',
+      step_left = '按 ← 向左移动', stepMobile_left = '点「左」向左移动',
+      step_right = '按 → 向右移动', stepMobile_right = '点「右」向右移动',
+      step_rot = '按 ↑ 旋转方块', stepMobile_rot = '点「旋转」旋转方块',
+      step_soft = '按 ↓ 软降', stepMobile_soft = '点「缓降」让方块下移',
+      step_hard = '按空格下落', stepMobile_hard = '点「锁定」让方块下落',
+      step_hold = '按 G 存取方块', stepMobile_hold = '点「存取」交换方块',
+      step_skill1 = '按 Z 使用技能', stepMobile_skill1 = '点「技能」使用技能',
+
       title = '准备开始',
       subtitle = '试玩操作 · 不会自动下落 · 全员准备好后开始',
-      hintHost = '你是 行动手 %s · ←→ 移动 · ↓ 软降 · 空格 直落',
-      hintMirror = '你是 旋转手 %s · W 旋转 · G 暂存 · Z 技能',
-      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      hintHost = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
+      hintMirror = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
+      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
       -- v2.1：移动端文案（触屏；view_mpplay 按 device 选 *Mobile 键）
-      hintHostMobile = '你是 行动手 %s · 屏幕按钮：左/右 移动 · 缓降 · 锁定',
-      hintMirrorMobile = '你是 旋转手 %s · 屏幕按钮：旋转 · 暂存 · 技能1',
-      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能',
+      hintHostMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
+      hintMirrorMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
+      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
       spectator = '观战中 · 只能看，不能操作',
       statusFmt = '已就绪 %d/%d',
       btnReady = '我准备好了',
       btnCancel = '取消准备',
-      hint = '点按钮或按回车',
-      hintMobile = '点按钮',
+      hint = '先试一遍所有操作，再点「我准备好了」',
+      hintMobile = '先试一遍屏幕上的操作，再点「我准备好了」',
+      pending = '等待服务器确认',
     },
     -- v2.1（2026-12-10 用户「回主页重开/直接结算退出都要全体玩家同意」）：回大厅双方确认面板。
     -- 文案由 view_mpvote 的 COPY_KEY 取；面板出现/收起由服务端每拍写的 seatHi.bit30（leavePending）驱动。
@@ -809,7 +820,7 @@ local COPY = {
     },
     mode = {
       coop = '合作 vs AI',
-      coopDesc = '两人共控一块盘 · 一人移动、一人旋转',
+      coopDesc = '两人共控一块盘 · 双方都可全操作',
       pvp = '1v1 对抗',
       pvpDesc = '两人各控一块盘 · 谁顶死谁输',
     },
@@ -837,11 +848,11 @@ local COPY = {
       pFmt = 'P%d',
       vs = 'VS', meTag = '你',
       autoAssign = '队伍已自动分配 · 两人各控一块盘',
-      -- 底部图例：图标 = 角色 = 键位（★旋转手 W/G/Z ｜ ▲行动手 ←→/↓/空格）。
-      help = '★=旋转手：W 旋转 · G 暂存 · Z 技能 ｜ ▲=行动手：←→ 移动 · ↓ 软降 · 空格 直落',
+      -- 底部图例：合作双方共享完整键位，旧角色图标仅保留兼容展示。
+      help = '合作双方全操作：←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格下落 · G 存取 · Z 技能',
       helpSolo = '全操作：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
       -- v2.1：移动端大厅第二步屏的键位图例（按钮名，不是键盘键名）
-      helpMobile = '★=旋转手：旋转 · 暂存 · 技能1 ｜ ▲=行动手：左/右 移动 · 缓降 · 锁定',
+      helpMobile = '合作双方全操作：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
       helpSoloMobile = '全操作：屏幕按钮（左/右移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能）',
       closed = '本局不开放',
       pairFull = '两人齐', pairWait = '待补位',
@@ -1178,15 +1189,10 @@ M.READY_KEYS = {
     p1 = 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能',
     p2 = 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能',
   },
-  -- v6.69（L1 修复 33）：合作模式是**共盘分工**，不是"各管一块盘"——
-  -- main.lua 的 coopAllowed 把 P1 限成旋转手（只 rot/hold）、P2 限成行动手（只 left/right/soft/hard），
-  -- 所以旧 P1 行里那串「A D 移动 · S 软降 · 空格 直落」是**按了无效的键**（文案与实现打架，
-  -- 而 ui_plan_test S5 只判宽度，抓不到这类错）。按 docs/multiplayer-rules-v1.md v8 §2 改成分工口径：
-  -- 旋转手 = 旋转 + 技能 + 收纳；行动手 = 移动 + 下落/锁定。
-  -- P2 的「/ 技能」保留：main 里 skillP2 在 coop 也派给席位 1（两人共盘，谁按都能放）。
+  -- v6.87：合作双方共享同一套完整操作，旧 WASD/方向键与右侧兼容键仍由 input_map 保留。
   coop = {
-    p1 = 'P1：W 旋转 · G 暂存 · Z 技能',
-    p2 = 'P2：← → 移动 · ↓ 软降 · 右Shift 直落 · / 技能',
+    p1 = 'P1：←→移动 · ↑旋转 · ↓软降 · 空格下落 · Z技能 · G存取',
+    p2 = 'P2：←→移动 · ↑旋转 · ↓软降 · 空格下落 · Z技能 · G存取',
   },
   ['ai-battle'] = {
     p1 = 'P1：← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',

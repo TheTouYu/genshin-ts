@@ -1021,6 +1021,8 @@ M.new = function(spec)
     -- enabled 只影响「选中描边画不画」和审计，**不影响 cursor 绑定**（见末尾热区节点的注释）。
     local function addHit(id, key, x, y, w, h, enabled, accent, padMaxX, padMaxY)
       if m.preview then return end
+      if m.pending and (stage ~= M.STAGE.VOTE
+        or id == M.ID.vote(m.pending.arg + 1)) then enabled = false end
       local hw, hh = S.hitBox(w, h, padMaxX or M.HIT.PAD_MAX, padMaxY or M.HIT.PAD_MAX)
       hits[#hits + 1] = { id = id, key = key, x = x, y = y, w = hw, h = hh,
         enabled = enabled ~= false }
@@ -1385,10 +1387,12 @@ M.new = function(spec)
       local function readyBtn(bx, by, bw, bh)
         local seated = (not spec) and (me.spectator == 0) and (me.slot ~= nil)
         local readyStage = (stage == M.STAGE.READY)
-        local canReady = seated and readyStage
+        local canReady = seated and readyStage and not m.pending
         local myReady = (me.ready == true)
         local label
-        if myReady then
+        if m.pending and m.pending.kind == 3 then
+          label = '同步中…'
+        elseif myReady then
           label = S.copy(M.COPY_KEY.ready.btnCancel) or '取消准备'
         elseif readyStage then
           label = S.copy(M.COPY_KEY.ready.btnReady) or '我准备好了'
@@ -1534,6 +1538,7 @@ M.new = function(spec)
       end
     end
     -- SEAT 屏底部右侧要让给「随机分配」按钮（T10c）：提示文字收窄 + 左移，其余三屏不动。
+    if m.feedback then foot = m.feedback end
     local footX, footW = 0, 960
     if stage == M.STAGE.SEAT then footX, footW = -150, 640 end
     local footFont = stage == M.STAGE.VOTE and M.FONT.modeDesc or M.FONT.hint
@@ -1543,6 +1548,26 @@ M.new = function(spec)
     -- 选中态不画方形描边（用户 2026-12-10：「又是方框，不要再出现了」）：
     -- 焦点只通过**圆角胶囊/卡面的填充色**表达（stateOn/dyOn 已经在各控件上做过三态换色），
     -- 这里不再额外产出 4 条直线描边件。
+
+    -- 引导使用既有热区几何，避免布局变化后箭头指错位置。
+    local target
+    if not m.preview and not m.pending then
+      for i = 1, #hits do
+        local h = hits[i]
+        local wanted = stage == M.STAGE.VOTE and myVote == nil and h.id:match('^vote%.')
+          or stage == M.STAGE.SEAT and h.id:match('^seat%.%d+$')
+          or stage == M.STAGE.READY and not me.ready and h.id:match('^ready%.')
+        if wanted and h.enabled and (not target or h.id == o.focus) then target = h end
+      end
+    end
+    if target then
+      local dx = (tonumber(m.guidePhase) or 0) * 6
+      local arrow = lbl('mpLobbyGuideArrow', target.x - target.w / 2 - 22 - dx,
+        target.y, 80, '→', M.FONT.title, COL.ink, M.ROLE.hint, 'guide')
+      arrow.container = true
+      arrow.guideTarget = target.id
+      out[#out + 1] = arrow
+    end
 
     -- ===== 热区（tpl='hit'，层 'touch'）=====
     -- 每个可交互项**都出热区节点，不论当下是否可操作**。原因：render 只在**创建那一刻**

@@ -213,9 +213,12 @@ do
   run(sim, 100, { votes = { [5] = 0, [6] = 0 }, seatSlot = { [5] = 1, [6] = 1 },
     gameOverAfter = true, gameOverAt = 70, againId = 5 })
   local srv = sim.server
+  -- 第一位重开同意由 cfg.againId 注入，第二位显式同意后才进入 PLAY。
+  srv.send(6, 6, SCR.KIND.AGAIN, 0)
+  run(sim, 1, { skipPlayReady = { [5] = true, [6] = true } })
   if os.getenv('MP_FLOW_DEBUG') then print(table.concat(sim.logs, '\n')) end
   local seq = stages(sim)
-  ok(seqHas(seq, { 2, 3, 4, 5, 6, 7, 1 }), 'P1-fix(v11)：抢槽后自动补齐 + 全流程 VOTE→SEAT→READY→COUNT→PLAY→RUN→SETTLE→VOTE', table.concat(seq, ','))
+  ok(seqHas(seq, { 2, 3, 4, 5, 6, 7, 5 }), 'P1-fix(v11)：抢槽后自动补齐 + 全流程含 SETTLE 全员同意重开回 PLAY', table.concat(seq, ','))
   ok(srv.stats.autofill >= 1, 'P1-fix(v11)：SEAT 超时自动补齐真的发生了', srv.stats.autofill)
   ok(srv.stats.nobody == 0, 'P1-fix(v11)：v11 身份走信号来源实体，无动作被丢弃', srv.stats.nobody)
   -- 结算后回大厅：座位与准备清零（设计 §14.5 / §14.1「座位/准备状态由阶段机重置」）
@@ -311,10 +314,16 @@ do
   srv.setGameOver(true)
   run(sim, 1.5, {})
   ok(srv.stage == SEAT.STAGE.SETTLE, 'flow⑤：本局结束 → SETTLE', srv.stageName())
-  -- SETTLE → 再来一局 → VOTE（同一房间重开，设计 §14.5）
+  -- SETTLE → AGAIN 需全员同意，保留本局 mode/seats 进入 PLAY 准备闸。
   run(sim, 1.5, { againId = 5 })
-  ok(srv.stage == SEAT.STAGE.VOTE, 'flow⑤：再来一局 → 回本局大厅 VOTE', srv.stageName())
-  ok(srv.seats[1] == 0 and srv.seats[2] == 0, 'flow⑤：重开一局座位已重置')
+  ok(srv.stage == SEAT.STAGE.SETTLE, 'flow⑤：仅一人同意重开仍停在 SETTLE', srv.stageName())
+  ok(srv.seats[1] == 5 and srv.seats[2] == 6 and srv.modeVal == 0,
+    'flow⑤：等待全员同意期间保留座位与模式')
+  srv.send(6, 6, SCR.KIND.AGAIN, 0)
+  run(sim, 1.5, { skipPlayReady = noPlay })
+  ok(srv.stage == SEAT.STAGE.PLAY, 'flow⑤：全员同意重开 → PLAY 准备闸', srv.stageName())
+  ok(srv.seats[1] == 5 and srv.seats[2] == 6 and srv.modeVal == 0,
+    'flow⑤：重开保留原座位与模式')
   -- 客户端每个版本都 ACK 过（真机链路锚）
   local acks = 0
   for _, c in ipairs(sim.clients) do
@@ -460,8 +469,14 @@ do
   run(sim, 1.5, {})
   ok(srv.stage == SEAT.STAGE.SETTLE, '1v1⑩：本局结束 → SETTLE', srv.stageName())
   run(sim, 1.5, { againId = 5 })
-  ok(srv.stage == SEAT.STAGE.VOTE, '1v1⑩：再来一局 → 回大厅 VOTE 且座位重置', srv.stageName())
-  ok(srv.seats[1] == 0 and srv.seats[3] == 0, '1v1⑩：重开一局 solo 对座位已重置')
+  ok(srv.stage == SEAT.STAGE.SETTLE, '1v1⑩：仅一人同意重开仍停在 SETTLE', srv.stageName())
+  ok(srv.seats[1] == 5 and srv.seats[2] == 5 and srv.seats[3] == 6 and srv.seats[4] == 6,
+    '1v1⑩：等待同意期间保留 solo 对座位')
+  srv.send(6, 6, SCR.KIND.AGAIN, 0)
+  run(sim, 1.5, { skipPlayReady = noPlay })
+  ok(srv.stage == SEAT.STAGE.PLAY, '1v1⑩：全员同意重开 → PLAY 准备闸', srv.stageName())
+  ok(srv.seats[1] == 5 and srv.seats[2] == 5 and srv.seats[3] == 6 and srv.seats[4] == 6,
+    '1v1⑩：重开保留 solo 对座位')
 end
 
 ----------------------------------------------------------------------------

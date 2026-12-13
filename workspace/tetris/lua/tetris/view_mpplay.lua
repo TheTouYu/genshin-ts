@@ -7,9 +7,8 @@
      只是不是自动下落」「对于客户端，就请只渲染对于的操作文案和按钮」。
  ⇒ 本视图只画三件东西（棋盘由 main/对局屏负责，本层不画背景、不画盘）：
    ① 顶部中央：已就绪计数胶囊 + 「我准备好了」按钮（不再有卡片/标题/队友行/进度条）；
-   ② 按钮下一行小提示「点按钮或按回车」；
-   ③ 底部一行**按角色裁剪**的操作说明（行动手只写移动/软降/直落，旋转手只写旋转/暂存/技能，
-      1v1 全操作；硬降口径 = 空格，来自单机键位 config.COPY.hints.pc）。
+   ② 操作说明旁显示当前步骤提示，观战者不显示；
+   ③ 按设备显示完整操作说明，合作双方均可全操作，nextAction 决定当前引导步骤。
  交互：唯一热区 hitId = M.HIT.READY（回车/按钮都走 scr_mp.toggleReady）。
  三态只读 o.focus/o.hover/o.press；**焦点不再画方形描边**（用户：「又是方框，不要再出现了」），
  只改按钮胶囊填充色（view_lobby v1.3 同一口径）。
@@ -49,14 +48,24 @@ M.STATE = { PRESS = 'press', HOVER = 'hover', FOCUS = 'focus', NORMAL = 'normal'
 
 -- ===== 文案键名契约（语义位 → config.COPY.mp.play 的点路径）=====
 M.COPY_KEY = {
+  done = 'mp.play.done', doneM = 'mp.play.doneMobile',
+  step_left = 'mp.play.step_left', stepM_left = 'mp.play.stepMobile_left',
+  step_right = 'mp.play.step_right', stepM_right = 'mp.play.stepMobile_right',
+  step_rot = 'mp.play.step_rot', stepM_rot = 'mp.play.stepMobile_rot',
+  step_soft = 'mp.play.step_soft', stepM_soft = 'mp.play.stepMobile_soft',
+  step_hard = 'mp.play.step_hard', stepM_hard = 'mp.play.stepMobile_hard',
+  step_hold = 'mp.play.step_hold', stepM_hold = 'mp.play.stepMobile_hold',
+  step_skill1 = 'mp.play.step_skill1', stepM_skill1 = 'mp.play.stepMobile_skill1',
+
   subtitle = 'mp.play.subtitle',
   hintHost = 'mp.play.hintHost', hintMirror = 'mp.play.hintMirror',
   hintSolo = 'mp.play.hintSolo', spectator = 'mp.play.spectator',
   statusFmt = 'mp.play.statusFmt',
   btnReady = 'mp.play.btnReady', btnCancel = 'mp.play.btnCancel',
+  pending = 'mp.play.pending',
   tip = 'mp.play.hint',
   -- v2.1（2026-12-10 真机「移动端的文案是错误的」）：键位说明必须按设备分叉 ——
-  -- 触屏玩家看到「W 旋转 · G 暂存 · Z 技能 · 空格 直落」是完全错误的信息（他没有键盘）。
+  -- 触屏玩家看到「↑ 旋转 · G 存取 · Z 技能 · 空格 直落」是完全错误的信息（他没有键盘）。
   -- 新键缺失时回落 PC 键（copy 缺键不报错，但真机文案会错，所以 config 两套都要写）。
   hintHostM = 'mp.play.hintHostMobile', hintMirrorM = 'mp.play.hintMirrorMobile',
   hintSoloM = 'mp.play.hintSoloMobile', tipM = 'mp.play.hintMobile',
@@ -66,20 +75,30 @@ M.COPY_KEY = {
 M.TEXT = {
   mp = {
     play = {
+      pending = '等待服务器确认',
+      done = '操作已熟悉，点「我准备好了」或按回车',
+      doneMobile = '操作已熟悉，点「我准备好了」',
+      step_left = '按 ← 向左移动', stepMobile_left = '点「左」向左移动',
+      step_right = '按 → 向右移动', stepMobile_right = '点「右」向右移动',
+      step_rot = '按 ↑ 旋转方块', stepMobile_rot = '点「旋转」旋转方块',
+      step_soft = '按 ↓ 软降', stepMobile_soft = '点「缓降」让方块下移',
+      step_hard = '按空格下落', stepMobile_hard = '点「锁定」让方块下落',
+      step_hold = '按 G 存取方块', stepMobile_hold = '点「存取」交换方块',
+      step_skill1 = '按 Z 使用技能', stepMobile_skill1 = '点「技能」使用技能',
       subtitle = '试玩操作 · 不会自动下落 · 全员准备好后开始',
-      hintHost = '你是 行动手 %s · ←→ 移动 · ↓ 软降 · 空格 直落',
-      hintMirror = '你是 旋转手 %s · W 旋转 · G 暂存 · Z 技能',
-      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能',
+      hintHost = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
+      hintMirror = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
+      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
       -- 移动端（触屏）：屏幕上只有 UI4 的 pad 按钮（左/右/旋转/缓降/锁定/暂存/技能），
       -- 文案按**按钮上的字**写，不写键盘键名。
-      hintHostMobile = '你是 行动手 %s · 屏幕按钮：左/右 移动 · 缓降 · 锁定',
-      hintMirrorMobile = '你是 旋转手 %s · 屏幕按钮：旋转 · 暂存 · 技能1',
-      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 暂存 · 技能',
+      hintHostMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
+      hintMirrorMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
+      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
       spectator = '观战中 · 只能看，不能操作',
       statusFmt = '已就绪 %d/%d',
       btnReady = '我准备好了', btnCancel = '取消准备',
-      hint = '点按钮或按回车',
-      hintMobile = '点按钮',
+      hint = '先试一遍所有操作，再点「我准备好了」',
+      hintMobile = '先试一遍屏幕上的操作，再点「我准备好了」',
     },
   },
 }
@@ -425,7 +444,7 @@ M.new = function(spec)
     local accent = S.pairColor(pairIdx + 1)
     local pTag = (myNo > 0) and ('P' .. tostring(myNo)) or '你'
 
-    -- 角色裁剪的操作说明（用户：只渲染「对于的操作文案」；队友的键不写）
+    -- 合作双方使用完整操作，设备决定显示键盘键位或屏幕按钮。
     -- v2.1：再做**设备裁剪** —— 触屏端取 *Mobile 文案（屏幕按钮），PC 端取键盘键位。
     local mobileDev = (device == 'mobile')
     local hint
@@ -444,8 +463,10 @@ M.new = function(spec)
 
     local allReady = readyCount >= total
     local statusText = string.format(S.copy(M.COPY_KEY.statusFmt) or '已就绪 %d/%d', readyCount, total)
-    local btnLabel = myReady and (S.copy(M.COPY_KEY.btnCancel) or '取消准备')
-      or (S.copy(M.COPY_KEY.btnReady) or '我准备好了')
+    local pending = truthy(model.pendingReady)
+    local btnLabel = pending and (S.copy(M.COPY_KEY.pending) or '等待服务器确认')
+      or (myReady and (S.copy(M.COPY_KEY.btnCancel) or '取消准备')
+      or (S.copy(M.COPY_KEY.btnReady) or '我准备好了'))
 
     -- 三态（press > hover > focus）
     local st = M.STATE.NORMAL
@@ -456,6 +477,7 @@ M.new = function(spec)
     elseif o.focus ~= nil and o.focus == M.HIT.READY then
       st = M.STATE.FOCUS
     end
+    if pending then st = M.STATE.NORMAL end
     local dy = (st == M.STATE.PRESS) and -KITV.pressDy or 0
 
     local LAY = M.LAYOUT
@@ -468,23 +490,24 @@ M.new = function(spec)
 
     -- ② 「我准备好了」按钮（顶部中央偏右；观战者不画）
     if not spec then
-      local base = myReady and M.mix(COL.band, COL.green, 0.45) or S.btnColor(st, accent)
+      local base = pending and COL.track
+        or (myReady and M.mix(COL.band, COL.green, 0.45) or S.btnColor(st, accent))
       push(pil('mpPlayBtn', LAY.btnX, LAY.btnY + dy, LAY.btnW, LAY.btnH, base,
         M.ROLE.button, 'button'))
       out[#out + 1] = lbl('mpPlayBtnT', LAY.btnX, LAY.btnY + dy, LAY.btnW - 20, btnLabel,
         M.FONT.btn, KITV.text, M.ROLE.buttonText, 'button')
-      -- 唯一热区（不论状态都出；可操作性由控制器保证）
+      -- 保留唯一热区的几何，等待期间同时禁用命中和回调。
       local hw, hh = S.hitBox(LAY.btnW, LAY.btnH)
       local on, cursor = {}, {}
-      if o.onHover then
+      if o.onHover and not pending then
         on.CursorEnter = function() o.onHover(M.HIT.READY, true) end
         on.CursorExit = function() o.onHover(M.HIT.READY, false) end
       end
-      if o.onPress then
+      if o.onPress and not pending then
         on.CursorDown = function() o.onPress(M.HIT.READY, true) end
         on.CursorUp = function() o.onPress(M.HIT.READY, false) end
       end
-      if o.onActivate then
+      if o.onActivate and not pending then
         on.CursorClick = function() o.onActivate(M.HIT.READY) end
       end
       local kinds = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
@@ -492,12 +515,28 @@ M.new = function(spec)
       out[#out + 1] = {
         key = 'mpPlayHit', name = 'mpPlayHit', role = M.ROLE.hit, layer = M.LAYER.hit,
         tpl = 'hit', pos = { px(LAY.btnX), px(LAY.btnY) }, size = { px(hw), px(hh) },
-        hitId = M.HIT.READY, hitEnabled = true, container = true,
+        hitId = M.HIT.READY, hitEnabled = not pending, container = true,
         layout = 'hit.' .. M.HIT.READY, cursor = cursor, on = on,
       }
     end
 
-    -- ③ 角色裁剪的操作说明：PC 底部（与单机底栏同位置）/ 移动端顶部按钮下方
+    -- ③ 引导只显示给参与者，步骤由控制器提供。
+    if not spec then
+      local tip = S.copy(device == 'mobile' and M.COPY_KEY.tipM or M.COPY_KEY.tip)
+        or (device == 'mobile' and '先试一遍屏幕上的操作，再点「我准备好了」'
+          or '先试一遍所有操作，再点「我准备好了」')
+      local action = model.nextAction
+      if action == 'done' then
+        tip = S.copy(mobileDev and M.COPY_KEY.doneM or M.COPY_KEY.done)
+      elseif M.COPY_KEY['step_' .. tostring(action)] then
+        tip = S.copy(M.COPY_KEY[(mobileDev and 'stepM_' or 'step_') .. action])
+      end
+      local tipY = (device == 'mobile') and (LAY.hintYMb + 32) or (LAY.hintYPc + 32)
+      out[#out + 1] = lbl('mpPlayTipT', 0, tipY, LAY.hintW, tip,
+        M.FONT.tip, COL.ink, M.ROLE.tip, 'tip')
+    end
+
+    -- ④ 完整操作说明：PC 底部/移动端顶部按钮下方
     local hintY = (device == 'mobile') and LAY.hintYMb or LAY.hintYPc
     out[#out + 1] = lbl('mpPlayHintT', 0, hintY, LAY.hintW, hint,
       M.FONT.hint, COL.sub, M.ROLE.hint, 'hint')

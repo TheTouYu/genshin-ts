@@ -426,6 +426,7 @@ local function sStructure()
   local function seatReadyDiffBad(seatNodes, readyNodes, nonSolo)
     local A, B = keyset(seatNodes), keyset(readyNodes)
     local bad = 0
+    A.mpLobbyGuideArrow, B.mpLobbyGuideArrow = nil, nil
     for k in pairs(A) do
       local expectInReady = not (nonSolo and has(RAND_KEYS, k))
       if expectInReady and not B[k] then bad = bad + 1 end
@@ -2070,5 +2071,26 @@ end
 sRoundedGeometry()
 
 ----------------------------------------------------------------------------
+do
+  local model = S.model({ stage = 3, mode = 0, players = 2, version = 1,
+    slots = { 5, 7 }, readySlots = {}, votes = {} }, { playerNo = 5, activePairs = 1 })
+  local function get(nodes, key)
+    for _, n in ipairs(nodes) do if n.key == key then return n end end
+  end
+  model.guidePhase = 0
+  local a = get(S.screen(model), 'mpLobbyGuideArrow')
+  model.guidePhase = 1
+  local b = get(S.screen(model), 'mpLobbyGuideArrow')
+  ok(a and a.guideTarget == 'ready.1', 'guide 指向本人准备按钮')
+  ok(a and a.size[1] >= a.font * 1.6, 'guide 箭头文本框容纳实际字形宽度')
+  ok(a and b and a.pos[1] ~= b.pos[1], 'guide 相位改变箭头位置')
+  model.pending = { kind = 3, arg = 1 }
+  model.feedback = '请求已发送，等待同步…'
+  local nodes = S.screen(model)
+  ok(get(nodes, 'mpLobbyGuideArrow') == nil, 'guide 请求中不催促重复点击')
+  ok(get(nodes, 'mpSeatReadyBtnT').text == '同步中…', 'pending 准备按钮给出同步文案')
+  ok(not get(nodes, 'mpHitSeatReady').hitEnabled, 'pending 准备热区标为禁用')
+  ok(get(nodes, 'mpLobbyFoot').text == model.feedback, 'pending 底部反馈可见')
+end
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

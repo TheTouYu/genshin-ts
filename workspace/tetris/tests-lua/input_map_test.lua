@@ -113,6 +113,14 @@ ok(emptyAction == nil, 'A4 24 个动作每个都有键名', emptyAction)
 
 -- 6 个玩家动作名必须与 main.lua doPlay 的分支字面量一致
 local gameplay = { 'left', 'right', 'rot', 'soft', 'hard', 'hold' }
+ok(imap.ACTIONS.left[1] == 'KeyboardCraftspersonKey38Down'
+  and imap.ACTIONS.right[1] == 'KeyboardCraftspersonKey39Down'
+  and imap.ACTIONS.rot[1] == 'KeyboardCraftspersonKey36Down'
+  and imap.ACTIONS.soft[1] == 'KeyboardCraftspersonKey37Down'
+  and imap.ACTIONS.hard[1] == 'KeyboardJumpKeyDown'
+  and imap.ACTIONS.hold[1] == 'KeyboardCraftspersonKey14Down'
+  and imap.ACTIONS.skill1[1] == 'KeyboardCraftspersonKey12Down',
+  'A4a 统一方向键映射 + 空格/G/Z 主键位')
 local missingGame = nil
 for _, a in ipairs(gameplay) do
   if not imap.ACTIONS[a] then missingGame = a end

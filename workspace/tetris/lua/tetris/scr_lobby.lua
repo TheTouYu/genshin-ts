@@ -104,6 +104,24 @@ M.new = function(spec)
   local rejects, accepts = 0, 0
   local sel = 1
   local myVote = nil
+  local pending = nil
+  local feedback = nil
+  local feedbackAt = 0
+  local function hint(text)
+    feedback, feedbackAt = text, nowFn()
+    if onHint then pcall(onHint, text) end
+  end
+  local function waiting(kind, arg)
+    if pending and pending.kind ~= M.KIND.READY and nowFn() - pending.at >= 3 then
+      if pending.kind == M.KIND.VOTE then myVote = nil end
+      pending = nil
+    end
+    if pending and (kind ~= M.KIND.VOTE or pending.arg == arg) then
+      hint('请求已发送，等待同步…')
+      return true
+    end
+    return false
+  end
   local canvas = spec.canvas or { W = 1600, H = 900 }
   local device = spec.device or 'pc'
   -- v1.1：本机服务端只开 1 对（2 人）正式对局，其余玩家进观战席。
@@ -163,7 +181,8 @@ M.new = function(spec)
       string.format('%.1f', tonumber(m.left) or 0), tostring(sel), tostring(myVote),
       tostring(m.players), tostring(m.me and m.me.pair or -1),
       tostring(m.me and m.me.role or -1), tostring(m.me and m.me.spectator or 0),
-      tostring(hoverId), tostring(pressId) }, '|')
+      tostring(hoverId), tostring(pressId), tostring(m.pending and m.pending.kind),
+      tostring(m.pending and m.pending.arg), tostring(m.feedback), tostring(m.guidePhase) }, '|')
   end
 
   -- 当前键盘/手柄选中项 → hitId（与 defaultSel 同一套 sel 口径，不再造第二个"选中"）
@@ -206,6 +225,14 @@ M.new = function(spec)
     end
     local model = V.model(frame, { playerNo = selfNo(), now = nowFn(), recvAt = recvAt,
       activePairs = active })
+    if pending and pending.kind ~= M.KIND.READY and nowFn() - pending.at >= 3 then
+      if pending.kind == M.KIND.VOTE then myVote = nil end
+      pending = nil
+      hint('同步超时，请重试')
+    end
+    model.pending = pending and { kind = pending.kind, arg = pending.arg } or nil
+    model.feedback = feedback and nowFn() - feedbackAt < 3 and feedback or nil
+    model.guidePhase = math.floor(nowFn() * 2) % 2
     model.preview = false
     model.readOnly = false
     return model
@@ -281,6 +308,16 @@ M.new = function(spec)
     return true
   end
 
+  local function request(kind, arg, tag)
+    if waiting(kind, arg) then return false end
+    local m = S.model()
+    if not emit(kind, arg, tag) then hint('请求未发送，请重试') return false end
+    pending = { kind = kind, arg = arg, at = nowFn(), stage = S.stage(),
+      ready = m and m.me and m.me.ready }
+    hint('请求已发送，等待同步…')
+    return true
+  end
+
   function S.ack()
     if S.isPreview() or lastVer < 0 then return false end
     return emit(M.KIND.ACK, lastVer, 'ack=' .. lastVer)
@@ -300,19 +337,19 @@ M.new = function(spec)
         return false
       end
     end
-    -- v1.4：可改票 —— VOTE 阶段**任何一次**点卡都发（服务端先减后加，旧票自动覆盖），
-    -- 不再只在"第一次"发。日志区分 first / change，真机 f23 能看清玩家改了几次票。
+    -- 改选仍可发票，同模式连点由本地 pending 拦住。
+    if waiting(M.KIND.VOTE, arg) then return false end
     local prevVote = myVote
+    if prevVote == arg then hint('已选择这个模式') return false end
+    if not request(M.KIND.VOTE, arg, 'vote=' .. arg) then return false end
     myVote = arg
     sel = arg + 1
     if prevVote == nil then
       log('lobby vote first=' .. tostring(arg))
-    elseif prevVote ~= arg then
-      log('lobby vote change ' .. tostring(prevVote) .. '->' .. tostring(arg))
     else
-      log('lobby vote same=' .. tostring(arg))   -- 重复点同一张：服务端先减后加，结果幂等
+      log('lobby vote change ' .. tostring(prevVote) .. '->' .. tostring(arg))
     end
-    return emit(M.KIND.VOTE, arg, (prevVote ~= nil) and ('re-vote=' .. arg) or ('vote=' .. arg))
+    return true
   end
 
   function S.claim(slot)
@@ -325,8 +362,19 @@ M.new = function(spec)
       log('lobby claim out of range slot=' .. slot .. ' max=' .. maxSlot)
       return false
     end
+    if m and m.me and m.me.slot ~= nil then
+      hint('你已入座，等待队友准备')
+      return false
+    end
+    if m and m.pairs then
+      local p = m.pairs[math.floor((slot - 1) / 2) + 1] or {}
+      if (tonumber(slot % 2 == 1 and p.rot or p.act) or 0) > 0 then
+        hint('这个位置已有玩家，请选择空位')
+        return false
+      end
+    end
     sel = slot
-    return emit(M.KIND.CLAIM, slot, 'claim=' .. slot)
+    return request(M.KIND.CLAIM, slot, 'claim=' .. slot)
   end
 
   -- v1.1：准备是**逐人**语义（服务端按发送者身份置自己那一槽）；arg 仍带本对号，
@@ -342,7 +390,7 @@ M.new = function(spec)
       return false
     end
     sel = pair
-    return emit(M.KIND.READY, pair, 'ready=' .. pair)
+    return request(M.KIND.READY, pair, 'ready=' .. pair)
   end
 
   -- 对局屏准备闸（stage=PLAY）：每人一次，服务端收齐才 RUN。
@@ -390,6 +438,7 @@ M.new = function(spec)
     if kind == 'seat' then
       if slotOcc(arg) ~= 0 and mineSlot() ~= arg then
         log('lobby seat busy slot=' .. tostring(arg))
+        hint('这个位置已有玩家，请选择空位')
         return false
       end
       return S.claim(arg)
@@ -487,6 +536,15 @@ M.new = function(spec)
       return false
     end
     frame = f
+    if pending then
+      local m = S.model()
+      if pending and (frame.stage ~= pending.stage
+        or (pending.kind == M.KIND.CLAIM and m and m.me.slot ~= nil)
+        or (pending.kind == M.KIND.READY and m and m.me.ready ~= pending.ready)) then
+        pending = nil
+        hint('已同步')
+      end
+    end
     accepts = accepts + 1
     -- v1.1 诊断锚（真机 f23 唯一可读的服务端状态）：每版本一行，数字全部可读。
     -- 2026-12-09 17:0x 那次「闪一下/单机」就是靠这类行 + 服务端 f22 才定位到定时器串台。
@@ -575,6 +633,7 @@ M.new = function(spec)
     lastVer, lastStage, lastAckVer = -1, 0, -1
     lastSelfNo = nil
     sel, myVote = 1, nil
+    pending, feedback, feedbackAt = nil, nil, 0
     hoverId, pressId = nil, nil
     rejects, accepts = 0, 0
   end

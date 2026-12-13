@@ -1,45 +1,4 @@
---[[==========================================================================
- tests-lua/view_mpplay_test.lua —— 多人对局屏「准备闸」(view_mpplay.lua v2.0) 的 headless 验收
- 跑法：cd E:/h/genshin-ts/workspace/tetris && node qxqy/run-l0.mjs mpplay
- 判据：输出全 PASS、退出码 0。
-
- v2.0（2026-12-10 用户 5 张批注图裁决）与前版 v1.2 的差别：
-   · **不再有大奶油卡**：不画卡片/标题/队友行/进度条/背景，棋盘留给对局屏；
-   · 只画三件东西：① 顶部「已就绪胶囊 + 我准备好了按钮」② 底部一行按角色裁剪的操作说明；
-   · 焦点不再画方形描边（v1.2 的 mpPlayFocusRim ×4 已删除），只改按钮胶囊填充色；
-   · 节点上限 10（非观战）/ 5（观战），热区唯一 hitId=mp.ready。
-
- 本文件钉住的判据（对应任务卡六条纪律）：
-   ① 模块契约：纯描述纪律 / 常量与 config 单源 / COPY_KEY 9 键 ↔ M.TEXT / v1.2 卡片 API 已删
-   ② 文案单一来源：config.COPY.mp.play 覆盖全部键 / S.copy 优先级 / deepCopy 改文案输出跟着变 /
-      局部注入回落 M.TEXT
-   ③ model 语义与角色裁剪：role=行动手只写移动/软降/直落，旋转手只写 W/G/Z，1v1 全操作含空格直落，
-      观战只写观战文案；myNo→P 号、prepare 计数/越界 clamp、pairIdx→对色、空 model 不崩
-   ④ 结构契约：10/5 节点与 key 集合、tpl/layer/role/layout、胶囊几何公式、文字框与配色单源
-   ⑤ 三态：normal/focus/hover/press 四色公式与两两不同、normal>focus>hover 亮度单调、
-      press>hover>focus 优先级、按下下沉 PRESS_DY×k、焦点零描边（节点数不变）
-   ⑥ 热区与回调：唯一热区 / 尺寸≥ UI_KIT 下限 / ⊇ 按钮 / 5 个光标事件只转交 hitId
-   ⑦ 观战者：不出按钮与热区（5 节点）
-   ⑧ 全矩阵：3 画布 × 2 设备 × 7 model 的 S.lint / V.lint / 画布内 / 文字不裁 / 无红色 / 零重叠
-   ⑨ 自检负例：种违规必须被抓（红/超宽/框高不足/小热区/重叠热区/缺 hitId/超预算/不同 layout 重叠）
-   ⑩ kit 注入与自建文字节点同形；层序单源；无 kit 也过 lint
-
- 已验证源码基线：lua/tetris/view_mpplay.lua sha256
-   a8ae2d9775b2df9612b52625d1556f40072b2ba6d09683750a165039c66e25fe（2026-12-10 12:38 版）
-
- 已知缺口（view/config 侧现状，本文件只登记不修；改 view 时这些断言会提示同步更新）：
-   · 模块头注释声称「② 按钮下一行小提示『点按钮或按回车』」，但 gate 实际不出该行：
-     M.ROLE.tip / M.FONT.tip / M.COPY_KEY.tip 与 config.COPY.mp.play.hint 均无绘制路径；
-     M.COPY_KEY.subtitle 也没有绘制路径（v1.2 副标题遗留）。二者在 config 里仍可解析。
-   · 已就绪态按钮（myReady=true）在 hover/focus/press 下填充色恒为绿：三态颜色反馈丢失，
-     只有按下仍下沉（用户裁决「焦点只改填充色」在已就绪态失效）。
-   · 按下态填充色与对色无关（mix(btnPress, ink, .10)）；pairIdx=2（紫）时按下亮度 220.0
-     **高于**常态 217.3，「按下更沉」在该配色下反向。
-   · 空 model：pTag='你' 与模板「你是 旋转手 %s」拼出「你是 旋转手 你」（重复用词）。
-   · 画布窄于 1280 且高度不足按 1 不缩放时（如 1024×768），hintW=1060 的设计宽度超出画布
-     （文字框越界 18 设计单位）；验收矩阵只含 16:9 三画布，4:3 未覆盖。
- ========================================================================]]
-
+-- 准备闸回归覆盖文案单源、合作全操作、等待禁用、逐步设备引导与观战隔离。
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
 local function load(path) return assert(loadfile(ROOT .. '/' .. path))() end
 
@@ -216,7 +175,7 @@ local N_EMPTY = gate(M_EMPTY, CV)
 local N_PAIR3 = gate(M_PAIR3, CV)
 
 local KEYS_FULL = { 'mpPlayBtnB', 'mpPlayBtnL', 'mpPlayBtnR', 'mpPlayBtnT', 'mpPlayHintT', 'mpPlayHit',
-  'mpPlayStatusPillB', 'mpPlayStatusPillL', 'mpPlayStatusPillR', 'mpPlayStatusT' }
+  'mpPlayStatusPillB', 'mpPlayStatusPillL', 'mpPlayStatusPillR', 'mpPlayStatusT', 'mpPlayTipT' }
 local KEYS_SPEC = { 'mpPlayHintT', 'mpPlayStatusPillB', 'mpPlayStatusPillL', 'mpPlayStatusPillR', 'mpPlayStatusT' }
 
 local CANVAS = { { 1600, 900 }, { 1280, 720 }, { 2100, 900 } }
@@ -285,7 +244,7 @@ local function sec1()
     if type(texts[path]) ~= 'string' then missing[#missing + 1] = path end
   end
   for _ in pairs(texts) do nt = nt + 1 end
-  ok(nk == 13 and nt == 13, '①-13 M.COPY_KEY 13 条点路径（v2.1 新增 4 条移动端键），M.TEXT 也 13 条（一一对应）',
+  ok(nk == 30 and nt == 30, '①-13 M.COPY_KEY 30 条点路径（v2.1 新增 4 条移动端键），M.TEXT 也 30 条（一一对应）',
     nk .. '/' .. nt)
   ok(#missing == 0 and #badPath == 0 and not dup,
     '①-14 COPY_KEY 每条都在 M.TEXT 有缺省、全为 mp.play.* 且不重复（契约不漂）',
@@ -297,14 +256,14 @@ local function sec1()
   for _, path in pairs(keys) do
     if type(MP.resolve(CFG.COPY, path)) ~= 'string' then cfgMiss[#cfgMiss + 1] = path end
   end
-  ok(#cfgMiss == 0, '①-16 config.COPY.mp.play 覆盖全部 13 条文案键（单一来源）',
+  ok(#cfgMiss == 0, '①-16 config.COPY.mp.play 覆盖全部 30 条文案键（单一来源）',
     table.concat(cfgMiss, ','))
   local leafCount = 0
   for _ in pairs(MP.leaves(MP.COPY_KEY)) do leafCount = leafCount + 1 end
   ok(MP.resolve(CFG.COPY, 'mp.play.btnReady') == CFG.COPY.mp.play.btnReady
     and MP.resolve(CFG.COPY, 'mp.play.nope') == nil
-    and leafCount == 13,
-    '①-17 M.resolve / M.leaves 工具语义：点路径逐段解析，缺段返回 nil，COPY_KEY 13 叶',
+    and leafCount == 30,
+    '①-17 M.resolve / M.leaves 工具语义：点路径逐段解析，缺段返回 nil，COPY_KEY 30 叶',
     leafCount)
 
   local fPc = S.fontOf(10, 1, 'pc')
@@ -344,7 +303,7 @@ local function sec2()
   for _, path in pairs(MP.leaves(MP.COPY_KEY)) do
     if S.copy(path) ~= MP.resolve(CFG.COPY, path) then copyBad = copyBad + 1 end
   end
-  ok(copyBad == 0, '②-4 13 条键 S.copy 全部优先取 config.COPY（不取模块缺省）', copyBad)
+  ok(copyBad == 0, '②-4 30 条键 S.copy 全部优先取 config.COPY（不取模块缺省）', copyBad)
 
   -- deepCopy(config) 改 mp.play 文案 → 重建实例 → 输出逐字跟着变
   local cfg2 = deepCopy(CFG)
@@ -384,13 +343,13 @@ local function sec2()
     '②-6 局部 copy 注入：给了用给的、没给回落 M.TEXT 缺省',
     tostring(textOf(nSP, 'mpPlayHintT')) .. '/' .. tostring(textOf(nSP, 'mpPlayBtnT')))
 
-  -- 缺省文案本身是完整表：13 条非空字符串（兜底不出现 nil）
+  -- 缺省文案本身是完整表：30 条非空字符串（兜底不出现 nil）
   local emptyText = 0
   for path, v in pairs(MP.leaves(MP.TEXT)) do
     if type(v) ~= 'string' or v == '' then emptyText = emptyText + 1 end
   end
   ok(emptyText == 0 and MP.TEXT.mp.play.hint == CFG.COPY.mp.play.hint,
-    '②-7 M.TEXT 13 条缺省全为非空字符串（兜底完整）', emptyText)
+    '②-7 M.TEXT 30 条缺省全为非空字符串（兜底完整）', emptyText)
 
   -- 登记缺口：config 里 v1.2 遗留的 title 与未落地的 subtitle/tip 都不被任何节点渲染
   local allTexts = {}
@@ -408,9 +367,9 @@ local function sec2()
     and allTexts[CFG.COPY.mp.play.subtitle] == nil,
     '②-9 登记缺口：COPY_KEY.subtitle 可解析但无绘制路径（v1.2 副标题遗留）')
   ok(S.copy(MP.COPY_KEY.tip) == CFG.COPY.mp.play.hint
-    and allTexts[CFG.COPY.mp.play.hint] == nil
-    and #byPrefix(N_HOST, 'mpPlayTip') == 0,
-    '②-10 登记缺口：COPY_KEY.tip（点按钮或按回车）可解析但无绘制路径（模块头注释与实现不一致）')
+    and textOf(N_HOST, 'mpPlayTipT') == CFG.COPY.mp.play.hint
+    and #byPrefix(N_SPEC, 'mpPlayTip') == 0,
+    '②-10 参与者显示 config 引导，观战不显示引导')
 end
 sec2()
 
@@ -423,22 +382,16 @@ local function sec3()
   local soloHint = textOf(N_SOLO, 'mpPlayHintT') or ''
   local specHint = textOf(N_SPEC, 'mpPlayHintT') or ''
 
-  -- ④ 角色裁剪：行动手只有移动/软降/直落；旋转手只有 W/G/Z；互不越界
-  ok(hostHint:find('←→', 1, true) ~= nil and hostHint:find('↓', 1, true) ~= nil
-    and hostHint:find('空格', 1, true) ~= nil
-    and hostHint:find('W 旋转', 1, true) == nil and hostHint:find('G 暂存', 1, true) == nil
-    and hostHint:find('Z 技能', 1, true) == nil,
-    '③-1 行动手（role=1）只写移动/软降/空格直落，不写旋转手的 W/G/Z', hostHint)
-  ok(mirrorHint:find('W 旋转', 1, true) ~= nil and mirrorHint:find('G 暂存', 1, true) ~= nil
-    and mirrorHint:find('Z 技能', 1, true) ~= nil
-    and mirrorHint:find('←→', 1, true) == nil and mirrorHint:find('↓', 1, true) == nil
-    and mirrorHint:find('空格', 1, true) == nil,
-    '③-2 旋转手（role=0）只写 W/G/Z，不写移动/软降/直落', mirrorHint)
-  ok(soloHint:find('←→', 1, true) ~= nil and soloHint:find('W 旋转', 1, true) ~= nil
-    and soloHint:find('↓', 1, true) ~= nil and soloHint:find('空格', 1, true) ~= nil
-    and soloHint:find('G 暂存', 1, true) ~= nil and soloHint:find('Z 技能', 1, true) ~= nil
-    and soloHint:find('旋转手', 1, true) == nil and soloHint:find('行动手', 1, true) == nil,
-    '③-3 1v1 solo：全操作（含空格直落）且不出现旋转手/行动手分工', soloHint)
+  local function fullKeys(h)
+    for _, key in ipairs({ '←→', '↑ 旋转', '↓', '空格', 'G 存取', 'Z 技能' }) do
+      if not h:find(key, 1, true) then return false end
+    end
+    return not h:find('W 旋转', 1, true)
+  end
+  ok(fullKeys(hostHint), '③-1 合作主机具备全部键位', hostHint)
+  ok(fullKeys(mirrorHint), '③-2 合作镜像具备全部键位', mirrorHint)
+  ok(fullKeys(soloHint) and not soloHint:find('旋转手', 1, true)
+    and not soloHint:find('行动手', 1, true), '③-3 单人对抗具备全部键位', soloHint)
   ok(specHint == CFG.COPY.mp.play.spectator and specHint:find('观战', 1, true) ~= nil,
     '③-4 观战者只写观战文案', specHint)
 
@@ -475,8 +428,8 @@ local function sec3()
     and textOf(N_EMPTY, 'mpPlayHintT') == string.format(CFG.COPY.mp.play.hintMirror, '你'),
     '③-9 空 model：role/计数/按钮/文案全部安全缺省（不崩、不编数据）',
     tostring(textOf(N_EMPTY, 'mpPlayHintT')))
-  ok((textOf(N_EMPTY, 'mpPlayHintT') or ''):find('旋转手 你', 1, true) ~= nil,
-    '③-10 登记缺口：空 model 拼出「你是 旋转手 你」（pTag 与模板重复用词）')
+  ok((textOf(N_EMPTY, 'mpPlayHintT') or ''):find('你是 你', 1, true) ~= nil,
+    '③-10 登记缺口：空 model 拼出「你是 你」（pTag 与模板重复用词）')
 
   -- 计数：total 缺省 2、总人数下限 1；readyCount 缺省看 myReady；越界 clamp
   ok(textOf(gate({ role = 0 }, CV), 'mpPlayStatusT') == string.format(CFG.COPY.mp.play.statusFmt, 0, 2)
@@ -535,19 +488,19 @@ end
 sec3()
 
 ----------------------------------------------------------------------------
--- ④ 结构契约与节点清单：10/5 节点、key 集合、tpl/layer/role/layout、胶囊几何
+-- ④ 结构契约与节点清单：11/5 节点、key 集合、tpl/layer/role/layout、胶囊几何
 ----------------------------------------------------------------------------
 local function sec4()
   ok(keysEqual(N_MIRROR, KEYS_FULL) and keysEqual(N_HOST, KEYS_FULL)
     and keysEqual(N_READY, KEYS_FULL) and keysEqual(N_SOLO, KEYS_FULL)
     and keysEqual(N_EMPTY, KEYS_FULL) and keysEqual(N_PAIR3, KEYS_FULL),
-    '④-1 非观战 model 的 key 集合恰好 10 个（胶囊 4 + 按钮 4 + 提示 1 + 热区 1）',
+    '④-1 非观战 model 的 key 集合恰好 11 个（胶囊 4 + 按钮 4 + 提示 1 + 热区 1）',
     keysStr(N_MIRROR))
   ok(keysEqual(N_SPEC, KEYS_SPEC),
     '④-2 观战者 key 集合恰好 5 个（胶囊 4 + 提示 1，没有按钮/热区）', keysStr(N_SPEC))
   local v12Bad = 0
   local v12Pre = { 'mpPlayCard', 'mpPlayTitle', 'mpPlaySub', 'mpPlayRole', 'mpPlayMate',
-    'mpPlayStatusBar', 'mpPlayFocusRim', 'mpPlayBar', 'mpPlayProgress', 'mpPlayTip' }
+    'mpPlayStatusBar', 'mpPlayFocusRim', 'mpPlayBar', 'mpPlayProgress' }
   for _, pair in ipairs(MATRIX) do
     local nodes = gate(pair[2], CV)
     for i = 1, #nodes do
@@ -558,7 +511,7 @@ local function sec4()
   end
   ok(v12Bad == 0, '④-3 不残留 v1.2 卡片版的任何节点前缀（Card/Title/Sub/Role/Mate/Rim/Tip…）', v12Bad)
   ok(#N_MIRROR == #KEYS_FULL and #N_SPEC == #KEYS_SPEC,
-    '④-4 节点数：非观战 10 / 观战 5，均 ≤ 模块预算 40',
+    '④-4 节点数：非观战 11 / 观战 5，均 ≤ 模块预算 40',
     #N_MIRROR .. '/' .. #N_SPEC)
 
   local layerBad, roleBad, layoutBad, tplBad = 0, 0, 0, 0
@@ -592,8 +545,8 @@ local function sec4()
   local specSeen = {}
   for i = 1, #N_SPEC do specSeen[N_SPEC[i].role] = true end
   ok(specSeen[MP.ROLE.button] == nil and specSeen[MP.ROLE.hit] == nil
-    and seenRole[MP.ROLE.tip] == nil,
-    '④-9 观战者没有 button/hit role；M.ROLE.tip 当前无绘制路径（登记缺口）')
+    and specSeen[MP.ROLE.tip] == nil and seenRole[MP.ROLE.tip] == true,
+    '④-9 观战者没有 button/hit role；参与者有 tip，观战没有 tip')
 
   local layOK = #byPrefix(N_HOST, 'mpPlayStatusPill') == 3
     and #byPrefix(N_HOST, 'mpPlayBtn') == 4 and #byPrefix(N_HOST, 'mpPlayHint') == 1
@@ -969,7 +922,7 @@ local function sec8()
       end
     end
   end
-  ok(countBad == 0, '⑧-1 全矩阵节点数正确（非观战 10 / 观战 5）', countBad .. ' ' .. tostring(detail))
+  ok(countBad == 0, '⑧-1 全矩阵节点数正确（非观战 11 / 观战 5）', countBad .. ' ' .. tostring(detail))
   ok(outBad == 0, '⑧-2 全矩阵非容器节点都在画布内（3 画布 × 2 设备）', outBad .. ' ' .. tostring(outKey))
   ok(alphaBad == 0, '⑧-3 全矩阵形状/文字色 alpha=255（真机 A 通道不可靠，必须不透明预混）', alphaBad)
   ok(redBad == 0, '⑧-4 全矩阵无红色（红字/红形状都不得出现）', redBad)
@@ -1121,5 +1074,46 @@ end
 sec10()
 
 ----------------------------------------------------------------------------
+
+for _, ready in ipairs({ false, true }) do
+  local n = gate({ myReady = ready, pendingReady = true }, CV, 'pc', {
+    press = MP.HIT.READY, hover = MP.HIT.READY, focus = MP.HIT.READY,
+    onActivate = function() error('pending activated') end,
+    onHover = function() error('pending hovered') end,
+    onPress = function() error('pending pressed') end,
+  })
+  local h = nodeOf(n, 'mpPlayHit')
+  ok(h.hitEnabled == false and next(h.on) == nil and #h.cursor == 0,
+    '等待确认禁用全部事件 myReady=' .. tostring(ready))
+  ok(textOf(n, 'mpPlayBtnT') == CFG.COPY.mp.play.pending
+    and nodeOf(n, 'mpPlayBtnB').color == S.COLOR.track
+    and near(yOf(n, 'mpPlayBtnB'), LAYOUT.btnY * kOf(CV.W, CV.H)),
+    '准备或取消均显示等待且无交互位移 myReady=' .. tostring(ready))
+  ok(#S.lint(n, { canvas = CV }) == 0, '等待视图 lint 通过')
+end
+for _, device in ipairs(DEVICES) do
+  for _, action in ipairs({ 'left', 'right', 'rot', 'soft', 'hard', 'hold', 'skill1', 'done' }) do
+    for _, c in ipairs(CANVAS) do
+      local cv = { W = c[1], H = c[2] }
+      local n = gate({ nextAction = action }, cv, device)
+      local key = action == 'done' and (device == 'mobile' and 'doneMobile' or 'done')
+        or ((device == 'mobile' and 'stepMobile_' or 'step_') .. action)
+      ok(textOf(n, 'mpPlayTipT') == CFG.COPY.mp.play[key]
+        and #S.lint(n, { canvas = cv }) == 0 and #V.lint(n) == 0,
+        '逐步引导 ' .. device .. '/' .. action .. '/' .. cv.W)
+      local spec = gate({ spectator = true, nextAction = action }, cv, device)
+      ok(textOf(spec, 'mpPlayTipT') == nil and #spec == 5,
+        '观战隔离引导 ' .. device .. '/' .. action .. '/' .. cv.W)
+    end
+  end
+end
+local custom = deepCopy(CFG.COPY)
+custom.mp.play.step_rot = '自定义旋转步骤'
+local customView = MP.new { config = CFG, layers = LAY, copy = custom }
+ok(textOf(customView.gate({ nextAction = 'rot' }, { canvas = CV }), 'mpPlayTipT')
+  == custom.mp.play.step_rot, '逐步引导取注入文案')
+ok(textOf(gate({ nextAction = 'unknown' }, CV), 'mpPlayTipT') == CFG.COPY.mp.play.hint,
+  '未知步骤回落通用引导')
+
 print(string.format('\n== view_mpplay_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

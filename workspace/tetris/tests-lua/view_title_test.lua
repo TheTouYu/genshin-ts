@@ -136,6 +136,8 @@ local pc = T.title(BASE)
 local mob = T.title { canvas = { 1600, 900 }, device = 'mobile' }
 
 -- ===== A 结构与层号 =====
+ok(cfg.MODE_INFO[4].desc:find('双方全操作', 1, true) ~= nil,
+  'A0 标题页合作模式说明双方均可全操作')
 print('--- A 结构与层号')
 
 ok(#pc == 100, 'A1 PC/1600×900 共 100 个节点（展台 47 + 卡与入口 46 + 热区 7）', #pc)

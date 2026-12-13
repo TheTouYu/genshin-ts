@@ -12,13 +12,14 @@ import { str } from 'genshin-ts/runtime/value'
 import {
   BIT_COOP, BIT_HALF, BIT_MODE, BIT_PLAYERS, BIT_PVP, BIT_READY_LO, BIT_READY_MASK,
   BIT_LEAVE_PENDING, BIT_SECS_LEFT, BIT_SEAT_STAGE, BIT_SEAT_VERSION, BIT_STAGE, BIT_VERSION,
-  BIT_WAITING, LO_MASK, SLOT_MASK, V_ME, V_MASK, V_SEATS, V_SEATS_HI, V_STATE
+  BIT_AGAIN_PENDING, BIT_WAITING, LO_MASK, SLOT_MASK, V_ME, V_MASK, V_SEATS, V_SEATS_HI, V_STATE
 } from './constants.js'
 
 /** 打包输入：位布局各字段的 DSL 句柄（bigint 常量也接受）。A/B 只是「取哪些图变量」不同。 */
 export type WireVals = {
   stage: any
   mode: any
+  /** 对局期承载回大厅投票数；SETTLE 重开协商时承载已同意人数。 */
   coop: any
   pvp: any
   players: any
@@ -26,6 +27,8 @@ export type WireVals = {
   secsLeft: any
   version: any
   seatLo: any
+  /** seatLo bit30：SETTLE 重开协商未决，省略时按 0 打包。 */
+  againPending?: any
   seatHi: any
   readyLo: any
   readyHi: any
@@ -72,7 +75,10 @@ export function packSeatLo(f: any, v: WireVals) {
       ),
       f.leftShiftOperation(v.version, BIT_SEAT_VERSION)
     ),
-    f.leftShiftOperation(f.bitwiseAnd(v.readyLo, SLOT_MASK), BIT_READY_LO)
+    f.bitwiseOr(
+      f.leftShiftOperation(f.bitwiseAnd(v.readyLo, SLOT_MASK), BIT_READY_LO),
+      f.leftShiftOperation(v.againPending === undefined ? 0n : v.againPending, BIT_AGAIN_PENDING)
+    )
   )
 }
 

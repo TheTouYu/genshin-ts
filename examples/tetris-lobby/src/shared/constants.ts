@@ -56,6 +56,7 @@ export const BIT_SEAT_VERSION = 19n
 export const BIT_HALF = 24n
 export const BIT_READY_LO = 25n
 export const BIT_WAITING = 29n
+export const BIT_AGAIN_PENDING = 30n // seatLo bit30 = SETTLE 重开协商未决
 // v2.1（2026-12-10「回主页要全体同意」）：seatHi bit30 = 有未决的回大厅请求（0/1）。
 // 为什么塞位而不是新开一个中继 kind：客户端只能轮询三个玩家变量，没有「请求已撤销」的可见通道；
 // 把 pending 放进每拍的 seatHi，客户端面板状态就由**变量单一驱动**（发起方等待/对方确认/被拒绝消失

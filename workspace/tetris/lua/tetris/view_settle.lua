@@ -99,6 +99,17 @@
 
 local M = {}
 
+-- 客户端结算状态共用文案，主链路只刷新这些文字，不重复播放开屏动画。
+M.mpStatus = function(model)
+  local pending = model.readyPending == true
+  local label = model.cancelPending and '取消中'
+    or (pending and '等待同意' or (model.againPending and '同意重开' or '再来一局'))
+  local mode = model.mode == 'pvp' and '对抗' or '合作'
+  return { restart = label, home = '回大厅',
+    note = mode .. ' · 座位 ' .. tostring(model.seat or '—') .. ' · 重开同意 '
+      .. tostring(model.agree or 0) .. '/' .. tostring(model.total or 0) }
+end
+
 -- ===== 结构常量（唯一数值源；测试逐条钉住）=====
 M.CARD = { W = 780, H = 400, PADX = 240 }        -- layoutSettle: cw=min(W-240,780), ch=400
 M.ROW_GAP = 8                                    -- 选项带（含热区）与卡底的最小净距 [C2]
@@ -401,7 +412,7 @@ M.new = function(spec)
       error("view_settle: opts.style 只认 'auto' / 'pill' / 'text'，收到 " .. tostring(style))
     end
     local variant = (device == 'mobile' or style == 'pill') and 'pill' or 'text'
-    local mode = opts.mode or 'casual'
+    local mode = (opts.mp and opts.mp.mode) or opts.mode or 'casual'
     local mt = MODE_THEME[mode] or MODE_THEME.casual or {}
     local accent = mt.accent or THEME.textMain
     local frame = mt.frame or THEME.gold
@@ -462,6 +473,7 @@ M.new = function(spec)
         noteColor = rec.color
       end
     end
+    if opts.mp then noteText = M.mpStatus(opts.mp).note end
     if type(noteText) ~= 'string' then noteText = '' end
     local noteRGB = M.NOTE_RGB_FALLBACK
     if noteColor ~= nil then
@@ -516,6 +528,11 @@ M.new = function(spec)
       local cb = opts[M.CB[d.id] or '']
       local key = keys[d.id] or d.key
       local label = d.label
+      if opts.mp then
+        local status = M.mpStatus(opts.mp)
+        if d.id == 'restart' then label = status.restart
+        elseif d.id == 'home' or d.id == 'backHome' then label = status.home end
+      end
       if d.prefix then label = string.format(M.OPT_HINT_FMT, key, label) end
       local rank = d.rank
       local group = 'opt' .. i
