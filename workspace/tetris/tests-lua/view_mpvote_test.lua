@@ -259,5 +259,12 @@ end
 ok(#S.lint(broken, { canvas = { W = 1600, H = 900 } }) > 0,
   '⑦-4 lint 负例：小热区必须被抓')
 
+local custom = S.panel({ mode = 'ask', yes = '同意重开', no = '取消请求' }, OPTS)
+local customYes, customNo
+for _, n in ipairs(custom) do
+  if n.key == 'mpVoteBtnTYes' then customYes = n.text end
+  if n.key == 'mpVoteBtnTNo' then customNo = n.text end
+end
+ok(customYes == '同意重开' and customNo == '取消请求', '通用面板保留业务按钮文案')
 print(string.format('== view_mpvote_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

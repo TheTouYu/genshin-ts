@@ -423,7 +423,7 @@ M.new = function(spec)
       mode = model.mode,
       title = model.title or copy(ask and M.COPY_KEY.titleAsk or M.COPY_KEY.titleWait),
       desc = model.desc or copy(ask and M.COPY_KEY.descAsk or M.COPY_KEY.descWait),
-      yes = nil, no = nil, hint = nil,
+      yes = model.yes, no = model.no, hint = model.hint,
       noButtons = model.noButtons,
       progress = { agree = p.agree or p.cur, reject = p.reject, total = p.total },
     }, o)
