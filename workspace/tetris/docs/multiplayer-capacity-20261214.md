@@ -8,7 +8,7 @@
 ## v14 当前容量与证据
 
 - 房间状态机只运行一个多人场，最多接收 8 名参赛者；合作 2–8 人可排至四个分组，对抗路径覆盖 1v1、2v2、3v3、4v4。客户端 arena 与 court 分别以 [arena_v14_test.lua](../tests-lua/arena_v14_test.lua) 和 [court_v14_test.lua](../tests-lua/court_v14_test.lua) 验证分组/盘面与交互逻辑。
-- [v14-entry.mjs](../qxqy/v14-entry.mjs) 的 `--multi` 使用 8 个实际客户端控制器、代码桥接服务器帧和输入包；自动客户端状态序列含四轮：六位参赛 + 两位旁观的 3v3、六人合作、加入剩余两位后的八人合作与 4v4。对每位非主机参赛者，测试检查实际产生 kind 30 输入包。PC/手机画面矩阵共 17 张，`clipped=[]`。该桥接不运行真实服务器图，也不证明游戏网络中的八人行为。
+- [v14-entry.mjs](../qxqy/v14-entry.mjs) 的 `--multi` 使用 8 个实际客户端控制器、代码桥接服务器帧和输入包；自动客户端状态序列含四轮：六位参赛 + 两位旁观的 3v3、六人合作、随后由测试代码直接注入八人参赛状态帧，模拟八人合作与 4v4。对每位非主机参赛者，测试检查实际产生 kind 30 输入包。PC/手机画面矩阵共 17 张，`clipped=[]`。该桥接不运行真实服务器图，也不证明游戏网络中的八人行为。
 - [room_v14_test.lua](../tests-lua/room_v14_test.lua) 为 790/790；[room-model.test.mjs](../server-v14/tools/room-model.test.mjs) 为 85/85；[verify-graph.mjs](../server-v14/tools/verify-graph.mjs) 为 130/130。模型添加预约单机过滤断言后，与节点图分支读数一致。
 - 现役真实地图 A / 1073741827 为 1997 个 IR 节点、128 个变量；B / 1073741826 为 502 个 IR 节点、37 个变量。A 的编辑器展开总数没有实测；IR 节点数不代表编辑器展开节点数。
 - [mp_capacity_test.lua](../tests-lua/mp_capacity_test.lua) 仍是旧的单对合作测试（79 项，2/3/4/8 客户端中其余玩家观战）；不得将其旧断言解释为 v14 实际参与人数。
