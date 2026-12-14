@@ -166,7 +166,7 @@ class Room {
             this.part |= bit(pid); this.ord.push(pid)
           } else if (!has(this.part, pid)) { this.spec |= bit(pid); this.pendingJoin |= bit(pid) }
         }
-      } else if (b === 2) this.pendingJoin |= bit(pid)
+      } else if (b === 2 && !has(this.solo, pid)) this.pendingJoin |= bit(pid)
       return
     }
     if (kind === K.PICK) {
@@ -607,6 +607,22 @@ const fresh = (pids) => { const r = new Room(); for (const p of pids) r.online.a
   r.route = []
   r.recv(2, K.INPUT, r.matchId, r.round, 1, 0, 0, 0, 0, 9)
   ok(r.route.length === 0, 'A9 SETTLE 后 INPUT 不再路由')
+}
+{
+  const r=fresh([1,2,3])
+  r.recv(1,K.OPEN,0)
+  r.recv(2,K.JOIN,1,0)
+  r.recv(3,K.ACT,1)
+  r.invites.set(1,{id:1,from:1,tgt:bit(3),ttl:20})
+  r.recv(3,K.INV_RESP,1,2)
+  ok(!has(r.pendingJoin,3) && has(r.solo,3),'later invite preserves active solo without reserving START')
+  r.recv(1,K.START)
+  ok(r.stage===ST.PLAY && !has(r.part,3) && has(r.solo,3),'host start cannot interrupt reserved solo')
+  r.recv(3,K.ACT,0)
+  r.recv(3,K.JOIN,r.matchId,0)
+  ok(has(r.pendingJoin,3) && has(r.spec,3),'solo end explicitly reserves next entry')
+  r.mergePending(true)
+  ok(has(r.part,3) && !has(r.spec,3),'next round admits solo finisher exactly once')
 }
 console.log('\n' + (fail === 0 ? 'ALL PASS' : 'FAILED') + ': ' + pass + ' passed, ' + fail + ' failed')
 if (fail) process.exit(1)

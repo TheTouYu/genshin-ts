@@ -528,7 +528,9 @@ const graph = g
                   }
                 }
                 if (f.equal(pb, 2n)) {
-                  f.set('pendingJoinMask', f.bitwiseOr(f.get('pendingJoinMask'), bit))
+                  f.doubleBranch(f.logicalNotOperation(R.hasBit(f, gSolo, who)), () => {
+                    f.set('pendingJoinMask', f.bitwiseOr(f.get('pendingJoinMask'), bit))
+                  }, () => {})
                 }
               } else {
                 R.reject(f, who, R.K_INVITE_RESP, R.R_NOT_ALLOWED, gMid, 0n)

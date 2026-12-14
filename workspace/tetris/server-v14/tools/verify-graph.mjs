@@ -75,6 +75,32 @@ ok(A.setVarCount(/^tmpOrdLo$/) >= 2, 'A: ord 压缩实现存在')
 // 邀请 3 槽 + 待回应 mask
 ok(A.vars.includes('inv0') && A.vars.includes('inv1') && A.vars.includes('inv2') && !A.vars.includes('inv3'), 'A: 邀请 3 槽（inv0..2）')
 ok(A.vars.includes('invTgt0') && A.vars.includes('invTgt1') && A.vars.includes('invTgt2'), 'A: 邀请待回应 mask invTgt0..2')
+// 本局后加入不得抢占仍在 soloMask 中的玩家；已验证候选路径应为 !hasBit(soloMask, who) → pendingJoinMask。
+const reachesVar = (start, name) => {
+  const todo = [start], seen = new Set()
+  while (todo.length) {
+    const id = todo.pop()
+    if (seen.has(id)) continue
+    seen.add(id)
+    const n = A.nodeById.get(id)
+    if (!n) continue
+    if (n.type === 'set_node_graph_variable' && A.strs(n)[0] === name) return true
+    todo.push(...(n.next || []).map(e => e.node_id))
+  }
+  return false
+}
+const soloReservationBranch = A.byType('double_branch').find(branch => {
+  const cond = branch.args?.[0]?.type === 'conn' && A.nodeById.get(branch.args[0].value.node_id)
+  if (cond?.type !== 'logical_not_operation') return false
+  const eqArg = cond.args?.[0]?.type === 'conn' && A.nodeById.get(cond.args[0].value.node_id)
+  const andArg = eqArg?.type === 'equal' && eqArg.args?.[0]?.type === 'conn'
+    && A.nodeById.get(eqArg.args[0].value.node_id)
+  const soloRead = andArg?.type === 'bitwise_and' && andArg.args?.some(arg => arg.type === 'conn'
+    && A.nodeById.get(arg.value.node_id)?.type === 'get_node_graph_variable'
+    && A.strs(A.nodeById.get(arg.value.node_id))[0] === 'soloMask')
+  return soloRead && reachesVar(branch.next?.[0]?.node_id, 'pendingJoinMask')
+})
+ok(!!soloReservationBranch, 'A: 本局后加入排除仍在单机的玩家')
 ok(A.setVarCount(/^invTgt[0-2]$/) >= 6, 'A: invTgt* 写入（建/逐人移除/清）', A.setVarCount(/^invTgt[0-2]$/))
 // 出箱：三类独立槽
 for (const v of ['oRSend', 'oISend', 'oESend', 'oRMask', 'oIMask', 'oEMask']) ok(A.vars.includes(v), 'A: 出箱独立槽变量 ' + v)
