@@ -239,11 +239,12 @@ export function mergePending(f: any, includeNext: boolean) {
     : f.get('pendingJoinMask')
   f.finiteLoop(1n, 16n, (pid: any) => {
     f.doubleBranch(f.logicalAndOperation(hasBit(f, want, pid),
-      f.logicalNotOperation(hasBit(f, f.get('partMask'), pid))), () => {
+      f.logicalNotOperation(hasBit(f, f.bitwiseOr(f.get('partMask'), f.get('soloMask')), pid))), () => {
       f.doubleBranch(f.lessThan(f.get('nPlayers'), MAX_N), () => {
         const bit = bitOf(f, pid)
         const n = f.get('nPlayers')
         f.set('partMask', f.bitwiseOr(f.get('partMask'), bit))
+        f.set('specMask', clr16(f, f.get('specMask'), bit))
         f.doubleBranch(f.lessThan(n, 6n), () => {
           f.set('ordLo', f.addition(f.get('ordLo'), f.leftShiftOperation(pid, f.multiplication(n, 5n))))
         }, () => {

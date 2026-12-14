@@ -149,6 +149,7 @@ M.new = function(spec)
   local myPick = { modeVote = 2, teamPref = 0, rolePref = 0 }
   local readyPending = nil
   local solo = false
+  local deferredMatch
   local roomOverride = nil
   local soloEndPrompt = false
   local soloEndedFlag = false
@@ -337,6 +338,7 @@ M.new = function(spec)
         round = f.round, matchId = f.matchId }
     end
     frame = f
+    if deferredMatch and deferredMatch ~= f.matchId then deferredMatch = nil end
     recvAt = now
     lastFrameAt = now
     local isNewVersion = (version ~= curVersion)
@@ -765,6 +767,7 @@ M.new = function(spec)
       return false
     end
     solo = on == true
+    deferredMatch = nil
     roomOverride = nil
     soloEndPrompt = false
     soloEndedFlag = false
@@ -786,6 +789,12 @@ M.new = function(spec)
     solo = false
     soloEndedFlag = true
     S.send(KC.ACTIVITY, 0)
+    local reserved = deferredMatch
+    deferredMatch = nil
+    if match and match.id == reserved then
+      soloEndPrompt = false
+      return S.joinMatch()
+    end
     roomOverride = 'home'
     soloEndPrompt = (match ~= nil) or (#invitesIn > 0)
     if soloEndPrompt then
@@ -1508,6 +1517,7 @@ M.new = function(spec)
     local mid = it.matchId or (match and match.id or 0)
     local resp = later and C.INVITE_RESP.LATER or C.INVITE_RESP.NOW
     local ok = S.send(KC.INVITE_RESP, id, resp, mid)
+    if ok and solo then deferredMatch = later and mid or nil end
     if later then
       hint(copyOr('room.notice.inviteLater', '已预约本局结束后加入'))
       emitChange()

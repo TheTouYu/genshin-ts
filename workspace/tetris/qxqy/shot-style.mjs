@@ -47,6 +47,23 @@ function open(canvasId) {
   return { s, step, key, press, get, shot }
 }
 
+function enterGame(s,press,step,mode=1) {
+  step(42)
+  press('KeyboardCraftspersonKey'+mode)
+  step(20)
+  for(const k of [41,38,39,36,37,41,14,12]) { press('KeyboardCraftspersonKey'+k); step(1) }
+  const find=nodes=>nodes.flatMap(n=>[n,...find(n.children||[])])
+  const start=find(s.playGet({inspect:true}).tree).find(n=>n.name==='guideBtnPrimaryHit')
+  if(!start?.box) throw new Error('缺少自由练习开局按钮')
+  const b=start.box
+  for(const event of ['move','down','up']) {
+    s.playPointer(event,b.left+b.width/2,b.bottom+b.height/2,{observe:false})
+    step(1)
+  }
+  step(110)
+  if(!s.playGet().logs.some(x=>x.text==='guide stage=1')) throw new Error('未进入正式局')
+}
+
 // 可读性审计：textLayout.fits=false ⇒ 渲染器整行不画/裁切；textWidth 超框 ⇒ 字被截
 function audit(scene) {
   const rows = []
@@ -82,10 +99,7 @@ if (want('titlepc')) {
 // ── ③ 游戏内（休闲：随意落几块，看 HUD/棋盘/背景）────────────────────────────
 if (want('game')) {
   const { step, press, shot, s } = open('pc-16-9')
-  press('KeyboardCraftspersonKey1')
-  step(30)                                     // 模式名动画窗 + 引导
-  press('KeyboardCraftspersonKey36')           // 任意键确认
-  step(100)                                    // 3s 倒计时
+  enterGame(s,press,step)
   step(90)                                     // 开局 3s：落几块
   press('KeyboardJumpKey'); step(20)
   press('KeyboardMoveRightKey'); step(6)
@@ -96,10 +110,7 @@ if (want('game')) {
 // ── ④ 游戏内（AI 对抗：双屏构图）──────────────────────────────────────────────
 if (want('dual')) {
   const { step, press, shot, s } = open('pc-16-9')
-  press('KeyboardCraftspersonKey2')
-  step(30)
-  press('KeyboardCraftspersonKey36')
-  step(100)
+  enterGame(s,press,step,2)
   step(80)
   shot('dual', { hud: true })
   s.playStop()
@@ -107,6 +118,7 @@ if (want('dual')) {
 // ── ⑤ 结算页（顶死 → 结算层）─────────────────────────────────────────────────
 if (want('settle')) {
   const { step, press, shot, get, s } = open('mobile-16-9')
+  enterGame(s,press,step)
   const isOver = () => (get().scene.nodes || []).some((n) => n.text === '游戏结束')
   let over = false
   for (let i = 0; i < 90 && !over; i++) {
@@ -130,8 +142,7 @@ if (want('help')) {
 // ── ⑦ 第一次满充能引导（v6.65：双消攒满 → 模态）──────────────────────────────
 if (want('charge')) {
   const { step, press, shot, s } = open('pc-16-9')
-  press('KeyboardJumpKey')                     // 开局
-  step(20)
+  enterGame(s,press,step)
   for (let i = 0; i < 2; i++) {
     press('KeyboardCharacterSkill4Key')        // T：填满两行
     step(6)
@@ -146,8 +157,7 @@ if (want('charge')) {
 // ── ⑧ 同一引导的手机画布（1280×720，看缩放后是否仍有留白/裁字）──────────────
 if (want('charge-mobile')) {
   const { step, press, shot, s } = open('mobile-16-9')
-  press('KeyboardJumpKey')
-  step(20)
+  enterGame(s,press,step)
   for (let i = 0; i < 2; i++) {
     press('KeyboardCharacterSkill4Key')
     step(6)

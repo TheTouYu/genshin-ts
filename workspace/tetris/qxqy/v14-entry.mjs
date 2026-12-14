@@ -113,6 +113,13 @@ if (!process.argv.includes('--multi')) {
     assert(x.logs().includes('guide stage=1'))
     x.c.playStop()
   }
+  const unlocked=client(1,'pc-16-9')
+  frame([unlocked],{mask:1})
+  unlocked.click('menuZone2')
+  unlocked.step(18)
+  assert(has(unlocked,'自由练习'),unlocked.logs().slice(-10).join('/'))
+  unlocked.shot('unlocked-ai')
+  unlocked.c.playStop()
 }
 
 if (process.argv.includes('--multi')) {
@@ -172,6 +179,13 @@ if (process.argv.includes('--multi')) {
       x.check()
       assert(x.scene().some(n=>n.name==='arenaBg'),x.logs().slice(-13).join(' / '))
     }
+    for (const id of players.slice(1)) {
+      const index = players.indexOf(id)
+      const off = mode===1 ? index%(players.length/2) : index
+      clients[id-1].key(off%2 ? 36 : 38)
+    }
+    const commands=relay(players,watch).filter(v=>v[2]===30)
+    for(const id of players.slice(1)) assert(commands.some(v=>v[0]===id),`P${id} round ${round}: missing input`)
     console.log('round',round,players.length,'players mode',mode,packets.length,'packets')
   }
   run(six,1,1,[2])
@@ -230,6 +244,6 @@ if (process.argv.includes('--multi')) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
-writeFileSync(resolve(out,'evidence.json'), JSON.stringify({fp,pictures},null,2))
+writeFileSync(resolve(out,process.argv.includes('--multi')?'multi.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
 console.log('v14 client checks passed',fp,pictures.length)

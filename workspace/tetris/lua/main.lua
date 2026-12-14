@@ -7543,7 +7543,19 @@ function OnStart()
       if FN.FX then FN.FX.clear() end
       if FN.LOBBY.SH then FN.LOBBY.SH.tick(0) end
       FN.sessionPark = PT.positionPark(-4000)
-      FN.sessionPark.park(FN.textParkItems())
+      local items = FN.textParkItems()
+      local function add(ctl)
+        if not ctl then return end
+        items[#items+1] = { key='session:' .. #items, get=function() return FN.posOfCtl(ctl) end,
+          set=function(x,y) tryCall(ctl, 'SetAnchoredPosition', x,y) end }
+      end
+      for _,b in ipairs(FN.U and FN.U.allBtns or {}) do
+        add(b.txt) add(b.hit)
+        for _,ctl in ipairs(b.edge and b.edge.parts or {}) do add(ctl) end
+        for _,ctl in ipairs(b.bg and b.bg.parts or {}) do add(ctl) end
+      end
+      for _,ctl in pairs(FN.U and FN.U.skillHit or {}) do add(ctl) end
+      FN.sessionPark.park(items)
       if FN.U then UI4.padVisible(false) end
       if PVW.R then PVW.R.clear() end
       for _,z in ipairs(SKV.list) do

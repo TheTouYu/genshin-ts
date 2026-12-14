@@ -32,8 +32,8 @@ const graph = g
       tmpAct: 0n, tmpMv: 0n, tmpTP: 0n, tmpRP: 0n, tmpAgree: 0n,
       tmpOrdLo: 0n, tmpOrdHi: 0n, tmpOrdN: 0n, n1v: 0n, n2v: 0n, t1: 0n, t2: 0n, c1: 0n, c2: 0n,
       placedMask: 0n, baseV: 0n, rV: 0n, tmV: 0n, mV: 0n, anyOk: 0n, slotPref: 0n, selPid: 0n, selRank: 0n, candRank: 0n,
-      metaB: 0n, metaC: 0n, metaD: 0n, metaE: 0n, metaF: 0n, metaG: 0n, playB: 0n, playC: 0n,
-      memB: 0n, memC: 0n, memD: 0n, memE: 0n, verV: 0n, guidMask: 0n, flagsV: 0n },
+      metaB: 0n, metaC: 0n, playB: 0n, playC: 0n,
+      memB: 0n, memC: 0n, memD: 0n, memE: 0n, guidMask: 0n, flagsV: 0n },
   })
 
   .on('whenEntityIsCreated', (_e: any, f: any) => {
@@ -217,10 +217,6 @@ const graph = g
             f.leftShiftOperation(f.get('nSpectators'), 12n)),
           f.leftShiftOperation(f.get('nMembers'), 17n)),
         f.leftShiftOperation(f.get('pendingJoinCount'), 22n)))
-      f.set('metaD', f.get('readyMask'))
-      f.set('metaE', f.get('restartMask'))
-      f.set('metaF', f.get('backMask'))
-      f.set('metaG', f.get('nextRoundMask'))
       f.doubleBranch(f.greaterThanOrEqualTo(f.get('stage'), R.ST_PLAY), () => {
         f.set('flagsV', 1n)
       }, () => {
@@ -232,7 +228,6 @@ const graph = g
       }, () => {
         f.set('version', nextV)
       })
-      f.set('verV', f.get('version'))
       // 9) 广播：每玩家 60..63 + 三类出箱（k=4:66 / k=5:64 / k=6:65；唯一 send 调用点）
       f.listIterationLoop(players, (p: any) => {
         const pidP = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
@@ -248,26 +243,26 @@ const graph = g
         }, () => {})
         f.finiteLoop(0n, 6n, (k: any) => {
           f.set('sSend', 1n)
-          f.set('sFrom', 0n); f.set('sSeq', 0n); f.set('sKind', 0n)
-          f.set('sA', 0n); f.set('sB', 0n); f.set('sC', 0n); f.set('sD', 0n)
+          f.set('sFrom', 0n); f.set('sSeq', 0n)
+          f.set('sD', 0n)
           f.set('sE', 0n); f.set('sF', 0n); f.set('sG', 0n)
           f.doubleBranch(f.equal(k, 0n), () => {
             f.set('sKind', R.S_META)
-            f.set('sA', f.get('verV')); f.set('sB', f.get('metaB')); f.set('sC', f.get('metaC'))
-            f.set('sD', f.get('metaD')); f.set('sE', f.get('metaE')); f.set('sF', f.get('metaF')); f.set('sG', f.get('metaG'))
+            f.set('sA', f.get('version')); f.set('sB', f.get('metaB')); f.set('sC', f.get('metaC'))
+            f.set('sD', f.get('readyMask')); f.set('sE', f.get('restartMask')); f.set('sF', f.get('backMask')); f.set('sG', f.get('nextRoundMask'))
           }, () => {
             f.doubleBranch(f.equal(k, 1n), () => {
               f.set('sKind', R.S_PLAYERS)
-              f.set('sA', f.get('verV')); f.set('sB', f.get('playB')); f.set('sC', f.get('playC'))
+              f.set('sA', f.get('version')); f.set('sB', f.get('playB')); f.set('sC', f.get('playC'))
             }, () => {
               f.doubleBranch(f.equal(k, 2n), () => {
                 f.set('sKind', R.S_MEMBERS)
-                f.set('sA', f.get('verV')); f.set('sB', f.get('memB')); f.set('sC', f.get('memC'))
+                f.set('sA', f.get('version')); f.set('sB', f.get('memB')); f.set('sC', f.get('memC'))
                 f.set('sD', f.get('memD')); f.set('sE', f.get('memE'))
               }, () => {
                 f.doubleBranch(f.equal(k, 3n), () => {
                   f.set('sKind', R.S_AUX)
-                  f.set('sA', f.get('verV')); f.set('sB', f.get('pendingJoinMask'))
+                  f.set('sA', f.get('version')); f.set('sB', f.get('pendingJoinMask'))
                   f.set('sC', f.get('lastTeamMask')); f.set('sD', f.get('flagsV')); f.set('sE', f.get('guidMask'))
                 }, () => {
                   f.doubleBranch(f.equal(k, 4n), () => {
@@ -517,8 +512,8 @@ const graph = g
                   f.set('soloMask', R.clr16(f, gSolo, bit))
                   if (f.greaterThan(gMid, 0n)) {
                     if (f.logicalAndOperation(f.equal(gStage, R.ST_VOTE),
-                          f.logicalNotOperation(R.hasBit(f, gPart, who)),
-                          f.lessThan(gNP, R.MAX_N))) {
+                          f.logicalAndOperation(f.logicalNotOperation(R.hasBit(f, gPart, who)),
+                            f.lessThan(gNP, R.MAX_N)))) {
                       f.set('specMask', R.clr16(f, gSpec, bit))
                       f.set('pendingJoinMask', R.clr16(f, f.get('pendingJoinMask'), bit))
                       f.set('partMask', f.bitwiseOr(gPart, bit))

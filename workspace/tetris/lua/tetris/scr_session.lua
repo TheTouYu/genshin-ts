@@ -219,7 +219,7 @@ function M.new(env)
       if action == 'restart' then action='confirm' end
       ctl.onAction(action)
     elseif page == 'arena' then
-      local digit=tonumber(key:match('^KeyboardCraftspersonKey([1-6])Down$'))
+      local digit=tonumber(tostring(key):match('^KeyboardCraftspersonKey([1-6])Down$'))
       local alias={help='mark',restart='confirm',settle='nextRound'}
       local cmd = digit and ('emote' .. digit) or alias[action] or action
       if not social.onKey(cmd) and not room.isSpectator() then

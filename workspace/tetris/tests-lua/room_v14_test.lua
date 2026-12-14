@@ -1349,17 +1349,10 @@ do
   ok(e2.leaveSolo == nil and e2.S.isSolo() == true, 'D2c 本局后加入不离开单机')
   S3.flush()
   ok(e2.S.model().solo == true, 'D2c 仍在单机')
-  ok(e2.S.model().members[2] == nil or true, 'D2c (活动以 server 为准)')
-  -- 单机结束：回房间 + 可加入提示
-  local prompt = e2.S.soloEnded()
-  ok(e2.S.isSolo() == false, 'D2c 单机结束 solo=false')
-  ok(e2.S.screenName() == 'home', 'D2c 单机结束回房间 home')
-  ok(lastSent(e2, CORE.KC.ACTIVITY) and lastSent(e2, CORE.KC.ACTIVITY).a == 0, 'D2c 单机结束发 ACTIVITY 0')
-  local nEnd = e2.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
-  ok(nodeByKey(nEnd, 'roomNotice') and nodeByKey(nEnd, 'roomNotice').text:find('单机已结束', 1, true), 'D2c 单机结束提示可加入')
-  ok(e2.S.model().soloEndPrompt == true, 'D2c soloEndPrompt=true')
-  -- 选择加入（soloJoin → 当前 VOTE 场 join）
-  ok(e2.S.soloJoin() == true, 'D2c 单机结束后选择加入')
+  ok(not lastSent(e2, CORE.KC.JOIN), 'D2c 单机进行中不发 JOIN')
+  ok(e2.S.soloEnded() and not e2.S.isSolo(), 'D2c 预约在单机结束后生效')
+  ok(lastSent(e2, CORE.KC.ACTIVITY).a == 0, 'D2c 离开单机')
+  ok(lastSent(e2, CORE.KC.JOIN) and lastSent(e2, CORE.KC.JOIN).a == e2.S.match().id, 'D2c 预约自动加入同一场')
   S3.flush()
   ok(e2.S.match() and e2.S.match().isPlayer == true, 'D2c 选择加入成功')
 

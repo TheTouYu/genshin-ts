@@ -244,7 +244,9 @@ class Room {
   }
   mergePending(includeNext) {
     const want = this.pendingJoin | (includeNext ? this.nextRound : 0)
-    for (const p of bits(want)) if (!has(this.part, p) && this.n() < 8) { this.part |= bit(p); this.ord.push(p) }
+    for (const p of bits(want)) if (!has(this.part | this.solo, p) && this.n() < 8) {
+      this.part |= bit(p); this.ord.push(p); this.spec &= ~bit(p)
+    }
     this.pendingJoin = 0; this.nextRound = 0
   }
   tick() {
@@ -342,6 +344,14 @@ class Room {
 let pass = 0, fail = 0
 const ok = (c, name, extra) => { if (c) { pass++; console.log('PASS  ' + name) } else { fail++; console.log('FAIL  ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : '')) } }
 const fresh = (pids) => { const r = new Room(); for (const p of pids) r.online.add(p); return r }
+{
+  const r=fresh([1,2,3,4])
+  r.part=bit(1)|bit(2); r.ord=[1,2]; r.solo=bit(3); r.spec=bit(4)
+  r.pendingJoin=bit(3); r.nextRound=bit(4)
+  r.mergePending(true)
+  ok(!has(r.part,3) && has(r.solo,3),'预约不得抢占尚未结束的单机')
+  ok(has(r.part,4) && !has(r.spec,4),'候补转参赛时撤销观战身份')
+}
 
 // A1 单场 + 第二场拒绝且当前局不变 + 出箱 66/64 同拍不互相覆盖
 {
