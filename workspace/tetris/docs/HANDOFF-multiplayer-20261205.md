@@ -1,5 +1,20 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
+## 2026-12-14 v6.88 已部署，待双端真机验证
+
+代码 d151aa8c。地图 1073741834 两个入口均为 v6.88，新增 core_mp_skill，57 份源码回读一致，5 处挂载。仅更新客户端。v6.88 每次进入 PLAY 时重做职责教学。教学和自由练习共用服务端 60 秒，超时回厅前显示原因 2 秒。
+
+L0 60/60，双 main 桥接 6 个场景 346 条断言，模拟器 96/98/99 全过，8 张常规出图文字检查通过。另用完整手机场景走过倒计时、超时提示及返回大厅。最后可用日志为旧版 3734，需核对新日志 f22 首 30 秒、f23 教学、准备和技能期输入。
+
+## 2026-12-14 用户规则修订（当前规则；覆盖正文旧口径）
+
+- **合作分工**：行动手负责移动与下落，旋转手负责旋转、存取方块与技能；双方共享同一合作单元的充能与冷却；技能持续期间双方同时解锁全部操作。设备类型不决定分工或主机/镜像角色。
+- **技能统一表**：充能 2 消 = 12×2 + 10 + 1 = 35（满 40 可放）；引导/练习初始满充能，消耗与冷却照常。
+- **验证式引导**：按职责验证玩家完成自己职责的每个核心操作（按实际动作结果，不按收到输入/请求）→ 自由熟悉并展示技能效果 → 双方明确准备入口。
+- **对局准备**：PLAY 使用 60 秒倒计时；超时先向玩家明确说明原因，再返回多人大厅。分工卡必须文字写明本方/队友职责与键位/触屏按钮，并提示「点击选择」。
+- **操作文案**：PC「加速下落 / 直接落下 / 存取方块」；触屏「加速 / 直落 / 存取」；不再面向玩家写「锁定 / 缓降 / 暂存 / 收纳」。
+- **真源与边界**：设计真源 `docs/multiplayer-rules-v1.md` v13（§15 为本轮规则）；容量边界 `docs/multiplayer-capacity-20261214.md`。已部署 v6.87 及此前自动/真机记录属于旧「合作双方全操作」实现，作为历史保留，不证明新规则；新规则的实现与验证以代码/测试/实测落盘记录为准，本文件不预填结果。v6.88 每次进入 PLAY 时重做职责教学。教学和自由练习共用服务端 60 秒，超时回厅前显示原因 2 秒。
+
 ## 2026-12-14 v6.87部署与验证边界
 
 合作完整输入与镜像RELEASE主链回归为176条通过，main_entry145条。帮助页手机宽屏键位文案溢出已缩短，view_help59/59、flow23/23。当前完整L0已59/59通过（3.3秒），重开客户端40条、准备pending21条、大厅控制器113条、view_mpvote40条、大厅视图264条均通过。双main入口最终复跑176条通过。追加服务端模型回归已116条通过，覆盖kind12取消重开、重复同意幂等、重开与回大厅互斥、SETTLE回大厅多数票；补齐模型遗漏的seatHi.leavePending字段，真实服务端无需改动。TS根工具链npm run build已完成。服务端图编译完成，118/118结构断言通过。v6.87已部署地图1073741834，真实RUN图683节点/26变量，候选与真实图全量节点逻辑/执行边/数据边一致，允许编译布局坐标变化。两份main均为v6.87、fp=0eb11022，56份源码一致，5处挂载。Save/Temp SHA256为9fa64565293cd8f904387cb40e81c66d996aaafa57057d7692e9bccc60a1d1fc。部署客户端耗时13.56秒，备份在真实存档根.gsts/backups，最后备份时间2026-12-13T17-33-15-881Z。证据脚本为.scratch/evidence/mp3734/readback.mjs。
@@ -41,9 +56,9 @@
 ## 0 新会话开场白（复制为第一条消息）
 
 ```
-读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md，**重点 §1.14（T14 已部署内容）、§1.15（真机第一轮打回与修复、当前断点）、§2 状态 JSON**；同时读 docs/retro-20261209-mp-t14-server-graph-gap.md（验证盲区复盘）。
-先复述「现在到哪一步（v6.74 已部署 + 首轮 bug 已修并重注入，等用户重测）+ 上一轮为什么本地全绿还被真机打回（仿真器测的是白盒模型、L1/L2 不执行服务端图）+ 下一件事（读真机日志 f22/f23 定位）」+ 待用户确认项，等我确认再动。
-⚠ 验收纪律 v3（2026-12-09 用户追问后升级，§1.15.3）：流程类交付=**四层证据**：①规则模型仿真（只能标“模型层”）②L1 客户端接线 ③**真图启动/首拍 device trace（新增硬门禁：注入后先读 f22 前 30 秒）**④真机全流程。只有①②通过**不算流程通过**；③不满足不许报完成。
+读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md：**顶部「2026-12-14 用户规则修订」与 v6.88 记录、§2 状态 JSON**；同时读 docs/multiplayer-rules-v1.md（v13）与 docs/multiplayer-capacity-20261214.md。
+先复述「当前版本与部署状态 + 2026-12-14 新规则（常态分工/技能期全控、验证式引导、60 秒准备闸、文案词表）+ 已有证据层级 + 最新真机日志仍是旧版 3734」，再等我确认后动手。
+⚠ 验收纪律：流程类交付 = **四层证据**：①规则模型仿真（只能标“模型层”）②L1 客户端接线 ③**真图启动/首拍 device trace（注入后先读 f22 前 30 秒）**④真机全流程。双 main 双 studio 桥接属自动客户端链证据，不等同真图中继或双端真机。只有①②通过**不算流程通过**；旧版日志不能验收新版。
 注入/部署：用户 2026-12-09 已给本项目长期授权「之后直接注入」——本工程常规注入/部署直接执行（仍必须备份+回读+如实报告）；改 mapId/删档/重置存档仍要先问。
 改代码前先读 §4.3 与 docs/ARCH.md；出图/大厅先加载 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development。
 ```
@@ -53,9 +68,9 @@
 ## 1 阶段与目标
 
 - **项目**：千星沙箱（原神 UGC）里的 2D UI 俄罗斯方块；地图 **1073741834「方块大战」**（超限模式），uid 110170759。
-- **现网**：v6.67 单机 + 双屏本地版已部署、真机测试通过；当前「多人」只是同屏同键盘的双盘，**不是真联机**。
+- **现网（2026-12-14）**：**v6.87 已部署**，真联机已接（2 人 1 对合作、2 人 1v1；第 3 人起观战）。旧「v6.67、多人只是同屏双盘、不是真联机」是 2026-12-05 时点记录，保留于下文与历史段。
 - **本轮（2026-12-05 设计轮）目标**：定下真联机形态与规则，并用纯逻辑原型验证规则可实现。**已完成并待用户过目**。
-- **下一阶段链路**：用户过目 v4 → 本地渲染原型（1 盘 2 活动块，无网络）→ 联机最小闭环（2 人 1 对 vs AI）→ 4 人 2 对 / 8 人 4 对 → PvP。
+- **链路（2026-12-05 历史规划）**：用户过目 v4 → 本地渲染原型（1 盘 2 活动块，无网络）→ 联机最小闭环（2 人 1 对 vs AI）→ 4 人 2 对 / 8 人 4 对 → PvP。
 - **总目标**：2–8 人真联机，两组屏幕，一块盘上多对玩家共操，合作/对抗两种模式。
 
 ### 1.1 T0 收口（2026-12-06）
@@ -652,84 +667,42 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 
 ## 2 状态快照（机器可读）
 
-
 ```json
 {
-  "stage": "hotfixed-waiting-retest (2026-12-09 17:1x): v6.74 已部署；真机首轮暴露服务端图定时器串台+旧座位残留（PC 闪一下/移动端单机），已修复并重注入（图 907 节点、客户端 Save/Temp 同 sha）→ 等用户重测 + 读最新 .gia 日志判定。详见 §1.15 与 retro-20261209-mp-t14-server-graph-gap.md",
-  "round": "2026-12-09 T14（用户令「这个会话完成多人联机」）：P1/P3 先复现再修；L0 48/48、verify-graph 31/31、L1 96/98/99 三用例通过；L2 lobby4 五图 + mpplay 三图",
-  "goal": "真联机形态与规则定稿（2-8 人、两屏、同盘多块、双人分工）+ 开局四步流程 + 版面矩阵出图",
+  "stage": "v6.88 已部署，d151aa8c，客户端与自动回归已核对，真机行为待新版日志",
+  "round": "2026-12-14 多人合作规则修订与文档治理",
+  "goal": "2-8 人真联机（当前交付：2 人 1 对合作 / 2 人 1v1；第 3 人起观战）；合作常态分工、技能持续期间双方全控",
+  "current_scope": {
+    "coop": "2 人 1 对，行动手（移动/下落）与旋转手（旋转/存取方块/技能）分工；共享充能与冷却；技能期双方全控；练习初始满充能",
+    "pvp": "2 人 1v1 各控一盘（各自全操作自己的盘）；4 人 2v2 与同盘多块未交付",
+    "capacity": "自动模拟覆盖 2/3/4/8 客户端但只有一对实际参与，其余观战；座位字段 4 位，玩家编号 16 不能写入；详见 docs/multiplayer-capacity-20261214.md"
+  },
   "artifacts": {
-    "design_doc": "docs/multiplayer-rules-v1.md (v8: §1-§12 设计, §13 缺口+矩阵, §14 开局流程 + §14.5 回主页落点 + §14.6 视觉口径)",
+    "design_doc": "docs/multiplayer-rules-v1.md（v13，§15 为 2026-12-14 当前规则）",
+    "capacity": "docs/multiplayer-capacity-20261214.md",
     "server_contract": "docs/multiplayer-server-data.md + lua/tetris/core_seatwire.lua",
-    "server_graph": "examples/tetris-lobby/（服务端大厅图 v1，433 节点 / 16 变量，已注入真实地图）+ docs/multiplayer-server-graph.md",
-    "modules": {
-      "view_fx": "lua/tetris/view_fx.lua —— 消行闪白 / 碰撞闪白+轻抖 / 技能光环（56 断言）",
-      "core_fx_run": "lua/tetris/core_fx_run.lua —— 描述贴片时间窗调度器（72 断言；pcall 护栏、跨窗 key 冲突守卫）",
-      "view_pair": "lua/tetris/view_pair.lua —— 对单元 / 名字牌 / 观战 / 方块标签（84 断言；标签仅文字+方块上方 pieceTagAbove）",
-      "settle_mp": "lua/tetris/view_settle.lua 的 S.settleMP —— rank/winner 双版式 + ⑤ 操作带（94 断言；单对合作主字点名该对，D4）",
-      "seatwire": "lua/tetris/core_seatwire.lua —— 3 个 int 位打包 + 版本栅栏 + N1-N6 阶段机（35 断言）",
-      "view_lobby": "lua/tetris/view_lobby.lua —— 大厅四屏 VOTE/SEAT/READY/COUNT（98 断言，含投票屏几何/对比度回归）"
-    },
-    "prototype": ".scratch/mp-proto/duo.lua (44 断言全过)",
-    "render_scripts": ".scratch/mp-proto/render/{assemble,shot-lib}.mjs + mp_common.lua + shot-{fx,fxrun,pair,settle,lobby2}.mjs",
-    "shots": "docs/shots/t2-mp/：settle-*3 / pair-*2 / fx-*3 / fxrun-*6 / lobby-*4（全部重出过）",
-    "sandbox": "workspace/tetris/.scratch/lobby-graph/（真实 .gil 工作副本；可脚本重建）",
-    "lua": "E:/tools/lua53/lua53.exe"
+    "server_graph": "examples/tetris-lobby/ + docs/multiplayer-server-graph.md（真实对局图 683 节点/26 变量；大厅图 925 节点/28 变量）",
+    "logs": "docs/log-audit-3734-20261214.md（旧版日志边界）"
   },
   "evidence": {
-    "duo_assertions": "44 pass / 0 fail",
-    "l0_headless": "46/46 PASS in 3.3s (node qxqy/run-l0.mjs)",
-    "new_module_assertions": "view_fx 56 + core_fx_run 72 + view_pair 84 + settleMP 94 + core_seatwire 35 + view_lobby 98 + scr_lobby 41 = 480",
-    "shots_reproduced": "五个 shot 脚本可复跑；fits=false 全 0；fxrun 结束帧与 baseline 逐像素相同；lobby/pair 两跑 sha 一致",
-    "server_graph_verify": "verify-graph 27/27；真实地图回读 _GSTS_lobby 433 节点 / 16 变量；旧 _GSTS_graph 124 节点未动",
-    "real_map_signals": "tetris_lobby_action 1610612770-73 / tetris_lobby_push 1610612774-77（共 6 条）",
-    "real_map_vars": "tetris_seat + 4×tetris_lobby_*（state/seats/seats_hi/me）：玩家模板 1086324737 的 4.1.8.11.1 + 9 个玩家实体 1086324737..1086324745 的 5.1.7.11.1，各 10 份，全量扫描 count=50",
-    "lobby_graph_runtime": "2026-12-07 19:54 单客户端试玩：_GSTS_lobby(1073741827) 136 条记录；lobby-boot rec217@3s；lobby-tick 65 次覆盖 3-63s（≈1.08Hz 无丢拍）；vote-timeout→seat 实际推进",
-    "l1_full": "95/95 PASS（2026-12-07，修完 19 条既有红灯；唯一实现改动 = config.READY_KEYS.coop.p1）",
-    "lobby_client_wiring": "scr_lobby 41 断言 + L1 96-lobby-vote-to-play 11/11（VOTE→SEAT→READY→COUNT→PLAY，PLAY 起 coop 占位对局）；L2 wired-lobby-{vote,seat,ready,count}.png",
-    "mp_device_test_20261208": "2026-12-08 15:38 日志：f23 v6.68 lobby assembled；f22 lobby-boot@3s + 74 tick + vote-timeout→seat×2；客户端 0 ACK / 0 open / 0 rejected；当时归因「读通道 nil」——实为 4 个变量未声明（2026-12-08 18:xx 复核，见 1.9）",
-    "mp_device_test_20261208_t10b": "17:16 日志：push 97 条/96s 与 lobby-tick 1:1；18:11 单机：a=81793025 解包 stage1/players1/left14/raw==1；18:16 双人：lobby open stage=1 players=2@5s、ACK×3、lobby-ack×3、lobby->seat@18s、0 rejected",
-    "t10c_l0": "node qxqy/run-l0.mjs → 46/46；view_lobby_test 98→131 断言 / scr_lobby_test 41→70 断言",
-    "t10c_l1": "96-lobby-vote-to-play 11/11（回归）+ 新增 97-lobby-click 10/10（pointer move+down+up 真点击 → lobby act/send）；反向对照（故意写错断言）确认断言有判定力",
-    "t10c_l2": "docs/shots/t2-mp/lobby3-*.png 10 张（vote/seat 各 normal/hover/press/focus + seat-randhover + ready-focus）；四态逐一肉眼看过",
-    "t10c_deploy": "2026-12-08 23:0x 部署 v6.72 到真实地图 1073741834：Save/Temp 同 sha 70fd620d、scripts count=51、mounts=5、_GSTS_lobby 回读 433 节点、备份 4 份；main_1+main_2 两条主脚本都更新到 v6.72/MODULE_FP=38a8b507",
-    "t13_inject_deploy": "2026-12-09 11:15–11:17：注入新服务端图（_GSTS_lobby 433→448 节点，69ms）+ 部署客户端 v6.73；Save/Temp 同 sha 57aa642b、scripts 51、mounts 5、main_1+main_2 都到 v6.73 · 12-09 11:01 1f4664c0；_GSTS_graph 124 / 新建节点图 2 未动",
-    "main_lua_untouched": false,
-    "map_injected": true,
-    "real_map_written": true,
-    "real_device_L3": false
+    "l0_headless": "60/60 PASS",
+    "dual_main_bridge": "346 条通过，六种启动及角色组合，模拟中继",
+    "server_model": "116 条通过（白盒服务端模型）",
+    "server_graph_verify": "118/118 结构断言通过",
+    "deploy_v687": "地图 1073741834；两份 main v6.87、56 份源码一致、5 处挂载；Save/Temp sha 9fa64565293cd8f904387cb40e81c66d996aaafa57057d7692e9bccc60a1d1fc",
+    "latest_device_log": "3734（旧版；mobile=false 也可能 mirror，缺 local move 不能推断未收到输入）；不能验收新规则",
+    "new_rules_device": false,
+    "deploy_v688": "2026-12-14 18:12。57 份源码回读一致，5 处挂载，Save/Temp SHA256 e57637e02434fd1ae5a0811dc28d6dbedd6ef177b971e866f9bc1ed3f228777e"
   },
   "next": [
-    "⓪ **读最新真机日志判定首轮修复**（f22 前 30 秒：boot 前无 tick、boot 后 tick≈1Hz 顺序单调；f23 的 lobby frame slots 是否出现双方玩家号）——不等用户描述，直接读 Beyond_Debug_Log 最新 .gia",
-    "① 真机双人验收（主机日志 + 客机画面）：门禁日志 §1.14.5 第 2 条；重点 SEAT 自动补齐 / 逐人就绪 / 准备闸 / RUN / 结算回大厅",
-    "② 联机同步真机验证（未验证风险）：中继有序/延迟、镜像增量观感、seq 缺口→mirror resync req→FULL 重同步",
-    "③ 已知未做：PvP 与 4 人同盘多块（v1 服务端 MAX_PAIRS=1，第 3 人起观战；对抗<4 人强制合作）",
-    "④ 后端缺口：ACK 重推 / 一人一槽守卫扩展 / 房主判定 / 掉线腾槽；镜像端消行闪白未接",
-    "⑤ 全量 L1（96+用例约 850s）与 L2 全量出图在部署前补跑"
+    "重载地图核对版本，再读取新版双端日志和实际反馈",
+    "真机双端流程仍待验证；旧日志不能替代新版证据",
+    "容量扩展前须同步服务端 activePairs、客户端棋盘数量/输入归属、对局同步、胜负汇总、重开与离开重连；不能只提高 MAX_PAIRS 后宣称支持"
   ],
-  "decisions_20261207": [
-    "文案单一来源：config.COPY.mp.pair 17 / mp.settle 3 / lobby 44，测试锁覆盖",
-    "多人结算页要操作带（再来一局 / 回主页）",
-    "结算风格：与全局一致 + 灵动可爱简洁；不要红框（红字仅顶死）",
-    "名字牌放左侧空带：接受；结算 A/B 两版式都保留",
-    "【第四波】用户批准直接写地图（已完成）",
-    "【第四波】被托住不画常驻描边/光圈：接触那一帧轻抖 + 碰撞音效",
-    "【第四波】回主页 = 回本局大厅投票屏（LOBBY_VOTE），不是单机标题屏",
-    "【第四波】大厅/顶栏：线条不许溢出卡外、票数条前景/背景要分清、顶栏只留四个按钮",
-    "【第五波】方块标签：仅文字、无白底、放在方块上方、不与方块本身重叠",
-    "【第五波后】标签上下紧贴落在队友块上：接受（D1=A，不另做处置）",
-    "【第五波后】合作结算主字：单对点名该对（P12 胜！），多对仍「合作成功！」（D4；多对只点名一对会误读）",
-    "【第五波后】D5 数值项留到 L3 实测再定；D6 aura 底光在 T11 接线轮并入整屏 apply",
-    "【第六波】大厅自动开屏只对 ≥2 人（单机不弹，避免 1 人卡 SEAT）",
-    "【第六波】PLAY 先接现有 coop/pvp 本地对局（占位，日志明标）；真联机对局留 T11/T3"
-  ],
-  "open_questions": [
-    "大厅交互层缺整层（点击/三态/选中态）；移动端浮层期间 pad 被隐藏 ⇒ 无任何输入手段（T10c）",
-    "VOTE 20s 与「晚加载不参与投票」的判定口径待在图里落地（T13）；当前图仍是 15s 且按动态人数判 allVoted",
-    "移动端是否与 PC 加载同一份关卡脚本（本次只有 PC 端日志，移动端取证不可得）",
-    "大厅图 v1 三处偏差（逻辑号=引擎序号 / 不写 assign / 客户端随机挑槽）待真机确认",
-    "服务端图 v1 缺口：ACK 重推 / 服务端一人一槽 / 房主判定 / 掉线腾槽（D3：先补 2、3）",
-    "宽度公式 +2/对是否够；干燥垃圾阈值；每对独立袋 vs 共享袋；双掉线后胜负判定"
+  "open": [
+    "试评每局重做教学的节奏，以及 2 秒超时提示是否便于阅读",
+    "重开计票当前按全体在场玩家（含观战）；更多人数参与范围尚未作为完整玩法验收",
+    "位置申请协议（§14.14）当前未实现；其清 ready / 15 秒超时 / COUNT 作废为默认值，用户尚未逐条定案"
   ],
   "blockers": []
 }
@@ -738,6 +711,8 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 ---
 
 ## 3 决策记录（用户定版，**不可擅自改**）
+
+> ⚠ **历史记录（2026-12-05~09）**：本表与 §3.1/§3.2 为当时定版，其中「1–4 对 / 队伍人数必须偶数 / 没有中途加入 / 技能跟方块 / R6 草案未实现」等已被后续用户裁决覆盖；当前规则只看 `docs/multiplayer-rules-v1.md` v13 与本文顶部/§2。带日期的 §3.3 等按历史保留。
 
 | 维度 | 定版 |
 |---|---|
@@ -900,15 +875,19 @@ R1 块间空中碰撞；R2 被队友支撑时不能锁定（悬停等待）；R3
 
 ## 5 契约与写域
 
+> 本节为历史契约记录；注入/部署授权已由 2026-12-09 长期授权更新（见 §0 与 AGENTS §3）。
+
 - **设计真源**：`docs/multiplayer-rules-v1.md`（改规则先改这里，再改原型/代码）。
 - **原型写域**：`.scratch/mp-proto/`（纯逻辑，无引擎）。
 - **游戏代码暂不动**：`lua/`（尤其 `lua/main.lua`，200-local 硬限 + 单文件共享面）；接渲染时先读 `docs/ARCH.md` 的模块契约（只有 `platform.lua` 碰 `game.*`；`core_*` 零引擎）。
-- **地图/注入**：任何写地图、注入、部署都必须用户明确确认；本轮全程未动。
+- **地图/注入（历史口径，2026-12-05）**：当时任何写地图、注入、部署都必须用户明确确认，本轮全程未动。2026-12-09 起本项目常规注入/部署已有长期授权「之后直接注入」（见 §0 与 AGENTS §3）；改 mapId/删档/重置存档等仍须确认。
 - **提交**：精确暂存本次相关文件（本仓库工作树有大量既有未跟踪 scratch，不要 `git add -A`）。
 
 ---
 
 ## 6 未决问题（按优先级）
+
+> ⚠ **历史清单（2026-12-07 时点）**：部分已收口；当前未决问题见 §2 `open` 与容量边界文档，不要把本节旧项当当前阻塞。
 
 > 旧 5 条已在设计 v5/v7 收口（见设计文档 §10）；本节只留**当前真正挡住下一步**的。
 
@@ -949,7 +928,7 @@ node qxqy/build.mjs            # 重建 tetris.save.json（模拟器/runner 读�
 node qxqy/runner.mjs <用例>     # 模拟器用例
 node qxqy/shot-style.mjs <style> st   # 出图
 
-# 真机部署（破坏性，必须用户确认；本轮未执行）
+# 真机部署（2026-12-09 起本项目常规部署已长期授权；仍须备份+回读+如实报告）
 GSTS_LOCALLOW_DIR='C:/Users/Administrator/AppData/LocalLow/miHoYo/原神' \
   node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759
 ```
