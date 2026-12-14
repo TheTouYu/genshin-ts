@@ -1,6 +1,7 @@
 # server-v14 —— 方块大战 v14 服务端双图（单房单场，task-8 版）
 
-> 写域：server-v14/、.scratch/v14-server/。不提交、不部署、不改公共文件；真实存档未触碰。
+> 维护：此 DSL 已构建并写入正式地图；当前部署状态见 [HANDOFF](../docs/HANDOFF-multiplayer-20261205.md)。
+> 当前源：[`src/graph.ts`](src/graph.ts)、[`src/run.ts`](src/run.ts)。2026-12-14 结构回读；游戏内行为仍待新版日志。
 > 客户端线协议：lua/tetris/core_room.lua（room）；比赛 payload：core_arena_wire.lua（sync）；社交 53/54→69/70（court）。
 > 给 lead 的精确注入命令见 INJECT.md。
 
@@ -12,8 +13,8 @@
 | src/graph.ts | **A = _GSTS_lobby / 1073741827**：房间权威（在线/活动、邀请 3 槽、唯一场、PICK 三偏好图、START 排序分队、PLAY 60s、RUN、SETTLE 重开/回厅、END 上报、1Hz 快照 60-63、三类独立出箱 66/64/65） |
 | src/run.ts | **B = _GSTS_run / 1073741826**：读桥按 **ord 最终座次** 推导 part/team1/角色；比赛包/社交路由过滤 + 教学 38 验收（单机+多人） |
 | src/shared/room.ts | 常量、位工具、PICK 写图、arrangePlayers、ord 压缩、邀请槽、桥写入 |
-| tools/verify-graph.mjs | IR 结构断言 **129** 条（预算/偏好图/排序/ord/三出箱槽/桥/B 角色/教学） |
-| tools/room-model.test.mjs | 语义白盒回归 **77** 条（选队选职责生效、ord、掉线不变位、逐人邀请、出箱不覆盖、B 过滤、教学时机） |
+| tools/verify-graph.mjs | **130** 项结构断言（含 soloMask 预约控制流检查） |
+| tools/room-model.test.mjs | **85** 项白盒回归（含预约单机跨过本局、不抢本局/下一局身份） |
 
 ## 2 本轮（task-8）关键变更：选队/选职责生效
 
@@ -46,30 +47,25 @@ kind 分区：C→S 38/40-52/58/59；S→C 60-68（64/65/66 独立出箱，67 �
 - tetris_lobby_me = 该玩家真实玩家号（getPlayerIdByPlayerGuid，保持 v6.42 语义）
 - B 解码：partMask=ord 非零项；n=ord 非零项数；n1=合作→n / 对抗→floor(n/2)（n<2 取 n）；team1=ord 前 n1 项；角色按 ord 索引与 n1/m 推导。
 
-## 5 节点/负载（本轮实测）
+## 5 图规模与真实地图状态（2026-12-14）
 
-- **A：IR 根节点 1991（<2000），变量 133，信号实例 2（1 monitor + 1 send）**
-- **B：IR 根节点 502（<2000），变量 37，信号实例 2（1 monitor + 1 send）**
-- 估算（现役经验≈+311/信号实例）：A≈2613，B≈1124。**B 安全；A 仍高于 2000 展开红线但低于曾观测编辑器 3000 上限**——A 由 2315 压到 1991（教学迁 B、PICK/排序压缩、3 邀请槽、出箱紧凑字段、handler 状态句柄缓存、移除 67/print）。再降需减功能/加第三图/新信号，需 lead 裁决。
-- 负载：A 1Hz tick：在线扫描 1 + 16 pid 循环 + 8 槽 ord 打包 + 每在线玩家 7 包（4 快照 + ≤3 出箱）；B 纯事件（桥读 1 loop + ord 2×8 槽 + 转发 1 send）。无 0.06s 轮询/无限循环。
+- 大厅 A / 1073741827：1997 个 IR 节点、128 个变量、902 条执行边、1710 条数据边，逻辑哈希 `5fcc432b79eec1821515fe1be67565972189e7ef0ea440a1ee3e0f1e9b7c622b`。本轮候补过滤加 6 个 IR 节点，离 2000 门槛仅余 3 个。
+- 对局 B / 1073741826：502 个 IR 节点、37 个变量、231 条执行边、466 条数据边，逻辑哈希 `2a1a29d7cbca913290b7771eef64338fa1f77a0f80d9f392d19d4ff9ea88f611`。
+- 上述数值来自真实地图回读的 IR；编辑器展开计数仍无实测，不以经验公式替代。修改图前必须重跑预算与目标图读回。
+- A 1Hz tick 扫描在线成员/16 个 pid/8 个 ord 槽并发 4 个快照和最多 3 个应答槽；B 以事件触发，桥接和 ord 解析固定遍历。
 
-## 6 验证命令与结果
+## 6 结构与模型回归（自动证据）
 
-    cd 仓库根
-    GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/v14-server/candidate/BeyondLocal \
-      node dist/src/cli/gsts.js --config workspace/tetris/server-v14/gsts.config.ts --noinject
-    node workspace/tetris/server-v14/tools/verify-graph.mjs      # 129/129 PASS
-    node workspace/tetris/server-v14/tools/room-model.test.mjs   # 77/77 PASS
-    GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/v14-server/candidate/BeyondLocal \
-      node dist/src/cli/gsts.js --config workspace/tetris/server-v14/gsts.config.ts  # 候选注入
+    node server-v14/tools/verify-graph.mjs       # 130/130 PASS
+    node server-v14/tools/room-model.test.mjs    # 85/85 PASS
+    node qxqy/run-l0.mjs                          # 67/67 PASS
 
-实测：编译 exit0 两 GIA；候选注入 ok2 fail0（run 95ms / graph 68ms）；候选回读 _GSTS_run/_GSTS_lobby 挂 1094713345；GIA decode _GSTS_lobby 1991 / _GSTS_run 502；真实存档 sha256 f745491e… 未变（候选 c646df3a…；以最新一次注入后为准）。
+图结构回归沿候补分支条件读取 `soloMask` 位检验，再检查真分支可达 `pendingJoinMask` 写点，避免只因图中同名 set 而假绿。模型同步验证房主先开局、预约者继续单机、单机结束后候补进入下一轮。
 
-## 7 未验证/局限
+## 7 已部署读回及限制
 
-- 行为层未验证（无真机/编辑器运行）；需真机 f22 前 30s（room-boot/room-tick 1Hz/run-end-ok）+ v14 §5 8 人两轮验收。
-- A 展开估算≈2613；真实编辑器计数待确认。
-- 同类出箱同秒可覆盖（两条 64 同秒）；跨类 66/64/65 不覆盖。
-- START 的 mode 用上一拍 tick 票数（若 PICK 与 START 同拍可能少计最后一票）。
-- 邀请并发上限 3；from=自报 pid+在线校验；无 ACK 重推。
-- 排序与 room arrangePlayers 正常/溢出场景一致；同偏好并列按玩家号升序（room 按原列表顺序）。
+- 地图：1073741834；A/B 分别为 1073741827/1073741826；挂载实体 1094713345。真实回读的版本为 `BUILD_TAG v6.89 · 12-14 20:12 3d0b5a65`，模块指纹 `a5a7834a`。服务端图部署后没有改变客户端源码。
+- Save / Temp 当前 SHA256 均为 `7a93e8227d04af1a61f5b4d0166b192f339b0ac7dd44b6d3be5aa261f48d40c9`。写入前地图与 75 份外置脚本备份路径为 `.scratch/v14-release/backup-before-03c71a37/`，更新前文件哈希与备份逐项一致。
+- 地图回读通过两个图的逻辑哈希与所有执行/数据边检查；另回读 72 个活动脚本和历史 baseline、双 main、成就 2–9、5 处挂载及 75 份外置脚本。更多数值与源哈希见 `docs/HANDOFF-multiplayer-20261205.md`。
+- 行为仍待游戏验证。最新日志 `2026-12-14_18-20-15_3737_110170759.gia` 的 `rec48` 为 v6.88，早于 v6.89 和本补丁。服务端图 boot 后 tick、阶段迁移、本局后加入、成就结算以及编辑器展开节点数都不能由模型或旧日志确认。
+- 协议保留既有 best-effort 特性：邀请同时最多 3 槽；同类同秒出箱可能覆盖；START 使用前一拍 mode 投票累计；待检查参数身份是否需 room 白名单。

@@ -618,11 +618,13 @@ const fresh = (pids) => { const r = new Room(); for (const p of pids) r.online.a
   ok(!has(r.pendingJoin,3) && has(r.solo,3),'later invite preserves active solo without reserving START')
   r.recv(1,K.START)
   ok(r.stage===ST.PLAY && !has(r.part,3) && has(r.solo,3),'host start cannot interrupt reserved solo')
+  ok((r.part & r.solo)===0,'part and solo masks remain disjoint while host starts')
   r.recv(3,K.ACT,0)
   r.recv(3,K.JOIN,r.matchId,0)
   ok(has(r.pendingJoin,3) && has(r.spec,3),'solo end explicitly reserves next entry')
   r.mergePending(true)
   ok(has(r.part,3) && !has(r.spec,3),'next round admits solo finisher exactly once')
+  ok((r.part & r.solo)===0,'part and solo masks remain disjoint after next-round merge')
 }
 console.log('\n' + (fail === 0 ? 'ALL PASS' : 'FAILED') + ': ' + pass + ' passed, ' + fail + ' failed')
 if (fail) process.exit(1)

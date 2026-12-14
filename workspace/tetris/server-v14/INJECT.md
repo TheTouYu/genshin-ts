@@ -1,37 +1,39 @@
-# server-v14 注入命令（给 lead；真实地图注入是破坏性操作，需你按确认制执行）
+# server-v14 服务端图部署与回读记录
 
-前提：
-- 成就表追加 id 7/8/9（7=全控、8=行动手、9=旋转手），确认「允许房间内游玩结算成就」已勾。
-- 复用现役 tetris_mp_msg 信号与 4 个玩家变量（tetris_lobby_state/_seats/_seats_hi/_me）；不新建信号/变量/图。
-- 客户端需知：**server 现在按 PICK 的 teamPref/rolePref 排序分队**（room 若仍有"按玩家号升序"的模拟/测试需改）；**并发邀请上限 3**；64/65/66 下一拍 1Hz 发（三类互不覆盖，同类同秒仍可覆盖）。
+> 状态：A/B 双图已写入地图 1073741834；自动结构核验通过，游戏内行为待验证
+> 来源：2026-12-14 CLI 注入后的真实 GIL 回读与自动测试
+> 最近校验：2026-12-14
+> 适用范围：仅本项目地图 1073741834、UID 110170759
 
-## 0. 编译与结构核验（不写地图）
-    cd <hostRoot>   # E:/h/genshin-ts
-    GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/v14-server/candidate/BeyondLocal \
-      node dist/src/cli/gsts.js --config workspace/tetris/server-v14/gsts.config.ts --noinject
-    node workspace/tetris/server-v14/tools/verify-graph.mjs       # 期望 ALL PASS: 129
-    node workspace/tetris/server-v14/tools/room-model.test.mjs    # 期望 ALL PASS: 77
+## 当前实图状态
 
-## 1. 隔离候选注入（不碰真实存档；本轮已执行）
-    mkdir -p workspace/tetris/.scratch/v14-server/candidate/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741834
-    cp "$LOCALAPPDATA/../LocalLow/miHoYo/原神/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741834/1073741834.gil" \
-       workspace/tetris/.scratch/v14-server/candidate/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741834/1073741834.gil
-    GSTS_BEYOND_LOCAL_ROOT=workspace/tetris/.scratch/v14-server/candidate/BeyondLocal \
-      node dist/src/cli/gsts.js --config workspace/tetris/server-v14/gsts.config.ts
-    node dist/src/cli/gsts.js assets:mounts list --gil \
-      workspace/tetris/.scratch/v14-server/candidate/BeyondLocal/110170759/Beyond_Local_Save_Level/1073741834/1073741834.gil
+- 提交 `03c71a37` 在大厅 A 图的「本局后加入」响应中增加 `soloMask` 条件：仍在单机的玩家不预写入 `pendingJoinMask`。B 对局图逻辑未变。
+- 地图 1073741834，挂载实体 1094713345。A / 1073741827：1997 IR 节点、128 vars、902 flow、1710 data，哈希 `5fcc432b79eec1821515fe1be67565972189e7ef0ea440a1ee3e0f1e9b7c622b`；B / 1073741826：502 节点、37 vars、231 flow、466 data，哈希 `2a1a29d7cbca913290b7771eef64338fa1f77a0f80d9f392d19d4ff9ea88f611`。A 仅距 2000 IR 节点门限 3 个；编辑器展开数未知。
+- 实图客户端为 `BUILD_TAG v6.89 · 12-14 20:12 3d0b5a65`，模块指纹 `a5a7834a`。图补丁未修改客户端文件。
+- 当前 Save 与 Temp SHA256 相同：`7a93e8227d04af1a61f5b4d0166b192f339b0ac7dd44b6d3be5aa261f48d40c9`。
+- 写入前的 Save、Temp 哈希均为 `b72592445b72fd079013c77c42be5f4053e780afd2c68da753c096531158364b`。备份位于 `.scratch/v14-release/backup-before-03c71a37/`，包括 `original.gil`、`temp.gil` 和 75 个外置文件；外置文件的相对路径及 SHA256 与原目录一致。
 
-本轮实测：注入 ok2 fail0（run 95ms / graph 68ms）；回读 graphs=1073741825,1073741827(_GSTS_lobby),1073741826(_GSTS_run) @1094713345；GIA 1991/502；真实存档 sha256 f745491e… 未变。
+## 编译与自动结构门
 
-## 2. 真实地图注入（破坏性；lead 确认后执行）
-    cd <hostRoot>
-    node dist/src/cli/gsts.js --config workspace/tetris/server-v14/gsts.config.ts
-    node dist/src/cli/gsts.js assets:mounts list --map-id 1073741834
-    node dist/src/cli/gsts.js assets:node-graphs read --map-id 1073741834 --graph 1073741827 | head -5
-    node dist/src/cli/gsts.js assets:node-graphs read --map-id 1073741834 --graph 1073741826 | head -5
+从 `workspace/tetris` 目录运行：
 
-注入后硬门禁（AGENTS）：
-1) 编辑器重新加载地图再试玩；
-2) 读最新 .gia f22 前 30 秒：boot 前无阶段推进/room-tick；boot 后 room-tick ≈1Hz；阶段迁移合法；无成片失败动作；
-3) 日志核对 room-tick / room->play / room->play-again / run-end-ok / guide-ok-match / guide-ok-solo；
-4) 按 v14 §5 做 8 人两轮（3v3+三方块；7 人全房邀请+四方块+4v4）。
+```powershell
+node ../../dist/src/cli/gsts.js --config server-v14/gsts.config.ts --noinject
+node server-v14/tools/verify-graph.mjs
+node server-v14/tools/room-model.test.mjs
+node qxqy/run-l0.mjs
+```
+
+本轮结果分别为图 130/130、服务端模型 85/85、完整 L0 67/67。`verify-graph.mjs` 从候补分支条件读取 `soloMask` 位检验，并沿 true 执行边确认 `pendingJoinMask` 写点。模型断言预约单机不因房主开局而入场，结束后按下一局入场。
+
+## 下一次受控重写流程
+
+1. 先确认地图 UID、map ID 和现役图；如目标地图或工程状态与此记录不同，停止并重新核对。读取当前 Save/Temp 哈希并建立新的时间戳备份；不要复用本轮旧备份。
+
+2. 将真实 Save、Temp 和完整 `external_lua_file` 复制到独立候选目录。设置 `GSTS_BEYOND_LOCAL_ROOT` 指向候选，再运行编译/注入 CLI；确认两图注入成功。运行 `v14-readback.mjs <candidate.gil> <real-save.gil> <real-temp.gil> <device-package>` 对比逻辑图、图结构、挂载、脚本与成就。候选通过之前不得写现役 Save。
+
+3. 写入前重读现役文件哈希，只有与刚建的备份吻合才继续。按照工程 `AGENTS.md` 的真实地图写入授权执行：`node ../../dist/src/cli/gsts.js --config server-v14/gsts.config.ts`。确认 A 与 B 注入均成功后，把 Save 复制至 Temp，并检查二者 SHA256 一致。
+
+4. 再对真实 Save/Temp 运行 `v14-readback.mjs`，并用 CLI mounts list 回读挂载；核对两图完整执行边/数据边、源码字节、`main_1/main_2`、75 个外置文件、成就与挂载。更新本文件和 HANDOFF 中的哈希及备份路径。
+
+5. 图结构或注入通过只证明结构，不证明玩法。等新游戏 `.gia` 后按 `AGENTS.md` 检查 f22 首 30 秒、f23 客户端版本，再做单机预约、八人多人和成就的真机验收。最新可用的 3737 日志是 v6.88，不能为 v6.89 或本图补丁作证。
