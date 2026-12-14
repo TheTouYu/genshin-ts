@@ -4968,6 +4968,13 @@ do
 end
 
 FN.enterMode = function()
+  -- A rematch can enter directly from settlement. Release the old controls before
+  -- replacing the second board or its frame and 200 cells survive the next menu.
+  if G[2] then
+    destroyBoardControls(G[2])
+    G[2] = nil
+    g = G[1]
+  end
   -- v5.4 修「准备屏上残留标题演示的角色名卡」：标题页 demo 循环会放技能（名卡/环波），
   -- 玩家选中模式后这些特效还有 0.5~1.2s 才自然到期 ⇒ 准备态画面左下角挂着一块「少女」空卡，
   -- 正好压在新摆的 P1 键位卡上（07/10 出图实测）。进模式即清场，特效池全部归位。
