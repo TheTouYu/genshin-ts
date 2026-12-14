@@ -164,7 +164,7 @@ local function newNetwork(solo)
       g.st = { name = info.holdName, can = info.canHold }
     end
     h.S = SCR.new {
-      wire = W, config = CFG, now = function() return net.now end,
+      wire = W, config = CFG, pairSkill = load('lua/tetris/core_mp_skill.lua'), now = function() return net.now end,
       log = function(message)
         if message:find('fail', 1, true) then net.errors[#net.errors + 1] = message end
       end,
@@ -203,10 +203,17 @@ local function newNetwork(solo)
         applyLocal = function(action)
           h.localActions[#h.localActions + 1] = action
           apply(h.games[1], action)
+          return true
         end,
         applyRemote = function(action)
           h.remoteActions[#h.remoteActions + 1] = action
+          if action == 'leftUp' or action == 'rightUp' then return true end
+          if action == 'skill' or action == 'skill2' then
+            local pair = h.S.pairState()
+            if not load('lua/tetris/core_mp_skill.lua').cast(pair) then return false end
+          end
           apply(h.games[1], action)
+          return true
         end,
         showSettle = function(result) h.settles[#h.settles + 1] = result end,
         sendPlayReady = function() return true end,
@@ -294,7 +301,13 @@ local function testCoop()
     and W.packPiece(host.games[1].piece) ~= before, 'coop move and rot converge at host')
   equalGame(host.games[1], gateExpected, true, 'coop stage5 really executes move and rotation')
   assertConverged(n, false, 'coop move plus rot')
-  n.action(5, 'hold') n.action(5, 'skill1') n.pump()
+  n.action(6, 'right') n.action(6, 'soft') n.action(6, 'hard')
+  n.action(5, 'hold') n.pump()
+  n.action(5, 'skill1')
+  check(not rot.S.toggleReady(), 'no credit for undelivered skill')
+  n.pump()
+  check(rot.S.state().gate.practiceDone and host.S.state().gate.practiceDone, 'earned practice credit')
+  check(rot.S.pairState().cd > 0 and rot.S.pairState().charge == 0, 'shared cooldown and charge')
   check(host.remoteActions[2] == 'hold' and host.remoteActions[3] == 'skill',
     'coop hold and skill REQ reach host in order')
   check(host.games[1].st.can == false and host.games[1].board[CFG.ROWS - 2][1] == CFG.COL_GRAY,
@@ -303,7 +316,7 @@ local function testCoop()
   local expected = copy(host.games[1])
   apply(expected, 'left') apply(expected, 'rot')
   n.action(5, 'left') n.action(6, 'rot') n.pump()
-  equalGame(host.games[1], expected, true, 'coop both clients use the same full action set')
+  equalGame(host.games[1], expected, true, 'both control the piece during active skill')
 
   -- Corrupt every receiver field. An unchanged sender must still replenish PIECE and HUD on FULL.
   rot.games[1].piece, rot.games[2].piece = nil, nil
@@ -320,6 +333,12 @@ local function testCoop()
     and n.count(W.KIND.AI_PIECE, 6, start) > 0 and n.count(W.KIND.HUD, 6, start) > 0,
     'coop RESYNC FULL replenishes both active pieces and HUD even unchanged')
   assertConverged(n, false, 'coop explicit FULL restoration')
+  n.step(11) n.pump()
+  check(not rot.S.canAction('left') and not host.S.canAction('rot'), 'expiry restores duties on both peers')
+  check(host.remoteActions[#host.remoteActions] == 'leftUp', 'expiry releases held direction')
+  local prevCount = #host.remoteActions
+  host.S.onRelay { from = 5, kind = W.KIND.REQ, seq = 1999900, a = W.REQ.LEFT }
+  check(#host.remoteActions == prevCount, 'host rejects late movement after expiry')
 
   start = #n.history
   n.action(6, 'right') n.action(6, 'hard')
@@ -360,6 +379,7 @@ local function testSolo()
   a.S.onRelay { from = 6, seq = 999991, kind = W.KIND.SETTLE }
   check(#a.settles == 0, 'solo gate ignores legacy terminal packets')
   local aBefore, bBefore = copy(a.games[1]), copy(b.games[1])
+  for _, a in ipairs({'left','right','rot','soft','hard','hold','skill1'}) do n.action(5, a) end
   n.action(5, 'left') n.action(5, 'rot') n.action(5, 'hard')
   equalGame(b.games[1], bBefore, true, 'solo P5 actions cannot touch P6 own board')
   n.pump()
@@ -434,7 +454,7 @@ local function testStageSkew(solo)
   local early, late = n.clients[6], n.clients[5]
   local name = solo and 'solo' or 'coop'
   n.enter(5, 5) n.enter(6, 5) n.pump()
-  n.action(6, 'hard')
+  n.action(6, 'left')
   early.S.tick(0.11)
   local delayedGate = n.queue
   n.queue = {}
@@ -475,7 +495,10 @@ local function testSkillRequests()
   n.enter(5, 5) n.enter(6, 5) n.pump()
   for _, stage in ipairs({ 5, 6 }) do
     if stage == 6 then n.enter(5, 6) n.enter(6, 6) n.pump() end
+    if stage == 5 then n.action(5, 'rot') n.pump() n.action(5, 'hold') n.pump() end
     for _, skill in ipairs({ 'skill1', 'skill2' }) do
+      if skill == 'skill2' then host.S.tick(19) n.pump() end
+      host.S.pairState().charge = 40
       local start = #host.remoteActions
       local expected = copy(host.games[1])
       apply(expected, skill)

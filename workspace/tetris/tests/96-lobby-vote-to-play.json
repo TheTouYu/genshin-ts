@@ -282,21 +282,77 @@
    }
   },
   {
-   "t": 6.7,
+   "t": 6.92,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey38Down"
+   }
+  },
+  {
+   "t": 6.94,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey38Up"
+   }
+  },
+  {
+   "t": 7.22,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey39Down"
+   }
+  },
+  {
+   "t": 7.24,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey39Up"
+   }
+  },
+  {
+   "t": 7.52,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey37Down"
+   }
+  },
+  {
+   "t": 7.54,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey37Up"
+   }
+  },
+  {
+   "t": 7.8,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardJumpKeyDown"
+   }
+  },
+  {
+   "t": 7.82,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardJumpKeyUp"
+   }
+  },
+  {
+   "t": 8.3,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Down"
    }
   },
   {
-   "t": 6.72,
+   "t": 8.32,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Up"
    }
   },
   {
-   "t": 7.4,
+   "t": 8.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -305,7 +361,7 @@
    }
   },
   {
-   "t": 7.4,
+   "t": 8.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -314,7 +370,7 @@
    }
   },
   {
-   "t": 7.4,
+   "t": 8.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -323,7 +379,7 @@
    }
   },
   {
-   "t": 8.4,
+   "t": 9.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -332,7 +388,7 @@
    }
   },
   {
-   "t": 8.4,
+   "t": 9.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -341,7 +397,7 @@
    }
   },
   {
-   "t": 8.4,
+   "t": 9.5,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -414,7 +470,7 @@
    "kind": "control",
    "name": "win.lobby.mpSeatReadyBtnT",
    "field": "text",
-   "equals": "我准备好了"
+   "equals": "同步中…"
   },
   {
    "at": 4.25,
@@ -515,23 +571,47 @@
    "contains": "mp prepare boards"
   },
   {
-   "at": 7.3,
+   "at": 7.1,
    "kind": "log",
    "source": "client",
-   "contains": "mp gate ready=true"
+   "contains": "mp practice action=left completed=1"
   },
   {
-   "at": 7.8,
+   "at": 7.4,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=right completed=2"
+  },
+  {
+   "at": 7.7,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=soft completed=3"
+  },
+  {
+   "at": 7.98,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=hard completed=4"
+  },
+  {
+   "at": 8.45,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp gate ready request sent"
+  },
+  {
+   "at": 8.9,
    "kind": "log",
    "source": "client",
    "contains": "mp host start"
   },
   {
-   "at": 9,
+   "at": 10,
    "kind": "log",
    "source": "client",
    "contains": "mp settle result=0"
   }
  ],
- "note": "v6.85 多人态数字模式键只弹入口说明，因此 VOTE 与 READY 使用实际热区中心的 pointer move/down/up。PLAY 准备闸保留数字键1确认。三份 serverSet 同时写入，每组保留原有 stage/version 配对，首帧延后至 boot 结束后；收到第二人准备的 4.9s 帧后，5.15s 再检查双人就绪，覆盖 0.25s 轮询。阶段帧由 fixture 注入，客户端控件、输入和信号通过真实模拟器执行。"
+ "note": "v6.85 多人态数字模式键只弹入口说明，因此 VOTE 与 READY 使用实际热区中心的 pointer move/down/up。PLAY 准备闸保留数字键1确认。三份 serverSet 同时写入，每组保留原有 stage/version 配对，首帧延后至 boot 结束后；收到第二人准备的 4.9s 帧后，5.15s 再检查双人就绪，覆盖 0.25s 轮询。阶段帧由 fixture 注入，客户端控件、输入和信号通过真实模拟器执行。 2026-12-14：准备闸改为验证式练习——行动手按 left/right/soft/hard 顺序完成并等每步日志确认，hard 后先关满充能引导，再按数字键1发出 ready。"
 }

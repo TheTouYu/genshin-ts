@@ -94,7 +94,7 @@ local function newH(o)
     applyHud = function(x) h.calls.hud = x end,
     applyHudSolo = function(x) h.calls.hudSolo[#h.calls.hudSolo + 1] = x end,
     applyGarbage = function(n) h.calls.garbage[#h.calls.garbage + 1] = n end,
-    applyLocal = function(a) h.calls.applyLocal[#h.calls.applyLocal + 1] = a end,
+    applyLocal = function(a) h.calls.applyLocal[#h.calls.applyLocal + 1] = a return true end,
     applyRemote = function(a) h.calls.applyRemote = a end,
     renderGate = function(m) h.calls.gate[#h.calls.gate + 1] = m end,
     closeGate = function() h.calls.gateClosed = true end,
@@ -131,6 +131,10 @@ ok(gm.solo == true and gm.myNo == 5 and gm.oppNo == 6 and gm.mateNo == 6,
   '①-2 闸模型 solo/myNo=5/oppNo=6（同一玩家双填两槽不会被当队友）',
   tostring(gm.solo) .. '/' .. tostring(gm.myNo) .. '/' .. tostring(gm.oppNo))
 ok(gm.myReady == false and gm.oppReady == false, '①-3 初始双方未准备')
+ok(not h.S.toggleReady(), 'solo requires practice')
+for _, a in ipairs({'left','right','rot','soft','hard','hold','skill1'}) do h.S.onAction(a, 'down') end
+ok(#h.calls.applyLocal == 7 and h.S.state().gate.practiceDone, 'solo completed all actions')
+h.calls.applyLocal = {}
 ok(h.S.onAction('confirm', 'down') == true and (h.calls.playReady or 0) == 1,
   '①-4 闸期按确认 = 发 PLAY_READY（我准备好了）')
 -- ⚠ 回归：solo 对的「队友槽」坐的是自己 ⇒ 对手准备态必须取另一对，不能拿 mateSlot

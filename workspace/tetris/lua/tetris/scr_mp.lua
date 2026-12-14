@@ -30,11 +30,20 @@ local M = {}
 M.VERSION = 'v1.3-gate-sync'
 
 M.PHASE = { IDLE = 0, GATE = 1, HOST = 2, MIRROR = 3, SOLO = 4 }
-M.PRACTICE = { 'left', 'right', 'rot', 'soft', 'hard', 'hold', 'skill1' }
+M.PRACTICE = {
+  [0] = { 'rot', 'hold', 'skill1' },
+  [1] = { 'left', 'right', 'soft', 'hard' },
+}
 
--- 角色动作集（与 main 的 action 名同词表）
-local ROT_ACTIONS = { rot = true, hold = true, skill1 = true, skill2 = true, skillP2 = true }
-local MOVE_ACTIONS = { left = true, right = true, soft = true, hard = true }
+M.PRACTICE.solo = { 'left', 'right', 'rot', 'soft', 'hard', 'hold', 'skill1' }
+local function canonical(a)
+  if a == 'skill' or a == 'skill2' or a == 'skillP2' then return 'skill1' end
+  return a
+end
+local roles = {}
+for role = 0, 1 do
+  for _, a in ipairs(M.PRACTICE[role]) do roles[a] = role end
+end
 
 local function pack(...)
   return { n = select('#', ...), ... }
@@ -86,6 +95,38 @@ M.new = function(spec)
 
   local function phase() return S.phase end
   S.phaseOf = phase
+  local Skill = spec.pairSkill
+  local function initPair(practice)
+    S.remoteDone, S.remoteHeld, S.timeout = 0, nil, false
+    S.steps = M.PRACTICE[S.solo and 'solo' or S.role]
+    S.localLevel = env.skillLevel and env.skillLevel() or 1
+    S.pair = not S.solo and Skill and Skill.new(S.localLevel, practice) or nil
+  end
+  local function allowed(role, a)
+    if S.settled or S.timeout or not roles[a] then return false end
+    if S.phase == M.PHASE.GATE then
+      local nextStep = role == S.role and S.practiceStep or S.remoteDone + 1
+      local expected = M.PRACTICE[S.solo and 'solo' or role][nextStep]
+      if expected then return expected == a end
+    end
+    return S.solo or roles[a] == role or (S.pair ~= nil and S.pair.left > 0)
+  end
+  function S.canAction(a) return allowed(S.role, canonical(a)) end
+  local function practiced(a)
+    if S.phase == M.PHASE.GATE and S.steps[S.practiceStep] == a then
+      log('mp practice action=' .. a .. ' completed=' .. S.practiceStep)
+      S.practiceStep = S.practiceStep + 1
+      S.renderGate()
+    end
+  end
+  function S.pairState() return S.active() and S.pair or nil end
+  function S.pairLock()
+    if S.pair and S.role == 1 then Skill.lock(S.pair, 0) end
+  end
+  function S.pairClear(n)
+    if S.pair and S.role == 1 then return Skill.clear(S.pair, n) end
+    return 0
+  end
   S.active = function() return S.phase ~= M.PHASE.IDLE end
   S.isHost = function() return S.phase == M.PHASE.HOST end
   S.isMirror = function() return S.phase == M.PHASE.MIRROR end
@@ -184,6 +225,7 @@ M.new = function(spec)
     S.pendingReady, S.pendingReadyT = false, 0
     S.pendingReadyTarget, S.pendingReadyVersion = nil, nil
     S.practiceStep = 1
+    initPair(true)
     S.settled = false
     S.lastSeq, S.seq, S.lastReqSeq = nil, 0, nil
     S.lastPiece[0], S.lastPiece[1] = -1, -1
@@ -203,6 +245,8 @@ M.new = function(spec)
     if S.phase ~= M.PHASE.GATE then return end
     local r = readRoleInfo() or {}
     local myReady, mateReady = r.myReady == true, r.mateReady == true
+    local frame = env.frame and env.frame() or {}
+    local left = env.secondsLeft and env.secondsLeft() or frame.left or frame.secondsLeft or 60
     local model = {
       role = r.role or S.role or 0,
       pairTag = r.pairTag or S.pairTag,
@@ -210,7 +254,10 @@ M.new = function(spec)
       mateReady = mateReady,
       pendingReady = S.pendingReady == true,
       readyTarget = S.pendingReadyTarget, readyTimedOut = S.pendingReady and S.pendingReadyT >= 3,
-      nextAction = M.PRACTICE[S.practiceStep or 1] or 'done',
+      nextAction = S.steps[S.practiceStep] or 'done',
+      steps = S.steps, completed = S.practiceStep - 1, practiceDone = S.practiceStep > #S.steps,
+      secondsLeft = S.timeout and 0 or math.max(0, math.ceil(left)), timeout = S.timeout ~= false,
+      fullSeconds = 60, skillSeconds = math.ceil(S.pair and S.pair.left or 0),
       mateNo = r.mateNo or S.mateNo or 0,
       players = r.players or 0,
       mode = r.mode or S.mode or 0,
@@ -233,6 +280,7 @@ M.new = function(spec)
   -- 准备闸按钮/按键：发 PLAY_READY（大厅动作 kind=4，服务端按人记位）
   function S.toggleReady()
     if S.phase ~= M.PHASE.GATE or S.pendingReady then return false end
+    if S.timeout or S.practiceStep <= #S.steps or S.gateModel.secondsLeft <= 0 then return false end
     local r = readRoleInfo() or {}
     local f = env.frame and env.frame() or {}
     if not r.mySlot then return false end
@@ -253,6 +301,7 @@ M.new = function(spec)
     local r = S.refreshRole()
     if not r then return false end
     if env.closeGate then pcall(env.closeGate) end
+    initPair(false)
     if env.resetForRun then pcall(env.resetForRun) end
     S.pendingReady, S.pendingReadyT = false, 0
     S.pendingReadyTarget, S.pendingReadyVersion = nil, nil
@@ -381,12 +430,14 @@ M.new = function(spec)
       diffBoard(1, g2)
     end
     local hud = buildHud(g1, g2)
+    local pair = S.pair or { left = 0, cd = 0, level = 1, charge = 0 }
+    hud.charge = pair.charge
     local a, b, c, d, e, f = W.packHud(hud)
-    local key = tostring(a) .. '/' .. tostring(b) .. '/' .. tostring(c) .. '/' .. tostring(d)
-      .. '/' .. tostring(e) .. '/' .. tostring(f)
-    if key ~= S.lastHud then
-      S.lastHud = key
-      sendPkt { kind = W.KIND.HUD, a = a, b = b, c = c, d = d, e = e, f = f }
+    local word = W.packPair(S.remoteDone, pair)
+    local key = table.concat({ a,b,c,d,e,f,word }, '/')
+    if key ~= S.lastHud or S.ackRepeat then
+      S.lastHud, S.ackRepeat = key, false
+      sendPkt { kind = W.KIND.HUD, a = a, b = b, c = c, d = d, e = e, f = f, g = word }
     end
     -- 本局结束：任一盘顶死 ⇒ 上报 SETTLE（服务端推进阶段）+ 给镜像发 EVENT
     if not gateHost and not S.settled then
@@ -614,6 +665,15 @@ M.new = function(spec)
   end
 
   function S.tick(dt)
+    if S.timeout then return end
+    if S.pair and not S.settled then
+      local before = S.pair.left
+      Skill.tick(S.pair, dt)
+      if before > 0 and S.pair.left <= 0 then
+        if S.remoteHeld and S.role == 1 then env.applyRemote(S.remoteHeld .. 'Up', true) end
+        S.remoteHeld = nil
+      end
+    end
     if S.phase == M.PHASE.GATE then
       if S.pendingReady then
         local r = readRoleInfo() or {}
@@ -655,6 +715,14 @@ M.new = function(spec)
     end
   end
 
+  local function execute(remote, action)
+    local fn = remote and env.applyRemote or env.applyLocal
+    if not fn then return false end
+    local ok, result = pcall(fn, action, remote)
+    if not ok then log('mp apply error ' .. tostring(result)) end
+    return ok and result == true
+  end
+
   -- ===== 收包（中继通道；from 是发送者玩家号）=====
   function S.onRelay(pkt)
     if not pkt then return end
@@ -674,6 +742,7 @@ M.new = function(spec)
       S.onSoloRelay(pkt)
       return
     end
+    if pkt.from and pkt.from ~= S.mateNo then return end
     if S.phase == M.PHASE.HOST or gateHost then
       if kind == W.KIND.REQ then
         if W.seqNewer(tonumber(pkt.seq) or 0, S.lastReqSeq) then
@@ -688,7 +757,23 @@ M.new = function(spec)
           elseif code == W.REQ.SOFT then action = 'soft'
           elseif code == W.REQ.HARD then action = 'hard'
           elseif code == W.REQ.RELEASE then action = tonumber(pkt.b) == 2 and 'rightUp' or 'leftUp' end
-          if action and env.applyRemote then pcall(env.applyRemote, action) end
+          if not action then return end
+          if code == W.REQ.RELEASE then
+            if S.remoteHeld and action == S.remoteHeld .. 'Up' then
+              execute(true, action)
+              S.remoteHeld = nil
+            end
+            return
+          end
+          local a = canonical(action)
+          if not allowed(0, a) then S.ackRepeat = gateHost return end
+          if S.pair then S.pair.level = math.min(S.localLevel, math.max(1, pkt.c or 1)) end
+          if execute(true, action) then
+            if a == 'left' or a == 'right' then S.remoteHeld = a end
+            if gateHost and M.PRACTICE[0][S.remoteDone + 1] == a then
+              S.remoteDone = S.remoteDone + 1
+            end
+          end
         end
       elseif kind == W.KIND.RESYNC then
         S.wantFull = true
@@ -718,6 +803,11 @@ M.new = function(spec)
     elseif kind == W.KIND.BOARD then
       applyBoard(pkt)
     elseif kind == W.KIND.HUD then
+      local done, pair = W.unpackPair(pkt.g or 0, (pkt.f or 0) & 127)
+      if S.pair then S.pair = pair end
+      if gateMirror and done <= #S.steps then
+        while S.practiceStep <= done do practiced(S.steps[S.practiceStep]) end
+      end
       applyHud(tonumber(pkt.a) or 0, tonumber(pkt.b) or 0, tonumber(pkt.c) or 0,
         tonumber(pkt.d) or 0, tonumber(pkt.e) or 0, tonumber(pkt.f) or 0)
     elseif kind == W.KIND.EVENT then
@@ -733,81 +823,34 @@ M.new = function(spec)
     end
   end
 
-  local function practiced(action)
-    if action == M.PRACTICE[S.practiceStep or 1] then
-      S.practiceStep = (S.practiceStep or 1) + 1
-      S.renderGate()
-    end
-  end
-
-  -- ===== 输入路由（main 的 dispatch 先问这里）=====
+  local request = { rot = W.REQ.ROTATE, hold = W.REQ.HOLD, skill1 = W.REQ.SKILL,
+    left = W.REQ.LEFT, right = W.REQ.RIGHT, soft = W.REQ.SOFT, hard = W.REQ.HARD }
   function S.onAction(action, phaseName)
-    if S.phase == M.PHASE.IDLE then return false end
+    if S.phase == M.PHASE.IDLE or S.phase == M.PHASE.SOLO then return false end
+    local gate = S.isGate()
+    if gate and (action == 'confirm' or action == 'mode1') then
+      if phaseName ~= 'up' then S.toggleReady() end
+      return true
+    end
+    local a = canonical(action)
+    if not roles[a] then return false end
+    local mirror = not S.solo and S.role == 0
     if phaseName == 'up' then
-      local remoteGate = S.phase == M.PHASE.GATE and not S.solo and S.role == 0
-      if (S.phase == M.PHASE.MIRROR or remoteGate) and (action == 'left' or action == 'right') then
-        sendPkt { kind = W.KIND.REQ, a = W.REQ.RELEASE, b = action == 'right' and 2 or 1 }
-        return true
+      if mirror and S.remoteHeld == a then
+        sendPkt { kind = W.KIND.REQ, a = W.REQ.RELEASE, b = a == 'right' and 2 or 1 }
+        S.remoteHeld = nil
       end
-      -- 主机本地 Up 由 main 清 DAS，镜像端 Up 由 RELEASE 请求清主机 DAS。
-      return not (S.phase == M.PHASE.HOST or (S.phase == M.PHASE.GATE and (S.solo or S.role == 1)))
+      return mirror
     end
-    if S.phase == M.PHASE.GATE then
-      -- 回车/手柄 confirm、数字键 1（mode1）都能表示「我准备好了」；Z 留给旋转手的技能预览
-      if action == 'confirm' or action == 'mode1' then
-        S.toggleReady()
-        return true
-      end
-      -- 闸期冻结重力，沿用正式对局的棋盘与操作中继。
-      -- v1.2 SOLO：每名玩家全操作自己的盘。合作模式仍按角色限制操作集。
-      if (S.solo or S.role == 1) and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
-        if env.applyLocal then pcall(env.applyLocal, action) end
-        practiced(action)
-        return true
-      end
-      if S.role == 0 and (ROT_ACTIONS[action] or MOVE_ACTIONS[action]) then
-        local req = (action == 'rot' and W.REQ.ROTATE)
-          or (action == 'hold' and W.REQ.HOLD)
-          or ((action == 'skill1' or action == 'skill' or action == 'skillP2' or action == 'skill2') and W.REQ.SKILL)
-          or (action == 'left' and W.REQ.LEFT)
-          or (action == 'right' and W.REQ.RIGHT)
-          or (action == 'soft' and W.REQ.SOFT)
-          or (action == 'hard' and W.REQ.HARD)
-        if req then
-          sendPkt { kind = W.KIND.REQ, a = req, b = action == 'skill2' and 2 or 1 }
-          practiced(action)
-          return true
-        end
-      end
-      return ROT_ACTIONS[action] or MOVE_ACTIONS[action] or false
+    if not S.canAction(a) then return true end
+    if mirror then
+      if a == 'left' or a == 'right' then S.remoteHeld = a end
+      sendPkt { kind = W.KIND.REQ, a = request[a],
+        b = action == 'skill2' and 2 or 1, c = S.localLevel }
+    elseif execute(false, action) then
+      practiced(a)
     end
-    if S.phase == M.PHASE.SOLO then
-      -- 1v1：每名玩家全操作自己的盘 ⇒ 全部动作交回 main 的本地玩法路径（不吞、不转发）
-      return false
-    end
-    if S.phase == M.PHASE.HOST then
-      -- 合作双方使用同一套完整操作。主机直接执行本地动作，镜像端的请求在 onRelay 中落到同一回调。
-      if ROT_ACTIONS[action] or MOVE_ACTIONS[action] then
-        if env.applyLocal then pcall(env.applyLocal, action) end
-        return true
-      end
-      return false
-    end
-    if S.phase == M.PHASE.MIRROR then
-      local req = (action == 'rot' and W.REQ.ROTATE)
-        or (action == 'hold' and W.REQ.HOLD)
-        or ((action == 'skill1' or action == 'skill' or action == 'skillP2' or action == 'skill2') and W.REQ.SKILL)
-        or (action == 'left' and W.REQ.LEFT)
-        or (action == 'right' and W.REQ.RIGHT)
-        or (action == 'soft' and W.REQ.SOFT)
-        or (action == 'hard' and W.REQ.HARD)
-      if req then
-        sendPkt { kind = W.KIND.REQ, a = req, b = action == 'skill2' and 2 or 1 }
-        return true
-      end
-      return false
-    end
-    return false
+    return true
   end
 
   -- 1v1：把技能垃圾行政走中继推给远端对手（main 的 ripple 在 SOLO 下调这里）。
@@ -879,9 +922,21 @@ M.new = function(spec)
     return ok and sent == true
   end
 
+  function S.holdTimeout(stage)
+    if not S.isGate() or stage ~= 1 then return false end
+    if not S.timeout then
+      if not S.gateModel or S.gateModel.secondsLeft > 2 then return false end
+      S.timeout = nowFn() + 2
+      S.renderGate()
+      log('mp practice timeout')
+    end
+    return nowFn() < S.timeout
+  end
+
   function S.reset(why)
     if S.phase == M.PHASE.IDLE then return end
     S.phase = M.PHASE.IDLE
+    S.pair, S.timeout = nil, false
     S.settled, S.settleShown, S.readySent = false, false, nil
     S.againSent, S.againObserved, S.againCancelSent = false, false, false
     S.pendingReady, S.pendingReadyT = false, 0

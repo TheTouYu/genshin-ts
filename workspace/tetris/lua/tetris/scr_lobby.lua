@@ -354,7 +354,10 @@ M.new = function(spec)
 
   function S.claim(slot)
     if S.isPreview() then return false end
-    if S.stage() ~= (SW.STAGE and SW.STAGE.SEAT or 2) then return false end
+    if S.stage() ~= (SW.STAGE and SW.STAGE.SEAT or 2) then
+      hint('当前不能选择职责，请等待位置选择')
+      return false
+    end
     slot = math.floor(tonumber(slot) or 0)
     local m = S.model()
     local maxSlot = (m and m.activePairs or 1) * 2
@@ -374,7 +377,9 @@ M.new = function(spec)
       end
     end
     sel = slot
-    return request(M.KIND.CLAIM, slot, 'claim=' .. slot)
+    local sent = request(M.KIND.CLAIM, slot, 'claim=' .. slot)
+    if sent then hint('正在认领该职责，等待同步…') end
+    return sent
   end
 
   -- v1.1：准备是**逐人**语义（服务端按发送者身份置自己那一槽）；arg 仍带本对号，
@@ -541,8 +546,13 @@ M.new = function(spec)
       if pending and (frame.stage ~= pending.stage
         or (pending.kind == M.KIND.CLAIM and m and m.me.slot ~= nil)
         or (pending.kind == M.KIND.READY and m and m.me.ready ~= pending.ready)) then
+        local doneKind = pending.kind
         pending = nil
-        hint('已同步')
+        if doneKind == M.KIND.CLAIM then
+          hint('已认领该职责，等待队友准备')
+        else
+          hint('已同步')
+        end
       end
     end
     accepts = accepts + 1

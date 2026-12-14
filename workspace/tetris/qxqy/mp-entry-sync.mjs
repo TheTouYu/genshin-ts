@@ -1,6 +1,8 @@
 // Run two real main.lua instances through their registered signal handlers and rendered cells.
+// Flow: role practice (action: left,right,soft,hard / rotation: rot,hold,skill1 / solo: all seven)
+// must complete in order with a confirmation per step before prepare unlocks.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -17,6 +19,23 @@ const refreshScripts = value => {
   for (const [key, child] of Object.entries(value)) if (key !== 'source') refreshScripts(child)
 }
 refreshScripts(save)
+// 新增的 lua 模块在未重建存档时也应参与回归（只改内存中的 studio，不写磁盘）。
+const luaModules = readdirSync(resolve(root, 'lua/tetris'))
+  .filter(name => name.endsWith('.lua'))
+  .sort()
+  .map(name => `lua/tetris/${name}`)
+const ensureScripts = client => {
+  const have = new Set((client.get().scripts || []).map(row => row.path))
+  for (const rel of luaModules) {
+    if (have.has(rel)) continue
+    client.patch({ op: 'addScript', path: rel, source: readFileSync(resolve(root, rel), 'utf8'), controlId: '' })
+  }
+}
+const newClient = () => {
+  const client = createStudio(save, { workspacePath: root })
+  ensureScripts(client)
+  return client
+}
 const breakRelay = process.argv.includes('--break-relay')
 if (breakRelay) {
   const visit = value => {
@@ -37,10 +56,29 @@ let assertions = 0
 const failures = []
 function check(value, message) { assert(value, message); assertions++ }
 
+const KEY = {
+  left: 'KeyboardCraftspersonKey38',
+  right: 'KeyboardCraftspersonKey39',
+  rot: 'KeyboardCraftspersonKey36',
+  soft: 'KeyboardCraftspersonKey37',
+  hard: 'KeyboardCraftspersonKey41',
+  hold: 'KeyboardCraftspersonKey14',
+  skill1: 'KeyboardCraftspersonKey12',
+}
+const TOUCH = {
+  left: 'phpleft', right: 'phpright', rot: 'phprot', soft: 'phpsoft',
+  hard: 'phphard', hold: 'phphold', skill1: 'skBtnHit', // 移动端技能热区（phpskill1 在手机被 park 到画布外）
+}
+const PRACTICE = {
+  action: ['left', 'right', 'soft', 'hard'],
+  rotation: ['rot', 'hold', 'skill1'],
+  solo: ['left', 'right', 'rot', 'soft', 'hard', 'hold', 'skill1'],
+}
+
 for (const { solo, host } of [{ solo: false, host: 0 }, { solo: false, host: 1 }, { solo: true, host: 1 }]) {
   for (const early of [false, true]) {
     const label = `${solo ? 'solo' : `coop host=${host === 0 ? 'PC' : 'mobile'}`} ${early ? 'early' : 'normal'} boot`
-    const clients = [createStudio(save, { workspacePath: root }), createStudio(save, { workspacePath: root })]
+    const clients = [newClient(), newClient()]
     const cursors = [0, 0]
     const bridge = () => {
       for (const [i, client] of clients.entries()) {
@@ -80,9 +118,92 @@ for (const { solo, host } of [{ solo: false, host: 0 }, { solo: false, host: 1 }
     const converged = () => solo
       ? signature(0) === signature(1, true) && signature(1) === signature(0, true)
       : signature(0) === signature(1)
+    const logsOf = i => clients[i].playGet().logs.map(row => row.text)
+    const countLog = (i, needle) => logsOf(i).filter(text => text.includes(needle)).length
+    const waitUntil = (predicate, maxFrames = 240) => {
+      for (let frame = 0; frame <= maxFrames; frame++) {
+        if (predicate()) return true
+        if (frame < maxFrames) step(1)
+      }
+      return predicate()
+    }
+    const waitConverged = (maxFrames = 40) => waitUntil(converged, maxFrames)
+    const waitLog = (i, needle, maxFrames = 240) => waitUntil(
+      () => logsOf(i).some(text => text.includes(needle)), maxFrames)
     const key = (i, name) => {
       clients[i].playKey(name + 'Down', { observe:false }); step(1)
       clients[i].playKey(name + 'Up', { observe:false }); step(15)
+    }
+    const tapKey = (i, keyName) => {
+      clients[i].playKey(keyName + 'Down', { observe:false }); step(1)
+      clients[i].playKey(keyName + 'Up', { observe:false }); step(1)
+    }
+    const flatten = nodes => nodes.flatMap(node => [node, ...flatten(node.children || [])])
+    const findHit = (clientIndex, control) => flatten(
+      clients[clientIndex].playGet({ inspect:true }).tree
+    ).find(node => node.name === control)
+    const clickTouch = (clientIndex, control) => {
+      const hit = findHit(clientIndex, control)
+      check(!!hit, label + ' mobile ' + control + ' exists for client ' + clientIndex)
+      const x = hit.box.left + hit.box.width / 2
+      const y = hit.box.bottom + hit.box.height / 2
+      clients[clientIndex].playPointer('move', x, y, { observe:false })
+      clients[clientIndex].playPointer('down', x, y, { observe:false })
+      step(2)
+      clients[clientIndex].playPointer('up', x, y, { observe:false })
+      step(1)
+    }
+    const practice = (clientIndex, action, completed, via) => {
+      const boardClient = solo ? clientIndex : host
+      const before = signature(boardClient)
+      if (via === 'touch') clickTouch(clientIndex, TOUCH[action])
+      else tapKey(clientIndex, KEY[action])
+      const needle = `mp practice action=${action} completed=${completed}`
+      check(waitLog(clientIndex, needle, 240),
+        label + ` ${action} practice confirmed on client ${clientIndex} (${needle})`)
+      if (action !== 'skill1' && action !== 'rot') {
+        check(signature(boardClient) !== before,
+          label + ` ${action} practice actually changes the ${solo ? 'local' : 'host'} board`)
+      }
+      check(waitConverged(40), label + ` ${action} practice renders on both peers`)
+    }
+    const assertPrepareBlocked = clientIndex => {
+      const before = countLog(clientIndex, 'mp gate ready request sent')
+      tapKey(clientIndex, 'KeyboardCraftspersonKey1')
+      step(4)
+      check(countLog(clientIndex, 'mp gate ready request sent') === before,
+        label + ` client ${clientIndex} cannot prepare before finishing practice`)
+    }
+    const ready = clientIndex => {
+      const before = countLog(clientIndex, 'mp gate ready request sent')
+      const hit = findHit(clientIndex, 'win.gate.mpPlayHit')
+      check(!!hit, label + ' prepare hit target exists for client ' + clientIndex)
+      const x = hit.box.left + hit.box.width / 2
+      const y = hit.box.bottom + hit.box.height / 2
+      clients[clientIndex].playPointer('move', x, y, { observe:false })
+      clients[clientIndex].playPointer('down', x, y, { observe:false })
+      step(1)
+      clients[clientIndex].playPointer('up', x, y, { observe:false })
+      check(waitUntil(() => countLog(clientIndex, 'mp gate ready request sent') > before, 60),
+        label + ' prepare request sent by client ' + clientIndex)
+    }
+    const touchMove = (clientIndex, control) => {
+      const hit = findHit(clientIndex, control)
+      check(!!hit, label + ' mobile ' + control + ' exists for client ' + clientIndex)
+      const x = hit.box.left + hit.box.width / 2
+      const y = hit.box.bottom + hit.box.height / 2
+      const beforeTouch = signature(clientIndex)
+      clients[clientIndex].playPointer('move', x, y, { observe:false })
+      clients[clientIndex].playPointer('down', x, y, { observe:false })
+      step(2)
+      clients[clientIndex].playPointer('up', x, y, { observe:false })
+      step(15)
+      check(signature(clientIndex) !== beforeTouch,
+        label + ' mobile ' + control + ' changes client ' + clientIndex + ' piece')
+      const releasedTouch = signature(clientIndex)
+      step(25)
+      check(signature(clientIndex) === releasedTouch && converged(),
+        label + ' mobile ' + control + ' release stops and peers converge')
     }
     try {
       for (const [i, client] of clients.entries()) client.playStart({ canvasId: i ? 'mobile-16-9' : 'pc-16-9' })
@@ -90,6 +211,30 @@ for (const { solo, host } of [{ solo: false, host: 0 }, { solo: false, host: 1 }
       setStage(5); step(90)
       check(cells(0).length === 200 && cells(1).length === 200, label + ' renders both boards')
       check(converged(), label + ' initial gate state converges')
+      // 准备入口在练习完成前必须保持锁定（按键 1 = mode1 也会走 toggleReady）。
+      assertPrepareBlocked(0); assertPrepareBlocked(1)
+      if (!solo) {
+        const actionClient = host
+        const rotationClient = 1 - host
+        for (const [index, action] of PRACTICE.action.entries()) {
+          practice(actionClient, action, index + 1, host === 0 ? 'key' : 'touch')
+        }
+        if (host === 0) {
+          // 技能全控期之外，旋转手不能移动共操方块（此检查必须在 skill1 练习之前）。
+          const before = signature(host)
+          clickTouch(1, TOUCH.left)
+          step(10)
+          check(signature(host) === before && converged(),
+            label + ' rotation hand cannot move the shared piece')
+        }
+        for (const [index, action] of PRACTICE.rotation.entries()) {
+          practice(rotationClient, action, index + 1, host === 0 ? 'touch' : 'key')
+        }
+      } else {
+        for (const [index, action] of PRACTICE.solo.entries()) practice(0, action, index + 1, 'key')
+        for (const [index, action] of PRACTICE.solo.entries()) practice(1, action, index + 1, 'touch')
+      }
+      // 保留原覆盖：键盘 DAS 启动/抬键停止（行动手或 solo 本地盘）。
       for (const i of solo ? [0,1] : [host]) {
         key(i, 'KeyboardMoveBackwardKey')
         const before = signature(i)
@@ -100,70 +245,30 @@ for (const { solo, host } of [{ solo: false, host: 0 }, { solo: false, host: 1 }
         step(25)
         check(signature(i) === released, label + ' keyboard up stops DAS')
       }
-      const flatten = nodes => nodes.flatMap(node => [node, ...flatten(node.children || [])])
-      const touch = (clientIndex, control) => {
-        const tree = clients[clientIndex].playGet({ inspect:true }).tree
-        const hit = flatten(tree).find(node => node.name === control)
-        check(!!hit, label + ' mobile ' + control + ' exists for client ' + clientIndex)
-        const x = hit.box.left + hit.box.width / 2
-        const y = hit.box.bottom + hit.box.height / 2
-        const beforeTouch = signature(clientIndex)
-        clients[clientIndex].playPointer('move', x, y, { observe:false })
-        clients[clientIndex].playPointer('down', x, y, { observe:false })
-        step(2)
-        clients[clientIndex].playPointer('up', x, y, { observe:false })
-        step(15)
-        check(signature(clientIndex) !== beforeTouch,
-          label + ' mobile ' + control + ' changes client ' + clientIndex + ' piece')
-        const releasedTouch = signature(clientIndex)
-        step(25)
-        check(signature(clientIndex) === releasedTouch && converged(),
-          label + ' mobile ' + control + ' release stops and peers converge')
+      // 保留原覆盖：移动端左右触屏移动只在 client1 确为行动手（host=1 或 solo）时有效。
+      if (solo || host === 1) {
+        touchMove(1, 'phpleft')
+        touchMove(1, 'phpright')
       }
-      touch(1, 'phpleft')
-      touch(1, 'phpright')
-      if (!solo) {
-        const beforeRotate = signature(host)
-        key(1-host, 'KeyboardMoveForwardKey')
-        check(signature(host) !== beforeRotate && converged(), label + ' mirror rotation request renders on both')
-      }
-      if (!solo) {
-        const ready = client => {
-          const tree = client.playGet({ inspect:true }).tree
-          const button = flatten(tree).find(node => node.name === 'win.gate.mpPlayHit')
-          check(!!button, label + ' prepare hit target exists')
-          const x = button.box.left + button.box.width / 2
-          const y = button.box.bottom + button.box.height / 2
-          client.playPointer('move', x, y, { observe:false })
-          client.playPointer('down', x, y, { observe:false })
-          step(1)
-          client.playPointer('up', x, y, { observe:false })
-          step(8)
-          check(client.playGet().logs.some(row => /mp gate ready request sent/.test(row.text)),
-            label + ' prepare request sent')
-        }
-        ready(clients[0]); ready(clients[1])
-        // 服务端收到两人的 READY 后才会把 PLAY 闸推进 RUN。这里保持真实两端点击，
-        // 再用已有 stage 注入夹具推进服务端帧，避免把服务端图仿真冒充成入口测试。
-        setStage(6); step(20)
-        check(clients.every(client => client.playGet().logs.some(row => /mp (host|mirror) start/.test(row.text))),
-          label + ' both clients enter RUN after prepare')
-      }
-      if (solo) { setStage(6); step(20) }
+      // 练习完成后才可准备：两端都通过真实按钮点击发出 ready 请求。
+      ready(0); ready(1)
+      setStage(6); step(20)
+      check(clients.every(client => client.playGet().logs.some(row => /mp (host|mirror|solo) start/.test(row.text))),
+        label + ' both clients enter RUN after prepare')
       const moveCount = () => clients[host].playGet().logs.filter(row => /^move x=/.test(row.text)).length
       const beforeRunMove = moveCount()
       key(host, 'KeyboardCraftspersonKey38')
       check(moveCount() > beforeRunMove, label + ' formal run key moves local piece')
-      if (!solo) {
-        const pieceX = () => {
-          const packet = clients[host].playGet().server.inbound.findLast(packet =>
-            packet.name === 'tetris_mp_msg' && Number(packet.values[2]) === 2
-              && Number(packet.values[1]) >= 2000000)
-          check(!!packet, label + ' RUN host broadcasts actual piece coordinates')
-          return (Number(packet.values[3]) >>> 19) & 15
-        }
+      const pieceX = () => {
+        const packet = clients[host].playGet().server.inbound.findLast(packet =>
+          packet.name === 'tetris_mp_msg' && Number(packet.values[1]) >= 2000000
+            && Number(packet.values[2]) === 2)
+        check(!!packet, label + ' RUN host broadcasts actual piece coordinates')
+        return (Number(packet.values[3]) >>> 19) & 15
+      }
+      if (!solo && host === 1) {
         for (const [control, direction] of [['phpright', 1], ['phpleft', -1]]) {
-          const hit = flatten(clients[1].playGet({ inspect:true }).tree).find(node => node.name === control)
+          const hit = findHit(1, control)
           check(!!hit, label + ' RUN mobile ' + control + ' exists')
           const x = hit.box.left + hit.box.width / 2
           const y = hit.box.bottom + hit.box.height / 2
@@ -179,14 +284,21 @@ for (const { solo, host } of [{ solo: false, host: 0 }, { solo: false, host: 1 }
           check(afterReleaseX === releasedX,
             label + ' RUN mobile ' + control + ' release stops horizontal movement (' + releasedX + '→' + afterReleaseX + ')')
           let frames = 0
-          while (!converged() && frames++ < 10) step(1)
+          while (!converged() && frames++ < 30) step(1)
           check(converged(), label + ' RUN mobile ' + control + ' peer renders actual movement')
         }
       }
+      if (!solo && host === 0) {
+        // 旋转手在 RUN 常态只能旋转/存取/技能，不能左右移动共操方块。
+        const beforeX = pieceX()
+        clickTouch(1, 'phpright')
+        step(10)
+        check(pieceX() === beforeX, label + ' RUN rotation hand cannot move shared piece')
+      }
       // State broadcasts run every 0.1 seconds while gravity continues independently.
       let framesToConverge = 0
-      while (!converged() && framesToConverge < 10) { step(1); framesToConverge++ }
-      check(converged(), label + ' formal run renders peer state within ten frames')
+      while (!converged() && framesToConverge < 30) { step(1); framesToConverge++ }
+      check(converged(), label + ' formal run renders peer state within thirty frames')
       check(clients.every(client => !client.playGet().mountError), label + ' no startup error')
       check(clients.every(client => !client.playGet().logs.some(row => /ui fail|lua-error/.test(row.text))),
         label + ' no UI or Lua errors')

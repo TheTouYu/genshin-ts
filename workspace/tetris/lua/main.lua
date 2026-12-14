@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.87'
+BUILD_TAG = 'v6.88'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -701,6 +701,10 @@ CORE.hooks.addLines = function(s, cleared)
   return s.lines
 end
 CORE.hooks.onLock = function(s, piece)
+  if s == G[1] and FN.MP.S and FN.MP.S.pairState() then
+    FN.MP.S.pairLock()
+    return
+  end
   -- v6.38：只结算「这块盘的主人」的天赋（AI 对手的盘 / 标题页自演没有主人）
   local sk = seatSk(seatOfBoard(s))
   if not (sk and SKILLS and SKILLS.onLock) then return end
@@ -747,6 +751,10 @@ end
 -- 消行事件的表现层（原 clearLines 的后半段；计分/等级/连击已由 core 算完）
 CORE.onClearEvent = function(e)
   local cleared, gain, b2bApplied = e.n, e.score, e.b2b
+  if g == G[1] and FN.MP.S and FN.MP.S.pairState() and G[2] then
+    local extra = FN.MP.S.pairClear(cleared)
+    if extra > 0 then raiseGarbage(G[2], extra) end
+  end
   for r2 = 1, ROWS do                       -- 整盘已落方块闪白（按行数分档，恒短于抖屏）
     for c2 = 1, COLS do
       if g.board[r2][c2] ~= 0 then paint(r2, c2, C(255, 245, 250, 255)) end
@@ -818,7 +826,7 @@ CORE.onClearEvent = function(e)
   if not g.taughtClear and not g.autoDriving then
     g.taughtClear = true
     setText(hint, '一次消 4 行 +800')
-    setText(botBanner, '空格 直落到底')
+    setText(botBanner, '空格 直接落下')
     bannerTimer = 4.0
     print('guide clear-tip')
   end
@@ -1698,7 +1706,7 @@ end
 
 local function showKeymap()
   -- 单行，走 1100px 宽的横幅（textbox 是否支持 \n 换行未验证，不赌）
-  setText(botBanner, '← → 移动　　↑ 旋转　　↓ 落下　　空格 直落　　G 暂存　　R 重开')
+  setText(botBanner, '← → 移动　　↑ 旋转　　↓ 加速下落　　空格 直接落下　　G 存取方块　　R 重开')
   setText(hint, 'H 继续游戏')
 end
 
@@ -1831,12 +1839,12 @@ local function startIfWaiting()
     local rk = (not IS_MOBILE) and CFG.READY_KEYS and CFG.READY_KEYS[MODE] or nil
     local keys2 = (IS_MOBILE and CFG.copyOf('readyKeys', true))
       or (rk and rk.p1)
-      or 'P1：A D 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能'
-    -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的附加键换到方向键旁边（右Shift 直落 / 右Ctrl 暂存），
+      or 'P1：A D 移动 · W 旋转 · S 加速下落 · 空格 直接落下 · G 存取方块 · Z 技能'
+    -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的附加键换到方向键旁边（右Shift 直接落下 / 右Ctrl 存取方块），
     -- 不再用左半边的 X / F（那是 P1 的手所在的位置）。
     local keys2b = (IS_MOBILE and CFG.copyOf('readyPeer', true))
       or (rk and rk.p2)
-      or 'P2：← → 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能'
+      or 'P2：← → 移动 · ↑ 旋转 · ↓ 加速下落 · 右Shift 直接落下 · 右Ctrl 存取方块 · / 技能'
     -- v6.15（用户 2026-11-02 图一：横幅被两块棋盘压掉右半截）：服务端 textbox 永远在
     -- 运行时实例**之下**（D646），而手机双盘两块棋盘之间的净空只有 170px ⇒ 任何宽于 170 的
     -- 居中文字都会被棋盘盖住。手机上只放模式名（4 字≈96px，落在净空内），「准备开始」交给底部横幅。
@@ -3104,7 +3112,7 @@ FN.layoutDual = function()
     -- 真机 SetVisible 对实例不可靠，见 D581）。
     tryCall(HUD_INST.holdLab, 'SetAnchoredPosition', 0, -4000)
     tryCall(HUD_INST.holdLab, 'SetVisible', true)
-    pcall(function() HUD_INST.holdLab.text = '暂存' end)
+    pcall(function() HUD_INST.holdLab.text = '存取' end)
     trySet(HUD_INST.holdLab, 'fontSize', 22)
     trySet(HUD_INST.holdLab, 'horizontalAlignment', 'Middle')
     trySet(HUD_INST.holdLab, 'verticalAlignment', 'Middle')
@@ -3296,8 +3304,8 @@ showPersistTip = function()
   --   coop       = P1（W/G）｜P2（←→/↓/X）（共盘）
   -- v4.0 ②：**移动端不能贴键盘键位**（用户 2026-10-29：「移动端没法操作」——底栏还在教键盘）。
   -- 触屏文案跟新的 7 键丝印走（左 ◀ ▶ 旋转 / 右 锁定 缓降 暂存 / 右上 说明），文案见 docs/copy-v4.md §5。
-  -- 🔴 v6.18（用户 2026-11-03 图一：手机 AI 对抗中缝冒出「← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 ·
-  -- G 暂存 · H 说明」）：旧判据是 `IS_MOBILE and MODE == 'casual'`——**只有休闲走触屏文案**，
+  -- 🔴 v6.18（用户 2026-11-03 图一：手机 AI 对抗中缝冒出「← → 移动 · ↑ 旋转 · ↓ 加速下落 · 空格 直接落下 ·
+  -- G 存取方块 · H 说明」）：旧判据是 `IS_MOBILE and MODE == 'casual'`——**只有休闲走触屏文案**，
   -- 其余三个模式在手机上一律落到下面的 PC 键位串（手机没有空格/G/H 键，这串字是指不到的）。
   -- 用户的裁决更彻底：「移动端这个简要的按键介绍其实不需要，因为移动端操控是用按钮点击的」
   -- ⇒ 手机端**不显示任何键位教学**（按钮本身就是说明），四条模式统一按设备分流，
@@ -3312,17 +3320,17 @@ showPersistTip = function()
   local mpSolo = FN.MP and FN.MP.S
     and ((FN.MP.S.isSolo and FN.MP.S.isSolo()) or FN.MP.S.solo == true)
   if mpSolo then
-    PERSIST_TIP = '←→ 移动 · ↑/W 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能（1v1 · 全操作自己的盘）'
+    PERSIST_TIP = '←→ 移动 · ↑/W 旋转 · ↓ 加速下落 · 空格 直接落下 · G 存取方块 · Z 技能（1v1 · 全操作自己的盘）'
     trySet(botBanner, 'fontSize', 20)
     trySet(botBanner, 'fontColor', THEME.textSub)
     setText(botBanner, PERSIST_TIP)
     return
   end
   PERSIST_TIP = (MODE == 'pvp')
-    and 'P1：AD 移动 · W 旋转 · S 软降 · 空格 直落 · G 暂存 · Z 技能　｜　P2：←→ 移动 · ↑ 旋转 · ↓ 软降 · 右Shift 直落 · 右Ctrl 暂存 · / 技能'
+    and 'P1：AD 移动 · W 旋转 · S 加速下落 · 空格 直接落下 · G 存取方块 · Z 技能　｜　P2：←→ 移动 · ↑ 旋转 · ↓ 加速下落 · 右Shift 直接落下 · 右Ctrl 存取方块 · / 技能'
     or (MODE == 'coop')
-      and 'P1：W 旋转 · G 暂存 · Z 技能　｜　P2：←→ 移动 · ↓ 软降 · 右Shift 直落 · / 技能　（共盘抗 AI）'
-    or '← → 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 暂存 · Z 技能 · H 说明'
+      and 'P1：W 旋转 · G 存取方块 · Z 技能　｜　P2：←→ 移动 · ↓ 加速下落 · 右Shift 直接落下 · / 技能　（共盘抗 AI）'
+    or '← → 移动 · ↑ 旋转 · ↓ 加速下落 · 空格 直接落下 · G 存取方块 · Z 技能 · H 说明'
   -- v6.60（用户 2026-12-01 图一「下方说明缺少 P1/P2 释放技能的按键」）：pvp 的串补上 Z 与 /；
   -- 同时降一档字号（22→18）：双人串最长，窗口 resize 后底栏会滑到棋盘下方，字越宽越容易被压。
   trySet(botBanner, 'fontSize', (MODE == 'pvp' or MODE == 'coop') and 18 or 20)
@@ -3729,6 +3737,7 @@ FN.chargeGuideClose = function()
 end
 
 FN.chargeGuideCheck = function(seat)
+  if FN.MP.S and FN.MP.S.active() then return false end
   if not (CHGV and CHGV.S and CHGV.R and APP) then return false end
   if CHGV.open then return false end
   seat = tonumber(seat) or 1
@@ -4071,6 +4080,7 @@ end
 -- v6.38 席位化：seat = 1 / 2（缺省 1）。技能作用在**该席位的盘**上、读写该席位的技能状态，
 -- 调用结束后把全局 g 还原（键盘事件到来时 g 是上一帧留下的任意盘，不能让施放把它改掉）。
 FN.skillCast = function(slot, seat)
+  if FN.MP.S and FN.MP.S.pairState() then return false end
   seat = seat or 1
   local gb = seatBoard(seat)
   if not gb then return false end               -- 这个模式没有该席位（手机双人 / AI 对手的盘）
@@ -4151,7 +4161,7 @@ FN.skillCastOn = function(slot, seat)
     fb.cdTotal = fb.take.cdTotal
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
       .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE) .. ' seat=' .. tostring(seat))
-    FN.takeTint(seat, true)
+    if not (FN.MP.S and FN.MP.S.isGate()) then FN.takeTint(seat, true) end
     -- v6.50（用户 2026-11-29 反馈⑥ 图⑧「释放整个过程中用这个特效包裹玩家操作的屏幕边框」）：
     -- 原来只有 1 秒的施放瞬间闪光（skillFeedback 里），代打 6 秒的后半段什么都没有；
     -- 这里按代打时长再点一次结界框，让整段都被草神的绿框裹住（+0.35 留淡出余量）。
@@ -4479,6 +4489,13 @@ FN.skillZoneRender = function()
           enCap = tonumber(SKILLS.NUM.CHARGE and SKILLS.NUM.CHARGE.MAX) or 100
           en = tonumber(sk and sk.energy and sk.energy.nahida) or 0
         end
+        local pair = seat == 1 and FN.MP.S and FN.MP.S.pairState()
+        if pair then
+          lv, lvUp, en, enCap, isCharge = pair.level, nil, pair.charge, 40, true
+          cdLeft, cdTotal, takeLeft = pair.cd, 18, pair.left
+          takeTotal = pair.total or math.max(10, takeLeft)
+          st = takeLeft > 0 and 'take' or (cdLeft > 0 and 'cd' or 'ready')
+        end
         full = isCharge and (en >= enCap - 1e-6)
         flash = (SKV.flash and SKV.flash[seat]) or 0
         local pulse = math.sin((TMZ.clock or 0) * 5.2) * 0.5 + 0.5
@@ -4493,7 +4510,7 @@ FN.skillZoneRender = function()
             canvas = { W, H }, device = mobile and 'mobile' or 'pc', place = place,
             scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
             state = st, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft, takeTotal = takeTotal,
-            tierName = tierName, lv = lv, ui = z.ui, on = z.on, lvUp = lvUp,
+            pair = pair ~= nil and pair ~= false, tierName = tierName, lv = lv, ui = z.ui, on = z.on, lvUp = lvUp,
             keyLabel = (seat == 2) and '/' or 'Z',
             energy = en, energyMax = enCap, charge = isCharge, full = full, flash = flash, pulse = pulse,
           }
@@ -6514,44 +6531,56 @@ function OnStart()
     if FN.MP and FN.MP.S then pcall(FN.MP.S.onRelay, pkt) end
   end
   -- 直接执行一个玩法动作（绕过 coopAllowed 的键位过滤：联机里一台客户端只有一名玩家）
-  FN.mpApply = function(action)
+  FN.mpApply = function(action, remote)
     local save = g
     g = G[1]
-    local ok, err = pcall(function()
-      if action == 'left' then
+    local ok, result = pcall(function()
+      local p = g.piece
+      local pair = FN.MP.S.pairState()
+      if action == 'skill' or action == 'skill1' or action == 'skill2' or action == 'skillP2' then
+        if pair then
+          if not FN.MP.skill.cast(pair, g) then return false end
+          pair.total = pair.left
+          renderAll()
+          renderPiece()
+          sfx(SFX.rotate, true)
+          return true
+        end
+        return FN.skillCast(action == 'skill2' and 2 or 1, 1)
+      end
+      if action == 'leftUp' or action == 'rightUp' then
+        if g.das.remote == remote then g.das.dir = 0 end
+        return true
+      end
+      if not p or g.gameOver then return false end
+      local x, y, cells = p.x, p.y, p.cells
+      local applied = false
+      if action == 'left' or action == 'right' then
+        local dir = action == 'left' and -1 or 1
         g.pieceMoved = true
-        g.das.dir, g.das.t, g.das.arr, g.das.hold = -1, 0, 0, 0
-        moveBy(-1)
-      elseif action == 'right' then
-        g.pieceMoved = true
-        g.das.dir, g.das.t, g.das.arr, g.das.hold = 1, 0, 0, 0
-        moveBy(1)
-      elseif action == 'leftUp' then
-        if g.das.dir == -1 then g.das.dir, g.das.t, g.das.arr, g.das.hold = 0, 0, 0, 0 end
-      elseif action == 'rightUp' then
-        if g.das.dir == 1 then g.das.dir, g.das.t, g.das.arr, g.das.hold = 0, 0, 0, 0 end
+        g.das.dir, g.das.t, g.das.arr, g.das.hold, g.das.remote = dir, 0, 0, 0, remote
+        moveBy(dir)
+        applied = p.x ~= x
       elseif action == 'rot' then
         g.pieceRotated = true
         rotate()
+        applied = p.cells ~= cells
       elseif action == 'soft' then
         stepDown(true)
+        applied = p.y ~= y or g.piece ~= p
       elseif action == 'hard' then
-        CORE.dispatch(g.core.hardDrop(g))
+        local events = g.core.hardDrop(g)
+        CORE.dispatch(events)
+        applied = #events > 0
       elseif action == 'hold' then
-        NUM.doHold()
-      elseif action == 'skill' or action == 'skill1' or action == 'skill2' or action == 'skillP2' then
-        if FN.skillCast then FN.skillCast(action == 'skill2' and 2 or 1, 1) end
+        applied = NUM.doHold()
       end
-      -- v1.3 闸期试控：闸期没有 tick 循环替我们重画（mpNoSim 跳过 tickInstance），
-      -- 所以每次动作后在这里统一重画当前盘，否则「按了没反应」（画面上块不动）。
-      if action ~= 'skill' then
-        renderPiece()
-      else
-        pcall(renderHud)
-      end
+      renderPiece()
+      return applied
     end)
     g = save
-    if not ok then print('mp apply fail ' .. tostring(action) .. ' :: ' .. tostring(err)) end
+    if not ok then print('mp apply fail ' .. tostring(action) .. ' :: ' .. tostring(result)) end
+    return ok and result == true
   end
   -- 准备闸：建两屏、进局态但冻结重力（scr_mp 在闸期跳过 tickInstance）
   -- v1.2：形态由服务端裁决（frame.mode）决定，不再写死 coop：
@@ -6797,28 +6826,45 @@ function OnStart()
     end
     local model = FN.MP.gateModel or {}
     local cv = (ctx and ctx.canvas) or {}
-    return FN.MP.gateV.gate(model, {
+    local nodes = FN.MP.gateV.gate(model, {
       canvas = { W = cv[1] or CANVAS_W or 1600, H = cv[2] or CANVAS_H or 900 },
       device = IS_MOBILE and 'mobile' or 'pc',
       onActivate = function(id)
         if FN.MP.S then FN.MP.S.toggleReady() end
       end,
     })
+    -- render 只在首次创建时注册事件，解锁时重建热区。
+    for _, n in ipairs(nodes) do
+      if n.hitEnabled == false then n.key = n.key .. 'Disabled' end
+    end
+    return nodes
   end
   FN.mpRenderGate = function(model)
     local V = FN.MP and FN.MP.V
     if not (V and FN.LOBBY and FN.LOBBY.SH) then
-      setText(botBanner, '对局屏准备中 · 按 回车 / Z 表示「我准备好了」')
+      setText(botBanner, '正在载入操作教学…')
       return
+    end
+    if HUD_INST and HUD_INST.hudNext and not FN.MP.nextPos then
+      local x, y = FN.posOfCtl(HUD_INST.hudNext)
+      if x and y then
+        FN.MP.nextPos = { x, y }
+        tryCall(HUD_INST.hudNext, 'SetAnchoredPosition', 0, -4000)
+      end
     end
     FN.MP.gateModel = model
     local m = model or {}
     FN.MP.gateSig = table.concat({ tostring(m.myReady), tostring(m.mateReady),
       tostring(m.pendingReady), tostring(m.role), tostring(m.players), tostring(m.mode), tostring(m.pairTag),
-      tostring(m.nextAction), tostring(m.readyTarget), tostring(m.readyTimedOut) }, '|')
+      tostring(m.nextAction), tostring(m.readyTarget), tostring(m.readyTimedOut),
+      tostring(m.secondsLeft), tostring(m.timeout), tostring(m.fullSeconds), tostring(m.completed), tostring(m.practiceDone), tostring(m.skillSeconds) }, '|')
     FN.LOBBY.SH.open('gate')
   end
   FN.mpCloseGate = function()
+    if FN.MP.nextPos then
+      tryCall(HUD_INST.hudNext, 'SetAnchoredPosition', FN.MP.nextPos[1], FN.MP.nextPos[2])
+      FN.MP.nextPos = nil
+    end
     if FN.LOBBY and FN.LOBBY.SH and FN.LOBBY.SH.isOpen('gate') then
       FN.LOBBY.SH.close('gate')
     end
@@ -6996,7 +7042,9 @@ function OnStart()
     FN.MP.S = FN.MP.M and nil
     local MPSCR = loadModule('scr_mp')
     if MPSCR then
+      FN.MP.skill = loadModule('core_mp_skill')
       FN.MP.S = MPSCR.new {
+        pairSkill = FN.MP.skill,
         wire = FN.MP.M, config = CFG,
         log = function(m) print(m) end,
         send = function(seq, kind, a, b, c, d, e, f, gg)
@@ -7019,8 +7067,9 @@ function OnStart()
           applyHud = function(h) FN.mpApplyHud(h) end,
           applyHudSolo = function(h) FN.mpApplyHudSolo(h) end,
           applyGarbage = function(n) FN.mpApplyGarbage(n) end,
-          applyLocal = function(action) FN.mpApply(action) end,
-          applyRemote = function(action) FN.mpApply(action) end,
+          applyLocal = FN.mpApply, applyRemote = FN.mpApply,
+          skillLevel = function() return SK and SK.lv and SK.lv.nahida or 1 end,
+          secondsLeft = function() return FN.LOBBY.S.model().left end,
           renderGate = function(model) FN.mpRenderGate(model) end,
           closeGate = function() FN.mpCloseGate() end,
           setHints = function(kind, r) FN.mpSetHints(kind, r) end,
@@ -7180,6 +7229,7 @@ function OnStart()
         end
         return
       elseif FN.MP.S.active() then
+        if FN.MP.S.holdTimeout and FN.MP.S.holdTimeout(st) then return end
         pcall(FN.MP.S.onStage, st)   -- 回到 1..4 = 回大厅：MP reset，随后自动开大厅
         if FN.homeLabel then FN.homeLabel('回主页') end
       end

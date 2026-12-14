@@ -159,21 +159,77 @@
    }
   },
   {
-   "t": 3.2,
+   "t": 3.25,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey38Down"
+   }
+  },
+  {
+   "t": 3.27,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey38Up"
+   }
+  },
+  {
+   "t": 3.55,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey39Down"
+   }
+  },
+  {
+   "t": 3.57,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey39Up"
+   }
+  },
+  {
+   "t": 3.85,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey37Down"
+   }
+  },
+  {
+   "t": 3.87,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardCraftspersonKey37Up"
+   }
+  },
+  {
+   "t": 4.15,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardJumpKeyDown"
+   }
+  },
+  {
+   "t": 4.17,
+   "kind": "key",
+   "payload": {
+    "typeName": "KeyboardJumpKeyUp"
+   }
+  },
+  {
+   "t": 4.65,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Down"
    }
   },
   {
-   "t": 3.22,
+   "t": 4.67,
    "kind": "key",
    "payload": {
     "typeName": "KeyboardCraftspersonKey1Up"
    }
   },
   {
-   "t": 3.6,
+   "t": 5.15,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -182,7 +238,7 @@
    }
   },
   {
-   "t": 3.6,
+   "t": 5.15,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -191,7 +247,7 @@
    }
   },
   {
-   "t": 3.6,
+   "t": 5.15,
    "kind": "serverSet",
    "payload": {
     "entityType": "PlayerSelf",
@@ -235,13 +291,37 @@
    "contains": "mp gate role=1"
   },
   {
-   "at": 3.7,
+   "at": 3.45,
    "kind": "log",
    "source": "client",
-   "contains": "mp gate ready=true"
+   "contains": "mp practice action=left completed=1"
   },
   {
-   "at": 4.2,
+   "at": 3.75,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=right completed=2"
+  },
+  {
+   "at": 4.05,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=soft completed=3"
+  },
+  {
+   "at": 4.35,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp practice action=hard completed=4"
+  },
+  {
+   "at": 4.9,
+   "kind": "log",
+   "source": "client",
+   "contains": "mp gate ready request sent"
+  },
+  {
+   "at": 5.75,
    "kind": "log",
    "source": "client",
    "contains": "mp host start"

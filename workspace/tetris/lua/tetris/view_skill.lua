@@ -999,7 +999,8 @@ M.new = function(spec)
       end
       statusCol = COL.ink
     elseif st == 'take' then
-      status = string.format(short and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
+      status = o.pair and string.format('双人全控 %.1f 秒', o.takeLeft or 0)
+        or string.format(short and T.takeFmtMobile or T.takeFmtPC, o.tierName or T.tierDefault, o.takeLeft or 0)
       statusCol = COL.ink
     elseif st == 'cd' then
       -- 冷却里还在攒能量（用户 2026-11-30）：状态行既报倒计时也报蓄能。
@@ -1020,7 +1021,7 @@ M.new = function(spec)
       -- v6.50 反馈⑥：充能型就绪态改报能量——空/半满报百分比，满格改「可释放」，暗示按 Q/Z。
       if chg then
         if full then
-          status = short and '可释放 · 按 Z' or '能量已满 · 按 Z 释放'
+          status = mobile and '点图标释放' or (short and '可释放 · 按 Z' or '能量已满 · 按 Z 释放')
           statusCol = COL.ink
         else
           local pct = math.floor(enRatio * 100 + 0.5)
@@ -1035,7 +1036,7 @@ M.new = function(spec)
     end
     if side and type(lvUp) ~= 'table' then
       -- side：胶囊位给了键位，等级写进状态行开头（框宽 136：不带档位名才放得下）
-      if st == 'take' then status = string.format('%s · 代打 %.1f 秒', lvTxt, o.takeLeft or 0)
+      if st == 'take' then status = string.format(o.pair and '%s · 全控 %.1f 秒' or '%s · 代打 %.1f 秒', lvTxt, o.takeLeft or 0)
       elseif st == 'cd' then status = string.format('%s · 冷却 %.1f 秒', lvTxt, o.cdLeft or 0)
       elseif chg then
         -- v6.50：侧栏只有 136 宽，充能读数压成「Lv1 · 68%」/「Lv1 · 可放」

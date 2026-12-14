@@ -1,7 +1,9 @@
 --[[==========================================================================
  tetris/view_mpplay.lua —— 多人对局屏「准备闸」（stage=PLAY）的**纯描述**（model → node 数组）
  ----------------------------------------------------------------------------
- v2.0（2026-12-10 用户 5 张批注图裁决）：**不再用大奶油卡盖住棋盘**。用户原话：
+  v3.0（2026-12-14 验证式引导）：按角色列出练习步骤（大字 + 逐项打勾），展示技能实际效果，
+  全部步骤完成后解锁「我准备好了」；60 秒准备倒计时与超时原因提示。文本仍只描述、不碰引擎。
+  v2.0（2026-12-10 用户 5 张批注图裁决）：**不再用大奶油卡盖住棋盘**。用户原话：
    「这里不需要这个大页面挡住玩家屏幕，两个按钮设计到别的地方」「我们提供的东西只有两个：
      1. 简短的文字说明 2. 我已经熟悉的操作的按钮」「把方块全部渲染好…全部是可以直接操作的！
      只是不是自动下落」「对于客户端，就请只渲染对于的操作文案和按钮」。
@@ -18,13 +20,14 @@
 
 local M = {}
 
-M.VERSION = 'v2.0-mpplay'
+M.VERSION = 'v3.0-mpplay'
 
 -- ===== 语义层（数字只在 view_layers 里出现一次）=====
 M.LAYER = { shape = 'card', text = 'card', hit = 'touch' }
 M.ROLE = {
   statusPill = 'statusPill', statusText = 'statusText', button = 'button',
   buttonText = 'buttonText', tip = 'tip', hint = 'hint', hit = 'hit',
+  stepsTitle = 'stepsTitle', step = 'step', skill = 'skill', time = 'time',
 }
 
 -- ===== 版面（设计单位 1280×720 板，中心原点、y 向上；所有坐标只经 px() 乘 k）=====
@@ -37,9 +40,15 @@ M.BASE = { W = 1280, H = 720, KMIN = 1, KMAX = 2 }
 M.LAYOUT = {
   pillX = -170, pillY = 328, pillW = 214, pillH = 40,
   btnX = 120, btnY = 328, btnW = 250, btnH = 48,
-  hintY = -334, hintYPc = -334, hintYMb = 230, hintW = 1060,
+  hintY = -334, hintYPc = -334, hintYMb = 267, hintW = 1060,
+  -- v3.0 左列 = 倒计时/超时；右列 = 角色练习清单 + 技能效果。
+  -- 列区在双盘外沿（±388）之外（合作场景有左右两盘，不能压盘）、
+  -- 移动端顶部两行提示（y≈206..276）之下。
+  colX = 508, colW = 240, titleY = 170, itemY = 118, itemStep = 46,
+  timeX = -508, timeY = 170,
 }
-M.FONT = { status = 18, btn = 22, tip = 14, hint = 18 }
+M.FONT = { status = 18, btn = 22, tip = 20, hint = 18,
+  title = 20, step = 22, skill = 17, time = 20 }
 M.FONT_MIN = { pc = 12, mobile = 13 }
 
 -- ===== 交互 =====（命中区下限照 config.NUM.UI_KIT 的口径）
@@ -69,6 +78,12 @@ M.COPY_KEY = {
   -- 新键缺失时回落 PC 键（copy 缺键不报错，但真机文案会错，所以 config 两套都要写）。
   hintHostM = 'mp.play.hintHostMobile', hintMirrorM = 'mp.play.hintMirrorMobile',
   hintSoloM = 'mp.play.hintSoloMobile', tipM = 'mp.play.hintMobile',
+  -- v3.0 验证式引导 / 技能效果 / 准备解锁 / 60 秒倒计时
+  titleAct = 'mp.play.titleAct', titleRot = 'mp.play.titleRot', titleSolo = 'mp.play.titleSolo',
+  markDone = 'mp.play.markDone', markTodo = 'mp.play.markTodo',
+  skillEffect = 'mp.play.skillEffect', skillSolo = 'mp.play.skillSolo',
+  btnLocked = 'mp.play.btnLocked',
+  timeFmt = 'mp.play.timeFmt', timeout = 'mp.play.timeout',
 }
 
 -- ===== 缺省文案（只在注入 copy 缺键时兜底；改文案只改 config.COPY.mp.play）=====
@@ -76,29 +91,37 @@ M.TEXT = {
   mp = {
     play = {
       pending = '等待服务器确认',
-      done = '操作已熟悉，点「我准备好了」或按回车',
-      doneMobile = '操作已熟悉，点「我准备好了」',
-      step_left = '按 ← 向左移动', stepMobile_left = '点「左」向左移动',
-      step_right = '按 → 向右移动', stepMobile_right = '点「右」向右移动',
-      step_rot = '按 ↑ 旋转方块', stepMobile_rot = '点「旋转」旋转方块',
-      step_soft = '按 ↓ 软降', stepMobile_soft = '点「缓降」让方块下移',
-      step_hard = '按空格下落', stepMobile_hard = '点「锁定」让方块下落',
-      step_hold = '按 G 存取方块', stepMobile_hold = '点「存取」交换方块',
-      step_skill1 = '按 Z 使用技能', stepMobile_skill1 = '点「技能」使用技能',
+      done = '可自由练习，点「我准备好了」',
+      doneMobile = '操作已完成，点「我准备好了」',
+      step_left = '按 ← 左移', stepMobile_left = '点「左移」',
+      step_right = '按 → 右移', stepMobile_right = '点「右移」',
+      step_rot = '按 ↑ 旋转方块', stepMobile_rot = '点「旋转」',
+      step_soft = '按 ↓ 加速下落', stepMobile_soft = '按住「加速」',
+      step_hard = '按空格直接落下', stepMobile_hard = '点「直落」',
+      step_hold = '按 G 存取方块', stepMobile_hold = '点「存取」',
+      step_skill1 = '按 Z 使用技能', stepMobile_skill1 = '点「技能」',
       subtitle = '试玩操作 · 不会自动下落 · 全员准备好后开始',
-      hintHost = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
-      hintMirror = '你是 %s · ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
-      hintSolo = '你是 %s（1v1 对抗）· ←→ 移动 · ↑ 旋转 · ↓ 软降 · 空格 直落 · G 存取 · Z 技能',
+      hintHost = '你是 %s · ← → 左移/右移 · ↓ 加速下落 · 空格 直接落下',
+      hintMirror = '你是 %s · ↑ 旋转 · G 存取方块 · Z 技能',
+      hintSolo = '你是 %s（1v1 对抗）· ← → 左移/右移 · ↑ 旋转 · ↓ 加速下落 · 空格 直接落下 · G 存取方块 · Z 技能',
       -- 移动端（触屏）：屏幕上只有 UI4 的 pad 按钮（左/右/旋转/缓降/锁定/暂存/技能），
       -- 文案按**按钮上的字**写，不写键盘键名。
-      hintHostMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
-      hintMirrorMobile = '你是 %s · 屏幕按钮：左/右 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
-      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左/右 移动 · 旋转 · 缓降 · 锁定 · 存取 · 技能',
+      hintHostMobile = '你是 %s · 屏幕按钮：左移 · 右移 · 加速 · 直落',
+      hintMirrorMobile = '你是 %s · 屏幕按钮：旋转 · 存取 · 技能',
+      hintSoloMobile = '你是 %s（1v1 对抗）· 屏幕按钮：左移 · 右移 · 旋转 · 加速 · 直落 · 存取 · 技能',
       spectator = '观战中 · 只能看，不能操作',
       statusFmt = '已就绪 %d/%d',
       btnReady = '我准备好了', btnCancel = '取消准备',
-      hint = '先试一遍所有操作，再点「我准备好了」',
-      hintMobile = '先试一遍屏幕上的操作，再点「我准备好了」',
+      hint = '先完成自己的分工操作，再点「我准备好了」',
+      hintMobile = '先完成屏幕上的分工操作，再点「我准备好了」',
+      titleAct = '行动手 · 逐项完成', titleRot = '旋转手 · 逐项完成',
+      titleSolo = '1v1 对抗 · 逐项完成',
+      markDone = '√', markTodo = '○',
+      skillEffect = '共享 40 点能量，冷却 18 秒。清除底部两行有方块的行，双方全控 10–20 秒。期间消行，给 AI 多送一行。',
+      skillSolo = '能量满时释放，AI 会暂时代你操作自己的棋盘。',
+      btnLocked = '完成练习后解锁准备',
+      timeFmt = '准备倒计时 %d / %d 秒',
+      timeout = '%d 秒内未全员准备，即将返回多人大厅',
     },
   },
 }
@@ -170,9 +193,9 @@ end
 
 local function glyphWidth(ch, font)
   local b = string.byte(ch)
-  if b and b >= 0xE4 and b <= 0xE9 then return font end
-  if ch == ' ' then return font * 0.32 end
-  return font * 0.55
+  if b and b >= 0x80 then return font end
+  if ch == ' ' then return font * 0.55 end
+  return font * 0.65
 end
 
 M.textNeed = function(text, font, maxW)
@@ -214,6 +237,36 @@ M.textNeed = function(text, font, maxW)
     needH = wrapped * (font * 1.45 + 4)
   end
   return needH, best
+end
+
+-- 折行：只插入换行符，不截断/不改写文字（估算口径与 textNeed 一致）
+M.wrapText = function(text, font, maxW)
+  font = font or 16
+  text = tostring(text or '')
+  local limit = math.max(1, (maxW or 200) - 4)
+  local lines, cur, w = {}, {}, 0
+  local i, n = 1, #text
+  while i <= n do
+    local b = string.byte(text, i)
+    local len = 1
+    if b >= 0xF0 then len = 4 elseif b >= 0xE0 then len = 3 elseif b >= 0xC0 then len = 2 end
+    local ch = string.sub(text, i, i + len - 1)
+    i = i + len
+    if ch == '\n' then
+      lines[#lines + 1] = table.concat(cur)
+      cur, w = {}, 0
+    else
+      local cw = glyphWidth(ch, font)
+      if #cur > 0 and w + cw > limit then
+        lines[#lines + 1] = table.concat(cur)
+        cur, w = {}, 0
+      end
+      cur[#cur + 1] = ch
+      w = w + cw
+    end
+  end
+  lines[#lines + 1] = table.concat(cur)
+  return table.concat(lines, '\n')
 end
 
 -- ===== 描述层自检（无卡片；预算 40；热区/文字/红色/重叠四条判据）=====
@@ -381,7 +434,8 @@ M.new = function(spec)
       node.role = role
       node.layout = layout
     else
-      local h = math.ceil(font * 1.45 + 6)
+      local lines = select(2, tostring(str or ''):gsub('\n', '')) + 1
+      local h = math.ceil(font * 1.45 + 6) * lines
       node = { key = key, name = key, layer = M.LAYER.text, tpl = 'stext',
         pos = { x, y }, size = { w, h }, text = str, font = font, fcolor = color,
         bg = 0, align = align or 'Middle', valign = 'Middle', role = role, layout = layout }
@@ -444,7 +498,7 @@ M.new = function(spec)
     local accent = S.pairColor(pairIdx + 1)
     local pTag = (myNo > 0) and ('P' .. tostring(myNo)) or '你'
 
-    -- 合作双方使用完整操作，设备决定显示键盘键位或屏幕按钮。
+    -- 按职责和设备显示操作。
     -- v2.1：再做**设备裁剪** —— 触屏端取 *Mobile 文案（屏幕按钮），PC 端取键盘键位。
     local mobileDev = (device == 'mobile')
     local hint
@@ -461,23 +515,84 @@ M.new = function(spec)
       hint = string.format(S.copy(k) or '你是 旋转手 %s', pTag)
     end
 
+    -- ===== 练习清单（按角色/设备）：model.steps 动作名数组 =====
+    local function stepLabel(action)
+      local path = M.COPY_KEY[(mobileDev and 'stepM_' or 'step_') .. tostring(action)]
+      if not path then return nil end
+      return S.copy(path)
+    end
+    local steps = {}
+    if type(model.steps) == 'table' then
+      for i = 1, #model.steps do
+        local a = model.steps[i]
+        if type(a) == 'string' and a ~= '' and stepLabel(a) then
+          steps[#steps + 1] = a
+        end
+      end
+    elseif not solo then
+      local fallback = (role == 1) and { 'left', 'right', 'soft', 'hard' }
+        or { 'rot', 'hold', 'skill1' }
+      for i = 1, #fallback do
+        if stepLabel(fallback[i]) then steps[#steps + 1] = fallback[i] end
+      end
+    end
+    local nSteps = #steps
+    local completed = 0
+    if tonumber(model.completed) ~= nil then
+      completed = math.floor(tonumber(model.completed))
+    elseif model.nextAction == 'done' then
+      completed = nSteps
+    elseif type(model.nextAction) == 'string' then
+      for i = 1, nSteps do
+        if steps[i] == model.nextAction then completed = i - 1 break end
+      end
+    end
+    if completed < 0 then completed = 0 elseif completed > nSteps then completed = nSteps end
+    local practiceDone
+    if model.practiceDone ~= nil then
+      practiceDone = truthy(model.practiceDone)
+    else
+      practiceDone = (completed >= nSteps)
+    end
+    local nextAction = model.nextAction
+    if nextAction == nil then
+      if nSteps > 0 then nextAction = steps[completed + 1] or 'done' else nextAction = 'done' end
+    end
+    local fullSeconds = math.floor(tonumber(model.fullSeconds) or 60)
+    if fullSeconds < 1 then fullSeconds = 1 end
+    local secondsLeft = tonumber(model.secondsLeft)
+    if secondsLeft == nil then secondsLeft = fullSeconds end
+    if secondsLeft < 0 then secondsLeft = 0
+    elseif secondsLeft > fullSeconds then secondsLeft = fullSeconds end
+    local timedOut = truthy(model.timeout)
+
     local allReady = readyCount >= total
     local statusText = string.format(S.copy(M.COPY_KEY.statusFmt) or '已就绪 %d/%d', readyCount, total)
     local pending = truthy(model.pendingReady)
-    local btnLabel = pending and (S.copy(M.COPY_KEY.pending) or '等待服务器确认')
-      or (myReady and (S.copy(M.COPY_KEY.btnCancel) or '取消准备')
-      or (S.copy(M.COPY_KEY.btnReady) or '我准备好了'))
-
-    -- 三态（press > hover > focus）
-    local st = M.STATE.NORMAL
-    if o.press ~= nil and o.press == M.HIT.READY then
-      st = M.STATE.PRESS
-    elseif o.hover ~= nil and o.hover == M.HIT.READY then
-      st = M.STATE.HOVER
-    elseif o.focus ~= nil and o.focus == M.HIT.READY then
-      st = M.STATE.FOCUS
+    local unlocked = practiceDone or myReady
+    local canAct = not timedOut and secondsLeft > 0 and (not pending) and unlocked
+    local btnLabel
+    if pending then
+      btnLabel = S.copy(M.COPY_KEY.pending) or '等待服务器确认'
+    elseif myReady then
+      btnLabel = S.copy(M.COPY_KEY.btnCancel) or '取消准备'
+    elseif not practiceDone then
+      btnLabel = S.copy(M.COPY_KEY.btnLocked) or '完成练习后解锁准备'
+    else
+      btnLabel = S.copy(M.COPY_KEY.btnReady) or '我准备好了'
     end
-    if pending then st = M.STATE.NORMAL end
+
+    -- 三态（press > hover > focus）；未解锁/等待确认时保持常态、无下沉
+    local st = M.STATE.NORMAL
+    if canAct then
+      if o.press ~= nil and o.press == M.HIT.READY then
+        st = M.STATE.PRESS
+      elseif o.hover ~= nil and o.hover == M.HIT.READY then
+        st = M.STATE.HOVER
+      elseif o.focus ~= nil and o.focus == M.HIT.READY then
+        st = M.STATE.FOCUS
+      end
+    end
     local dy = (st == M.STATE.PRESS) and -KITV.pressDy or 0
 
     local LAY = M.LAYOUT
@@ -490,24 +605,32 @@ M.new = function(spec)
 
     -- ② 「我准备好了」按钮（顶部中央偏右；观战者不画）
     if not spec then
-      local base = pending and COL.track
-        or (myReady and M.mix(COL.band, COL.green, 0.45) or S.btnColor(st, accent))
+      local base
+      if pending then
+        base = COL.track
+      elseif myReady then
+        base = M.mix(COL.band, COL.green, 0.45)
+      elseif not practiceDone then
+        base = M.mix(KITV.bg, COL.gray, 0.30)
+      else
+        base = S.btnColor(st, accent)
+      end
       push(pil('mpPlayBtn', LAY.btnX, LAY.btnY + dy, LAY.btnW, LAY.btnH, base,
         M.ROLE.button, 'button'))
       out[#out + 1] = lbl('mpPlayBtnT', LAY.btnX, LAY.btnY + dy, LAY.btnW - 20, btnLabel,
         M.FONT.btn, KITV.text, M.ROLE.buttonText, 'button')
-      -- 保留唯一热区的几何，等待期间同时禁用命中和回调。
+      -- 保留唯一热区几何；等待确认或练习未完成时禁用命中和回调。
       local hw, hh = S.hitBox(LAY.btnW, LAY.btnH)
       local on, cursor = {}, {}
-      if o.onHover and not pending then
+      if o.onHover and canAct then
         on.CursorEnter = function() o.onHover(M.HIT.READY, true) end
         on.CursorExit = function() o.onHover(M.HIT.READY, false) end
       end
-      if o.onPress and not pending then
+      if o.onPress and canAct then
         on.CursorDown = function() o.onPress(M.HIT.READY, true) end
         on.CursorUp = function() o.onPress(M.HIT.READY, false) end
       end
-      if o.onActivate and not pending then
+      if o.onActivate and canAct then
         on.CursorClick = function() o.onActivate(M.HIT.READY) end
       end
       local kinds = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
@@ -515,30 +638,79 @@ M.new = function(spec)
       out[#out + 1] = {
         key = 'mpPlayHit', name = 'mpPlayHit', role = M.ROLE.hit, layer = M.LAYER.hit,
         tpl = 'hit', pos = { px(LAY.btnX), px(LAY.btnY) }, size = { px(hw), px(hh) },
-        hitId = M.HIT.READY, hitEnabled = not pending, container = true,
+        hitId = M.HIT.READY, hitEnabled = canAct, container = true,
         layout = 'hit.' .. M.HIT.READY, cursor = cursor, on = on,
       }
     end
 
     -- ③ 引导只显示给参与者，步骤由控制器提供。
     if not spec then
-      local tip = S.copy(device == 'mobile' and M.COPY_KEY.tipM or M.COPY_KEY.tip)
-        or (device == 'mobile' and '先试一遍屏幕上的操作，再点「我准备好了」'
-          or '先试一遍所有操作，再点「我准备好了」')
-      local action = model.nextAction
-      if action == 'done' then
-        tip = S.copy(mobileDev and M.COPY_KEY.doneM or M.COPY_KEY.done)
-      elseif M.COPY_KEY['step_' .. tostring(action)] then
-        tip = S.copy(M.COPY_KEY[(mobileDev and 'stepM_' or 'step_') .. action])
+      local legacy = (nSteps == 0 and model.nextAction == nil and model.practiceDone == nil)
+      local tip = S.copy(mobileDev and M.COPY_KEY.tipM or M.COPY_KEY.tip) or ''
+      if not legacy then
+        if practiceDone or nextAction == 'done' then
+          tip = S.copy(mobileDev and M.COPY_KEY.doneM or M.COPY_KEY.done) or tip
+        else
+          local l = stepLabel(nextAction)
+          if l then tip = l end
+        end
       end
-      local tipY = (device == 'mobile') and (LAY.hintYMb + 32) or (LAY.hintYPc + 32)
-      out[#out + 1] = lbl('mpPlayTipT', 0, tipY, LAY.hintW, tip,
+      local tipY = mobileDev and 225 or (LAY.hintYPc + 45)
+      if mobileDev then tip = M.wrapText(tip, S.fontOf(M.FONT.tip, k, device), LAY.colW * k) end
+      out[#out + 1] = lbl('mpPlayTipT', mobileDev and LAY.timeX or 0, tipY, mobileDev and LAY.colW or LAY.hintW, tip,
         M.FONT.tip, COL.ink, M.ROLE.tip, 'tip')
+    end
+
+    -- ④ 左列：60 秒准备倒计时 / 超时原因；右列：角色大字清单 + 技能实际效果（观战不画）
+    if not spec then
+      local timeText
+      if timedOut then
+        timeText = string.format(S.copy(M.COPY_KEY.timeout) or '%d 秒内未全员准备，即将返回多人大厅',
+          fullSeconds)
+      else
+        timeText = string.format(S.copy(M.COPY_KEY.timeFmt) or '准备倒计时 %d / %d 秒',
+          math.floor(secondsLeft), fullSeconds)
+      end
+      local timeFont = S.fontOf(M.FONT.time, k, device)
+      timeText = M.wrapText(timeText, timeFont, LAY.colW * k)
+      out[#out + 1] = lbl('mpPlayTimeT', LAY.timeX, LAY.timeY, LAY.colW, timeText,
+        M.FONT.time, COL.ink, M.ROLE.time, 'time')
+
+      local titleY = nSteps > 4 and 250 or LAY.titleY
+      local itemY = nSteps > 4 and 208 or LAY.itemY
+      local itemStep = nSteps > 4 and 39 or LAY.itemStep
+      local titleKey = solo and M.COPY_KEY.titleSolo
+        or (role == 1 and M.COPY_KEY.titleAct or M.COPY_KEY.titleRot)
+      out[#out + 1] = lbl('mpPlayTitleT', LAY.colX, titleY, LAY.colW,
+        S.copy(titleKey) or '', M.FONT.title, COL.ink, M.ROLE.stepsTitle, 'stepsTitle')
+      local markDone = S.copy(M.COPY_KEY.markDone) or '√'
+      local markTodo = S.copy(M.COPY_KEY.markTodo) or '○'
+      for i = 1, nSteps do
+        local done = i <= completed
+        local mark = done and markDone or markTodo
+        local labelText = stepLabel(steps[i]) or tostring(steps[i])
+        local y = itemY - (i - 1) * itemStep
+        out[#out + 1] = lbl('mpPlayStep' .. i .. 'T', LAY.colX, y, LAY.colW,
+          mark .. ' ' .. labelText, M.FONT.step, done and COL.ink or COL.sub,
+          M.ROLE.step, 'steps')
+      end
+      local skillFont = S.fontOf(M.FONT.skill, k, device)
+      local skillText = M.wrapText(S.copy(solo and M.COPY_KEY.skillSolo or M.COPY_KEY.skillEffect) or '', skillFont, LAY.colW * k)
+      local skillLines = select(2, skillText:gsub('\n', '')) + 1
+      local function boxH(design)
+        return math.ceil(S.fontOf(design, k, device) * 1.45 + 6)
+      end
+      local anchorDesign = (nSteps > 0) and (itemY - (nSteps - 1) * itemStep) or titleY
+      local anchorH = (nSteps > 0) and boxH(M.FONT.step) or boxH(M.FONT.title)
+      local skillH = boxH(M.FONT.skill) * skillLines
+      local skillY = ((px(anchorDesign) - anchorH / 2 - px(10)) - skillH / 2) / k
+      out[#out + 1] = lbl('mpPlaySkillT', LAY.colX, skillY, LAY.colW,
+        skillText, M.FONT.skill, COL.sub, M.ROLE.skill, 'skill')
     end
 
     -- ④ 完整操作说明：PC 底部/移动端顶部按钮下方
     local hintY = (device == 'mobile') and LAY.hintYMb or LAY.hintYPc
-    out[#out + 1] = lbl('mpPlayHintT', 0, hintY, LAY.hintW, hint,
+    out[#out + 1] = lbl('mpPlayHintT', mobileDev and not spec and LAY.timeX or 0, hintY, mobileDev and not spec and LAY.colW or LAY.hintW, hint,
       M.FONT.hint, COL.sub, M.ROLE.hint, 'hint')
 
     return out

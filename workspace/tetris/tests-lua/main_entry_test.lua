@@ -203,7 +203,8 @@ mpEnv.G = { {} }
 mpEnv.FN.skillCast = function() casts = casts + 1 end
 mpEnv.renderPiece = function() end
 mpEnv.renderHud = function() end
-run(fragment('  FN.mpApply = function(action)', '  -- 准备闸：'), mpEnv)
+mpEnv.FN.MP.S.pairState = function() return nil end
+run(fragment('  FN.mpApply = function(action, remote)', '  -- 准备闸：'), mpEnv)
 for _, action in ipairs({ 'skill', 'skill1', 'skill2', 'skillP2' }) do
   mpEnv.FN.mpApply(action)
 end

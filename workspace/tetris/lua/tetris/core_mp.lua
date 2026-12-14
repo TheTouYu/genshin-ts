@@ -282,6 +282,16 @@ M.unpackHud = function(a, b, c, d, e, f)
   }
 end
 
+-- HUD.g 携带教学回执、全控与冷却剩余十分秒、合作等级。FULL 自动补齐。
+M.packPair = function(done, skill)
+  return (done & 7) | (math.ceil(skill.left * 10) << 3) | (math.ceil(skill.cd * 10) << 12)
+    | (math.min(255, skill.level) << 21)
+end
+M.unpackPair = function(word, charge)
+  return word & 7, { left = ((word >> 3) & 511) / 10, cd = ((word >> 12) & 511) / 10,
+    level = math.max(1, (word >> 21) & 255), charge = charge }
+end
+
 -- ===== 事件包 =====
 M.packEvent = function(evType, boardId, b, c, d, e, f, g)
   return { kind = M.KIND.EVENT, a = (evType & 15) | ((boardId or 0) << 4),

@@ -679,6 +679,35 @@ do
     'pending 发送失败不留选择和锁定')
 end
 
+do
+  C.reset()
+  local hints = {}
+  local CH = SCR.new { seatwire = SEAT, view = VIEW, maxPairs = 4,
+    read = function() return state.sint, state.lo, state.hi end,
+    send = send, now = function() return nowT end, selfNo = function() return 5 end,
+    onHint = function(m) hints[#hints + 1] = m end, log = function() end }
+  nowT = 200
+  setFrame(2, 20, { s0 = 0, s1 = 0 })
+  CH.tick()
+  sent = {}
+  ok(CH.claim(1) and hints[#hints] == '正在认领该职责，等待同步…',
+    '职责卡认领：发出请求后给出可见反馈', hints[#hints])
+  ok(CH.model().pending.kind == SCR.KIND.CLAIM and CH.model().pending.arg == 1,
+    '职责卡认领：pending 记录 CLAIM 槽号（视图显示「认领中…」）')
+  setFrame(2, 21, { s0 = 5, s1 = 0 })
+  CH.tick()
+  ok(CH.model().pending == nil and hints[#hints] == '已认领该职责，等待队友准备',
+    '职责卡认领：服务端确认后给出已认领反馈', hints[#hints])
+  hints = {}
+  ok(not CH.claim(2) and hints[#hints] == '你已入座，等待队友准备',
+    '职责卡认领：已入座再点给出明确反馈', hints[#hints])
+  setFrame(3, 22, { s0 = 5, s1 = 7 })
+  CH.tick()
+  hints = {}
+  ok(not CH.claim(1) and hints[#hints] == '当前不能选择职责，请等待位置选择',
+    '职责卡认领：非 SEAT 阶段给出明确反馈', hints[#hints])
+end
+
 print(string.format('== scr_lobby_test: %d passed, %d failed ==', pass, fail))
 if fail > 0 then os.exit(1) end
 

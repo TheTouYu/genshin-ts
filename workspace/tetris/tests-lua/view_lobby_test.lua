@@ -31,9 +31,9 @@
    ⑯ v1.4（服务端图 v1.4）：waiting 等待载入文案（不显示秒数 + 小字）/ 平票提示（2 人两种方向 +
       多人泛化 + 0 票不算）/ 提示带位置与 px 缩放 / 文案单一来源 / 新增节点 key 唯一
 
- 已知缺口（view/config 侧 bug，本文件不修，只登记）：
-   · config.COPY.lobby 缺 lobby.seat.helpSolo（M.COPY_KEY/M.TEXT 有；view 也没有绘制路径）
-   · 可认领角色卡（mpSeatCard*）没有三态反馈（hover/press/focus 不改色、按下不下沉）
+ 已修（2026-12-14）：config.COPY.lobby 补 helpSolo；合作职责卡三态/整卡点击/认领反馈；
+   后手不被判观战、已入座者不可改槽。
+ 已知缺口（本文件不修，只登记）：
    · 多队 8 人（activePairs=4）两行版式与帮助行/观战条/底注重叠且 153 节点 > 130 预算
 ========================================================================]]
 
@@ -244,6 +244,11 @@ local mCount = S.model(fCount, oCount)
 local nodesVote = S.screen(mVote, { canvas = { 1600, 900 } })
 local nodesCoopS = S.screen(mCoopS, { canvas = { 1600, 900 } })
 local nodesCoopOpen = S.screen(mCoopOpen, { canvas = { 1600, 900 } })
+-- 2026-12-14：未入座玩家看部分已占的座位（后手认领入口）与已入座玩家不可改槽
+local mCoopClaim = S.model(fCoopOpen, oCoop2)
+local nodesCoopClaim = S.screen(mCoopClaim, { canvas = { 1600, 900 } })
+local mTeamsClaim = S.model(fTeamsOpen, { playerNo = 4, activePairs = 2 })
+local nodesTeamsClaim = S.screen(mTeamsClaim, { canvas = { 1600, 900 } })
 local nodesCoopR = S.screen(mCoopR, { canvas = { 1600, 900 } })
 local nodesSoloS = S.screen(mSoloS, { canvas = { 1600, 900 } })
 local nodesSoloR = S.screen(mSoloR, { canvas = { 1600, 900 } })
@@ -661,14 +666,14 @@ local function sCopy()
     if type(textLeaves[path]) ~= 'string' then missingDefault[#missingDefault + 1] = path end
   end
   for _ in pairs(textLeaves) do nTexts = nTexts + 1 end
-  ok(nKeys == 65 and nTexts == 65, '④-1 M.COPY_KEY 共 65 条点路径（v2.1 新增 helpMobile/helpSoloMobile），M.TEXT 也正好 65 条（一一对应）',
+  ok(nKeys == 84 and nTexts == 84, '④-1 M.COPY_KEY 共 84 条点路径（2026-12-14 新增职责卡 19 条），M.TEXT 也正好 84 条（一一对应）',
     nKeys .. '/' .. nTexts)
   ok(#missingDefault == 0, '④-2 M.COPY_KEY 的每条点路径在 M.TEXT 里都有缺省（契约不漂）',
     table.concat(missingDefault, ','))
 
   -- ④-3 config.COPY.lobby 覆盖：唯一已知缺口 = lobby.seat.helpSolo（config 缺键，已上报；
   --     M.TEXT 有兜底、view 目前没有绘制路径 ⇒ 不画错字但契约不完整）
-  local knownGap = { ['lobby.seat.helpSolo'] = true }
+  local knownGap = {}
   local missingCfg, unexpected = {}, {}
   for _, path in pairs(keyLeaves) do
     if LOBBY.resolve(CFG.COPY, path) == nil then
@@ -676,8 +681,8 @@ local function sCopy()
       else unexpected[#unexpected + 1] = path end
     end
   end
-  ok(#unexpected == 0 and #missingCfg <= 1,
-    '④-3 config.COPY.lobby 覆盖 M.COPY_KEY（唯一允许缺口 = helpSolo，bug 已登记）',
+  ok(#unexpected == 0 and #missingCfg == 0,
+    '④-3 config.COPY.lobby 覆盖 M.COPY_KEY 全部 82 条（无缺口）',
     table.concat(unexpected, ',') .. ' gap=' .. table.concat(missingCfg, ','))
   local fallbackBad = 0
   for _, path in pairs(keyLeaves) do
@@ -1210,21 +1215,24 @@ local function sInteraction()
 
   -- ⑩-6 可操作性（v1.3）：座位卡只在 SEAT 阶段 + 空位可点；就绪按钮只在 READY 可点
   ok(hitById(nodesCoopS, 'seat.1').hitEnabled == false
-    and hitById(nodesCoopOpen, 'seat.2').hitEnabled == true
-    and hitById(nodesCoopOpen, 'seat.1').hitEnabled == false,
-    '⑩-6a 座位卡：已占槽不可点、空槽可点（coop）')
-  ok(hitById(nodesCoopOpen, 'seat.random').hitEnabled == true
-    and hitById(nodesCoopS, 'seat.random').hitEnabled == false,
-    '⑩-6b 随机分配：有空槽可点（且写「随机分配」）、无空槽不可点（写「无空槽」）')
+    and hitById(nodesCoopClaim, 'seat.2').hitEnabled == true
+    and hitById(nodesCoopClaim, 'seat.1').hitEnabled == false
+    and hitById(nodesCoopOpen, 'seat.2').hitEnabled == false,
+    '⑩-6a 座位卡：已占槽不可点、未入座看空槽可点、已入座不能改槽（coop）')
+  ok(hitById(nodesCoopClaim, 'seat.random').hitEnabled == true
+    and hitById(nodesCoopS, 'seat.random').hitEnabled == false
+    and hitById(nodesCoopOpen, 'seat.random').hitEnabled == false,
+    '⑩-6b 随机分配：未入座且有安槽可点、无空槽/已入座不可点')
   ok(hitById(nodesCoopS, 'ready.1').hitEnabled == false
     and hitById(nodesCoopR, 'ready.1').hitEnabled == true,
     '⑩-6c 就绪按钮：SEAT 阶段不可点、READY 阶段自己那一对可点')
   ok(hitById(nodesSoloS, 'ready.1').hitEnabled == false
     and hitById(nodesSoloR, 'ready.1').hitEnabled == true,
     '⑩-6d solo1v1：就绪按钮同样只在 READY 可点')
-  ok(hitById(nodesTeamsOpen, 'seat.4').hitEnabled == true
+  ok(hitById(nodesTeamsClaim, 'seat.4').hitEnabled == true
+    and hitById(nodesTeamsOpen, 'seat.4').hitEnabled == false
     and hitById(nodesTeamsR, 'ready.2').hitEnabled == true,
-    '⑩-6e 多队 4p：空槽可认领、READY 阶段自己那一对可准备')
+    '⑩-6e 多队 4p：未入座看空槽可认领、已入座不能改槽、READY 阶段自己那一对可准备')
   local teamsSlotsEnabled = 0
   for slot = 1, 4 do
     if hitById(nodesTeamsS, 'seat.' .. slot).hitEnabled == true then teamsSlotsEnabled = teamsSlotsEnabled + 1 end
@@ -1262,16 +1270,16 @@ local function sInteraction()
     string.format('%.1f/%.1f', blh - bln, blp - bln))
 
   -- ⑩-10 三态重放：只改字段不改节点数；按下态下沉 PRESS_DY × k（随机分配按钮）
-  local nPress = S.screen(mCoopOpen, { canvas = { 1600, 900 }, press = 'seat.random' })
-  local nHover = S.screen(mCoopOpen, { canvas = { 1600, 900 }, hover = 'seat.random' })
-  ok(#nPress == #nodesCoopOpen and #nHover == #nodesCoopOpen,
+  local nPress = S.screen(mCoopClaim, { canvas = { 1600, 900 }, press = 'seat.random' })
+  local nHover = S.screen(mCoopClaim, { canvas = { 1600, 900 }, hover = 'seat.random' })
+  ok(#nPress == #nodesCoopClaim and #nHover == #nodesCoopClaim,
     '⑩-10a 三态重放不改节点数（接线方可以每帧无脑重放整屏；render 按字段 diff）',
     #nodesCoopOpen .. '/' .. #nPress .. '/' .. #nHover)
   local pressDy = (CFG.NUM.UI_KIT and CFG.NUM.UI_KIT.PRESS_DY or 4) * 1.25
-  local dyPress = (yOf(nodesCoopOpen, 'mpSeatRandB') or 0) - (yOf(nPress, 'mpSeatRandB') or 0)
+  local dyPress = (yOf(nodesCoopClaim, 'mpSeatRandB') or 0) - (yOf(nPress, 'mpSeatRandB') or 0)
   ok(near(dyPress, pressDy, 0.01),
     '⑩-10b 按下态下沉 = NUM.UI_KIT.PRESS_DY × k（唯一定义）', dyPress)
-  local cNorm, cHov = V.get(nodesCoopOpen, 'mpSeatRandB').color, V.get(nHover, 'mpSeatRandB').color
+  local cNorm, cHov = V.get(nodesCoopClaim, 'mpSeatRandB').color, V.get(nHover, 'mpSeatRandB').color
   ok(math.abs(LOBBY.lum(cHov) - LOBBY.lum(cNorm)) >= 8,
     '⑩-10c 悬停时按钮底色真的变了（描述层重放即三态，越过同一道 Δlum 门槛）',
     string.format('%.1f -> %.1f', LOBBY.lum(cNorm), LOBBY.lum(cHov)))
@@ -1491,9 +1499,9 @@ local function sDisabled()
   local nFullH = S.screen(mCoopS, { canvas = { 1600, 900 }, hover = 'seat.random' })
   ok(V.get(nFullH, 'mpSeatRandB').color == V.get(nodesCoopS, 'mpSeatRandB').color,
     '⑫-9 禁用的随机按钮 hover 不变色')
-  ok(textOf(nodesCoopOpen, 'mpSeatRandT') == CFG.COPY.lobby.seat.randomBtn
-    and hitById(nodesCoopOpen, 'seat.random').hitEnabled == true,
-    '⑫-10 有空槽 ⇒ 随机分配可点、文案「随机分配」（对照）')
+  ok(textOf(nodesCoopClaim, 'mpSeatRandT') == CFG.COPY.lobby.seat.randomBtn
+    and hitById(nodesCoopClaim, 'seat.random').hitEnabled == true,
+    '⑫-10 未入座且有安槽 ⇒ 随机分配可点、文案「随机分配」（对照）')
   -- ③ 就绪按钮在 SEAT 阶段禁用（灰掉，不响应三态）
   local nSeatBtnH = S.screen(mCoopS, { canvas = { 1600, 900 }, hover = 'ready.1' })
   ok(V.get(nSeatBtnH, 'mpSeatReadyBtnB').color == V.get(nodesCoopS, 'mpSeatReadyBtnB').color,
@@ -2092,5 +2100,87 @@ do
   ok(not get(nodes, 'mpHitSeatReady').hitEnabled, 'pending 准备热区标为禁用')
   ok(get(nodes, 'mpLobbyFoot').text == model.feedback, 'pending 底部反馈可见')
 end
+---------------------------------------------------------------------------
+-- ⑱ 双人合作职责卡（2026-12-14）：职责/键位/队友职责 + 整卡点击与认领反馈 + 设备词表
+---------------------------------------------------------------------------
+local function sRoleCards()
+  local sc = CFG.COPY.lobby.seat
+  local fRoleOpen = mkFrame { stage = 2, slots = { 0, 0 }, players = 2, left = 25, version = 6, coop = 0, pvp = 0 }
+  local mOpen = S.model(fRoleOpen, oCoop1)
+  local pc = S.screen(mOpen, { canvas = { 1600, 900 }, device = 'pc',
+    onHover = function() end, onPress = function() end, onActivate = function() end })
+  ok(textOf(pc, 'mpSeatCard1aRoleT') == sc.roleRot
+    and textOf(pc, 'mpSeatCard1bRoleT') == sc.roleAct
+    and textOf(pc, 'mpSeatCard1aDutyT') == sc.dutyRot
+    and textOf(pc, 'mpSeatCard1bDutyT') == sc.dutyAct
+    and textOf(pc, 'mpSeatCard1aKeysT') == sc.keysRot
+    and textOf(pc, 'mpSeatCard1bKeysT') == sc.keysAct
+    and textOf(pc, 'mpSeatCard1aMateT') == sc.mateAct
+    and textOf(pc, 'mpSeatCard1bMateT') == sc.mateRot,
+    '⑱-1 职责卡写明 role/duty/keys/队友（PC 键位）')
+  ok(textOf(pc, 'mpSeatCard1bPromptT') == sc.pick and V.get(pc, 'mpSeatCard1bPickB') ~= nil
+    and textOf(pc, 'mpSeatCard1aPromptT') == sc.pick,
+    '⑱-2 两张空职责卡都高亮提示「点击选择」',
+    tostring(textOf(pc, 'mpSeatCard1bPromptT')))
+  local hb = hitById(pc, 'seat.2')
+  local card = V.get(pc, 'mpSeatCard1bB')
+  ok(hb and card and hb.hitEnabled == true and #hb.cursor == 5,
+    '⑱-3 整卡热区 seat.2 可点且绑定完整 5 个光标事件')
+  local x0, y0, x1, y1 = V.rect(hb)
+  local cx0, cy0, cx1, cy1 = V.rect(card)
+  ok(x0 <= cx0 + 0.5 and x1 >= cx1 - 0.5 and y0 <= cy0 + 0.5 and y1 >= cy1 - 0.5,
+    '⑱-4 可认领热区覆盖整张职责卡（整卡可点）')
+  local mPend = S.model(fRoleOpen, oCoop1)
+  mPend.pending = { kind = 2, arg = 2 }
+  local np = S.screen(mPend, { canvas = { 1600, 900 }, device = 'pc' })
+  ok(textOf(np, 'mpSeatCard1bPromptT') == sc.claimPending
+    and hitById(np, 'seat.2').hitEnabled == false,
+    '⑱-5 认领请求中：卡面「认领中…」且热区禁用',
+    tostring(textOf(np, 'mpSeatCard1bPromptT')))
+  local readyNodes = nodesCoopR
+  ok(textOf(readyNodes, 'mpSeatCard1aPromptT') == sc.mySeat .. ' · ' .. sc.readyDone
+    and textOf(readyNodes, 'mpSeatCard1bPromptT') == sc.mateClaimed,
+    '⑱-6 认领/就绪反馈逐卡显示在卡面',
+    tostring(textOf(readyNodes, 'mpSeatCard1aPromptT')) .. '/'
+      .. tostring(textOf(readyNodes, 'mpSeatCard1bPromptT')))
+  local mob = S.screen(mOpen, { canvas = { 1600, 900 }, device = 'mobile' })
+  ok(textOf(mob, 'mpSeatCard1aKeysT') == sc.keysRotMobile
+    and textOf(mob, 'mpSeatCard1bKeysT') == sc.keysActMobile
+    and textOf(mob, 'mpSeatCard1aDutyT') == sc.dutyRotMobile
+    and textOf(mob, 'mpSeatCard1bDutyT') == sc.dutyActMobile
+    and textOf(mob, 'mpSeatCard1aMateT') == sc.mateActMobile
+    and textOf(mob, 'mpSeatCard1bMateT') == sc.mateRotMobile,
+    '⑱-7 触屏职责卡用按钮短名（旋转/存取/技能 · 左移/右移/加速/直落）')
+  local oldTerms = { '锁定', '缓降', '暂存', '软降', '技能1' }
+  local bad = {}
+  for _, nodes in ipairs({ pc, mob, readyNodes }) do
+    for i = 1, #nodes do
+      local t = nodes[i].text
+      if type(t) == 'string' then
+        for j = 1, #oldTerms do
+          if t:find(oldTerms[j], 1, true) then
+            bad[#bad + 1] = tostring(nodes[i].key) .. '=' .. t
+          end
+        end
+      end
+    end
+  end
+  ok(#bad == 0, '⑱-8 合作大厅职责卡不含旧词 锁定/缓降/暂存/软降/技能1', table.concat(bad, ' | '))
+  local mPartial = S.model(fCoopOpen, oCoop2)
+  local np2 = S.screen(mPartial, { canvas = { 1600, 900 }, device = 'pc' })
+  ok(mPartial.spectator == false and mPartial.me.slot == nil
+    and textOf(np2, 'mpSeatCard1aPromptT') == sc.mateClaimed
+    and textOf(np2, 'mpSeatCard1bPromptT') == sc.pick
+    and hitById(np2, 'seat.2').hitEnabled == true,
+    '⑱-9 先手已认领后，后手不再被判观战：空卡仍可「点击选择」',
+    tostring(textOf(np2, 'mpSeatCard1bPromptT')))
+  ok(textOf(nodesCoopOpen, 'mpSeatCard1aPromptT') == sc.mySeat
+    and textOf(nodesCoopOpen, 'mpSeatCard1bPromptT') == sc.waitMate
+    and hitById(nodesCoopOpen, 'seat.2').hitEnabled == false,
+    '⑱-10 已入座者：自己卡显示「你的位置」，队友空卡显示「等待队友认领」且不可改槽',
+    tostring(textOf(nodesCoopOpen, 'mpSeatCard1bPromptT')))
+end
+sRoleCards()
+
 print(string.format('\n== view_lobby_test: %d passed, %d failed ==', pass, fail))
 os.exit(fail == 0 and 0 or 1)

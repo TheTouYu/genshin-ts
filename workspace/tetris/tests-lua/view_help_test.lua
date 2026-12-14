@@ -276,9 +276,9 @@ for i = 1, #(cfg.HELP.keys or {}) do
   if not n then keysIn = false end
 end
 ok(keysIn, 'D2 键表 8 行全部生成（helpKey1..8）')
-ok(cfg.HELP.keys[4].label == '直落' and cfg.HELP.keys[5].label == '存取'
-  and cfg.HELP.keys[8].caps[1] == 'Z',
-  'D2a 帮助键位统一为空格直落/G存取/Z技能，不出现 P2 专属别名')
+ok(cfg.HELP.keys[4].label == '直接落下' and cfg.HELP.keys[5].label == '存取方块'
+  and cfg.HELP.keys[8].caps[1] == 'Z' and cfg.HELP.keys[8].label == '技能',
+  'D2a 帮助键位统一为空格直接落下/G存取方块/Z技能，不出现 P2 专属别名')
 local k8 = byKey(pc, 'helpKey8')
 ok(k8 and near(k8.pos[2], -121), 'D3 键表第 8 行 y = 208 - 7×47 = -121（抄 buildA 行距）',
   k8 and k8.pos[2])
