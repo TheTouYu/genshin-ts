@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.88'
+BUILD_TAG = 'v6.89'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -1731,6 +1731,10 @@ local function startIfWaiting()
     FN.lobbyClose('solo-start')
     FN.LOBBY.S.setPreview(false)
   end
+  if FN.session and not FN.startingFormal and (MODE == 'casual' or MODE == 'ai-battle') then
+    FN.session.beginSolo(MODE)
+    return
+  end
   guideStage = 1
   -- v4.0 ③：解锁计数（局数 / 对战局数）——放在"玩家真正开局"这一刻，AI 自演与复局不算新局
   if SK then
@@ -1828,7 +1832,7 @@ local function startIfWaiting()
   -- v2.1 ①：双人/对抗模式先入引导态（键位说明+任意键+3-2-1），casual 保持直进（旧用例语义）。
   -- v2.2 ①：键位说明分列两盘正下方（P1 左 keyA / P2 右 keyB，y=-318 棋盘外区域——
   -- 不再横跨棋盘被格子压住；服务端 textbox 层级低于运行时棋盘格，文案必须放棋盘投影区之外）。
-  if MODE ~= 'casual' then
+  if MODE ~= 'casual' and not FN.startingFormal then
     guideStage = 3
     GK.phase, GK.t, GK.count = 'keys', 0, 3
     -- v3.1 四-2：ai-battle=单人页——keyA 显示玩家键组（方向键系，非 WASD），keyB 只显示 AI 就绪
@@ -2017,6 +2021,7 @@ showGameOver = function(overTitle)
   -- 只下架战况列、不清 text 字段（用例仍读得到数值），横幅保留（结算层建不出来时走横幅兜底）。
   -- 重开/回菜单由 startIfWaiting / layout 还原。
   if HUD_INST.hideStats then HUD_INST.hideStats() end
+  if FN.session then FN.session.soloEnded(true) end
   print('guide gameover score=' .. g.score .. ' lines=' .. g.lines)
   -- v6.2 结算屏：新路径优先（一份描述 → 独立 SR）；不可用才回落到旧实现（S3 删除）
   if SETTLEV.open and SETTLEV.open(overTitle) then
@@ -2680,7 +2685,9 @@ TITLEV.opts = function()
     device = IS_MOBILE and 'mobile' or 'pc',
     active = TITLEV.sel, hover = TITLEV.hover, pressed = TITLEV.press,
     -- stage.mode ⇒ 模式名大字（MS.focusLock 的 0.5s 动画窗 = pendingMode 期）
-    stage = { on = true, visible = true, mode = TITLEV.pendingMode },
+    stage = { on = true, visible = true, mode = TITLEV.pendingMode,
+      boardW = ((COLS-1)*PITCH + CELL) / VIEW_S,
+      boardH = ((ROWS-1)*PITCH + CELL) / VIEW_S },
     -- v11：底注已收进 dock 上方（§14.13.2）⇒ 桌面（boot 之后）标题页不再画自己那份底部提示；
     -- 同理藏掉底部的旅行者手记（它和 dock 条/底注叠在一起）。
     hints = (FN.SHELL and FN.SHELL.bootDone) and { '', '', '' } or MS.hintText,
@@ -5005,6 +5012,7 @@ end
 
 -- exitToMenu：非 casual 模式的 R=回标题菜单（清 AI 盘/镜像队列，回 stage0 演出）。
 FN.exitToMenu = function()
+  if FN.session then FN.session.soloEnded(false) end
   MODE_OVER = false                    -- v2.2 ③：终局标志复位（R 回菜单）
   -- v6.38：回标题前先把两席位的接管停掉（淡绿滤镜不带到标题页）
   if FN.takeoverReset then FN.takeoverReset('menu') end
@@ -5042,6 +5050,12 @@ end
 --   双屏三模式：拆对家盘/装饰 → 回 stage0 → enterMode 重建 G[2] → startIfWaiting 进引导倒计时。
 restartMatch = function()
   local mode = MODE
+  if FN.session and (mode == 'casual' or mode == 'ai-battle') then
+    settleDestroy()
+    FN.exitToMenu()
+    FN.session.beginSolo(mode)
+    return
+  end
   MODE_OVER = false
   if FN.takeoverReset then FN.takeoverReset() else TK.state, TK.t = 'play', 0 end
   settleDestroy()
@@ -6393,6 +6407,7 @@ function OnStart()
             return CANVAS_W or 1600, CANVAS_H or 900, IS_MOBILE and 'mobile' or 'pc'
           end,
           dockVisible = function()
+            if FN.session and FN.session.modal() then return false end
             if FN.SHELL and not FN.SHELL.bootDone then return false end   -- boot 窗只留一行字
             -- 联机对局（准备闸/RUN）不是桌面：dock 会让位（闸期底部还有操作说明）
             if FN.MP and FN.MP.S and FN.MP.S.active and FN.MP.S.active() then return false end
@@ -6526,6 +6541,7 @@ function OnStart()
     local v = FN.mpParseParams(params)
     local pkt = { from = v[1] or 0, seq = v[2] or 0, kind = v[3] or 0, a = v[4] or 0,
       b = v[5] or 0, c = v[6] or 0, d = v[7] or 0, e = v[8] or 0, f = v[9] or 0, g = v[10] or 0 }
+    if FN.session then return FN.session.onPacket(pkt) end
     -- v1.3 大厅投票控制包（服务端中继，不进 core_mp 线协议）：kind 22 = 队友请求回大厅
     if pkt.kind == 22 then
       local me = (FN.lobbySelf and FN.lobbySelf()) or -1
@@ -7275,6 +7291,10 @@ function OnStart()
   -- 房间态判定唯一入口：服务端大厅阶段 1..4 且至少两人。
   -- 数据来自 scr_lobby 已解好的帧（0.25s 轮询 + 版本栅栏），不另开一条读变量链。
   FN.roomState = function()
+    if FN.session then
+      FN.SHELL.room, FN.SHELL.players = false, FN.session.people()
+      return FN.SHELL
+    end
     local LB = FN.LOBBY
     local f = LB and LB.S and LB.S.frame()
     local SH = FN.SHELL
@@ -7313,6 +7333,7 @@ function OnStart()
     local LB = FN.LOBBY
     if not (LB and LB.S) then return false end
     if id == 'dock.lobby' then
+      if FN.session then return FN.session.openRoom() end
       if LB.live then
         if LB.SH and LB.SH.isMinimized('lobby') then return FN.lobbyRestore('dock') end
         return FN.lobbyMinimize('dock')
@@ -7455,16 +7476,19 @@ function OnStart()
   }
   -- 首次仍显式 apply 一次：baseStatic 的"脏时才 apply"在启动帧还没有脏标记。
   if APP then APP.setBase({ name = 'play', opaque = true }, BOARD_NODES) end
-  BR.apply(BOARD_NODES)
-  g.plate = BR.ctl('boardPlate')
-  for i = 1, COLS * ROWS do
-    g.cells[i] = BR.ctl('cell' .. i)
-    g.cellBX[i], g.cellBY[i] = VB.cellPos(i)
+  FN.restoreBoard = function()
+    BR.apply(BOARD_NODES)
+    g.plate = BR.ctl('boardPlate')
+    for i = 1, COLS * ROWS do
+      g.cells[i] = BR.ctl('cell' .. i)
+      g.cellBX[i], g.cellBY[i] = VB.cellPos(i)
+    end
+    for i = 1, 4 do
+      g.frames[i] = BR.ctl('frame' .. i)
+      g.frameBX[i], g.frameBY[i] = VB.framePos(i)
+    end
   end
-  for i = 1, 4 do
-    g.frames[i] = BR.ctl('frame' .. i)
-    g.frameBX[i], g.frameBY[i] = VB.framePos(i)
-  end
+  FN.restoreBoard()
   print('cellCount=' .. #g.cells)
   if #BR.issues() > 0 then print('board issues=' .. #BR.issues() .. ' :: ' .. BR.issues()[1].msg) end
 
@@ -7505,6 +7529,67 @@ function OnStart()
   -- v3.5 ④：含 hudNext/横幅/提示走统一 hideAll（真机 SetVisible(false) 对运行时实例不一定生效
   -- ⇒ 同时挪到画布外 y=-4000；进局由 startIfWaiting「位+显」一起还原）
   if HUD_INST.hideAll then HUD_INST.hideAll() end
+  -- Rebuild graphics from the retained local state. Never enter a new game on resume.
+  FN.session = loadModule('scr_session').new {
+    load=loadModule, config=CFG, layers=VIEW_LAYERS_M, kit=SETTLEV.KIT, copy=CFG.COPY,
+    render=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
+    canvas=function() local w,h=PT.canvas() return w,h,IS_MOBILE end,
+    selfNo=FN.lobbySelf, send=FN.mpSend, log=print, hint=FN.mpPrompt,
+    sound=function(kind) if SFX[kind] then sfx(SFX[kind], true) end end,
+    overlay=FN.overlayOpen,
+    suspend=function()
+      g=G[1]
+      if TITLEV.live then TITLEV.close() end
+      if FN.FX then FN.FX.clear() end
+      if FN.LOBBY.SH then FN.LOBBY.SH.tick(0) end
+      FN.sessionPark = PT.positionPark(-4000)
+      FN.sessionPark.park(FN.textParkItems())
+      if FN.U then UI4.padVisible(false) end
+      if PVW.R then PVW.R.clear() end
+      for _,z in ipairs(SKV.list) do
+        if z.R then z.R.clear() end
+        z.live, z.sig = false, nil
+      end
+      if SBZ.R then SBZ.R.clear() SBZ.live,SBZ.sig=false,nil end
+      BR.clear()
+      DUAL_DECO.on = nil
+      if G[2] then destroyBoardControls(G[2]) end
+      for _,inst in ipairs(G) do inst.das.dir=0 end
+      UI4.rep = nil
+    end,
+    resume=function()
+      g=G[1]
+      FN.sessionPark.restore()
+      FN.restoreBoard()
+      if G[2] then buildBoardControls(G[2]) FN.layoutDual() else placeBoard(g,0) end
+      for _,inst in ipairs(G) do g=inst renderPiece() end
+      g=G[1]
+      UI4.padVisible(true)
+      if guideStage == 0 then
+        MODE = 'casual'
+        FN.exitToMenu()
+      else
+        renderHud()
+        renderNext()
+        if SETTLEV.live and SETTLEV.SR then
+          local keys = {}
+          for key in pairs(SETTLEV.SR.controls()) do keys[#keys+1]=key end
+          table.sort(keys, function(a,b)
+            return PT.seqOf(SETTLEV.SR.ctl(a)) < PT.seqOf(SETTLEV.SR.ctl(b))
+          end)
+          SETTLEV.SR.raiseAll(keys)
+        end
+      end
+      FN.syncStage()
+    end,
+    start=function(mode)
+      MODE=mode
+      FN.enterMode()
+      FN.startingFormal=true
+      startIfWaiting()
+      FN.startingFormal=false
+    end,
+  }
 
   -- v6.1：键位注册不再是「每处 listen 一行」——唯一入口是文件末尾的 INPUT:bindAll(dispatch)。
   -- 旧的本地 listen(name, fn) 已并入 platform.bindKey（同样的枚举/字符串双路径回退，
@@ -7998,6 +8083,7 @@ function OnStart()
   -- 返回值 true = 已消费（栈式分发约定）；INPUT:dispatch 还会先问栈顶（说明页/结算等场景可压栈）。
   local INPUT
   local function dispatch(action, keyName, phase)
+    if FN.session and FN.session.key(action, keyName, phase) then return true end
     -- 松开先清本地输入，避免联机控制器和模态层消费 Up 后遗留 DAS。
     if phase == 'up' and (action == 'left' or action == 'right') then
       g = routePlayer(keyName:gsub('Up$', 'Down'))
@@ -8260,6 +8346,7 @@ end
 function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
+  if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then return end
   FN.canvasPoll = (FN.canvasPoll or 0) + 1
   if FN.canvasPoll % 20 == 0 then pcall(FN.pollCanvasSize) end
   -- 展台存在性每 6 帧对一次（只在状态真的翻转时才建/拆，成本≈0）
@@ -8340,7 +8427,7 @@ function OnUpdate(dt)
   -- 放在时停判据之前：大厅不算一局，浮层（角色/说明）开着时也应该继续收到服务端帧。
   -- v11 桌面壳：boot 窗 / 房间态 / dock（必须在大厅读帧之前：房间态由同一份帧派生）
   if FN.shellTick then pcall(FN.shellTick, d) end
-  if FN.lobbyTick then pcall(FN.lobbyTick, d) end
+  if not FN.session and FN.lobbyTick then pcall(FN.lobbyTick, d) end
   -- v11 桌面壳 dock：在 lobbyTick 之后画（窗口刚重建时 dock 最后重建 ⇒ 永远压在窗口之上）
   -- v11 桌面 API：窗口 + dock 的绘制/置顶/hover 聚合全在 shell.tick（必须在大厅 open/close 之后）
   if FN.LOBBY and FN.LOBBY.SH then
@@ -8398,7 +8485,7 @@ function OnUpdate(dt)
         pendingMode = nil
         trySet(topBanner, 'fontSize', 34)
         trySet(topBanner, 'fontColor', C_GOLD2)
-        FN.enterMode()
+        if not FN.session or (MODE ~= 'casual' and MODE ~= 'ai-battle') then FN.enterMode() end
         startIfWaiting()
       end
       return

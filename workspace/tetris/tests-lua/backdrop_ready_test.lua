@@ -27,6 +27,24 @@ local function ready(mode, key, dual)
   e:key(key)
   local function seen(s) return table.concat(e.log_texts,'\n'):find(s,1,true) end
   assert(seen('wash=bleed:112.50'), '生产接线必须保留出血量返回值')
+  if not dual then
+    assert(seen('guide begin kind=single mode=ai-battle') and not seen('guide stage=1'),
+      '首次 AI 教学不能由任意键跳过')
+    if not seen('guide step action=clear') then
+      e:key('KeyboardCraftspersonKey41Down')
+      e:step(1/60)
+    end
+    for _,i in ipairs{41,38,39,36,37,41,14,12} do
+      e:key('KeyboardCraftspersonKey'..i..'Down')
+      e:step(1/60)
+    end
+    assert(seen('guide steps done') and not seen('guide stage=1'))
+    e:key('KeyboardCharacterSkill3KeyDown')
+    for i=1,10 do e:step(1/60) end
+    assert(seen('guide stage=1') and seen('p2 inst ai-battle'))
+    assert(#e.errors==0, 'AI 开局无错误')
+    return
+  end
   if dual then
     assert(not seen('guide count 3'), '双人不能只一方准备就开始')
     e:step(1/60); e:key('KeyboardMoveForwardKeyDown')

@@ -20,7 +20,7 @@
 
 local M = {}
 
-M.VERSION = 'v3.0-mpplay'
+M.VERSION = 'v3.1-mpplay'
 
 -- ===== 语义层（数字只在 view_layers 里出现一次）=====
 M.LAYER = { shape = 'card', text = 'card', hit = 'touch' }
@@ -321,6 +321,18 @@ end
 -- ===== 实例 =====
 M.new = function(spec)
   spec = spec or {}
+  -- v14 §2（2026-12-14）：教学/练习已升级为 view_guide 整屏（自带完整棋盘与触屏按钮）。
+  -- 保留本文件 v3 的多人准备闸描述（旧 main/scr_mp 路径与回归不动）；v14 接线两种都行：
+  --   ① 直接用 view_guide.screen(model, opts)；
+  --   ② 仍经本模块：MP.new{ ..., guideView = <view_guide 实例> } → S.gate 委托给整屏视图。
+  if spec.guideView then
+    local S = {}
+    S.order = function() return 50 end
+    S.screen = function(model, o) return spec.guideView.screen(model, o) end
+    S.gate = function(model, o) return spec.guideView.screen(model, o) end
+    S.lint = function(nodes, o) return spec.guideView.lint(nodes, o) end
+    return S
+  end
   local cfg = spec.config or {}
   local L = spec.layers
   local K = spec.kit

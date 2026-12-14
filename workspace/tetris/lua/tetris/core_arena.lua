@@ -1,0 +1,1544 @@
+--[[==========================================================================
+ tetris/core_arena.lua —— v14 多方块双盘比赛运行时（纯逻辑：主机权威、单房单场）
+ ----------------------------------------------------------------------------
+ 规则真源：docs/room-v14-20261214.md §4 与 docs/multiplayer-rules-v1.md v13 §3（§0/§2/§4/§7）。
+本模块只负责「一场比赛」：分组/岗位、两盘活动块、重力/锁定、消行与垃圾行、共享技能、
+合作 AI、离线接管、RUN 时钟与胜负。不做网络/房间/邀请/观战/界面；不 require、不碰引擎全局。
+ 上层（sync/server/room/lead 的 main 接线）负责房间线协议、把输入按到达顺序喂给 A:input、
+ 把 A:snapshot() 编码给镜像、把 result 上报 SETTLE。全房同一时刻只允许一场：
+   A:begin(match) 在已有未 finish 的场时返回 false,'match-active'，当前场零改动；
+   A:finish() 之后才能 begin 下一场（连续重组/重开由上层新建 match 对象）。
+ 旧轮次隔离：A:input(..., opts={matchId=,round=}) 不匹配当前场返回 false,'stale'；
+ A:isCurrent(matchId, round) 供上层过滤旧包。
+
+ 依赖注入（M.new(spec)；不直接 require 项目模块）：
+   pieces        core_pieces 实例（必需；形状/旋转/颜色）
+   boardModule   core_board 模块（必需，或 boardFactory(cols,rows) / 同尺寸 board 实例）
+   skill         core_mp_skill 模块（必需；共享充能/CD/时长/删行）
+   rngModule     core_rng 模块（或 rngFactory(seed)->rng 实例，或 rngs[gid]；缺省内部兜底 7-bag）
+   num           config.NUM（缺省内置同值兜底；SPEED/SCORE/GARBAGE/DRYNESS_N/LD_*/...）
+   garbageColor  config.COL_GRAY（缺省 0x8090A0）
+   rows          缺省 20；baseCols 缺省 10；colsPerExtraGroup 缺省 2
+   holeRng       {rand=fn}（缺省内部整数 LCG；正式接线传 main 的 aiRand 包装）
+   matchSeconds  缺省 180（RUN 时钟；<=0 关闭时钟胜负；match.matchSeconds 优先）
+   aiLevel       缺省 2（1..3）；aiDelay 缺省 {1:1.0, 2:0.65, 3:0.35}（每块 AI 思考时长）
+   ai            可选 {plan=function(ctx)->{x=,rot=}}；缺省内置 1-ply 启发式 AI（硬降）
+   seed          缺省 20261214；match.seed 可覆盖
+
+ match 对象（统一上层对象；本模块读取字段）：
+   id(正整数,缺省1) round(正整数,缺省1) mode(0合作/1对抗) host(玩家号,须在players)
+   players={按座次玩家号...}（正整数、唯一、允许稀疏；无空洞）
+   names={[玩家号]=字符串} ready={[玩家号]=bool} left=秒（原样透传，不归 arena 改）
+   stage='RUN'|'PLAY'（缺省 RUN；PLAY 冻结，setStage('RUN') 开始）
+   levels={[玩家号]=技能等级}（缺省1；双人组取较低者决定小草神时长）
+   matchSeconds=秒（可选；缺省 spec.matchSeconds/180） aiLevel=可选
+ 座次/分组（v14 §4）：
+   mode=0 合作：全部玩家 = 队1（盘1），对手 = 队2 AI（盘2，单 AI 组 isAI=true）。
+   mode=1 对抗：前半队1（盘1）、后半队2（盘2）；#players 为奇数时 floor(n/2) 归队1、其余队2。
+   每队内按座次每 2 人 1 组：前=行动手(left/right/soft/hard)，后=旋转手(rot/hold/skill)；
+   奇数尾 = 单人全控组；技能持续期间/一人掉线后剩余者 = 全控；单人组恒全控。
+   1v1 每队1单人组；2v2 每队1双人组；3v3 每队1双人+1单人（每盘2活动块）；4v4 每队2双人组。
+ 列宽：每盘 cols = baseCols + colsPerExtraGroup*(该盘组数-1)。1组=10，2组=12，3组=14，4组=16；
+   AI 盘恒 1 组=10；对抗 1v1/2v2 两盘均 10，3v3/4v4 两盘均 12。
+ 输入动作（字符串或数字码，M.ACT）：left/right/soft/hard/rot/hold/skill
+   （别名 rotate/skill1/skill2；leftUp/rightUp 接受为无副作用清理）。不内置 DAS/连发。
+ 同拍仲裁：按到达 host 的顺序逐条执行（后到动作在前一动作结果上生效），不加输入锁。
+ 技能（core_mp_skill）：满 40 可放、冷却 18s、删最底 2 个有内容行、持续期间全控；
+   充能只记本组落块/消行；技能期本组消行额外 +1 垃圾（送对方盘）；等待出块可放技能。
+ 消行/垃圾：2/3/4 消送对方盘 1/2/4 行（B2B 四消再 +1；技能期再 +1）；干燥垃圾按盘共享
+   （任一对方块消行即清零；阈值 config.NUM.DRYNESS_N[段]×该盘组数）；R6 活动块被顶起嵌入即锁。
+ 胜负与时钟（A:result / snapshot.result）：
+   topout：spawn 位被堆叠占 → 该盘输（reason='topout', board=输盘）；
+   offline：某盘无活跃组 → 该盘输（双方都无 → draw）；time：RUN 时钟到 0 → 比队总分
+   （平则比队总消行，仍平 draw，reason='time'）。
+
+ 主机逐帧用法：
+   A:begin(match) -> ok[, snap]
+   A:input(player, action, arg, opts)  -- 入队（opts={matchId=,round=,seq=}；第三参传 seq 也兼容）
+   A:step(dt)                    -- 按序处理队列 → 技能/时钟/AI/重力/锁定延迟 → 结果
+   A:snapshot()                  -- 独立副本（字段见 .scratch/v14-arena/API.md）
+   A:events() / A:drainEvents()  -- 事件（不清 / 取并清）
+   A:setOffline(player, true|false) / A:disconnect / A:reconnect
+   A:setStage('RUN'|'SETTLE') / A:setLeft(sec) / A:setHost(player) / A:setClock(left[,limit])
+   A:finish()                    -- 释放当前场（之后才能 begin 下一场）
+ ⚠ 不做：多场并行、场次选择、观战/社交、落点标记、联网、宿主机迁移/状态导入、
+   带踢墙旋转/T-spin、甘雨冻结（多人 v13 §4 只定小草神共享技能）、重连回归（v13 §7：v1 不允许）。
+ ========================================================================]]
+
+local M = {}
+
+M.VERSION = 'v1.0-arena'
+
+M.ACT = { LEFT = 1, RIGHT = 2, SOFT = 3, HARD = 4, ROTATE = 5, HOLD = 6, SKILL = 7 }
+M.ACT_NAME = { [1] = 'left', [2] = 'right', [3] = 'soft', [4] = 'hard', [5] = 'rot', [6] = 'hold', [7] = 'skill' }
+M.ACT_INDEX = {
+  left = 1, right = 2, soft = 3, hard = 4, rot = 5, rotate = 5,
+  hold = 6, skill = 7, skill1 = 7, skill2 = 7,
+}
+M.STAGE = { PLAY = 'PLAY', RUN = 'RUN', SETTLE = 'SETTLE' }
+M.ROLE = { ACTION = 'action', ROTATE = 'rotate', DOUBLE = 'double', SINGLE = 'single' }
+M.STATE = { CHARGING = 'charging', READY = 'ready', TAKE = 'take', CD = 'cd', OFFLINE = 'offline' }
+M.GROUP_STATE = { ACTIVE = 'active', WAIT = 'wait', OFFLINE = 'offline' }
+M.REASON = { TOPOUT = 'topout', TIME = 'time', OFFLINE = 'offline', DRAW = 'draw' }
+
+local DEFAULT_NUM = {
+  SPEED = { 30, 26, 23, 20, 18, 15, 14, 12, 10, 9, 8, 7 },
+  LEVEL_UP_LINES = 10, LEVEL_CAP = 12,
+  SCORE = { 100, 300, 500, 800 },
+  SOFT = 1, HARD = 2, COMBO = 50, B2B_NUM = 3, B2B_DEN = 2,
+  GARBAGE = { [2] = 1, [3] = 2, [4] = 4 },
+  DRYNESS_N = { 14, 10, 7 },
+  LD_DELAY = 0.5, LD_RESETS = 15,
+}
+local AI_DELAY_BY_LEVEL = { [1] = 1.0, [2] = 0.65, [3] = 0.35 }
+local AI_LEVELS = { 1, 2, 3 }
+
+local function numOr(v, d)
+  local n = tonumber(v)
+  if n == nil or n ~= n then return d end
+  return n
+end
+
+local function isInt(v)
+  return type(v) == 'number' and v == v and v == math.floor(v)
+end
+
+local function copyArray(t)
+  local out = {}
+  if type(t) == 'table' then
+    for i = 1, #t do out[i] = t[i] end
+  end
+  return out
+end
+
+local function copyMap(t)
+  local out = {}
+  if type(t) == 'table' then
+    for k, v in pairs(t) do out[k] = v end
+  end
+  return out
+end
+
+local function copyBox(cells)
+  local out = {}
+  for i = 1, #cells do out[i] = { cells[i][1], cells[i][2] } end
+  return out
+end
+
+local function resolveNum(src)
+  local out = {}
+  for k, v in pairs(DEFAULT_NUM) do out[k] = v end
+  if type(src) == 'table' then
+    for k, v in pairs(src) do
+      if k ~= 'GARBAGE' and k ~= 'DRYNESS_N' and k ~= 'SCORE' and k ~= 'SPEED' then out[k] = v end
+    end
+    if type(src.GARBAGE) == 'table' then
+      out.GARBAGE = {}
+      for k, v in pairs(src.GARBAGE) do out.GARBAGE[k] = v end
+    end
+    if type(src.DRYNESS_N) == 'table' then out.DRYNESS_N = copyArray(src.DRYNESS_N) end
+    if type(src.SCORE) == 'table' then out.SCORE = copyArray(src.SCORE) end
+    if type(src.SPEED) == 'table' then out.SPEED = copyArray(src.SPEED) end
+  end
+  return out
+end
+
+-- 兜底 7-bag：与 core_rng 同式（浮点 LCG、首袋排除 S/Z 开局）。
+-- 正式接线建议注入 core_rng（rngModule/rngFactory）以与单机/日志完全同序。
+local function makeFallbackBag(seed)
+  local s = numOr(seed, 20261214) + 0.0
+  local bag = { 'I', 'O', 'T', 'S', 'Z', 'J', 'L' }
+  local R = { bagSeq = 0 }
+  local function rand(n)
+    s = (s * 1103515245 + 12345) % 2147483648
+    return math.floor(s / 65536) % n + 1
+  end
+  function R.take(queue)
+    if #queue == 0 then
+      local t = copyArray(bag)
+      for i = #t, 2, -1 do local j = rand(i); t[i], t[j] = t[j], t[i] end
+      if R.bagSeq == 0 and (t[1] == 'S' or t[1] == 'Z') then
+        for i = 2, #t do
+          if t[i] ~= 'S' and t[i] ~= 'Z' then t[1], t[i] = t[i], t[1]; break end
+        end
+      end
+      R.bagSeq = R.bagSeq + 1
+      for i = 1, #t do queue[#queue + 1] = { name = t[i], bag = R.bagSeq } end
+    end
+    local e = table.remove(queue, 1)
+    return e.name, e.bag
+  end
+  return R
+end
+
+local function normalizeAction(action)
+  if type(action) == 'number' then
+    local n = M.ACT_NAME[action]
+    if not n then return nil end
+    return n, n
+  end
+  if type(action) ~= 'string' then return nil end
+  local k = action:lower()
+  if k == 'leftup' or k == 'rightup' or k == 'left_up' or k == 'right_up' then
+    return 'noop', action
+  end
+  local n = M.ACT_INDEX[k]
+  if not n then return nil end
+  return M.ACT_NAME[n], action
+end
+
+local function tagFor(players, isAI)
+  if isAI then return 'AI' end
+  local sorted = copyArray(players)
+  table.sort(sorted)
+  local s = 'P'
+  for i = 1, #sorted do s = s .. tostring(sorted[i]) end
+  return s
+end
+
+local function splitPairs(plist)
+  local out = {}
+  local i = 1
+  while i <= #plist do
+    local p1, p2 = plist[i], plist[i + 1]
+    if p2 ~= nil then
+      out[#out + 1] = { role = M.ROLE.DOUBLE, players = { p1, p2 },
+        actionPlayer = p1, rotationPlayer = p2 }
+      i = i + 2
+    else
+      out[#out + 1] = { role = M.ROLE.SINGLE, players = { p1 },
+        actionPlayer = p1, rotationPlayer = p1 }
+      i = i + 1
+    end
+  end
+  return out
+end
+
+local function validateMatch(match, self)
+  if type(match) ~= 'table' then return nil, 'match 必须为表' end
+  local players = match.players
+  if type(players) ~= 'table' or #players < 1 then return nil, 'players 不能为空' end
+  local seen = {}
+  local plist = {}
+  for i = 1, #players do
+    local p = players[i]
+    if not isInt(p) or p < 1 then return nil, 'players 必须是正整数玩家号' end
+    if seen[p] then return nil, 'players 玩家号重复: ' .. tostring(p) end
+    seen[p] = true
+    plist[i] = p
+  end
+  local mode = numOr(match.mode, 0)
+  if mode ~= 0 and mode ~= 1 then return nil, 'mode 只能是 0(合作) 或 1(对抗)' end
+  if mode == 1 and #plist < 2 then return nil, '对抗模式至少需要 2 名玩家' end
+  local host = match.host
+  if host == nil then host = plist[1] end
+  if not isInt(host) or not seen[host] then return nil, 'host 必须是 players 中的玩家号' end
+  local id = match.id
+  if id == nil then id = 1 end
+  if not isInt(id) or id < 1 then return nil, 'match.id 必须是正整数' end
+  local round = match.round
+  if round == nil then round = 1 end
+  if not isInt(round) or round < 1 then return nil, 'match.round 必须是正整数' end
+  local stage = match.stage
+  if stage == nil then stage = M.STAGE.RUN end
+  stage = tostring(stage):upper()
+  if stage ~= M.STAGE.PLAY and stage ~= M.STAGE.RUN then
+    return nil, 'match.stage 只能是 RUN 或 PLAY（SETTLE 由结算产生）'
+  end
+  local levels = {}
+  if type(match.levels) == 'table' then
+    for _, p in ipairs(plist) do
+      local lv = math.floor(numOr(match.levels[p], 1))
+      if lv < 1 then lv = 1 end
+      levels[p] = lv
+    end
+  else
+    for _, p in ipairs(plist) do levels[p] = 1 end
+  end
+  local aiLevel = math.floor(numOr(match.aiLevel, self._aiLevel))
+  if aiLevel < 1 then aiLevel = 1 elseif aiLevel > 3 then aiLevel = 3 end
+  local aiDelay = numOr(match.aiDelay, self._aiDelay)
+  if aiDelay < 0 then aiDelay = 0 end
+  local limit = match.matchSeconds
+  if limit == nil then limit = self._matchSeconds end
+  limit = numOr(limit, 180)
+  if limit < 0 then limit = 0 end
+  return {
+    id = id, round = round, mode = mode, host = host, players = plist, levels = levels,
+    names = copyMap(match.names), ready = copyMap(match.ready), left = match.left,
+    stage = stage, matchSeconds = limit, aiLevel = aiLevel,
+    aiDelay = aiDelay, seed = match.seed,
+  }
+end
+
+----------------------------------------------------------------------------
+-- 内部小工具（需要 self._active / 模块级注入）
+----------------------------------------------------------------------------
+
+local function emit(self, ev)
+  local st = self._active
+  if not st then return end
+  st.eventSeq = (st.eventSeq or 0) + 1
+  ev.seq = st.eventSeq
+  self._events[#self._events + 1] = ev
+end
+
+local function drawNext(g)
+  if g.nextName == nil and g.rng and g.rng.take then
+    g.nextName, g.nextBag = g.rng.take(g.bagQ)
+  end
+end
+
+local function offlineCount(g)
+  local n = 0
+  for i = 1, #g.players do
+    if g.offlineSet[g.players[i]] then n = n + 1 end
+  end
+  return n
+end
+
+local function isFullControl(g)
+  if not g or not g.active or g.offline then return false end
+  if g.isAI or g.role == M.ROLE.SINGLE then return true end
+  if g.skill and (g.skill.left or 0) > 0 then return true end
+  return offlineCount(g) == 1 and #g.players == 2
+end
+
+local function skillStateOf(self, g)
+  if g.isAI or not g.active or g.offline then return M.STATE.OFFLINE end
+  local s = g.skill
+  local maxCharge = (self._skillModule.NUM and self._skillModule.NUM.CHARGE_MAX) or 40
+  if s and (s.left or 0) > 0 then return M.STATE.TAKE end
+  if s and (s.cd or 0) > 0 then return M.STATE.CD end
+  if s and (s.charge or 0) >= maxCharge - 1e-9 then return M.STATE.READY end
+  return M.STATE.CHARGING
+end
+
+local function teamTotals(st)
+  local scores = { [1] = 0, [2] = 0 }
+  local lines = { [1] = 0, [2] = 0 }
+  for i = 1, #st.groups do
+    local g = st.groups[i]
+    scores[g.team] = scores[g.team] + (g.score or 0)
+    lines[g.team] = lines[g.team] + (g.lines or 0)
+  end
+  return scores, lines
+end
+
+local function copyResult(res)
+  if not res then return nil end
+  local out = {
+    winner = res.winner, reason = res.reason, draw = res.draw and true or false,
+    board = res.board, loserTeam = res.loserTeam, group = res.group,
+    at = res.at, clockLeft = res.clockLeft,
+  }
+  out.scores = { [1] = res.scores and res.scores[1] or 0, [2] = res.scores and res.scores[2] or 0 }
+  out.lines = { [1] = res.lines and res.lines[1] or 0, [2] = res.lines and res.lines[2] or 0 }
+  return out
+end
+
+-- 前向声明（互递归：锁定 ↔ 垃圾行 ↔ 出块/结算）
+local lockGroup, raiseGarbage, trySpawnBoard, settle, settleTopout, settleByTime, checkBoardEmpty
+
+settle = function(self, res)
+  local st = self._active
+  if not st or st.result then return end
+  local scores, lines = teamTotals(st)
+  res.scores = scores
+  res.lines = lines
+  res.at = st.elapsed or 0
+  res.clockLeft = st.clock.left
+  res.draw = (res.winner == nil)
+  if res.reason == nil then res.reason = res.draw and M.REASON.DRAW or M.REASON.TOPOUT end
+  if res.winner ~= nil and res.loserTeam == nil then res.loserTeam = 3 - res.winner end
+  st.result = res
+  st.stage = M.STAGE.SETTLE
+  self._lastResult = copyResult(res)
+  emit(self, { type = 'result', result = copyResult(res) })
+end
+
+settleTopout = function(self, bi, gid)
+  local st = self._active
+  if not st or st.result then return end
+  local loserTeam = st.boards[bi] and st.boards[bi].team or bi
+  local g = st.groups[gid]
+  emit(self, { type = 'topout', board = bi, group = gid, team = loserTeam,
+    player = g and g.actionPlayer or nil })
+  settle(self, { winner = loserTeam == 1 and 2 or 1, reason = M.REASON.TOPOUT,
+    board = bi, loserTeam = loserTeam, group = gid })
+end
+
+settleByTime = function(self)
+  local st = self._active
+  if not st or st.result then return end
+  local scores, lines = teamTotals(st)
+  local winner
+  if scores[1] > scores[2] then winner = 1
+  elseif scores[2] > scores[1] then winner = 2
+  elseif lines[1] > lines[2] then winner = 1
+  elseif lines[2] > lines[1] then winner = 2
+  else winner = nil end
+  settle(self, { winner = winner, reason = M.REASON.TIME, board = nil,
+    loserTeam = winner and (3 - winner) or nil, draw = (winner == nil) })
+end
+
+checkBoardEmpty = function(self, bi, reason)
+  local st = self._active
+  if not st or st.result then return end
+  local board = st.boards[bi]
+  if not board then return end
+  local activeCount = 0
+  for _, gid in ipairs(board.groupIds) do
+    local g = st.groups[gid]
+    if g and g.active then activeCount = activeCount + 1 end
+  end
+  if activeCount > 0 then return end
+  local otherBi = 3 - bi
+  local otherActive = 0
+  local other = st.boards[otherBi]
+  if other then
+    for _, gid in ipairs(other.groupIds) do
+      local g = st.groups[gid]
+      if g and g.active then otherActive = otherActive + 1 end
+    end
+  end
+  local loserTeam = board.team
+  if otherActive == 0 then
+    settle(self, { winner = nil, reason = reason or M.REASON.OFFLINE, board = nil,
+      loserTeam = nil, draw = true })
+  else
+    settle(self, { winner = loserTeam == 1 and 2 or 1, reason = reason or M.REASON.OFFLINE,
+      board = bi, loserTeam = loserTeam })
+  end
+end
+
+trySpawnBoard = function(self, bi)
+  local st = self._active
+  local AB = self._board
+  if not st or st.result then return false end
+  local board = st.boards[bi]
+  if not board or board.over then return false end
+  for _, gid in ipairs(board.groupIds) do
+    local g = st.groups[gid]
+    if g and g.active and not g.offline and not g.piece then
+      if not g.pendingSpawn then drawNext(g) end
+      local override = g.pendingSpawn
+      local name = override and override.name or g.nextName
+      if name ~= nil then
+        local spawnBag = override and (override.bag or 0) or (g.nextBag or 0)
+        local piece, why = AB.spawn(board, gid, name)
+        if why == 'ok' then
+          local wasWaiting = g.waitingSpawn
+          g.piece = piece
+          g.pieceBag = spawnBag
+          g.waitingSpawn = false
+          g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
+          g.aiT = 0
+          if override then
+            if override.dropOne and AB.canMove(board, gid, 0, 1) then
+              g.piece.y = g.piece.y + 1
+            end
+            g.pendingSpawn = nil
+            if g.nextName == nil then drawNext(g) end
+          else
+            g.nextName, g.nextBag = nil, 0
+            drawNext(g)
+          end
+          emit(self, { type = 'spawn', board = bi, group = gid, name = name,
+            x = g.piece.x, y = g.piece.y, waiting = wasWaiting and true or false })
+        elseif why == 'stack' then
+          board.over = true
+          g.topout = true
+          emit(self, { type = 'spawn-fail', board = bi, group = gid, name = name, cause = 'stack' })
+          settleTopout(self, bi, gid)
+          return false
+        else
+          if not g.waitingSpawn then
+            g.waitingSpawn = true
+            emit(self, { type = 'spawn-wait', board = bi, group = gid })
+          end
+        end
+      end
+    end
+  end
+  return true
+end
+
+raiseGarbage = function(self, bi, n, info)
+  local st = self._active
+  local AB = self._board
+  if not st or st.result then return end
+  local board = st.boards[bi]
+  if not board or board.over then return end
+  local res = AB.raiseGarbage(board, n, self._holeRng)
+  if (res.n or 0) < 1 then return end
+  emit(self, { type = 'garbage', board = bi, n = res.n, holes = res.holes,
+    kind = (info and info.kind) or 'recv', from = info and info.from, group = info and info.group })
+  for _, gid in ipairs(res.embedded or {}) do
+    if st.result then return end
+    local g = st.groups[gid]
+    if g and g.piece then lockGroup(self, gid, { embedded = true }) end
+  end
+  if st.result then return end
+  trySpawnBoard(self, bi)
+end
+
+local function lockGroupInner(self, gid, opts)
+  local st = self._active
+  local AB = self._board
+  if not st or st.result then return end
+  local g = st.groups[gid]
+  if not g or not g.piece then return end
+  if not g.active or g.offline then return end
+  local board = st.boards[g.board]
+  local res = AB.settleLock(board, gid)
+  if not res then return end
+  g.piece = nil
+  g.waitingSpawn = false
+  g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
+  g.canHold = true
+  g.pieceCount = (g.pieceCount or 0) + 1
+  local NUM = self._num
+  local cleared = res.cleared or 0
+  local gain, b2bApplied = 0, false
+  if cleared > 0 then
+    local SCORE = NUM.SCORE or { 100, 300, 500, 800 }
+    local base = SCORE[cleared] or (800 + 300 * (cleared - 4))
+    b2bApplied = (cleared == 4 and g.b2b == true)
+    if b2bApplied then base = base * (NUM.B2B_NUM or 3) // (NUM.B2B_DEN or 2) end
+    g.combo = (g.combo or 0) + 1
+    if g.combo > (g.maxCombo or 0) then g.maxCombo = g.combo end
+    local comboBonus = 0
+    if g.combo >= 2 then comboBonus = (NUM.COMBO or 50) * (g.combo - 1) * g.level end
+    gain = base * g.level + comboBonus
+    g.score = (g.score or 0) + gain
+    g.lines = (g.lines or 0) + cleared
+    local up = NUM.LEVEL_UP_LINES or 10
+    local cap = NUM.LEVEL_CAP or 12
+    g.level = math.min(cap, g.lines // up + 1)
+    g.b2b = (cleared == 4)
+  else
+    g.combo = 0
+    g.b2b = false
+  end
+  local extra = 0
+  if g.skill and self._skillModule then
+    extra = self._skillModule.lock(g.skill, cleared) or 0
+  end
+  if g.isAI then extra = 0 end
+  emit(self, { type = 'lock', board = g.board, group = gid, name = res.piece and res.piece.name,
+    cells = (res.piece and AB.pieceCells(res.piece)) or {}, cleared = cleared,
+    hard = (opts and opts.hard) and true or false, embedded = (opts and opts.embedded) and true or false })
+  if cleared > 0 then
+    emit(self, { type = 'clear', board = g.board, group = gid, n = cleared, rows = res.rows,
+      score = gain, lines = g.lines, level = g.level, combo = g.combo,
+      b2b = b2bApplied, skillExtra = extra })
+  end
+  -- 干燥垃圾：按盘共享；阈值 = DRYNESS_N[段] × 该盘组数（R6）
+  local groupCount = math.max(1, #board.groupIds)
+  local boardLevel = 1
+  for _, ogid in ipairs(board.groupIds) do
+    local og = st.groups[ogid]
+    if og and (og.level or 1) > boardLevel then boardLevel = og.level end
+  end
+  local DRY = NUM.DRYNESS_N or { 14, 10, 7 }
+  local seg = boardLevel >= 9 and 3 or ((boardLevel >= 5 and 2) or 1)
+  local threshold = (DRY[seg] or 14) * groupCount
+  local dryDue = false
+  if cleared > 0 then
+    board.dry = 0
+  else
+    board.dry = (board.dry or 0) + 1
+    if board.dry >= threshold then
+      board.dry = 0
+      dryDue = true
+    end
+  end
+  -- 送出垃圾：2/3/4 消 → GARBAGE 表；B2B 四消 +1；技能期 +1（仅玩家组）
+  local sendN = 0
+  if cleared >= 2 then
+    sendN = ((NUM.GARBAGE or {})[cleared] or 0) + (b2bApplied and 1 or 0) + extra
+  elseif cleared >= 1 and extra > 0 then
+    sendN = extra
+  end
+  -- 1) 本盘干燥垃圾（与单机一致：落盘后、出块前）
+  if dryDue and not st.result then
+    raiseGarbage(self, g.board, 1, { kind = 'dry', from = gid, group = gid })
+    if st.result then return end
+  end
+  -- 2) 送对方盘（合作 → AI 盘；对抗 → 另一队盘）
+  if sendN > 0 and not st.result then
+    raiseGarbage(self, 3 - g.board, sendN, { kind = 'send', from = gid, group = gid })
+    if st.result then return end
+  end
+  -- 3) 本盘等待/下一块出块（R4）
+  if not st.result then trySpawnBoard(self, g.board) end
+end
+
+lockGroup = function(self, gid, opts)
+  if not self._active or self._active.result then return end
+  local depth = self._lockDepth or 0
+  if depth >= 64 then return end
+  self._lockDepth = depth + 1
+  local ok, err = pcall(lockGroupInner, self, gid, opts)
+  self._lockDepth = depth
+  if not ok then error(err, 0) end
+end
+
+local function bumpLockDelay(self, g)
+  if not g.ldT or g.ldT < 0 then return end
+  local maxR = self._num.LD_RESETS or 15
+  if g.ldResets < maxR then
+    g.ldResets = g.ldResets + 1
+    g.ldT = 0
+  else
+    lockGroup(self, g.id, { forced = true })
+  end
+end
+
+local function castSkill(self, g)
+  local st = self._active
+  local AB = self._board
+  if not g or not g.active or g.offline then return false, 'offline' end
+  if g.isAI then return false, 'ai' end
+  local SM = self._skillModule
+  local skill = g.skill
+  if not SM.canCast(skill) then
+    if (skill.left or 0) > 0 then return false, 'active' end
+    if (skill.cd or 0) > 0 then return false, 'cd' end
+    local maxCharge = (SM.NUM and SM.NUM.CHARGE_MAX) or 40
+    if (skill.charge or 0) < maxCharge - 1e-9 then return false, 'charge' end
+    return false, 'not-ready'
+  end
+  local board = st.boards[g.board]
+  local content = AB.contentRows(board)
+  local want = (SM.NUM and SM.NUM.DELETE_ROWS) or 2
+  local removed = math.min(#content, want)
+  local ok = SM.cast(skill, { board = board.cells, piece = nil })
+  if not ok then return false, 'not-ready' end
+  local shifted = AB.shiftPiecesDown(board, removed)
+  emit(self, { type = 'skill', board = g.board, group = g.id, cast = true,
+    removed = removed, duration = skill.left, left = skill.left, cd = skill.cd,
+    shifted = shifted })
+  return true
+end
+
+local function doHold(self, g)
+  local st = self._active
+  local AB = self._board
+  local board = st.boards[g.board]
+  local gid = g.id
+  if not g.piece then return false, 'no-piece' end
+  if not g.canHold then return false, 'hold-used' end
+  local piece = g.piece
+  local curName = piece.name
+  local curBag = g.pieceBag or 0
+  if g.holdName == nil then
+    g.holdName, g.holdBag = curName, curBag
+    AB.removePiece(board, gid)
+    g.piece = nil
+    g.canHold = false
+    g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
+    emit(self, { type = 'hold', board = g.board, group = gid, inName = curName, outName = nil })
+    trySpawnBoard(self, g.board)
+    return true
+  end
+  local outName, outBag = g.holdName, g.holdBag or 0
+  if not AB.canMove(board, gid, 0, 1) then
+    if not AB.canLock(board, gid) then return false, 'supported' end
+    emit(self, { type = 'hold', board = g.board, group = gid, inName = curName,
+      outName = nil, forced = true })
+    lockGroup(self, gid, { hold = true, hard = true })
+    return true
+  end
+  piece.y = piece.y + 1
+  g.holdName, g.holdBag = curName, curBag
+  AB.removePiece(board, gid)
+  g.piece = nil
+  g.canHold = false
+  g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
+  g.pendingSpawn = { name = outName, bag = outBag, dropOne = true }
+  emit(self, { type = 'hold', board = g.board, group = gid, inName = curName, outName = outName })
+  trySpawnBoard(self, g.board)
+  return true
+end
+
+local function applyAction(self, g, act, player, arg)
+  local st = self._active
+  local AB = self._board
+  if not g.active or g.offline then return false, 'offline' end
+  local board = st.boards[g.board]
+  local gid = g.id
+  local full = isFullControl(g)
+  local moveAct = (act == 'left' or act == 'right' or act == 'soft' or act == 'hard')
+  local rotAct = (act == 'rot' or act == 'hold' or act == 'skill')
+  if not moveAct and not rotAct then return false, 'bad-action' end
+  if moveAct then
+    if not (full or g.actionPlayer == player) then return false, 'role' end
+  else
+    if not (full or g.rotationPlayer == player) then return false, 'role' end
+  end
+  if act == 'skill' then
+    local ok, why = castSkill(self, g)
+    if ok and not st.result then trySpawnBoard(self, g.board) end
+    return ok, why
+  end
+  if act == 'hold' then
+    local ok, why = doHold(self, g)
+    return ok, why
+  end
+  if not g.piece then return false, 'no-piece' end
+  if act == 'left' or act == 'right' then
+    local dx = (act == 'left') and -1 or 1
+    if not AB.move(board, gid, dx) then return false, 'blocked' end
+    bumpLockDelay(self, g)
+    if not st.result then trySpawnBoard(self, g.board) end
+    return true
+  elseif act == 'rot' then
+    local dir = (arg == -1) and -1 or 1
+    if not AB.rotate(board, gid, dir) then return false, 'blocked' end
+    bumpLockDelay(self, g)
+    if not st.result then trySpawnBoard(self, g.board) end
+    return true
+  elseif act == 'soft' then
+    if AB.canMove(board, gid, 0, 1) then
+      g.piece.y = g.piece.y + 1
+      g.score = (g.score or 0) + (self._num.SOFT or 1)
+      g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
+      if not st.result then trySpawnBoard(self, g.board) end
+      return true
+    end
+    if AB.canLock(board, gid) then
+      lockGroup(self, gid, { soft = true, hard = true })
+      return true
+    end
+    return false, 'supported'
+  elseif act == 'hard' then
+    local dropped = AB.hardDrop(board, gid)
+    if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
+    if AB.canLock(board, gid) then
+      lockGroup(self, gid, { hard = true })
+      return true
+    end
+    -- R2：被队友活动块托住 → 悬停等待，不锁
+    return true
+  end
+  return false, 'bad-action'
+end
+
+local function processInput(self, entry)
+  local st = self._active
+  if not st or st.result then return end
+  local gid = st.playerGroup[entry.player]
+  local g = gid and st.groups[gid]
+  if not g then
+    emit(self, { type = 'input', player = entry.player, action = entry.actName,
+      act = entry.act, ok = false, reason = 'not-in-match', seq = entry.seq })
+    return
+  end
+  local ok, why
+  if entry.act == 'noop' then
+    ok, why = true, nil
+  elseif g.offlineSet[entry.player] then
+    ok, why = false, 'offline'
+  else
+    ok, why = applyAction(self, g, entry.act, entry.player, entry.arg)
+  end
+  emit(self, { type = 'input', player = entry.player, action = entry.actName, act = entry.act,
+    ok = ok and true or false, reason = why, group = gid, seq = entry.seq })
+end
+
+----------------------------------------------------------------------------
+-- 计时：重力 / 锁定延迟
+----------------------------------------------------------------------------
+
+local function tickGravity(self, dt)
+  local st = self._active
+  local AB = self._board
+  if not st or st.result then return end
+  local NUM = self._num
+  for _, g in ipairs(st.groups) do
+    if st.result then return end
+    if g.active and not g.offline and g.piece and not g.isAI then
+      local board = st.boards[g.board]
+      local speed = (NUM.SPEED and NUM.SPEED[g.level]) or 30
+      local interval = speed / 60
+      if interval <= 0 then interval = 1 / 60 end
+      g.gravityAcc = (g.gravityAcc or 0) + dt
+      local guard = 0
+      while g.gravityAcc >= interval and guard < 8 and g.piece do
+        g.gravityAcc = g.gravityAcc - interval
+        guard = guard + 1
+        if AB.canMove(board, g.id, 0, 1) then
+          g.piece.y = g.piece.y + 1
+          g.ldT = -1
+        else
+          if (g.ldT or -1) < 0 then g.ldT = 0 end
+        end
+      end
+    end
+  end
+  -- 锁定延迟（触底计时，移动/旋转可重置；被队友托住不累计、不锁）
+  for _, g in ipairs(st.groups) do
+    if st.result then return end
+    if g.active and not g.offline and g.piece and not g.isAI and (g.ldT or -1) >= 0 then
+      local board = st.boards[g.board]
+      if AB.canMove(board, g.id, 0, 1) then
+        g.ldT = -1
+      elseif not AB.canLock(board, g.id) then
+        g.ldT = -1
+      else
+        g.ldT = g.ldT + dt
+        if g.ldT >= (NUM.LD_DELAY or 0.5) then
+          lockGroup(self, g.id, { gravity = true })
+        end
+      end
+    end
+  end
+end
+
+----------------------------------------------------------------------------
+-- 合作 AI（默认内置 1-ply 启发式；可注入 spec.ai.plan；硬降落地，不走重力）
+----------------------------------------------------------------------------
+
+local function defaultAIPlan(self, g, board)
+  local AB = self._board
+  local P = self._pieces
+  local p = g.piece
+  local baseCells = p.cells
+  local rows, cols = board.rows, board.cols
+  local best = nil
+  for t = 0, 3 do
+    local cells = baseCells
+    for _ = 1, t do cells = P.rotateCells(cells, p.n, 1) end
+    local wmax = 1
+    for i = 1, #cells do
+      if cells[i][2] > wmax then wmax = cells[i][2] end
+    end
+    for x = 1, cols - wmax + 1 do
+      if not AB.collidesStack(board, cells, x, 1) then
+        local y = 1
+        local guard = 0
+        while y < rows and not AB.collidesStack(board, cells, x, y + 1) do
+          y = y + 1
+          guard = guard + 1
+          if guard > rows + 4 then break end
+        end
+        local sim = AB.copyCells(board)
+        for i = 1, #cells do
+          local br = y + cells[i][1] - 1
+          local bc = x + cells[i][2] - 1
+          if br >= 1 and br <= rows and bc >= 1 and bc <= cols then sim[br][bc] = 1 end
+        end
+        local cleared = 0
+        local r = rows
+        while r >= 1 do
+          local full = true
+          for c = 1, cols do
+            if sim[r][c] == 0 then full = false break end
+          end
+          if full then
+            table.remove(sim, r)
+            local row = {}
+            for c = 1, cols do row[c] = 0 end
+            table.insert(sim, 1, row)
+            cleared = cleared + 1
+          else
+            r = r - 1
+          end
+        end
+        local heights = {}
+        local holes, agg, maxH = 0, 0, 0
+        for c = 1, cols do
+          local h = 0
+          local seen = false
+          for r2 = 1, rows do
+            if sim[r2][c] ~= 0 then
+              if not seen then
+                seen = true
+                h = rows - r2 + 1
+                if h > maxH then maxH = h end
+              end
+            elseif seen then
+              holes = holes + 1
+            end
+          end
+          heights[c] = h
+          agg = agg + h
+        end
+        local bump = 0
+        for c = 1, cols - 1 do bump = bump + math.abs(heights[c] - heights[c + 1]) end
+        local score = cleared * 120 - agg * 2.5 - holes * 9 - bump * 1.5 - maxH
+        if cleared >= 4 then score = score + 40 end
+        if (not best) or score > best.score + 1e-9
+          or (math.abs(score - best.score) <= 1e-9 and x < best.x) then
+          best = { x = x, rot = t, score = score }
+        end
+      end
+    end
+  end
+  return best
+end
+
+local function planAI(self, g, board)
+  local AB = self._board
+  local ctx = {
+    board = g.board, cols = board.cols, rows = board.rows,
+    cells = AB.copyCells(board),
+    piece = { name = g.piece.name, n = g.piece.n, rot = g.piece.rot,
+      x = g.piece.x, y = g.piece.y, cells = copyBox(g.piece.cells) },
+    nextName = g.nextName, holdName = g.holdName, canHold = g.canHold,
+    level = g.level, aiLevel = self._aiLevel,
+  }
+  if self._ai and type(self._ai.plan) == 'function' then
+    return self._ai.plan(ctx)
+  end
+  return defaultAIPlan(self, g, board)
+end
+
+local function executeAIPlan(self, g, plan)
+  local st = self._active
+  local AB = self._board
+  if not st or st.result then return end
+  local board = st.boards[g.board]
+  if not g.piece then return end
+  if type(plan) ~= 'table' then
+    local dropped = AB.hardDrop(board, g.id)
+    if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
+    emit(self, { type = 'ai', board = g.board, group = g.id, name = g.piece.name,
+      x = g.piece.x, rot = g.piece.rot, dropped = dropped, plan = 'fallback' })
+    if AB.canLock(board, g.id) then lockGroup(self, g.id, { ai = true, hard = true }) end
+    return
+  end
+  local rot = math.floor(numOr(plan.rot, 0)) % 4
+  for _ = 1, rot do
+    if not g.piece then break end
+    if not AB.rotate(board, g.id, 1) then break end
+  end
+  local tx = tonumber(plan.x)
+  if tx and g.piece then
+    tx = math.floor(tx)
+    local guard = 0
+    while g.piece and g.piece.x ~= tx and guard < board.cols + 4 do
+      local dx = tx > g.piece.x and 1 or -1
+      if not AB.move(board, g.id, dx) then break end
+      guard = guard + 1
+    end
+  end
+  if g.piece then
+    local dropped = AB.hardDrop(board, g.id)
+    if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
+    emit(self, { type = 'ai', board = g.board, group = g.id, name = g.piece.name,
+      x = g.piece.x, rot = g.piece.rot, dropped = dropped })
+    if AB.canLock(board, g.id) then
+      lockGroup(self, g.id, { ai = true, hard = true })
+    end
+  end
+end
+
+local function tickAI(self, dt)
+  local st = self._active
+  if not st or st.result then return end
+  for _, g in ipairs(st.groups) do
+    if st.result then return end
+    if g.isAI and g.active and g.piece then
+      g.aiT = (g.aiT or 0) + dt
+      local delay = g.aiDelay or self._aiDelay or 0.65
+      if g.aiT >= delay then
+        g.aiT = 0
+        local board = st.boards[g.board]
+        local plan = planAI(self, g, board)
+        executeAIPlan(self, g, plan)
+      end
+    end
+  end
+end
+
+----------------------------------------------------------------------------
+-- 构造
+----------------------------------------------------------------------------
+
+function M.new(spec)
+  spec = spec or {}
+  local P = spec.pieces
+  if not P and spec.piecesModule and spec.piecesModule.new then
+    P = spec.piecesModule.new({ shapes = assert(spec.shapes, 'core_arena: piecesModule 需要 spec.shapes'),
+      cols = numOr(spec.baseCols, 10) })
+  end
+  assert(P, 'core_arena: 需要 spec.pieces（core_pieces 实例）或 piecesModule+shapes')
+  local skillModule = assert(spec.skill, 'core_arena: 需要 spec.skill（core_mp_skill 模块）')
+  assert(type(skillModule.canCast) == 'function' and type(skillModule.cast) == 'function'
+    and type(skillModule.lock) == 'function' and type(skillModule.tick) == 'function',
+    'core_arena: spec.skill 不符合 core_mp_skill 接口')
+  local boardKit = assert(spec.arenaBoard,
+    'core_arena: 需要 spec.arenaBoard（core_arena_board 模块；请与 pieces/boardModule 一起注入）')
+  assert(type(boardKit.new) == 'function', 'core_arena: spec.arenaBoard 应为 core_arena_board 模块')
+  local holeRng = spec.holeRng or (spec.holeRand and { rand = spec.holeRand }) or nil
+  if not holeRng then holeRng = boardKit.makeFallbackRng(math.floor(numOr(spec.seed, 20261214)) + 99991) end
+  local AB = boardKit.new({
+    pieces = P, boardModule = spec.boardModule, boardFactory = spec.boardFactory,
+    board = spec.board, rows = numOr(spec.rows, 20),
+    garbageColor = spec.garbageColor, holeRng = holeRng, seed = spec.seed,
+  })
+  local rngModule = spec.rngModule
+  local rngFactory = spec.rngFactory
+  if not rngFactory and rngModule and rngModule.new then
+    local bag = spec.bag
+    rngFactory = function(seed) return rngModule.new({ bag = bag, seed = seed }) end
+  end
+  if not rngFactory and not spec.rngs then
+    rngFactory = function(seed) return makeFallbackBag(seed) end
+  end
+  local aiLevel = math.floor(numOr(spec.aiLevel, 2))
+  if aiLevel < 1 then aiLevel = 1 elseif aiLevel > 3 then aiLevel = 3 end
+  local A = {}
+  A._pieces = P
+  A._board = AB
+  A._skillModule = skillModule
+  A._num = resolveNum(spec.num)
+  A._rngFactory = rngFactory
+  A._rngs = spec.rngs
+  A._ai = spec.ai
+  A._aiLevel = aiLevel
+  A._aiDelay = numOr(spec.aiDelay, AI_DELAY_BY_LEVEL[aiLevel] or 0.65)
+  A._matchSeconds = numOr(spec.matchSeconds, 180)
+  A._seed = math.floor(numOr(spec.seed, 20261214))
+  A._baseCols = math.floor(numOr(spec.baseCols, 10))
+  A._colsPerExtraGroup = math.floor(numOr(spec.colsPerExtraGroup, 2))
+  A._rows = math.floor(numOr(spec.rows, 20))
+  A._holeRng = holeRng
+  A._active = nil
+  A._lastResult = nil
+  A._inputQueue = {}
+  A._events = {}
+  A._lockDepth = 0
+  setmetatable(A, { __index = M })
+  return A
+end
+
+----------------------------------------------------------------------------
+-- 开始 / 结束 / 阶段
+----------------------------------------------------------------------------
+
+function M:begin(match)
+  if self._active then
+    return false, 'match-active', self._active.id
+  end
+  local norm, err = validateMatch(match, self)
+  if not norm then return false, 'bad-match', err end
+  local AB = self._board
+  local mode = norm.mode
+  local players = norm.players
+  local seedBase = math.floor(numOr(norm.seed, self._seed))
+
+  -- 分队列（前半队1、后半队2；合作全队1 + AI 队2）
+  local teamPlists = { [1] = {}, [2] = {} }
+  local specsByBoard = { [1] = {}, [2] = {} }
+  if mode == 0 then
+    for i = 1, #players do teamPlists[1][i] = players[i] end
+    specsByBoard[1] = splitPairs(teamPlists[1])
+    specsByBoard[2] = { { role = M.ROLE.SINGLE, players = {}, isAI = true } }
+  else
+    local split = math.floor(#players / 2)
+    for i = 1, #players do
+      if i <= split then teamPlists[1][#teamPlists[1] + 1] = players[i]
+      else teamPlists[2][#teamPlists[2] + 1] = players[i] end
+    end
+    specsByBoard[1] = splitPairs(teamPlists[1])
+    specsByBoard[2] = splitPairs(teamPlists[2])
+  end
+
+  local colsByBoard = { [1] = 0, [2] = 0 }
+  for bi = 1, 2 do
+    local n = #specsByBoard[bi]
+    colsByBoard[bi] = self._baseCols + self._colsPerExtraGroup * (n - 1)
+  end
+
+  -- 全局组顺序：先 board1，再 board2；group.id = 下标 1..N
+  local groups = {}
+  local boardGroupIds = { [1] = {}, [2] = {} }
+  local playerGroup = {}
+  local gid = 0
+  for bi = 1, 2 do
+    local specs = specsByBoard[bi]
+    for idx = 1, #specs do
+      local s = specs[idx]
+      gid = gid + 1
+      boardGroupIds[bi][#boardGroupIds[bi] + 1] = gid
+      local skillLevel = norm.aiLevel
+      if not s.isAI then
+        skillLevel = nil
+        for _, p in ipairs(s.players) do
+          local lv = norm.levels[p] or 1
+          if skillLevel == nil or lv < skillLevel then skillLevel = lv end
+        end
+        if skillLevel == nil then skillLevel = 1 end
+      end
+      local gseed = seedBase + (gid - 1) * 7919
+      local rng = nil
+      if self._rngs and self._rngs[gid] then rng = self._rngs[gid]
+      elseif self._rngFactory then rng = self._rngFactory(gseed) end
+      assert(rng and rng.take, 'core_arena: rng 不可用（需要 rngModule/rngFactory/rngs）')
+      local g = {
+        id = gid, team = bi, board = bi, colorIdx = idx,
+        role = s.role, players = s.players, actionPlayer = s.actionPlayer,
+        rotationPlayer = s.rotationPlayer, isAI = s.isAI and true or false,
+        tag = tagFor(s.players, s.isAI),
+        active = true, offline = false, offlineSet = {}, offlinePlayers = {},
+        waitingSpawn = false, topout = false,
+        piece = nil, pieceBag = 0, nextName = nil, nextBag = 0, bagQ = {},
+        holdName = nil, holdBag = 0, canHold = true, pendingSpawn = nil,
+        rng = rng, seed = gseed,
+        skillLevel = skillLevel,
+        skill = self._skillModule.new(skillLevel, false),
+        level = 1, score = 0, lines = 0, combo = 0, maxCombo = 0, b2b = false,
+        pieceCount = 0, gravityAcc = 0, ldT = -1, ldResets = 0,
+        aiT = 0, aiDelay = norm.aiDelay, aiPlanDone = false,
+      }
+      groups[gid] = g
+      if not s.isAI then
+        for _, p in ipairs(s.players) do playerGroup[p] = gid end
+      end
+    end
+  end
+
+  local boards = {}
+  for bi = 1, 2 do
+    local kind
+    if mode == 0 then
+      kind = (bi == 2) and 'ai' or 'players'
+    else
+      kind = 'team'
+    end
+    local board = AB.newBoard({
+      index = bi, team = bi, kind = kind, cols = colsByBoard[bi],
+      rows = self._rows, groupIds = boardGroupIds[bi],
+    })
+    boards[bi] = board
+    board.team = bi
+  end
+
+  local limit = norm.matchSeconds
+  if limit < 0 then limit = 0 end
+  local st = {
+    id = norm.id, round = norm.round, mode = mode, host = norm.host,
+    players = players, names = norm.names, ready = norm.ready, left = norm.left,
+    stage = norm.stage, levels = norm.levels, aiLevel = norm.aiLevel,
+    boards = boards, groups = groups, playerGroup = playerGroup,
+    boardGroups = boardGroupIds,
+    clock = { left = limit > 0 and limit or 0, limit = limit > 0 and limit or 0 },
+    elapsed = 0, seq = 0, eventSeq = 0,
+    result = nil, seed = seedBase,
+  }
+  self._active = st
+  self._inputQueue = {}
+  self._events = {}
+  self._lockDepth = 0
+  self._lastResult = nil
+
+  for i = 1, #groups do drawNext(groups[i]) end
+  trySpawnBoard(self, 1)
+  if not st.result then trySpawnBoard(self, 2) end
+  if st.result then
+    -- 理论不可能（空盘）；保险：清空并报错
+    self._active = nil
+    return false, 'bad-match', '开局出块失败'
+  end
+  return true, self:snapshot()
+end
+
+function M:finish()
+  if not self._active then return false, 'no-match' end
+  self._active = nil
+  self._inputQueue = {}
+  self._events = {}
+  self._lockDepth = 0
+  return true
+end
+
+function M:isActive()
+  return self._active ~= nil
+end
+
+function M:activeMatchId()
+  local st = self._active
+  if not st then return nil end
+  return st.id, st.round
+end
+
+function M:lastResult()
+  return self._lastResult and copyResult(self._lastResult) or nil
+end
+
+function M:isCurrent(matchId, round)
+  local st = self._active
+  if not st then return false end
+  if matchId ~= nil and tonumber(matchId) ~= st.id then return false end
+  if round ~= nil and tonumber(round) ~= st.round then return false end
+  return true
+end
+
+function M:setStage(stage)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  local s = tostring(stage or ''):upper()
+  if s ~= M.STAGE.PLAY and s ~= M.STAGE.RUN and s ~= M.STAGE.SETTLE then
+    return false, 'bad-stage'
+  end
+  if st.result then
+    if s == M.STAGE.SETTLE then return true end
+    return false, 'settled'
+  end
+  if s == st.stage then return true end
+  if s == M.STAGE.PLAY then
+    if st.stage == M.STAGE.RUN then return false, 'bad-transition' end
+    st.stage = M.STAGE.PLAY
+    return true
+  elseif s == M.STAGE.RUN then
+    if st.stage ~= M.STAGE.PLAY then return false, 'bad-transition' end
+    st.stage = M.STAGE.RUN
+    trySpawnBoard(self, 1)
+    if not st.result then trySpawnBoard(self, 2) end
+    if st.result then return false, 'settled' end
+    return true
+  else -- SETTLE（外部提前结束；不伪造 result，stage 冻结）
+    st.stage = M.STAGE.SETTLE
+    return true
+  end
+end
+
+function M:setLeft(sec)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  st.left = tonumber(sec)
+  return true
+end
+
+function M:setHost(player)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  player = tonumber(player)
+  if not player or not st.playerGroup[player] then return false, 'not-in-match' end
+  st.host = player
+  return true
+end
+
+function M:setClock(left, limit)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  if limit ~= nil then
+    limit = numOr(limit, 0)
+    if limit < 0 then limit = 0 end
+    st.clock.limit = limit
+  end
+  if left ~= nil then
+    left = numOr(left, 0)
+    if left < 0 then left = 0 end
+    st.clock.left = left
+  else
+    st.clock.left = st.clock.limit
+  end
+  return true
+end
+
+function M:setBoardCells(boardIdx, cells)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  local board = st.boards[tonumber(boardIdx) or 0]
+  if not board then return false, 'bad-board' end
+  if type(cells) ~= 'table' then return false, 'bad-cells' end
+  for r = 1, board.rows do
+    local src = cells[r]
+    if type(src) ~= 'table' then return false, 'bad-cells' end
+    for c = 1, board.cols do board.cells[r][c] = src[c] or 0 end
+  end
+  return true
+end
+
+function M:setCharge(groupId, charge)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  local g = st.groups[tonumber(groupId) or 0]
+  if not g or not g.skill then return false, 'bad-group' end
+  local SM = self._skillModule
+  local maxCharge = (SM.NUM and SM.NUM.CHARGE_MAX) or 40
+  local v = numOr(charge, 0)
+  if v < 0 then v = 0 elseif v > maxCharge then v = maxCharge end
+  g.skill.charge = v
+  return true
+end
+
+----------------------------------------------------------------------------
+-- 输入 / 离线接管
+----------------------------------------------------------------------------
+
+function M:input(player, action, arg, opts, round5)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  local matchId, round, seq = nil, nil, nil
+  if type(opts) == 'table' then
+    matchId, round, seq = opts.matchId, opts.round, opts.seq
+  elseif opts ~= nil then
+    -- 兼容 A:input(player, action, arg, matchId[, round]) 五参写法
+    matchId = tonumber(opts)
+    if round5 ~= nil then round = tonumber(round5) end
+  end
+  local norm, raw = normalizeAction(action)
+  if not norm then return false, 'bad-action' end
+  -- 兼容 A:input(player, action, seq) 的第三参写法
+  if opts == nil and type(arg) == 'number' then
+    if not (norm == 'rot' and arg == -1) then
+      seq = arg
+      arg = nil
+    end
+  end
+  if matchId ~= nil and tonumber(matchId) ~= st.id then return false, 'stale' end
+  if round ~= nil and tonumber(round) ~= st.round then return false, 'stale' end
+  player = tonumber(player)
+  if not player or not st.playerGroup[player] then return false, 'not-in-match' end
+  if st.result then return false, 'settled' end
+  if st.stage ~= M.STAGE.RUN then return false, 'not-running' end
+  local g = st.groups[st.playerGroup[player]]
+  if g and g.offlineSet[player] then return false, 'offline' end
+  self._inputQueue[#self._inputQueue + 1] = {
+    player = player, act = norm, actName = raw or tostring(action),
+    arg = arg, seq = seq,
+  }
+  return true
+end
+
+function M:step(dt, inputs)
+  local st = self._active
+  if not st then return false, 'no-match' end
+  if st.result then return false, 'settled' end
+  if st.stage ~= M.STAGE.RUN then return false, 'not-running' end
+  dt = tonumber(dt) or 0
+  if dt ~= dt or dt < 0 then dt = 0 end
+  if type(inputs) == 'table' then
+    for i = 1, #inputs do
+      local e = inputs[i]
+      if type(e) == 'table' then
+        self:input(e.player, e.action, e.arg, e)
+      end
+    end
+  end
+  st.seq = (st.seq or 0) + 1
+  st.elapsed = (st.elapsed or 0) + dt
+  local timedOut = false
+  if (st.clock.limit or 0) > 0 then
+    st.clock.left = st.clock.left - dt
+    if st.clock.left <= 0 then
+      st.clock.left = 0
+      timedOut = true
+    end
+  end
+  local q = self._inputQueue
+  self._inputQueue = {}
+  for i = 1, #q do
+    processInput(self, q[i])
+    if st.result then break end
+  end
+  if not st.result then
+    for i = 1, #st.groups do
+      local g = st.groups[i]
+      if g.skill then
+        local before = g.skill.left or 0
+        self._skillModule.tick(g.skill, dt)
+        local after = g.skill.left or 0
+        if before > 0 and after <= 0 then
+          emit(self, { type = 'skill-end', board = g.board, group = g.id })
+        end
+      end
+    end
+  end
+  if not st.result then tickAI(self, dt) end
+  if not st.result then tickGravity(self, dt) end
+  if not st.result and timedOut then settleByTime(self) end
+  if not st.result then
+    trySpawnBoard(self, 1)
+    if not st.result then trySpawnBoard(self, 2) end
+  end
+  return true
+end
+
+function M:setOffline(player, offline)
+  local st = self._active
+  local AB = self._board
+  if not st then return false, 'no-match' end
+  player = tonumber(player)
+  local gid = player and st.playerGroup[player]
+  if not gid then return false, 'not-in-match' end
+  local g = st.groups[gid]
+  if offline == nil then offline = true end
+  if offline then
+    if g.offlineSet[player] then return true end
+    g.offlineSet[player] = true
+    local off = {}
+    for _, p in ipairs(g.players) do
+      if g.offlineSet[p] then off[#off + 1] = p end
+    end
+    table.sort(off)
+    g.offlinePlayers = off
+    local offCount = #off
+    if offCount >= #g.players then
+      g.active = false
+      g.offline = true
+      if g.piece then
+        AB.removePiece(st.boards[g.board], gid)
+        g.piece = nil
+      end
+      g.waitingSpawn = false
+      g.pendingSpawn = nil
+      emit(self, { type = 'offline', player = player, group = gid, board = g.board,
+        takeover = false, all = true })
+      if not st.result then checkBoardEmpty(self, g.board, M.REASON.OFFLINE) end
+    else
+      emit(self, { type = 'offline', player = player, group = gid, board = g.board,
+        takeover = true, all = false })
+      -- 剩余玩家获得全控由 isFullControl 动态判定；技能计时继续
+    end
+    return true
+  else
+    if not g.offlineSet[player] then return true end
+    if g.offline then
+      -- 整组已退役：本局不接受回归（v13 §7 重连 v1 不允许）
+      return false, 'no-rejoin'
+    end
+    g.offlineSet[player] = nil
+    local off = {}
+    for _, p in ipairs(g.players) do
+      if g.offlineSet[p] then off[#off + 1] = p end
+    end
+    table.sort(off)
+    g.offlinePlayers = off
+    emit(self, { type = 'online', player = player, group = gid, board = g.board })
+    return true
+  end
+end
+
+function M:disconnect(player)
+  return self:setOffline(player, true)
+end
+
+function M:reconnect(player)
+  return self:setOffline(player, false)
+end
+
+----------------------------------------------------------------------------
+-- 事件 / 快照
+----------------------------------------------------------------------------
+
+function M:events()
+  local out = {}
+  for i = 1, #self._events do out[i] = self._events[i] end
+  return out
+end
+
+function M:drainEvents()
+  local out = self._events
+  self._events = {}
+  return out
+end
+
+function M:snapshot()
+  local st = self._active
+  if not st then return nil, 'no-match' end
+  local ABb = self._board
+  local SM = self._skillModule
+  local maxCharge = (SM.NUM and SM.NUM.CHARGE_MAX) or 40
+  local out = {
+    version = 1, seq = st.seq or 0, matchId = st.id, round = st.round,
+    mode = st.mode, stage = st.stage, host = st.host,
+    players = copyArray(st.players), names = copyMap(st.names), ready = copyMap(st.ready),
+    left = st.left,
+    clock = {
+      left = st.clock.left, limit = st.clock.limit,
+      running = (st.stage == M.STAGE.RUN and not st.result and (st.clock.limit or 0) > 0) and true or false,
+    },
+    groups = {}, boards = {}, teams = {},
+    result = copyResult(st.result),
+    eventSeq = st.eventSeq or 0,
+  }
+  -- groups
+  for i = 1, #st.groups do
+    local g = st.groups[i]
+    local board = st.boards[g.board]
+    local pieceOut, ghostOut = nil, nil
+    if g.piece then
+      local p = g.piece
+      pieceOut = {
+        name = p.name, n = p.n, rot = p.rot, x = p.x, y = p.y, color = p.color,
+        cells = ABb.pieceCells(p), boxCells = copyBox(p.cells),
+      }
+      local gh = ABb.ghost(board, g.id)
+      if gh then ghostOut = gh end
+    end
+    local offList = {}
+    for _, p in ipairs(g.players) do
+      if g.offlineSet[p] then offList[#offList + 1] = p end
+    end
+    table.sort(offList)
+    local state
+    if g.offline or not g.active or board.over then state = M.GROUP_STATE.OFFLINE
+    elseif g.waitingSpawn or not g.piece then state = M.GROUP_STATE.WAIT
+    else state = M.GROUP_STATE.ACTIVE end
+    local full = isFullControl(g)
+    local sState = skillStateOf(self, g)
+    local canSkill = false
+    if not g.isAI and g.active and not g.offline and g.skill and SM.canCast(g.skill) then
+      canSkill = true
+    end
+    out.groups[i] = {
+      id = g.id, tag = g.tag, team = g.team, board = g.board, colorIdx = g.colorIdx,
+      role = g.role, players = copyArray(g.players),
+      actionPlayer = g.actionPlayer, rotationPlayer = g.rotationPlayer,
+      isAI = g.isAI and true or false,
+      state = state, active = g.active and true or false, offline = g.offline and true or false,
+      offlinePlayers = offList,
+      fullControl = full, takeover = (g.role == M.ROLE.DOUBLE and #offList == 1 and g.active and not g.offline) and true or false,
+      waitingSpawn = g.waitingSpawn and true or false, topout = g.topout and true or false,
+      piece = pieceOut, ghost = ghostOut,
+      nextName = g.nextName, holdName = g.holdName, canHold = g.canHold and true or false,
+      score = g.score or 0, lines = g.lines or 0, level = g.level or 1,
+      skillLevel = g.skillLevel or 1,
+      combo = g.combo or 0, b2b = g.b2b and true or false,
+      charge = g.skill and g.skill.charge or 0, chargeMax = maxCharge,
+      cd = g.skill and g.skill.cd or 0,
+      skillLeft = g.skill and g.skill.left or 0,
+      skillDuration = g.skillLevel and SM.durationOf(g.skillLevel) or 0,
+      skillState = sState, canSkill = canSkill,
+    }
+  end
+  -- boards
+  for bi = 1, 2 do
+    local b = st.boards[bi]
+    out.boards[bi] = {
+      index = bi, team = b.team, kind = b.kind, cols = b.cols, rows = b.rows,
+      cells = ABb.copyCells(b), over = b.over and true or false,
+      garbage = b.garbage or 0, dry = b.dry or 0,
+      groupIds = copyArray(b.groupIds),
+    }
+  end
+  -- teams
+  for team = 1, 2 do
+    local board = st.boards[team]
+    local score, lines, online = 0, 0, false
+    local gids = {}
+    for _, gid in ipairs(board.groupIds) do
+      local g = st.groups[gid]
+      score = score + (g.score or 0)
+      lines = lines + (g.lines or 0)
+      if g.active then online = true end
+      gids[#gids + 1] = gid
+    end
+    out.teams[team] = { team = team, board = team, score = score, lines = lines,
+      online = online, groupIds = gids }
+  end
+  return out
+end
+
+-- 调试/测试辅助：导出模块常量（不参与运行）
+M.DEFAULT_NUM = DEFAULT_NUM
+M.AI_DELAY_BY_LEVEL = AI_DELAY_BY_LEVEL
+
+return M

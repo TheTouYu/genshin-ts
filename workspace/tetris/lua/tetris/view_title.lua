@@ -324,6 +324,13 @@ M.new = function(spec)
     if stageOn then
       local ST = M.STAGE
       local winHalf, winTop, winBot = ST.winHalf, ST.winTop, ST.winBot
+      -- Cell and gap round separately on device. Fit the actual grid plus the frame.
+      if stageOpt.boardW and stageOpt.boardH then
+        local rim = ST.bezel.h / 2 + 2
+        winHalf = math.max(winHalf, stageOpt.boardW / 2 + rim)
+        winTop = math.max(winTop, stageOpt.boardH / 2 + rim)
+        winBot = -winTop
+      end
       local sideW = halfW - winHalf
       local sideH = winTop - winBot
       local sideCY = (winTop + winBot) / 2
