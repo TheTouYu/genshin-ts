@@ -323,12 +323,10 @@ export function arrangePlayers(f: any) {
   f.finiteLoop(0n, 7n, (s: any) => {
     f.doubleBranch(f.lessThan(s, f.get('nPlayers')), () => {
       f.doubleBranch(f.lessThan(s, f.get('n1v')), () => {
-        f.set('baseV', 0n)
         f.set('rV', s)
         f.set('tmV', f.get('t1'))
         f.set('mV', f.get('n1v'))
       }, () => {
-        f.set('baseV', f.get('n1v'))
         f.set('rV', f.subtraction(s, f.get('n1v')))
         f.set('tmV', f.get('t2'))
         f.set('mV', f.get('n2v'))

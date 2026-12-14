@@ -4,10 +4,10 @@
 // 覆盖：node 预算/信号实例、PICK 三张偏好图、START 排序算法（ord）、ord 驱动快照与桥、
 //       掉线压缩不重排、三类独立出箱槽（66/64/65）、B 按 ord 推导队/角色/过滤、教学 38 归 B（单机+多人）。
 import { readFileSync, existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
-const IR = join(here, '..', 'dist')
+const IR = process.argv[2] ? resolve(process.argv[2]) : join(here, '..', 'dist')
 const files = { A: join(IR, 'graph.json'), B: join(IR, 'run.json') }
 for (const [k, p] of Object.entries(files)) {
   if (!existsSync(p)) { console.error('缺少 ' + k + ' IR: ' + p); process.exit(1) }
@@ -45,6 +45,11 @@ const B = load(files.B)
 console.log('— 公共门禁 —')
 ok(A.nodes.length < 2000, 'A: IR 根节点数 < 2000', A.nodes.length)
 ok(B.nodes.length < 2000, 'B: IR 根节点数 < 2000', B.nodes.length)
+ok(A.vars.length <= 100, 'A: 图变量数 ≤100（游戏校验器上限）', A.vars.length)
+ok(B.vars.length <= 100, 'B: 图变量数 ≤100（游戏校验器上限）', B.vars.length)
+const localGets = A.byType('get_local_variable').length
+const localSets = A.byType('set_local_variable').length
+ok(localGets >= 33 && localSets >= 33, 'A: 事件临时量生成局部变量 Get/Set 节点', [localGets, localSets])
 const instA = A.sendNodes.length + A.monNodes.length
 const instB = B.sendNodes.length + B.monNodes.length
 ok(instA === 2, 'A: 信号复合实例 = 2（1 monitor + 1 send）', instA)

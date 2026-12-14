@@ -15,25 +15,20 @@ const graph = g
   .server({
     id: 1073741827,
     name: '_GSTS_lobby',
-    variables: { matchId: 0n, round: 0n, stage: 0n, mode: 0n, host: 0n, left: 0n, timeout: 0n, version: 1n, lastMatchId: 0n,
-      onlineMask: 0n, lastOnlineMask: 0n, goneMask: 0n, leaveMask: 0n, pendingBack: 0n, tmpDissolve: 0n, dReason: 0n,
-      partMask: 0n, specMask: 0n, soloMask: 0n, lastTeamMask: 0n,
-      ordLo: 0n, ordHi: 0n, nPlayers: 0n, nMembers: 0n, nSpectators: 0n, pendingJoinCount: 0n,
-      readyMask: 0n, restartMask: 0n, backMask: 0n, nextRoundMask: 0n, pendingJoinMask: 0n,
-      coopVotes: 0n, pvpVotes: 0n, modeLo: 0n, modeHi: 0n, teamLo: 0n, teamHi: 0n, roleLo: 0n, roleHi: 0n,
-      inv0: 0n, inv1: 0n, inv2: 0n, invTgt0: 0n, invTgt1: 0n, invTgt2: 0n,
-      invTtl0: 0n, invTtl1: 0n, invTtl2: 0n,
-      oRSend: 0n, oRMask: 0n, oRA: 0n, oRB: 0n, oRC: 0n, oRD: 0n,
-      oISend: 0n, oIMask: 0n, oIWho: 0n, oIId: 0n, oIKind: 0n, oIMid: 0n, oIScope: 0n, oIG: 0n,
-      oESend: 0n, oEMask: 0n, oEId: 0n, oEStatus: 0n, oEBy: 0n, oEG: 0n,
-      sSend: 0n, sFrom: 0n, sSeq: 0n, sKind: 0n, sA: 0n, sB: 0n, sC: 0n, sD: 0n, sE: 0n, sF: 0n, sG: 0n,
-      who: 0n, invMask: 0n, tmpPick: 0n, tmpS: 0n, tmpWasHost: 0n, tmpG: 0n, tmpG2: 0n,
-      tmpDup: 0n, tmpFree: 0n, tmpInvFrom: 0n, tmpInvTo: 0n, tmpInvScope: 0n, tmpInvTgt: 0n, tmpSlotFound: 0n, tmpInvIdx: 0n,
-      tmpAct: 0n, tmpMv: 0n, tmpTP: 0n, tmpRP: 0n, tmpAgree: 0n,
-      tmpOrdLo: 0n, tmpOrdHi: 0n, tmpOrdN: 0n, n1v: 0n, n2v: 0n, t1: 0n, t2: 0n, c1: 0n, c2: 0n,
-      placedMask: 0n, baseV: 0n, rV: 0n, tmV: 0n, mV: 0n, anyOk: 0n, slotPref: 0n, selPid: 0n, selRank: 0n, candRank: 0n,
-      metaB: 0n, metaC: 0n, playB: 0n, playC: 0n,
-      memB: 0n, memC: 0n, memD: 0n, memE: 0n, guidMask: 0n, flagsV: 0n },
+    variables: {
+      matchId: 0n, round: 0n, stage: 0n, mode: 0n, host: 0n, left: 0n, timeout: 0n, version: 1n,
+      lastMatchId: 0n, onlineMask: 0n, lastOnlineMask: 0n, leaveMask: 0n, pendingBack: 0n, tmpDissolve: 0n, partMask: 0n, specMask: 0n,
+      soloMask: 0n, lastTeamMask: 0n, ordLo: 0n, ordHi: 0n, nPlayers: 0n, readyMask: 0n, restartMask: 0n, backMask: 0n,
+      nextRoundMask: 0n, pendingJoinMask: 0n, coopVotes: 0n, pvpVotes: 0n, modeLo: 0n, modeHi: 0n, teamLo: 0n, teamHi: 0n,
+      roleLo: 0n, roleHi: 0n, inv0: 0n, inv1: 0n, inv2: 0n, invTgt0: 0n, invTgt1: 0n, invTgt2: 0n,
+      invTtl0: 0n, invTtl1: 0n, invTtl2: 0n, oRSend: 0n, oRMask: 0n, oRA: 0n, oRB: 0n, oRC: 0n,
+      oRD: 0n, oISend: 0n, oIMask: 0n, oIWho: 0n, oIId: 0n, oIKind: 0n, oIMid: 0n, oIScope: 0n,
+      oIG: 0n, oESend: 0n, oEMask: 0n, oEId: 0n, oEStatus: 0n, oEBy: 0n, oEG: 0n, sKind: 0n,
+      tmpPick: 0n, tmpS: 0n, tmpWasHost: 0n, tmpDup: 0n, tmpFree: 0n, tmpInvFrom: 0n, tmpInvTgt: 0n, tmpSlotFound: 0n,
+      tmpInvIdx: 0n, tmpOrdLo: 0n, tmpOrdHi: 0n, tmpOrdN: 0n, n1v: 0n, n2v: 0n, t1: 0n, t2: 0n,
+      c1: 0n, c2: 0n, placedMask: 0n, rV: 0n, tmV: 0n, mV: 0n, anyOk: 0n, slotPref: 0n,
+      selPid: 0n, selRank: 0n, candRank: 0n
+    },
   })
 
   .on('whenEntityIsCreated', (_e: any, f: any) => {
@@ -57,6 +52,31 @@ const graph = g
       f.startTimer(f.getSelfEntity(), R.TIMER_TICK, true, [R.TICK_SEC])
     }
     if (f.equal(evt.timerName, new str(R.TIMER_TICK))) {
+      const goneMask = f.localVariable('int')
+      const dReason = f.localVariable('int')
+      const nMembers = f.localVariable('int')
+      const nSpectators = f.localVariable('int')
+      const pendingJoinCount = f.localVariable('int')
+      const tmpAct = f.localVariable('int')
+      const metaB = f.localVariable('int')
+      const metaC = f.localVariable('int')
+      const flagsV = f.localVariable('int')
+      const playB = f.localVariable('int')
+      const playC = f.localVariable('int')
+      const memB = f.localVariable('int')
+      const memC = f.localVariable('int')
+      const memD = f.localVariable('int')
+      const memE = f.localVariable('int')
+      const guidMask = f.localVariable('int')
+      const sSend = f.localVariable('int')
+      const sFrom = f.localVariable('int')
+      const sA = f.localVariable('int')
+      const sB = f.localVariable('int')
+      const sC = f.localVariable('int')
+      const sD = f.localVariable('int')
+      const sE = f.localVariable('int')
+      const sF = f.localVariable('int')
+      const sG = f.localVariable('int')
       const players = f.getListOfPlayerEntitiesOnTheField()
       // 1) 在线掩码
       f.set('onlineMask', 0n)
@@ -67,17 +87,17 @@ const graph = g
         }, () => {})
       })
       // 2) 离线回收 + LEAVE（同一路径；掉线只移除本人并压缩 ord，不重排他人）
-      f.set('goneMask', f.subtraction(f.get('lastOnlineMask'),
+      goneMask.set(f.subtraction(f.get('lastOnlineMask'),
         f.bitwiseAnd(f.get('lastOnlineMask'), f.get('onlineMask'))))
       f.set('tmpDissolve', 0n)
-      f.set('dReason', 0n)
+      dReason.set(0n)
       f.doubleBranch(f.equal(f.get('pendingBack'), 1n), () => {
         f.set('pendingBack', 0n)
         f.set('tmpDissolve', 1n)
-        f.set('dReason', 1n)
+        dReason.set(1n)
       }, () => {})
       f.finiteLoop(1n, 16n, (pid: any) => {
-        const gone = R.hasBit(f, f.get('goneMask'), pid)
+        const gone = R.hasBit(f, goneMask.value, pid)
         const left = R.hasBit(f, f.get('leaveMask'), pid)
         f.doubleBranch(f.logicalOrOperation(gone, left), () => {
           const bit = R.bitOf(f, pid)
@@ -107,7 +127,7 @@ const graph = g
         }, () => {
           f.doubleBranch(f.lessThanOrEqualTo(f.get('left'), 1n), () => {
             f.set('tmpDissolve', 1n)
-            f.set('dReason', 2n)
+            dReason.set(2n)
           }, () => {
             f.set('left', f.subtraction(f.get('left'), 1n))
           })
@@ -115,16 +135,16 @@ const graph = g
       }, () => {})
       // 5) 单点解散（pendingBack 回厅 / 离场致空或 PLAY<2 / PLAY 超时）
       f.doubleBranch(f.equal(f.get('tmpDissolve'), 1n), () => {
-        const reason = f.get('dReason')
+        const reason = dReason.value
         R.dissolve(f)
         f.doubleBranch(f.equal(reason, 2n), () => {
           f.set('timeout', R.TO_PLAY)
         }, () => {})
       }, () => {})
       // 6) 计数 + 成员项 + 票数（nPlayers 在 tick 重算；handler 里维护增量）
-      f.set('nPlayers', 0n); f.set('nMembers', 0n); f.set('nSpectators', 0n); f.set('pendingJoinCount', 0n)
+      f.set('nPlayers', 0n); nMembers.set(0n); nSpectators.set(0n); pendingJoinCount.set(0n)
       f.set('coopVotes', 0n); f.set('pvpVotes', 0n)
-      f.set('memB', 0n); f.set('memC', 0n); f.set('memD', 0n); f.set('memE', 0n)
+      memB.set(0n); memC.set(0n); memD.set(0n); memE.set(0n)
       f.finiteLoop(1n, 16n, (pid: any) => {
         f.doubleBranch(R.hasBit(f, f.get('partMask'), pid), () => {
           f.set('nPlayers', f.addition(f.get('nPlayers'), 1n))
@@ -138,40 +158,40 @@ const graph = g
           })
         }, () => {})
         f.doubleBranch(R.hasBit(f, f.get('specMask'), pid), () => {
-          f.set('nSpectators', f.addition(f.get('nSpectators'), 1n))
+          nSpectators.set(f.addition(nSpectators.value, 1n))
         }, () => {})
         f.doubleBranch(R.hasBit(f, f.get('pendingJoinMask'), pid), () => {
-          f.set('pendingJoinCount', f.addition(f.get('pendingJoinCount'), 1n))
+          pendingJoinCount.set(f.addition(pendingJoinCount.value, 1n))
         }, () => {})
         f.doubleBranch(R.hasBit(f, f.get('onlineMask'), pid), () => {
-          f.set('tmpAct', 0n)
+          tmpAct.set(0n)
           f.doubleBranch(R.hasBit(f, f.get('partMask'), pid), () => {
-            f.set('tmpAct', 2n)
+            tmpAct.set(2n)
           }, () => {
             f.doubleBranch(R.hasBit(f, f.get('specMask'), pid), () => {
-              f.set('tmpAct', 3n)
+              tmpAct.set(3n)
             }, () => {
               f.doubleBranch(R.hasBit(f, f.get('soloMask'), pid), () => {
-                f.set('tmpAct', 1n)
+                tmpAct.set(1n)
               }, () => {})
             })
           })
-          const entry = f.bitwiseOr(pid, f.leftShiftOperation(f.get('tmpAct'), 5n))
-          const nm = f.get('nMembers')
+          const entry = f.bitwiseOr(pid, f.leftShiftOperation(tmpAct.value, 5n))
+          const nm = nMembers.value
           f.doubleBranch(f.lessThan(nm, 4n), () => {
-            f.set('memB', f.addition(f.get('memB'), f.leftShiftOperation(entry, f.multiplication(nm, 7n))))
+            memB.set(f.addition(memB.value, f.leftShiftOperation(entry, f.multiplication(nm, 7n))))
           }, () => {
             f.doubleBranch(f.lessThan(nm, 8n), () => {
-              f.set('memC', f.addition(f.get('memC'), f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 4n), 7n))))
+              memC.set(f.addition(memC.value, f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 4n), 7n))))
             }, () => {
               f.doubleBranch(f.lessThan(nm, 12n), () => {
-                f.set('memD', f.addition(f.get('memD'), f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 8n), 7n))))
+                memD.set(f.addition(memD.value, f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 8n), 7n))))
               }, () => {
-                f.set('memE', f.addition(f.get('memE'), f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 12n), 7n))))
+                memE.set(f.addition(memE.value, f.leftShiftOperation(entry, f.multiplication(f.subtraction(nm, 12n), 7n))))
               })
             })
           })
-          f.set('nMembers', f.addition(nm, 1n))
+          nMembers.set(f.addition(nm, 1n))
         }, () => {})
       })
       // VOTE：票和>0 时 mode 跟随票数（pvp>coop 才对抗）；START 用此 mode
@@ -185,19 +205,19 @@ const graph = g
         }, () => {})
       }, () => {})
       // 7) 按 ord 打包 players（槽 0..5 → playB，6..7 → playC）
-      f.set('playB', 0n); f.set('playC', 0n)
+      playB.set(0n); playC.set(0n)
       f.finiteLoop(0n, 7n, (k: any) => {
         R.slotVal(f, k)
         f.doubleBranch(f.lessThan(k, 6n), () => {
-          f.set('playB', f.addition(f.get('playB'),
+          playB.set(f.addition(playB.value,
             f.leftShiftOperation(f.get('tmpS'), f.multiplication(k, 5n))))
         }, () => {
-          f.set('playC', f.addition(f.get('playC'),
+          playC.set(f.addition(playC.value,
             f.leftShiftOperation(f.get('tmpS'), f.multiplication(f.subtraction(k, 6n), 5n))))
         })
       })
       // 8) 打包快照
-      f.set('metaB', f.addition(
+      metaB.set(f.addition(
         f.addition(
           f.addition(
             f.addition(
@@ -208,19 +228,19 @@ const graph = g
             f.leftShiftOperation(f.get('host'), 14n)),
           f.leftShiftOperation(f.get('left'), 19n)),
         f.leftShiftOperation(f.get('timeout'), 25n)))
-      f.set('metaC', f.addition(
+      metaC.set(f.addition(
         f.addition(
           f.addition(
             f.addition(
               f.addition(f.get('coopVotes'), f.leftShiftOperation(f.get('pvpVotes'), 4n)),
               f.leftShiftOperation(f.get('nPlayers'), 8n)),
-            f.leftShiftOperation(f.get('nSpectators'), 12n)),
-          f.leftShiftOperation(f.get('nMembers'), 17n)),
-        f.leftShiftOperation(f.get('pendingJoinCount'), 22n)))
+            f.leftShiftOperation(nSpectators.value, 12n)),
+          f.leftShiftOperation(nMembers.value, 17n)),
+        f.leftShiftOperation(pendingJoinCount.value, 22n)))
       f.doubleBranch(f.greaterThanOrEqualTo(f.get('stage'), R.ST_PLAY), () => {
-        f.set('flagsV', 1n)
+        flagsV.set(1n)
       }, () => {
-        f.set('flagsV', 0n)
+        flagsV.set(0n)
       })
       const nextV = f.addition(f.get('version'), 1n)
       f.doubleBranch(f.greaterThan(nextV, R.V_MASK), () => {
@@ -231,71 +251,72 @@ const graph = g
       // 9) 广播：每玩家 60..63 + 三类出箱（k=4:66 / k=5:64 / k=6:65；唯一 send 调用点）
       f.listIterationLoop(players, (p: any) => {
         const pidP = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(p))
-        f.set('guidMask', 0n)
+        guidMask.set(0n)
         f.doubleBranch(f.queryIfAchievementIsCompleted(p, 7n), () => {
-          f.set('guidMask', f.bitwiseOr(f.get('guidMask'), 1n))
+          guidMask.set(f.bitwiseOr(guidMask.value, 1n))
         }, () => {})
         f.doubleBranch(f.queryIfAchievementIsCompleted(p, 8n), () => {
-          f.set('guidMask', f.bitwiseOr(f.get('guidMask'), 2n))
+          guidMask.set(f.bitwiseOr(guidMask.value, 2n))
         }, () => {})
         f.doubleBranch(f.queryIfAchievementIsCompleted(p, 9n), () => {
-          f.set('guidMask', f.bitwiseOr(f.get('guidMask'), 4n))
+          guidMask.set(f.bitwiseOr(guidMask.value, 4n))
         }, () => {})
         f.finiteLoop(0n, 6n, (k: any) => {
-          f.set('sSend', 1n)
-          f.set('sFrom', 0n); f.set('sSeq', 0n)
-          f.set('sD', 0n)
-          f.set('sE', 0n); f.set('sF', 0n); f.set('sG', 0n)
+          sA.set(0n); sB.set(0n); sC.set(0n)
+          sSend.set(1n)
+          sFrom.set(0n)
+          sD.set(0n)
+          sE.set(0n); sF.set(0n); sG.set(0n)
           f.doubleBranch(f.equal(k, 0n), () => {
             f.set('sKind', R.S_META)
-            f.set('sA', f.get('version')); f.set('sB', f.get('metaB')); f.set('sC', f.get('metaC'))
-            f.set('sD', f.get('readyMask')); f.set('sE', f.get('restartMask')); f.set('sF', f.get('backMask')); f.set('sG', f.get('nextRoundMask'))
+            sA.set(f.get('version')); sB.set(metaB.value); sC.set(metaC.value)
+            sD.set(f.get('readyMask')); sE.set(f.get('restartMask')); sF.set(f.get('backMask')); sG.set(f.get('nextRoundMask'))
           }, () => {
             f.doubleBranch(f.equal(k, 1n), () => {
               f.set('sKind', R.S_PLAYERS)
-              f.set('sA', f.get('version')); f.set('sB', f.get('playB')); f.set('sC', f.get('playC'))
+              sA.set(f.get('version')); sB.set(playB.value); sC.set(playC.value)
             }, () => {
               f.doubleBranch(f.equal(k, 2n), () => {
                 f.set('sKind', R.S_MEMBERS)
-                f.set('sA', f.get('version')); f.set('sB', f.get('memB')); f.set('sC', f.get('memC'))
-                f.set('sD', f.get('memD')); f.set('sE', f.get('memE'))
+                sA.set(f.get('version')); sB.set(memB.value); sC.set(memC.value)
+                sD.set(memD.value); sE.set(memE.value)
               }, () => {
                 f.doubleBranch(f.equal(k, 3n), () => {
                   f.set('sKind', R.S_AUX)
-                  f.set('sA', f.get('version')); f.set('sB', f.get('pendingJoinMask'))
-                  f.set('sC', f.get('lastTeamMask')); f.set('sD', f.get('flagsV')); f.set('sE', f.get('guidMask'))
+                  sA.set(f.get('version')); sB.set(f.get('pendingJoinMask'))
+                  sC.set(f.get('lastTeamMask')); sD.set(flagsV.value); sE.set(guidMask.value)
                 }, () => {
                   f.doubleBranch(f.equal(k, 4n), () => {
                     f.doubleBranch(f.logicalAndOperation(
                       f.equal(f.get('oRSend'), 1n), R.hasBit(f, f.get('oRMask'), pidP)), () => {
                       f.set('sKind', 66n)
-                      f.set('sA', f.get('oRA')); f.set('sB', f.get('oRB')); f.set('sC', f.get('oRC')); f.set('sD', f.get('oRD'))
-                    }, () => { f.set('sSend', 0n) })
+                      sA.set(f.get('oRA')); sB.set(f.get('oRB')); sC.set(f.get('oRC')); sD.set(f.get('oRD'))
+                    }, () => { sSend.set(0n) })
                   }, () => {
                     f.doubleBranch(f.equal(k, 5n), () => {
                       f.doubleBranch(f.logicalAndOperation(
                         f.equal(f.get('oISend'), 1n), R.hasBit(f, f.get('oIMask'), pidP)), () => {
                         f.set('sKind', 64n)
-                        f.set('sFrom', f.get('oIWho')); f.set('sB', f.get('oIWho'))
-                        f.set('sA', f.get('oIId')); f.set('sC', f.get('oIKind')); f.set('sD', f.get('oIMid'))
-                        f.set('sE', R.INV_TTL); f.set('sF', f.get('oIScope')); f.set('sG', f.get('oIG'))
-                      }, () => { f.set('sSend', 0n) })
+                        sFrom.set(f.get('oIWho')); sB.set(f.get('oIWho'))
+                        sA.set(f.get('oIId')); sC.set(f.get('oIKind')); sD.set(f.get('oIMid'))
+                        sE.set(R.INV_TTL); sF.set(f.get('oIScope')); sG.set(f.get('oIG'))
+                      }, () => { sSend.set(0n) })
                     }, () => {
                       f.doubleBranch(f.logicalAndOperation(
                         f.equal(f.get('oESend'), 1n), R.hasBit(f, f.get('oEMask'), pidP)), () => {
                         f.set('sKind', 65n)
-                        f.set('sA', f.get('oEId')); f.set('sB', f.get('oEStatus')); f.set('sC', f.get('oEBy')); f.set('sG', f.get('oEG'))
-                      }, () => { f.set('sSend', 0n) })
+                        sA.set(f.get('oEId')); sB.set(f.get('oEStatus')); sC.set(f.get('oEBy')); sG.set(f.get('oEG'))
+                      }, () => { sSend.set(0n) })
                     })
                   })
                 })
               })
             })
           })
-          f.doubleBranch(f.equal(f.get('sSend'), 1n), () => {
+          f.doubleBranch(f.equal(sSend.value, 1n), () => {
             f.sendSignalToClientScript('tetris_mp_msg', p,
-              f.get('sFrom'), f.get('sSeq'), f.get('sKind'), f.get('sA'), f.get('sB'),
-              f.get('sC'), f.get('sD'), f.get('sE'), f.get('sF'), f.get('sG'))
+              sFrom.value, 0n, f.get('sKind'), sA.value, sB.value,
+              sC.value, sD.value, sE.value, sF.value, sG.value)
           }, () => {})
         })
       })
@@ -321,15 +342,23 @@ const graph = g
         f.logicalOrOperation(f.equal(kind, R.K_ACK), f.equal(kind, R.K_RESYNC)),
         f.equal(kind, R.K_END_REPORT)))
     if (isRoomKind) {
+      const whoLv = f.localVariable('int')
+      const invMask = f.localVariable('int')
+      const tmpG = f.localVariable('int')
+      const tmpG2 = f.localVariable('int')
+      const tmpMv = f.localVariable('int')
+      const tmpTP = f.localVariable('int')
+      const tmpRP = f.localVariable('int')
+      const tmpAgree = f.localVariable('int')
       R.resetOut(f)
-      f.set('who', 0n)
+      whoLv.set(0n)
       if (f.logicalAndOperation(f.greaterThan(fromP, 0n), f.lessThanOrEqualTo(fromP, R.MAX_PID))) {
         if (f.queryIfEntityIsOnTheField(f.queryEntityByGuid(f.getPlayerGuidByPlayerId(fromP)))) {
-          f.set('who', fromP)
+          whoLv.set(fromP)
         }
       }
-      if (f.greaterThan(f.get('who'), 0n)) {
-        const who = f.get('who')
+      if (f.greaterThan(whoLv.value, 0n)) {
+        const who = whoLv.value
         const bit = R.bitOf(f, who)
         // 预取读多写少的状态句柄（本 handler 只在各分支末尾写；需读新值的少数位置保留 f.get）
         const gMid = f.get('matchId')
@@ -436,9 +465,9 @@ const graph = g
                 f.logicalNotOperation(f.equal(pc, gMid)))) {
             R.reject(f, who, R.K_INVITE, R.R_NO_MATCH, gMid, 0n)
           } else {
-            f.set('invMask', 0n)
+            invMask.set(0n)
             if (f.equal(pa, 0n)) {
-              f.set('invMask', f.bitwiseAnd(gOnline, f.subtraction(65535n, bit)))
+              invMask.set(f.bitwiseAnd(gOnline, f.subtraction(65535n, bit)))
             }
             if (f.equal(pa, 1n)) {
               if (f.logicalAndOperation(
@@ -446,15 +475,15 @@ const graph = g
                 if (f.logicalAndOperation(
                       f.logicalNotOperation(f.equal(pb, who)),
                       f.queryIfEntityIsOnTheField(f.queryEntityByGuid(f.getPlayerGuidByPlayerId(pb))))) {
-                  f.set('invMask', R.bitOf(f, pb))
+                  invMask.set(R.bitOf(f, pb))
                 }
               }
             }
             if (f.equal(pa, 2n)) {
-              f.set('invMask', f.bitwiseAnd(f.bitwiseAnd(gLastTeam, gOnline), f.subtraction(65535n, bit)))
+              invMask.set(f.bitwiseAnd(f.bitwiseAnd(gLastTeam, gOnline), f.subtraction(65535n, bit)))
             }
             if (f.equal(pa, 3n)) {
-              f.set('invMask', f.bitwiseAnd(gSpec, f.subtraction(65535n, bit)))
+              invMask.set(f.bitwiseAnd(gSpec, f.subtraction(65535n, bit)))
             }
             f.set('tmpDup', 0n); f.set('tmpFree', -1n)
             R.scanSlot(f, 0, pe); R.scanSlot(f, 1, pe); R.scanSlot(f, 2, pe)
@@ -463,14 +492,14 @@ const graph = g
             if (f.logicalAndOperation(idOk,
                   f.logicalAndOperation(f.equal(f.get('tmpDup'), 0n),
                     f.logicalAndOperation(f.greaterThanOrEqualTo(f.get('tmpFree'), 0n),
-                      f.greaterThan(f.get('invMask'), 0n))))) {
+                      f.greaterThan(invMask.value, 0n))))) {
               const pack = f.addition(pe, f.leftShiftOperation(who, 4n))
-              f.doubleBranch(f.equal(f.get('tmpFree'), 0n), () => { R.setSlot(f, 0, pack, f.get('invMask')) }, () => {})
-              f.doubleBranch(f.equal(f.get('tmpFree'), 1n), () => { R.setSlot(f, 1, pack, f.get('invMask')) }, () => {})
-              f.doubleBranch(f.equal(f.get('tmpFree'), 2n), () => { R.setSlot(f, 2, pack, f.get('invMask')) }, () => {})
-              f.set('tmpG', 0n)
-              if (f.equal(pa, 1n)) { f.set('tmpG', pb) }
-              R.inviteOut(f, f.get('invMask'), who, pe, pd, gMid, pa, f.get('tmpG'))
+              f.doubleBranch(f.equal(f.get('tmpFree'), 0n), () => { R.setSlot(f, 0, pack, invMask.value) }, () => {})
+              f.doubleBranch(f.equal(f.get('tmpFree'), 1n), () => { R.setSlot(f, 1, pack, invMask.value) }, () => {})
+              f.doubleBranch(f.equal(f.get('tmpFree'), 2n), () => { R.setSlot(f, 2, pack, invMask.value) }, () => {})
+              tmpG.set(0n)
+              if (f.equal(pa, 1n)) { tmpG.set(pb) }
+              R.inviteOut(f, invMask.value, who, pe, pd, gMid, pa, tmpG.value)
             } else {
               R.reject(f, who, R.K_INVITE, R.R_NOT_ALLOWED, gMid, 0n)
             }
@@ -503,11 +532,11 @@ const graph = g
                 } else {
                   R.setTgtByIdx(f, f.get('tmpInvIdx'), nt)
                 }
-                f.set('tmpG', 1n)
-                if (f.equal(nt, 0n)) { f.set('tmpG', 0n) }
-                f.set('tmpG2', 2n)
-                if (f.equal(pb, 0n)) { f.set('tmpG2', 1n) }
-                R.inviteEndOut(f, f.bitwiseOr(R.bitOf(f, iFrom), bit), pa, f.get('tmpG2'), who, f.get('tmpG'))
+                tmpG.set(1n)
+                if (f.equal(nt, 0n)) { tmpG.set(0n) }
+                tmpG2.set(2n)
+                if (f.equal(pb, 0n)) { tmpG2.set(1n) }
+                R.inviteEndOut(f, f.bitwiseOr(R.bitOf(f, iFrom), bit), pa, tmpG2.value, who, tmpG.value)
                 if (f.equal(pb, 1n)) {
                   f.set('soloMask', R.clr16(f, gSolo, bit))
                   if (f.greaterThan(gMid, 0n)) {
@@ -547,14 +576,14 @@ const graph = g
                   f.logicalAndOperation(f.equal(pa, gMid),
                     f.logicalAndOperation(f.equal(pe, gRound),
                       R.hasBit(f, gPart, who)))))) {
-            f.set('tmpMv', 0n)
-            if (f.equal(pb, 0n)) { f.set('tmpMv', 1n) }
-            if (f.equal(pb, 1n)) { f.set('tmpMv', 2n) }
-            f.set('tmpTP', 0n)
-            if (f.logicalAndOperation(f.greaterThanOrEqualTo(pc, 1n), f.lessThanOrEqualTo(pc, 2n))) { f.set('tmpTP', pc) }
-            f.set('tmpRP', 0n)
-            if (f.logicalAndOperation(f.greaterThanOrEqualTo(pd, 1n), f.lessThanOrEqualTo(pd, 2n))) { f.set('tmpRP', pd) }
-            R.setPicks(f, who, f.get('tmpMv'), f.get('tmpTP'), f.get('tmpRP'))
+            tmpMv.set(0n)
+            if (f.equal(pb, 0n)) { tmpMv.set(1n) }
+            if (f.equal(pb, 1n)) { tmpMv.set(2n) }
+            tmpTP.set(0n)
+            if (f.logicalAndOperation(f.greaterThanOrEqualTo(pc, 1n), f.lessThanOrEqualTo(pc, 2n))) { tmpTP.set(pc) }
+            tmpRP.set(0n)
+            if (f.logicalAndOperation(f.greaterThanOrEqualTo(pd, 1n), f.lessThanOrEqualTo(pd, 2n))) { tmpRP.set(pd) }
+            R.setPicks(f, who, tmpMv.value, tmpTP.value, tmpRP.value)
           }
         }
 
@@ -649,15 +678,15 @@ const graph = g
             } else {
               f.set('backMask', R.clr16(f, f.get('backMask'), bit))
             }
-            f.set('tmpAgree', 0n)
+            tmpAgree.set(0n)
             f.finiteLoop(1n, 16n, (pid: any) => {
               f.doubleBranch(R.hasBit(f, f.get('backMask'), pid), () => {
-                f.set('tmpAgree', f.addition(f.get('tmpAgree'), 1n))
+                tmpAgree.set(f.addition(tmpAgree.value, 1n))
               }, () => {})
             })
             if (f.logicalAndOperation(
                   f.greaterThan(gNP, 0n),
-                  f.greaterThan(f.multiplication(f.get('tmpAgree'), 2n), gNP))) {
+                  f.greaterThan(f.multiplication(tmpAgree.value, 2n), gNP))) {
               f.set('pendingBack', 1n)
             }
           }
