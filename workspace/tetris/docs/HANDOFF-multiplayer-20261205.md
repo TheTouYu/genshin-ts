@@ -1,6 +1,10 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
-## 2026-12-14 v6.88 已部署，待双端真机验证
+## 2026-12-14 19:08 下一轮开发入口
+
+先读 [v14 已确认需求与 3737 试玩复核](room-v14-20261214.md)。本次真机记录显示五局连续结算和一次超时。主页右侧棋盘异常待复现。下方 v6.88 部署时记录及旧日志仅供回溯。
+
+## 2026-12-14 v6.88 部署时记录
 
 代码 d151aa8c。地图 1073741834 两个入口均为 v6.88，新增 core_mp_skill，57 份源码回读一致，5 处挂载。仅更新客户端。v6.88 每次进入 PLAY 时重做职责教学。教学和自由练习共用服务端 60 秒，超时回厅前显示原因 2 秒。
 
@@ -56,8 +60,7 @@ L0 60/60，双 main 桥接 6 个场景 346 条断言，模拟器 96/98/99 全过
 ## 0 新会话开场白（复制为第一条消息）
 
 ```
-读 <hostRoot>/workspace/tetris/docs/HANDOFF-multiplayer-20261205.md：**顶部「2026-12-14 用户规则修订」与 v6.88 记录、§2 状态 JSON**；同时读 docs/multiplayer-rules-v1.md（v13）与 docs/multiplayer-capacity-20261214.md。
-先复述「当前版本与部署状态 + 2026-12-14 新规则（常态分工/技能期全控、验证式引导、60 秒准备闸、文案词表）+ 已有证据层级 + 最新真机日志仍是旧版 3734」，再等我确认后动手。
+请在 E:/h/genshin-ts/workspace/tetris 先读 AGENTS.md 和 docs/room-v14-20261214.md，按已确认的 v14 需求和 3737 试玩证据完成开发，逐项验证主页、教学、落点标记与情绪消息、八人自由组队观战及同房多场并行，更新游戏开发技能并分别报告自动验证、部署回读和真机结果。
 ⚠ 验收纪律：流程类交付 = **四层证据**：①规则模型仿真（只能标“模型层”）②L1 客户端接线 ③**真图启动/首拍 device trace（注入后先读 f22 前 30 秒）**④真机全流程。双 main 双 studio 桥接属自动客户端链证据，不等同真图中继或双端真机。只有①②通过**不算流程通过**；旧版日志不能验收新版。
 注入/部署：用户 2026-12-09 已给本项目长期授权「之后直接注入」——本工程常规注入/部署直接执行（仍必须备份+回读+如实报告）；改 mapId/删档/重置存档仍要先问。
 改代码前先读 §4.3 与 docs/ARCH.md；出图/大厅先加载 lua-2d-ui-game-build 与 qxqy-ui-framework；服务端图用 dsl-nodegraph-development。
@@ -669,7 +672,7 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 
 ```json
 {
-  "stage": "v6.88 已部署，d151aa8c，客户端与自动回归已核对，真机行为待新版日志",
+  "stage": "v6.88 已部署，3737 记录端五局开局及结算。v14 已确认待开发",
   "round": "2026-12-14 多人合作规则修订与文档治理",
   "goal": "2-8 人真联机（当前交付：2 人 1 对合作 / 2 人 1v1；第 3 人起观战）；合作常态分工、技能持续期间双方全控",
   "current_scope": {
@@ -682,7 +685,7 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
     "capacity": "docs/multiplayer-capacity-20261214.md",
     "server_contract": "docs/multiplayer-server-data.md + lua/tetris/core_seatwire.lua",
     "server_graph": "examples/tetris-lobby/ + docs/multiplayer-server-graph.md（真实对局图 683 节点/26 变量；大厅图 925 节点/28 变量）",
-    "logs": "docs/log-audit-3734-20261214.md（旧版日志边界）"
+    "logs": "docs/room-v14-20261214.md §1"
   },
   "evidence": {
     "l0_headless": "60/60 PASS",
@@ -690,14 +693,12 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
     "server_model": "116 条通过（白盒服务端模型）",
     "server_graph_verify": "118/118 结构断言通过",
     "deploy_v687": "地图 1073741834；两份 main v6.87、56 份源码一致、5 处挂载；Save/Temp sha 9fa64565293cd8f904387cb40e81c66d996aaafa57057d7692e9bccc60a1d1fc",
-    "latest_device_log": "3734（旧版；mobile=false 也可能 mirror，缺 local move 不能推断未收到输入）；不能验收新规则",
+    "latest_device_log": "3737 / v6.88 / 五局依次结算，一次准备超时。缺远端与并行证据",
     "new_rules_device": false,
     "deploy_v688": "2026-12-14 18:12。57 份源码回读一致，5 处挂载，Save/Temp SHA256 e57637e02434fd1ae5a0811dc28d6dbedd6ef177b971e866f9bc1ed3f228777e"
   },
   "next": [
-    "重载地图核对版本，再读取新版双端日志和实际反馈",
-    "真机双端流程仍待验证；旧日志不能替代新版证据",
-    "容量扩展前须同步服务端 activePairs、客户端棋盘数量/输入归属、对局同步、胜负汇总、重开与离开重连；不能只提高 MAX_PAIRS 后宣称支持"
+    "按 docs/room-v14-20261214.md 开发并验证。优先复现主页渲染问题，随后推进教学、互动及分场。"
   ],
   "open": [
     "试评每局重做教学的节奏，以及 2 秒超时提示是否便于阅读",
