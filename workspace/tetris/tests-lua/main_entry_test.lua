@@ -116,6 +116,23 @@ local callbacks = run('return {\n'
 callbacks.build = function() return {} end
 LB.SH.register('lobby', callbacks)
 LB.SH.tick(0)
+-- Session is installed after shell construction. Use the real dock callback, not FN.dockAct directly.
+do
+  local opened = 0
+  run(fragment('  FN.dockAct = function(id)', '  -- 每帧桌面壳'), env)
+  env.FN.session = {
+    openRoom = function() opened = opened + 1; return true end,
+    people = function() return 2 end,
+  }
+  env.UI4.noteOpen('room')
+  dockOptions.onActivate('dock.lobby')
+  check(opened == 0 and not LB.SH.isOpen('lobby'), 'overlay blocks room and old window')
+  env.UI4.noteClose()
+  dockOptions.onActivate('dock.lobby')
+  check(opened == 1 and not LB.SH.isOpen('lobby'), 'dock routes to active v14 session')
+  check(not LB.live and not previewEnabled and not LB.notePending, 'no single-player preview in v14')
+  env.FN.session = nil
+end
 dockOptions.onActivate('dock.lobby')
 check(LB.SH.isOpen('lobby') and LB.live and previewEnabled, 'real dock toggle opens local preview')
 check(LB.notePending == 'solo' and not env.UI4.noteOn, 'open schedules notice after window draw')

@@ -10,9 +10,19 @@ const fromSim = path => import(pathToFileURL(resolve(sim, 'studio', path)).href)
 const {createStudio} = await fromSim('index.js')
 const {flattenScenePaint,renderPaintPng} = await fromSim('host-png.js')
 const {sharedImageAssets} = await fromSim('host/image-assets.js')
-const save = JSON.parse(readFileSync(resolve(root, 'tetris.save.json'),'utf8'))
-const out = resolve(root, 'docs/v14-run')
-mkdirSync(out, {recursive:true})
+// --dock builds from Lua in memory; no dependency on yesterday's simulator save or device package.
+const testDock = process.argv.includes('--dock')
+const multi = process.argv.includes('--multi')
+assert(!(testDock && multi), 'Use --dock or --multi separately')
+let save
+if (testDock) {
+  process.env.QXQY_SIMULATOR = sim
+  const {buildStudio} = await import('./build.mjs')
+  save = JSON.parse(Buffer.from(buildStudio().studio.exportData('save').data,'base64').toString('utf8'))
+} else save = JSON.parse(readFileSync(resolve(root, 'tetris.save.json'),'utf8'))
+const dir = process.argv.find(arg=>arg.startsWith('--out='))?.slice(6)
+const out = dir ? resolve(dir) : testDock ? null : resolve(root, 'docs/v14-run')
+if (out) mkdirSync(out, {recursive:true})
 const pictures = []
 const {fp} = moduleFingerprint(root)
 const flat = list => list.flatMap(node=>[node, ...flat(node.children||[])])
@@ -63,13 +73,15 @@ const client = (id, canvasId) => {
   const shot = label => {
     check()
     const v = c.playGet({view:true})
-    const paint = flattenScenePaint(v.scene)
-    const img = renderPaintPng(paint, v.canvasWidth, v.canvasHeight, sharedImageAssets())
     const file = `${label}-${canvasId}.png`
-    writeFileSync(resolve(out,file), Buffer.from(img.data,'base64'))
+    if (out) {
+      const paint = flattenScenePaint(v.scene)
+      const img = renderPaintPng(paint, v.canvasWidth, v.canvasHeight, sharedImageAssets())
+      writeFileSync(resolve(out,file), Buffer.from(img.data,'base64'))
+    }
     const clipped = v.scene.nodes.filter(n=>n.text && n.textLayout?.fits===false).map(n=>n.name)
     pictures.push({file,id,fp,clipped,controls:controls().length})
-    console.log(file, clipped, controls().length)
+    console.log(out ? file : `${label}-${canvasId}`, clipped, controls().length)
   }
   step(42)
   assert(logs().some(l=>l.includes('fp='+fp)), 'Rebuild the simulator save from these sources')
@@ -95,7 +107,41 @@ function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready
   }
 }
 const has = (x,s) => x.scene().some(n=>n.text?.includes(s))
-if (!process.argv.includes('--multi')) {
+if (testDock) {
+  // 3740 rec1890: members P1/P5 online (641), no match and no participants yet.
+  for (const [id,canvas] of [[1,'pc-16-9'],[5,'mobile-16-9']]) {
+    const x = client(id,canvas)
+    if (id === 1) {
+      // Session 1 started with one member. Keep the window open as P5 arrives.
+      frame([x],{})
+      x.click('dockHit2')
+      assert(has(x,'P1') && !has(x,'P5') && !has(x,'当前只有你一人'))
+    }
+    for (const [kind,b,c] of [[60,0,262144],[61,0,0],[62,641,0],[63,0,0]]) {
+      x.send([0,0,kind,7,b,c,0,0,0,0])
+    }
+    x.step(2)
+    if (id === 5) x.click('dockHit2')
+    x.shot('dock-two')
+    assert(!x.logs().some(l=>/pad note open which=solo|lobby open stage=/.test(l)),
+      'v14 dock incorrectly opened the legacy solo preview')
+    for (const pid of [1,5]) assert(has(x,`P${pid}`), `missing P${pid} on ${canvas}`)
+    const invites = x.controls().filter(n=>/^roomHit\.roomMemInv\d+Hit$/.test(n.name))
+    assert.equal(invites.length,1,'only the other member can be invited')
+    x.click('roomHit.roomCloseHit')
+    assert(!has(x,'多人房间') && x.controls().some(n=>n.name==='dockHit2'))
+    x.click('dockHit2')
+    assert(has(x,'P1') && has(x,'P5'), 'reopen keeps the current roster')
+    x.click(invites[0].name)
+    const sent = x.recv()
+    assert(!sent.some(p=>p[2]===40), 'no empty nickname broadcasts')
+    assert(sent.some(p=>p[0]===id && p[2]===58 && p[3]===7), 'snapshot acknowledged')
+    assert.deepEqual(sent.filter(p=>[42,45].includes(p[2])).map(p=>p.slice(2,5)),
+      [[42,0,0],[45,1,id===1?5:1]],'open, then invite exactly the other member')
+    x.check()
+    x.c.playStop()
+  }
+} else if (!multi) {
   for (const canvas of ['pc-16-9','mobile-16-9','pc-21-9']) {
     const x=client(1,canvas)
     x.shot('home')
@@ -122,7 +168,7 @@ if (!process.argv.includes('--multi')) {
   unlocked.c.playStop()
 }
 
-if (process.argv.includes('--multi')) {
+if (multi) {
   const all = [1,2,3,4,5,6,7,8]
   const clients=all.map(id=>client(id,id===2 || id===4?'mobile-16-9':id===3?'pc-21-9':'pc-16-9'))
   const [a,b,h,r]=clients
@@ -244,6 +290,6 @@ if (process.argv.includes('--multi')) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
-writeFileSync(resolve(out,process.argv.includes('--multi')?'multi.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
+if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
 console.log('v14 client checks passed',fp,pictures.length)

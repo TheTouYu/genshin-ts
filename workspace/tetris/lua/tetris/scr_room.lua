@@ -233,16 +233,17 @@ M.new = function(spec)
 
   function S.hello()
     local nm = nameFn()
-    if type(nm) ~= 'string' then nm = '' end
-    if selfPid > 0 and nm ~= '' then
+    lastHelloAt = nowFn()
+    pendingHello = false
+    -- NAME 只转发名字，不注册在线状态。无名字时沿用 P<id>，避免两端互发空包。
+    if type(nm) ~= 'string' or nm == '' then nm = names[selfPid] end
+    if not nm or nm == '' then return false end
+    if selfPid > 0 then
       names[selfPid] = nm
       lastName = nm
     end
     local p = C.pktName(nm)
-    local ok = S.send(KC.HELLO, p.a, p.b, p.c, p.d, p.e, p.f, p.g)
-    lastHelloAt = nowFn()
-    pendingHello = false
-    return ok
+    return S.send(KC.HELLO, p.a, p.b, p.c, p.d, p.e, p.f, p.g)
   end
 
   function S.ack(version)
@@ -449,12 +450,14 @@ M.new = function(spec)
       S.ack(version)
     end
     stats.accepts = stats.accepts + 1
-    if isNewVersion then
+    -- 空闲房间版本每拍递增；首帧、人数变化和每 30 版留样，保留对局诊断。
+    if isNewVersion and (stageChanged or f.stage ~= ST.NONE or #f.members ~= #prev.members
+        or version % 30 == 0) then
       local ps = {}
       for _, pid in ipairs(f.players or {}) do ps[#ps + 1] = pid end
-      log(string.format('room frame v=%d stage=%d match=%d round=%d mode=%d players=%s readyMask=%d left=%d',
+      log(string.format('room frame v=%d stage=%d match=%d round=%d mode=%d players=%s readyMask=%d left=%d members=%d',
         tonumber(version) or 0, f.stage or 0, f.matchId or 0, f.round or 0, f.mode or 0,
-        table.concat(ps, ','), f.readyMask or 0, f.left or 0))
+        table.concat(ps, ','), f.readyMask or 0, f.left or 0, #f.members))
     end
     emitChange()
     return true

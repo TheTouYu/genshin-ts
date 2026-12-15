@@ -1786,6 +1786,31 @@ end
 -- D5. 名字收敛 / RESYNC / 缺包栅栏 / ACK / guideDone / 结算互斥
 -- ==========================================================================
 do
+  -- 3740: production main has no nickname provider. Empty NAME packets cannot converge.
+  nowT = 0
+  local sim = newSim()
+  local a, b = client(sim, 1, ''), client(sim, 5, '')
+  a.S.open(); b.S.open()
+  for sec = 1, 20 do
+    sim.sync()
+    advNow(1)
+    a.S.tick(); b.S.tick()
+  end
+  ok(not lastSent(a, CORE.KC.HELLO) and not lastSent(b, CORE.KC.HELLO), 'D5 空昵称不反复发 40')
+  ok(#a.S.frame().members == 2 and a.S.nameOf(5) == CORE.PLACEHOLDER_NAME(5), 'D5 无昵称也能列出非连续 PID')
+  ok(lastSent(a, CORE.KC.RESYNC) and lastSent(a, CORE.KC.ACK), 'D5 空昵称不影响重同步与回执')
+  local frames = {}
+  for _, msg in ipairs(a.logs) do
+    if msg:find('room frame v=', 1, true) then frames[#frames + 1] = msg end
+  end
+  -- sync 每次发两版：40 版均确认，但只打印首帧和 v30 样本。
+  ok(#frames == 2 and frames[1]:find('members=2') and frames[2]:find('v=30 '), 'D5 空闲同人数不逐拍刷屏', #frames)
+  ok(countSent(a, CORE.KC.ACK) >= 40, 'D5 采样不能丢回执')
+  a.name = '甲'
+  a.S.tick()
+  ok(lastSent(a, CORE.KC.HELLO) and CORE.nameFromPkt(lastSent(a, CORE.KC.HELLO)) == '甲', 'D5 昵称迟到立即广播')
+end
+do
   -- 缺包：收 3/4 不应用；1.5s 后发 RESYNC；补第 4 包后应用并 ACK
   local S = newSim()
   nowT = 0

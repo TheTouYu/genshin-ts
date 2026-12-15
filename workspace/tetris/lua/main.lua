@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.89'
+BUILD_TAG = 'v6.90'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -6395,6 +6395,8 @@ function OnStart()
             local activate = opts.onActivate
             opts.onActivate = function(id)
               if FN.overlayOpen() then return end
+              -- Shell 默认先 toggle 同名旧窗口；v14 房间由 session 管，不能进单人预览。
+              if id == 'dock.lobby' and FN.session then return FN.dockAct(id) end
               return activate(id)
             end
             return screen(opts)
@@ -7288,8 +7290,7 @@ function OnStart()
     end
   end
   -- ===== v11 桌面壳（§14.13）：boot 窗 / 房间态门闩 / dock / 最小化 =====
-  -- 房间态判定唯一入口：服务端大厅阶段 1..4 且至少两人。
-  -- 数据来自 scr_lobby 已解好的帧（0.25s 轮询 + 版本栅栏），不另开一条读变量链。
+  -- SH.room 是旧版「禁止单机」门闩，不是 v14 成员数。v14 允许在线成员独立单机。
   FN.roomState = function()
     if FN.session then
       FN.SHELL.room, FN.SHELL.players = false, FN.session.people()
@@ -7333,7 +7334,10 @@ function OnStart()
     local LB = FN.LOBBY
     if not (LB and LB.S) then return false end
     if id == 'dock.lobby' then
-      if FN.session then return FN.session.openRoom() end
+      if FN.session then
+        print('room open members=' .. tostring(FN.session.people()))
+        return FN.session.openRoom()
+      end
       if LB.live then
         if LB.SH and LB.SH.isMinimized('lobby') then return FN.lobbyRestore('dock') end
         return FN.lobbyMinimize('dock')
