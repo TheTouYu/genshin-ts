@@ -10,12 +10,12 @@ const fromSim = path => import(pathToFileURL(resolve(sim, 'studio', path)).href)
 const {createStudio} = await fromSim('index.js')
 const {flattenScenePaint,renderPaintPng} = await fromSim('host-png.js')
 const {sharedImageAssets} = await fromSim('host/image-assets.js')
-// --dock builds from Lua in memory; no dependency on yesterday's simulator save or device package.
+// Room and match checks must exercise the same sources, not yesterday's simulator save.
 const testDock = process.argv.includes('--dock')
 const multi = process.argv.includes('--multi')
 assert(!(testDock && multi), 'Use --dock or --multi separately')
 let save
-if (testDock) {
+if (testDock || multi) {
   process.env.QXQY_SIMULATOR = sim
   const {buildStudio} = await import('./build.mjs')
   save = JSON.parse(Buffer.from(buildStudio().studio.exportData('save').data,'base64').toString('utf8'))

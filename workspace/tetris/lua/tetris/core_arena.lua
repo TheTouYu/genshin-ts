@@ -284,9 +284,20 @@ local function emit(self, ev)
 end
 
 local function drawNext(g)
-  if g.nextName == nil and g.rng and g.rng.take then
-    g.nextName, g.nextBag = g.rng.take(g.bagQ)
-  end
+  -- v6.91：两格预览（nextName + next2Name）。只做「本地 2-deep 预读」：同一 rng 的取块顺序
+  -- 与旧实现逐块一致（每个组只在这一处消耗 rng），不改 RNG 算法/种子。next2Name 随
+  -- GROUP.g 高位 20..22 顺带同步（低位 PID 语义不变、不增包；旧包高位 0 → nil）。
+  -- 抢跑一次 take 的时机不影响任何随机序列。
+  if not (g.rng and g.rng.take) then return end
+  if g.nextName == nil then g.nextName, g.nextBag = g.rng.take(g.bagQ) end
+  if g.next2Name == nil then g.next2Name, g.next2Bag = g.rng.take(g.bagQ) end
+end
+
+-- 正常出块后：next2 顶替 next，再补一格 next2（序列不变：旧代码是 next=nil 后重抽一块）。
+local function shiftNext(g)
+  g.nextName, g.nextBag = g.next2Name, g.next2Bag or 0
+  g.next2Name, g.next2Bag = nil, 0
+  drawNext(g)
 end
 
 local function offlineCount(g)
@@ -441,8 +452,7 @@ trySpawnBoard = function(self, bi)
             g.pendingSpawn = nil
             if g.nextName == nil then drawNext(g) end
           else
-            g.nextName, g.nextBag = nil, 0
-            drawNext(g)
+            shiftNext(g)
           end
           emit(self, { type = 'spawn', board = bi, group = gid, name = name,
             x = g.piece.x, y = g.piece.y, waiting = wasWaiting and true or false })
@@ -721,7 +731,9 @@ local function applyAction(self, g, act, player, arg)
       return true
     end
     -- R2：被队友活动块托住 → 悬停等待，不锁
-    return true
+    -- v6.91：ok 仍为 true（动作被接受、方块已落到支撑面顶端），reason='supported' 只用于
+    -- 表现层碰撞反馈（不改变任何玩法/线协议；host 本地读 engine 事件即可）。
+    return true, 'supported'
   end
   return false, 'bad-action'
 end
@@ -729,6 +741,7 @@ end
 local function processInput(self, entry)
   local st = self._active
   if not st or st.result then return end
+  local AB = self._board
   local gid = st.playerGroup[entry.player]
   local g = gid and st.groups[gid]
   if not g then
@@ -744,8 +757,20 @@ local function processInput(self, entry)
   else
     ok, why = applyAction(self, g, entry.act, entry.player, entry.arg)
   end
-  emit(self, { type = 'input', player = entry.player, action = entry.actName, act = entry.act,
-    ok = ok and true or false, reason = why, group = gid, seq = entry.seq })
+  -- hard 落点被队友活动块托住（R2 悬停）：ok=true（动作被接受）但 supported=true 供表现层做
+  -- 接触反馈；不把 reason 填成失败原因，保持「ok=true ⇒ reason=nil」的既有事件契约。
+  local supported = (ok and why == 'supported') and true or false
+  local ev = { type = 'input', player = entry.player, action = entry.actName, act = entry.act,
+    ok = ok and true or false, reason = (not ok) and why or nil, group = gid, board = g.board,
+    seq = entry.seq }
+  if supported then ev.supported = true end
+  -- 接触格（1 基 col/row）只给碰撞反馈用：被挡/被托的动作发生时取当时活动块；纯表现字段，
+  -- 不进线包（EVENT_FORWARD 不含 input）。
+  if g.piece and ((not ok and (why == 'blocked' or why == 'supported'))
+      or supported) then
+    ev.cells = AB.pieceCells(g.piece)
+  end
+  emit(self, ev)
 end
 
 ----------------------------------------------------------------------------
@@ -1086,7 +1111,8 @@ function M:begin(match)
         tag = tagFor(s.players, s.isAI),
         active = true, offline = false, offlineSet = {}, offlinePlayers = {},
         waitingSpawn = false, topout = false,
-        piece = nil, pieceBag = 0, nextName = nil, nextBag = 0, bagQ = {},
+        piece = nil, pieceBag = 0, nextName = nil, nextBag = 0,
+        next2Name = nil, next2Bag = 0, bagQ = {},
         holdName = nil, holdBag = 0, canHold = true, pendingSpawn = nil,
         rng = rng, seed = gseed,
         skillLevel = skillLevel,
@@ -1498,12 +1524,14 @@ function M:snapshot()
       fullControl = full, takeover = (g.role == M.ROLE.DOUBLE and #offList == 1 and g.active and not g.offline) and true or false,
       waitingSpawn = g.waitingSpawn and true or false, topout = g.topout and true or false,
       piece = pieceOut, ghost = ghostOut,
-      nextName = g.nextName, holdName = g.holdName, canHold = g.canHold and true or false,
+      nextName = g.nextName, next2Name = g.next2Name, holdName = g.holdName,
+      canHold = g.canHold and true or false,
       score = g.score or 0, lines = g.lines or 0, level = g.level or 1,
       skillLevel = g.skillLevel or 1,
       combo = g.combo or 0, b2b = g.b2b and true or false,
       charge = g.skill and g.skill.charge or 0, chargeMax = maxCharge,
       cd = g.skill and g.skill.cd or 0,
+      cdMax = (SM.NUM and SM.NUM.CD) or 18,
       skillLeft = g.skill and g.skill.left or 0,
       skillDuration = g.skillLevel and SM.durationOf(g.skillLevel) or 0,
       skillState = sState, canSkill = canSkill,

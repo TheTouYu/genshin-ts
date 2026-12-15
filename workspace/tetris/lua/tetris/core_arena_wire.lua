@@ -362,7 +362,10 @@ function M.new(spec)
       | (round10(group.cd) << 20)
     -- f: skillLeft10 (0..8) | skillDuration10 (9..17)；ghost 已拆独立 GHOST 子包
     local f = round10(group.skillLeft) | ((round10(group.skillDuration or 0) & 511) << 9)
-    local g = (p1 & 1023) | ((p2 & 1023) << 10)
+    -- v6.91：g 的低 20 位仍是两名玩家 PID（原语义不变）；高位 20..22 顺带 next2Name 预览。
+    -- 旧端只读低 20 位（高位忽略）；旧包高位为 0 → 解出 nil。不增包数/字数，不改服务端定义。
+    local next2 = M.nameIdx(group.next2Name) & 7
+    local g = (p1 & 1023) | ((p2 & 1023) << 10) | (next2 << 20)
     return c, d, e, f, g
   end
   function W.unpackGroup(c, d, e, f, g)
@@ -400,6 +403,7 @@ function M.new(spec)
       topout = ((c >> 16) & 1) == 1,
       ghost = nil,
       holdName = holdName, nextName = nextName,
+      next2Name = M.idxName((g >> 20) & 7),
       score = score, lines = lines, level = level, combo = combo, b2b = b2b,
       charge = charge, cd = cd, skillLeft = skillLeft, skillDuration = skillDuration,
     }

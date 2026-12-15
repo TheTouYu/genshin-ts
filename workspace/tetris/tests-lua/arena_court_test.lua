@@ -13,11 +13,17 @@ local RNG = load('lua/tetris/core_rng.lua')
 local SK = load('lua/tetris/core_mp_skill.lua')
 local AB = load('lua/tetris/core_arena_board.lua')
 local ARENA = load('lua/tetris/core_arena.lua')
+local VBM = load('lua/tetris/view_board.lua')
+local VPM = load('lua/tetris/view_preview.lua')
+local VSM = load('lua/tetris/view_skill.lua')
+local VFXM = load('lua/tetris/view_fx.lua')
+local VHM = load('lua/tetris/view_hud.lua')
 local AR = ARENA.new { pieces = P_MOD.new { shapes = CFG.SHAPES, cols = CFG.COLS },
   boardModule = BM, rngModule = RNG, skill = SK, arenaBoard = AB, num = CFG.NUM,
   garbageColor = CFG.COL_GRAY, seed = 20261214, matchSeconds = 120, aiLevel = 2 }
 local KITI = VKIT.new { layers = LAY }
-local A = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY, social = VS }
+local A = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY, social = VS,
+  board = VBM, preview = VPM, skill = VSM, fx = VFXM, hud = VHM }
 local NAMES = { [1]='阿明',[2]='小红',[3]='张三',[4]='李四',[5]='王五',[6]='赵六',[7]='钱七',[8]='孙八' }
 local pass, fail = 0, 0
 local function ok(c, n, e) if c then pass = pass + 1 else fail = fail + 1; print('FAIL ' .. n .. ' :: ' .. tostring(e)) end end

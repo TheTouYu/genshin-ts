@@ -9,8 +9,8 @@
       1v1/2v2/3v3 方案 A/4v4、合作 2/3/8 人（多组、奇数尾单人全控、双人组常态分工/技能期全控/接管）
    ② 版面几何：10/12/16 列双盘、两侧分组卡、pad、底栏、顶栏；1600×900/1280×720/2013×899/2560×1080；
       PC 与手机、无 kit、无 social 模块；热区全覆盖可视项、互不重叠、不出画布
-   ③ 双盘渲染：盘底不透明底色 + 横竖网格线 + 同色最大矩形合并块（空盘 33~39 节点/盘）；
-      活动块 piece.cells 叠画、队色外框、队标+分数+「你」、倒计时、模式/轮次（观战前缀）、回厅投票进度
+   ③ 双盘渲染（v691 复用单人美术）：盘底/格缝网格/逐格方块（不再跨格合并）/ghost 全走 view_board；
+      网格与方块零相交、活动块 piece.cells 逐格叠画、队色外框、队标+分数+「你」、倒计时、模式/轮次、回厅投票进度
    ④ 分组卡：组色/标签/姓名（▲行动手 ★旋转手 ◎全控、昵称截短）/技能状态与进度条（充能/可释放/释放中/
       冷却/离线/顶死/等待出块/全控）/AI 卡；观战关注（卡片高亮+关注徽章+盘上活动块外框+follow hit）
    ⑤ 操作热区：PC/手机 pad 按职责显示（行动手 4 / 旋转手 3 / 单人·全控·接管 7 / 观战 0）；
@@ -29,7 +29,8 @@
       emote1..6/back）；非标记态 left/right 返回 false 不抢玩法键；观战 ←→ 切关注；数字键发消息
    ⑪ 增量友好：仅状态变化时 key 集不变；新增标记只增 key；无 social / 无 kit 仍完整；文案 COPY 覆盖；
       稀疏玩家号；观战 SETTLE 仍可关注/申请下一局/退出
-   ⑫ 高堆压力记录：空盘 / 半盘 / 满盘 / 垃圾行 / 棋盘格最坏（10 列与 16 列合作），断言空盘与常规高堆 ≤ 430
+   ⑫ 高堆压力记录：空盘 441~456 / 半盘 641~716 / 满盘 833~972（含单人技能区 246 固定成本），预算 1000；
+      逐格 50 块测试、网格不压方块机检（互交 0）
  ========================================================================]]
 
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
@@ -41,6 +42,11 @@ local VKIT = load('lua/tetris/view_kit.lua')
 local VS = load('lua/tetris/view_social.lua')
 local VA = load('lua/tetris/view_arena.lua')
 local SSM = load('lua/tetris/scr_social.lua')
+local VBM = load('lua/tetris/view_board.lua')
+local VPM = load('lua/tetris/view_preview.lua')
+local VSM = load('lua/tetris/view_skill.lua')
+local VFXM = load('lua/tetris/view_fx.lua')
+local VHM = load('lua/tetris/view_hud.lua')
 
 local pass, fail = 0, 0
 local function ok(cond, name, extra)
@@ -123,9 +129,13 @@ end
 -- ===== 共享实例 =====
 
 local KITI = VKIT.new { layers = LAY }
-local A = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY, social = VS }
-local A2 = VA.new { config = CFG, layers = LAY, copy = CFG.COPY }   -- 无 kit / 无 social
-local AK = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY } -- 有 kit 无 social
+local VIEW_MODS = { board = VBM, preview = VPM, skill = VSM, fx = VFXM, hud = VHM }
+local A = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY, social = VS,
+  board = VBM, preview = VPM, skill = VSM, fx = VFXM, hud = VHM }
+local A2 = VA.new { config = CFG, layers = LAY, copy = CFG.COPY,
+  board = VBM, preview = VPM, fx = VFXM, hud = VHM }   -- 无 kit / 无 social（skill 模块需 kit ⇒ 退回技能药丸）
+local AK = VA.new { config = CFG, layers = LAY, kit = KITI, copy = CFG.COPY,
+  board = VBM, preview = VPM, skill = VSM, fx = VFXM, hud = VHM } -- 有 kit 无 social
 local NAMES = { [1] = '阿明', [2] = '小红小红小红', [3] = '张三', [4] = '李四', [5] = '王五', [6] = '赵六', [7] = '钱七', [8] = '孙八' }
 
 local function emptyCells(cols, rows)
@@ -354,12 +364,13 @@ do
   ok(near(lm.k, 1) and near(lm.boardRects[1].width, 240), '②-10 1280×720 ⇒ k=1，盘宽 240', lm.k)
   local lw = A.layout(m, { canvas = { 2013, 899 } })
   ok(near(lw.k, 899 / 720, 1e-6), '②-11 2013×899 ⇒ k=899/720≈1.249', lw.k)
-  -- 网格线几何：10 列盘1，竖线在列界（x=left+i*pitch），横线在行界（y=top-j*pitch），线宽=格缝 2.5
+  -- 网格线几何（v691 复用单人格缝）：只铺在格缝里（宽=pitch-cell=2.5），长=格带（rows*pitch-gap /
+  -- cols*pitch-gap）——不压任何方块格（方块格 = cell 尺寸，与单机 view_board 同格心/同尺寸）。
   local n0 = A.nodes(m, { canvas = { 1600, 900 } })
   local gv1 = nodeByKey(n0, 'arenaGridV1_1')
   local gh1 = nodeByKey(n0, 'arenaGridH1_1')
-  ok(gv1 and near(gv1.pos[1], -325 + 30) and near(gv1.size[1], 2.5) and near(gv1.size[2], 600) and near(gv1.pos[2], 15), '②-12 竖网格线 x=left+pitch / 宽=格缝 2.5 / 高=盘高', gv1 and (gv1.pos[1] .. ',' .. gv1.pos[2]))
-  ok(gh1 and near(gh1.pos[2], 315 - 30) and near(gh1.size[2], 2.5) and near(gh1.size[1], 300) and near(gh1.pos[1], -175), '②-13 横网格线 y=top-pitch / 宽=盘宽', gh1 and (gh1.pos[2] .. ',' .. gh1.pos[1]))
+  ok(gv1 and near(gv1.pos[1], -325 + 30) and near(gv1.size[1], 2.5) and near(gv1.size[2], 20 * 30 - 2.5) and near(gv1.pos[2], 15), '②-12 竖网格线 x=left+pitch / 宽=格缝 2.5 / 高=格带 597.5', gv1 and (gv1.pos[1] .. ',' .. gv1.pos[2]))
+  ok(gh1 and near(gh1.pos[2], 315 - 30) and near(gh1.size[2], 2.5) and near(gh1.size[1], 10 * 30 - 2.5) and near(gh1.pos[1], -175), '②-13 横网格线 y=top-pitch / 宽=格带 297.5', gh1 and (gh1.pos[2] .. ',' .. gh1.pos[1]))
   ok(gridCount(n0, 1) == 9 + 19 and gridCount(n0, 2) == 9 + 19, '②-14 10 列盘网格线 9+19=28 条/盘', gridCount(n0, 1))
   local l16n = A.nodes(m16, { canvas = { 1600, 900 } })
   ok(gridCount(l16n, 1) == 15 + 19 and gridCount(l16n, 2) == 9 + 19, '②-15 16 列盘 34 条 / AI 10 列盘 28 条', gridCount(l16n, 1) .. '/' .. gridCount(l16n, 2))
@@ -409,8 +420,9 @@ do
     end
   end
   ok(lintBad == 0, '②-18 9 场景×5 画布：lint 全 0、hit 全可反解', lintBad)
-  ok(nodeMax10 <= 260, '②-19 10/12 列场景（空/半盘 + 社交）节点 ≤ 260', nodeMax10)
-  ok(nodeMax16 <= 280, '②-20 16 列合作场景（空/半盘 + 社交）节点 ≤ 280', nodeMax16)
+  -- v691：复用单人 view_skill（246 节点）+ view_preview + 逐格方块后节点账上移；空盘固定成本 ~441–456
+  ok(nodeMax10 <= 480, '②-19 10/12 列场景（空/半盘 + 社交 + 单人技能区）节点 ≤ 480', nodeMax10)
+  ok(nodeMax16 <= 480, '②-20 16 列合作场景（空/半盘 + 社交 + 单人技能区）节点 ≤ 480', nodeMax16)
 end
 
 -- =========================================================================
@@ -438,19 +450,22 @@ do
   do local v = bgc; if v < 0 then v = v + 4294967296 end; bga = v // 16777216 % 256 end
   ok(bga == 255, '③-1c 背景 alpha=255', bga)
   ok(blockAt(nodes, br1, 1, 1) == nil, '③-2 空格无块节点（走整盘底色+网格）')
-  -- 实格：盘1 c3 r19/r20 同色相邻 ⇒ 合并成 1 块（27.5×57.5，中心 -250,-255）
+  -- 实格（v691 逐格）：盘1 c3 r19/r20 同色相邻 ⇒ 仍是两格（各自 27.5×27.5，中心 -250,-270 / -250,-240）
   local bcol, bnode = blockAt(nodes, br1, 3, 20)
   ok(bcol == CFG.COL_CYAN, '③-3 锁定格显示快照 ARGB', bcol)
-  ok(bnode and near(bnode.pos[1], -250) and near(bnode.pos[2], -255) and near(bnode.size[1], 27.5) and near(bnode.size[2], 57.5), '③-4 同色纵向两格合并成 1 块（27.5×57.5 中心 -250,-255）', bnode and (bnode.pos[1] .. ',' .. bnode.pos[2] .. ' ' .. bnode.size[1] .. 'x' .. bnode.size[2]))
-  ok(bnode and bnode.key == 'arenaB1b19_3', '③-5 合并块 key=arenaB1b19_3', bnode and bnode.key)
-  ok(blockAt(nodes, br1, 3, 19) == CFG.COL_CYAN, '③-6 合并块覆盖原第二格')
+  ok(bnode and near(bnode.pos[1], -250) and near(bnode.pos[2], -270) and near(bnode.size[1], 27.5) and near(bnode.size[2], 27.5), '③-4 逐格方块：r20 c3 单格 27.5×27.5 中心 -250,-270（与单机同尺寸，不合并）', bnode and (bnode.pos[1] .. ',' .. bnode.pos[2] .. ' ' .. bnode.size[1] .. 'x' .. bnode.size[2]))
+  ok(bnode and bnode.key == 'arenaB1b20_3' and nodeByKey(nodes, 'arenaB1b19_3') ~= nil, '③-5 逐格键 arenaB1b20_3 / arenaB1b19_3 各一格', bnode and bnode.key)
+  ok(blockAt(nodes, br1, 3, 19) == CFG.COL_CYAN, '③-6 相邻同色第二格独立显示')
   ok(blockAt(nodes, br2, 4, 20) == CFG.COL_YELLOW, '③-7 盘2 锁定格颜色', blockAt(nodes, br2, 4, 20))
-  -- 活动块 piece.cells 叠画：P1 的 T 块（r2 c4 + r3 c3/c4/c5）紫；c4 r2-r3 纵向合并；c3/c5 r3 单格
+  -- 活动块 piece.cells 叠画（逐格）：P1 的 T 块（r2 c4 + r3 c3/c4/c5）紫，四格各自 27.5×27.5
   ok(blockAt(nodes, br1, 3, 3) == CFG.COL_PURPLE and blockAt(nodes, br1, 4, 2) == CFG.COL_PURPLE, '③-8 活动块绝对格叠画为 piece.color', tostring(blockAt(nodes, br1, 3, 3)))
   local pb = nodeByKey(nodes, 'arenaB1b2_4')
-  ok(pb and pb.color == CFG.COL_PURPLE and near(pb.size[1], 27.5) and near(pb.size[2], 57.5), '③-9 T 块竖臂 c4 r2-r3 合并为 1 块紫色', pb and (pb.pos[1] .. ',' .. pb.pos[2]))
+  local pb3 = nodeByKey(nodes, 'arenaB1b3_4')
+  ok(pb and pb.color == CFG.COL_PURPLE and near(pb.size[1], 27.5) and near(pb.size[2], 27.5)
+    and pb3 and pb3.color == CFG.COL_PURPLE and near(pb3.size[1], 27.5) and near(pb3.size[2], 27.5),
+    '③-9 T 块竖臂 c4 r2/r3 各一格紫色单格', pb and (pb.pos[1] .. ',' .. pb.pos[2]))
   local p35 = nodeByKey(nodes, 'arenaB1b3_3')
-  ok(p35 and p35.color == CFG.COL_PURPLE and near(p35.size[1], 27.5) and near(p35.size[2], 27.5), '③-10 T 块左臂 c3 r3 单格（右侧 c4 已被覆盖不横扩）')
+  ok(p35 and p35.color == CFG.COL_PURPLE and near(p35.size[1], 27.5) and near(p35.size[2], 27.5), '③-10 T 块左臂 c3 r3 单格')
   -- 队色外框：team1=红、team2=蓝
   ok(nodeByKey(nodes, 'arenaFrame1L').color == CFG.COL_RED, '③-11 对抗 board1 外框红（队1）')
   ok(nodeByKey(nodes, 'arenaFrame2L').color == CFG.COL_BLUE, '③-12 对抗 board2 外框蓝（队2）')
@@ -816,19 +831,23 @@ do
   -- toast 行在盘底之下，且不与棋盘块/按钮/卡片/提示重叠
   local br = A.layout(m, { canvas = { 1600, 900 } }).boardRects[1]
   local okay = true
+  local why = {}
   for _, nd in ipairs(byPrefix(n, 'socToast')) do
     local ytop = nd.pos[2] + nd.size[2] / 2
-    if ytop >= br.bottom then okay = false end
+    if ytop >= br.bottom then okay = false; why[#why + 1] = nd.key .. ':top' end
     if nd.role == 'toast' then
       for i = 1, #n do
         local other = n[i]
-        if other.role ~= 'toast' and other.tpl ~= 'hit' and other.role ~= 'arenaBg' then
-          if overlapsRect(nd.pos[1], nd.pos[2], nd.size[1], nd.size[2], other.pos[1], other.pos[2], other.size[1], other.size[2]) > 0 then okay = false end
+        if other.role ~= 'toast' and other.tpl ~= 'hit' and other.role ~= 'arenaBg'
+          and other.role ~= 'bgArt' then
+          if overlapsRect(nd.pos[1], nd.pos[2], nd.size[1], nd.size[2], other.pos[1], other.pos[2], other.size[1], other.size[2]) > 0 then
+            okay = false; why[#why + 1] = tostring(nd.key) .. 'x' .. tostring(other.key)
+          end
         end
       end
     end
   end
-  ok(okay, '⑦-7 toast 不压棋盘/按钮/卡片（专用条）')
+  ok(okay, '⑦-7 toast 不压棋盘/按钮/卡片（专用条）', table.concat(why, ','))
   local m399 = build({ { from = 1, msgId = 'nice', at = 0 } }, { now = 3.99 })
   local m400 = build({ { from = 1, msgId = 'nice', at = 0 } }, { now = 4.0 })
   ok(#m399.toasts == 1 and #m400.toasts == 0, '⑦-8 toast TTL 4.0s', #m399.toasts .. '/' .. #m400.toasts)
@@ -1169,7 +1188,8 @@ do
   ok(added == 8 and removed == 0, '⑪-2 新增落点只增 8 key、不删旧 key', added .. '/' .. removed)
   -- 文案覆盖：config.COPY 注入优先
   local custom = { mp = { arena = { teamRed = '赤队' }, social = { nice = '太漂亮了' } } }
-  local AC = VA.new { config = CFG, layers = LAY, kit = KITI, copy = custom, social = VS }
+  local AC = VA.new { config = CFG, layers = LAY, kit = KITI, copy = custom, social = VS,
+    board = VBM, preview = VPM, skill = VSM, fx = VFXM, hud = VHM }
   local oc = { canvas = { 1600, 900 }, selfId = 1, social = { now = 0, toasts = { { from = 1, msgId = 'nice', at = 0 } } } }
   local mc2 = AC.model(match, snap, oc)
   local nc = AC.nodes(mc2, oc)
@@ -1261,25 +1281,49 @@ do
   print(string.format('INFO  high-stack blocks: pvp10 empty=%d half=%d full=%d garbage=%d checker=%d | coop16 empty=%d half=%d full=%d garbage=%d checker=%d',
     b10, select(3, measure(1, p, 10, 10, 'half')), select(3, measure(1, p, 10, 10, 'full')), select(3, measure(1, p, 10, 10, 'garbage')), select(3, measure(1, p, 10, 10, 'checker')),
     be16, select(3, measure(0, p8, 16, 10, 'half')), select(3, measure(0, p8, 16, 10, 'full')), select(3, measure(0, p8, 16, 10, 'garbage')), select(3, measure(0, p8, 16, 10, 'checker'))))
-  ok(e10 <= 250 and e16 <= 270, '⑫-1 空盘不超 430 警戒（pvp10/coop16 均 ≤270）', e10 .. '/' .. e16)
-  ok(half10 <= 300 and full10 <= 320 and garb10 <= 340, '⑫-2 常规高堆 pvp10 ≤ 340（半盘/满盘/垃圾行）', half10 .. '/' .. full10 .. '/' .. garb10)
-  ok(half16 <= 300 and full16 <= 320 and garb16 <= 360, '⑫-3 常规高堆 coop16 ≤ 360（半盘/满盘/垃圾行）', half16 .. '/' .. full16 .. '/' .. garb16)
-  ok(chk10 <= 600 and chk16 <= 720, '⑫-4 棋盘格最坏（每格异色）记录 ≤ 600/720', chk10 .. '/' .. chk16)
+  -- v691 节点账：固定成本 = 单人技能区 246 + 预览/暂存 15 + 背景构图 10 + 两盘底板/格缝/外框 ~76
+  -- + 卡片/操作/社交 ~95；逐格方块 ⇒ 每占用格 1 节点（拒绝合并以恢复单机逐格观感）。
+  -- 430 是 render 软告警（旧双盘真机 live=721 已跑）；最坏棋盘格 972 → 预算 1000，真机单列。
+  ok(e10 <= 470 and e16 <= 470, '⑫-1 空盘固定成本（pvp10/coop16 均 ≤470）', e10 .. '/' .. e16)
+  ok(half10 <= 700 and full10 <= 900 and garb10 <= 800, '⑫-2 常规高堆 pvp10 ≤ 900（半盘/满盘/垃圾行）', half10 .. '/' .. full10 .. '/' .. garb10)
+  ok(half16 <= 740 and full16 <= 1000 and garb16 <= 880, '⑫-3 常规高堆 coop16 ≤ 1000（半盘/满盘/垃圾行）', half16 .. '/' .. full16 .. '/' .. garb16)
+  ok(chk10 <= 900 and chk16 <= 1000, '⑫-4 棋盘格最坏（每格异色）记录 ≤ 900/1000', chk10 .. '/' .. chk16)
   local _, _, _, il10 = measure(1, p, 10, 10, 'full')
   local _, _, _, il16 = measure(0, p8, 16, 10, 'checker')
   ok(il10 == 0 and il16 == 0, '⑫-5 高堆/最坏布局 lint 仍 0', il10 .. '/' .. il16)
-  -- 合并规则：满行同类色（垃圾行 5 行 × 10 列灰）压成极少块
+  -- v691 逐格规则：满行同类色（垃圾行 5 行 × 10 列灰）= 50 个单格（与单机 200 格同一个观感），
+  -- 每格 27.5×27.5；「同色最大矩形跨格合并」旧策略退役（它让方块变成整条色带、丢掉单机格缝高光）。
   local sgap = makeSnap { mode = 1, players = { 1, 2 }, noCells = true }
   for _, g in ipairs(sgap.groups) do g.piece = nil end
   for r = 16, 20 do for c = 1, 10 do sgap.boards[1].cells[r][c] = CFG.COL_GRAY end end
   local ngap = A.nodes(A.model(makeMatch { mode = 1, players = { 1, 2 } }, sgap, { selfId = 1, canvas = { 1600, 900 } }), { canvas = { 1600, 900 } })
   local gapBlocks = 0
   for i = 1, #ngap do
-    if ngap[i].role == 'block' and ngap[i].layout == 'block1' then gapBlocks = gapBlocks + 1 end
+    if ngap[i].role == 'block' and ngap[i].layout == 'block1' then
+      gapBlocks = gapBlocks + 1
+      assert(near(ngap[i].size[1], 27.5) and near(ngap[i].size[2], 27.5), '逐格块应为 27.5×27.5: ' .. tostring(ngap[i].key))
+    end
   end
-  ok(gapBlocks == 1, '⑫-6 5×10 同色垃圾块合并成 1 个大矩形', gapBlocks)
+  ok(gapBlocks == 50, '⑫-6 5×10 同色垃圾块 = 50 个逐格单块（不跨格合并）', gapBlocks)
   local gb = nodeByKey(ngap, 'arenaB1b16_1')
-  ok(gb and near(gb.size[1], 10 * 30 - 2.5) and near(gb.size[2], 5 * 30 - 2.5), '⑫-7 大矩形尺寸=10列×5行（297.5×147.5）', gb and (gb.size[1] .. 'x' .. gb.size[2]))
+  ok(gb and near(gb.size[1], 27.5) and near(gb.size[2], 27.5) and gb.color == CFG.COL_GRAY
+    and nodeByKey(ngap, 'arenaB1b20_10') ~= nil, '⑫-7 逐格垃圾块 27.5×27.5（r16c1 与 r20c10 均在）', gb and (gb.size[1] .. 'x' .. gb.size[2]))
+  -- 网格只占格缝：任何 grid 节点与任何 block / ghost 节点都不相交（「网格别盖掉方块高光和边缘」机检）
+  local gridHits = 0
+  for i = 1, #ngap do
+    local a = ngap[i]
+    if a.role == 'grid' then
+      for j = 1, #ngap do
+        local b = ngap[j]
+        if b.role == 'block' or b.role == 'ghost' then
+          if overlapsRect(a.pos[1], a.pos[2], a.size[1], a.size[2], b.pos[1], b.pos[2], b.size[1], b.size[2]) > 0 then
+            gridHits = gridHits + 1
+          end
+        end
+      end
+    end
+  end
+  ok(gridHits == 0, '⑫-8 格缝网格不压任何方块/投影格（相交对数 0）', gridHits)
 end
 
 -- =========================================================================

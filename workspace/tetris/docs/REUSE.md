@@ -1,7 +1,7 @@
 # 方块大战｜复用入口与实验收尾
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
-> 来源：受管代码、默认回归、模拟器回放及 3740 冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
+> 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
 > 最近校验：2026-12-15
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
@@ -9,6 +9,10 @@
 
 | 想做什么 | 第一步 | 结果怎么看 / 从哪提炼 |
 |---|---|---|
+| 哪一秒、哪张图或哪个节点最贵 | `node ../../scripts/py.mjs tools/room_perf.py <冻结目录> --out <输出目录> --replay <事件.json>` | [负载统计](../tools/room_perf.py)和[合成用例](../tools/room_perf_test.py)来自 `v691-logs`。输入校验、场景分账、节点家族、按秒缺值和复测口径见[减负复盘](perf-v691.md)。|
+| 多人画面与单人差异 | `node qxqy/arena-visual.mjs`，再 `node qxqy/arena-visual-wiring.mjs` | [出图](../qxqy/arena-visual.mjs)用[场景](../qxqy/arena-visual-scene.lua)和正式单人局并排；[接线](../qxqy/arena-visual-wiring.mjs)检查主机与镜像的队分和焦点组 HUD。[几何用例](../tests-lua/arena_visual_test.lua)来自 `v691-art`。|
+| 操作无声、消行或落地不动 | `node qxqy/arena-feedback.mjs` | [双端回放](../qxqy/arena-feedback.mjs)和[逻辑用例](../tests-lua/arena_feedback_test.lua)来自 `v691-feedback`。看声音编号、实例出现与过期、抖动位移和出站包。帮手脚本转发，不代表游戏实跑。|
+| 赛场多轮回归 | `node qxqy/v14-entry.mjs --multi --out=.scratch/<任务>/multi` | [多端入口](../qxqy/v14-entry.mjs)和 `--dock` 都内存构建当前 Lua，不读旧存档。八个客户端四轮，检查合作、对抗、观战和重连。|
 | 改完 Lua 先验收 | `node qxqy/run-l0.mjs`；单项可加文件名子串，例如 `arena_` | [默认入口](../qxqy/run-l0.mjs)自动发现 `tests-lua/` 下的 `*_test.lua`、`*_audit.lua`；需要 Lua 5.3，可设 `LUA_BIN`。不执行服务端图。 |
 | 双人只见自己、邀请发错人 | `node qxqy/v14-entry.mjs --dock`；需要图再加 `--out=.scratch/<任务>/dock` | [入口回放](../qxqy/v14-entry.mjs)用 `QXQY_SIMULATOR` 指向模拟器根，内存构建，不依赖旧 save。PC 先一人开窗，手机收到双人帧后再开；重开、点邀请、查 42→45 与 58。来自 `pair3740`，不能用已组队的 `--multi` 代替。 |
 | 组队、身份、同步出错 | [房间协议](room-wire-v14.md) → [房间控制器](../lua/tetris/scr_room.lua) → [房间用例](../tests-lua/room_v14_test.lua) | 从 `v14-room/WIRE.md`、`API.md` 校正。先分成员/参赛者，再看相同版本四包。名字不是在线登记；不要反转旧壳的禁单机标记。 |

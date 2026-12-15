@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.90'
+BUILD_TAG = 'v6.91'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -7540,6 +7540,8 @@ function OnStart()
     canvas=function() local w,h=PT.canvas() return w,h,IS_MOBILE end,
     selfNo=FN.lobbySelf, send=FN.mpSend, log=print, hint=FN.mpPrompt,
     sound=function(kind) if SFX[kind] then sfx(SFX[kind], true) end end,
+    -- v6.91：多人对局屏反馈（音效复用单机 audio 表/帧闸；不新增模块 local）
+    audio=AUDIO, sfx=function(id, force) return sfx(id, force) end,
     overlay=FN.overlayOpen,
     suspend=function()
       g=G[1]
@@ -8362,7 +8364,12 @@ end
 function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
-  if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then return end
+  if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then
+    -- v6.91：会话模态页也推进帧号——否则 sfx 帧闸停在 boot 末帧，非 force 的动作音
+    -- （move/rotate/collide）整场只响第一条。session.tick 内已按当前帧号播放，这里补 +1。
+    frameSeq = frameSeq + 1
+    return
+  end
   FN.canvasPoll = (FN.canvasPoll or 0) + 1
   if FN.canvasPoll % 20 == 0 then pcall(FN.pollCanvasSize) end
   -- 展台存在性每 6 帧对一次（只在状态真的翻转时才建/拆，成本≈0）

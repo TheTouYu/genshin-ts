@@ -17,11 +17,11 @@
 | 纯描述视图 | [view_room.lua](../lua/tetris/view_room.lua) | `V.screen(model, opts)`；热区字符串与 `scr_room.activate(id)` 共用 ID |
 | 服务端 A | [graph.ts](../server-v14/src/graph.ts) | 大厅 `_GSTS_lobby` / 1073741827：41–52、20 END 上报、邀请三槽与 TTL |
 | 服务端 C | `server-v14/src/tick.ts`（本机四图工作树） | `_GSTS_room_tick` / 1073741828：唯一 boot/1Hz 时钟；回收离线、阶段推进、60–63 与 64–66 出箱 |
-| 服务端 B | [run.ts](../server-v14/src/run.ts) | `_GSTS_run` / 1073741826：读 A→玩家变量桥；40→68、53/54→69/70、30–36/20 路由、38 成就验收 |
+| 服务端 B | [run.ts](../server-v14/src/run.ts) | `_GSTS_run` / 1073741826：候选只读关卡实体上的 12 个路由字段；40→68、53/54→69/70、30–36/20 路由、38 成就验收 |
 | 共享状态 | [room.ts](../server-v14/src/shared/room.ts)、同目录 `fields.ts`（本机四图工作树） | kind/常量、`arrangePlayers`、邀请槽、桥写入、42 个 `tr14_` 共享整数 |
 | 服务端说明 | [README.md](../server-v14/README.md)、[INJECT.md](../server-v14/INJECT.md) | 当前四图范围、部署/回读边界与限制；优先级低于源码 |
 
-四图 = A 大厅 + B 转发 + C 时钟 + 原结算图 `1073741825`。本页服务端依据是 12-15 本机四图工作树，**不是仅检出客户端提交就能构建的发布包**；若缺 C 或 `fields.ts`，不可退回双图推断现役。A/C 共用关卡实体上的 42 个 `tr14_` 整数。`tetris_lobby_state/_seats/_seats_hi` 是 A/C→B 的桥，v14 客户端从 60–63 取名单；**自己的身份仍由 [main.lua](../lua/main.lua) 的 `FN.lobbySelf()` 优先读 `tetris_lobby_me`，再回退 `seatSelf()`**。桥布局见 `run.ts` 与 `writeBridge`：`state` 含 matchId[0,5)、round[5,10)、stage[10,13)、mode[13,14)、host[14,19)、timeout[19,21)、soloMask 低 10 位[21,31)；`seats` 存 ord 槽 0–5，`seats_hi` 存 ord 槽 6–7 + specMask + solo 高位。
+四图 = A 大厅 + B 转发 + C 时钟 + 原结算图 `1073741825`。本页服务端依据是 12-15 本机四图工作树，**不是仅检出客户端提交就能构建的发布包**；若缺 C 或 `fields.ts`，不可退回双图推断现役。A/C 共用关卡实体上的 42 个 `tr14_` 整数。已部署旧版 B 从玩家桥还原状态；[减负候选](perf-v691.md)改为直接读同实体字段，保留兼容桥写入。v14 客户端从 60–63 取名单；**自己的身份仍由 [main.lua](../lua/main.lua) 的 `FN.lobbySelf()` 优先读 `tetris_lobby_me`，再回退 `seatSelf()`**。桥布局见 `writeBridge`：`state` 含 matchId[0,5)、round[5,10)、stage[10,13)、mode[13,14)、host[14,19)、timeout[19,21)、soloMask 低 10 位[21,31)；`seats` 存 ord 槽 0–5，`seats_hi` 存 ord 槽 6–7 + specMask + solo 高位。
 
 ## 2. 传输与身份（最容易混）
 
@@ -71,8 +71,8 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 - **40 HELLO（C→S）**：`a..g` 各 3 字节，按低字节优先拼成 21 字节 UTF-8 名字；`from=发送者 pid`。B 收到后立即改发 **68 NAME** 给其他在线者（`from=该 pid, seq=0, a..g` 原样），不落库、不占快照、不因阶段停止。客户端非空名字按节流发送（8s 心跳、名字变化、发现未知成员时限频请求）；缺省显示 `P<pid>`。
   **v6.90 客户端源码**：无昵称且无缓存时不发 40，仍显示 `P<pid>`；真名迟到时补发。主页房间按钮改走 `scr_session.openRoom()`，不进旧版单人预览。无需改变服务端名单协议。
-- **58 ACK（C→S）**：`a=已应用的 version`。客户端每应用一个新 version 回一次 ACK（重复版本不重复 ACK）；**服务端不消费**：A 的 kind 范围包含 58 但没有分支，C 只广播快照，B 不转发。ACK 不清 64/65/66 待发槽，不是载入闸，也不是可靠送达确认。
-- **59 RESYNC_REQ（C→S）**：`a=0`。客户端超过 1.5s 未应用新快照才发，且两次发送至少隔 2s（另有限流/启动路径）；**服务端同样无消费分支**，不会立即单播快照，也不清出箱；等 C 下一个 1Hz tick 重发完整 60–63。缺四包之一时客户端不会用残包更新状态。
+- **58 ACK（C→S）**：`a=已应用的 version`。客户端每应用一个新 version 回一次 ACK（重复版本不重复 ACK）。旧图无业务分支却走全员写桥；候选 A/B 直接跳过。ACK 不清 64/65/66 待发槽，不是载入闸，也不是可靠送达确认。
+- **59 RESYNC_REQ（C→S）**：`a=0`。客户端超过 1.5s 未应用新快照才发，且两次发送至少隔 2s（另有限流/启动路径）。候选仅当发送者尚不在上拍在线掩码时补写玩家身份桥；不单播快照，不清出箱，仍等 C 下一个 1Hz tick 重发完整 60–63。缺四包之一时客户端不会用残包更新状态。
 
 ## 5. 其他事件契约
 
@@ -92,6 +92,7 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 ### 30–36 / 20 / 38（比赛与引导）
 
+- 本地多人表现候选仅复用已有状态包空位：`GROUP.g[20..22]` 是第二预览，低 20 位保留两名玩家的 PID 且只有低位参与该字判脏。`ROW.c[12..15]` 按本盘 slot 1–4 标记锁定前后 **PIECE 字完全相同** 的情况；低 12 位行头和 d–g 行数据不变。旧端按掩码忽略高位，旧包高位为零。只在本就要发的行包上附带，不为特效另发或推迟包，也不重试；全量重建、丢包时不保证补放。普通锁定立即按原有姿态推算，不等待行包。镜像受阻预检只供本地反馈，不改变发给主机的输入和主机裁决。
 - 比赛 kind 30/31 只在 RUN 且 matchId/round 匹配时路由给 host（30 限参赛者，31 允许观战者）；32/33/36 仅 host 发给参赛者+观战者（排除 host）；20 END 只认 host 且当前 matchId/round。A 仅首次 RUN→SETTLE 接收 20；B 在 RUN 或 SETTLE 转发 20 给其他参赛者+观战者。20 字段原样转发：`a=matchId,b=round,c=winner|reason<<2|board<<5,d=reason,e=score1,f=score2,g=at10`。
 - 38 GUIDE_DONE 归 B：单机（soloMask 命中且 `a=1`）尝试记成就 7；多人必须 SETTLE、`timeout=0`、仍在参赛 ord、`c==round` 且按 ord 推导的角色 `a` 匹配（1 全控/2 行动/4 旋转）才尝试记 7/8/9。RUN/PLAY 或旧轮次忽略。38 不中继。**这是图的请求，不代表地图有这些成就。**
 
@@ -114,7 +115,7 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 ## 6. 源码与测试指路
 
 - 客户端：`scr_session.onPacket` 只把 69/70 交给比赛层；其余 `>=60` 交 `scr_room.onPacket`；比赛包交给当前 activeRound 的 `net`。`syncStage` 按 matchId/round 切 PLAY/RUN/SETTLE，旧轮不串场。
-- 服务端：`graph.ts` 处理 41–52、20、58/59 范围但无 58/59 分支；`tick.ts` 是唯一广播口并按 60/61/62/63 原子快照构造；`run.ts` 是唯一中继口。`room.ts/fields.ts` 是位布局与共享字段真源。
+- 服务端：`graph.ts` 处理 41–52、20，59 的特例见 §4；`tick.ts` 是唯一广播口并按 60/61/62/63 原子快照构造；`run.ts` 是唯一中继口。`room.ts/fields.ts` 是位布局与共享字段真源。
 - 房间与协议测试：`tests-lua/room_v14_test.lua`（含模拟 server、D5 空昵称/ACK/RESYNC、D2 逐人邀请、D7 排序与三槽）、`tests-lua/arena_v14_test.lua`、`tests-lua/sync_v14_test.lua`、`tests-lua/court_v14_test.lua`、`tests-lua/session_view_test.lua`。L0 入口 `node qxqy/run-l0.mjs`，可加子串如 `room`；只跑指向性用例即可。
 - 服务端回归：`server-v14/tools/room-model.test.mjs`（85 项模型边界）、`room-helpers.test.mjs`、`invite-slots.test.mjs`、`room-ir.test.mjs`（解释编译 IR，含 ACK 不清待发槽）、`verify-graph.mjs`、`verify-map.mjs`。图结构/IR 通过不等于引擎真实时钟或真机行为。
 - 自动化桥接/出图：`node qxqy/v14-entry.mjs --dock` 从主页点进房间；`--multi` 从配置好的比赛状态开始，不能替代入口测试。`v14-readback.mjs` 是回读工具，`v14-achievements.mjs` 处理成就规格，不属于模拟器回放。

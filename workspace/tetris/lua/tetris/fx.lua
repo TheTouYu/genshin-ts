@@ -1025,4 +1025,264 @@ M.new = function(spec)
   return fx
 end
 
+--[[==========================================================================
+ v6.91 · M.arenaFeedback(spec) —— 多人大屏「反馈」的描述与声音调度（纯逻辑）
+ ----------------------------------------------------------------------------
+ 只做三件事，全部可在 L0 断言：
+   ① 把 scr_arena 的反馈事件（host 引擎全量事件 / mirror 事件+差分）翻译成
+      声音（id 来自注入的 audio.SFX / SFX_CLEAR，唯一真源）与**动画描述**；
+   ② 推进每个效果条目的 t（0..dur），过期即从数组移除（视图只画，不管生命周期）；
+   ③ 观察快照里各组 level 增长 → 升级音（host/mirror 同口径）。
+ 不碰引擎、不建控件、不发包：效果节点由 view_arena 用注入的 view_fx 生成。
+ 动画条目的坐标口径 = core_arena 原生 **1 基**：
+   { kind='clear', board, rows={1基行号}, t, dur, key }
+   { kind='collide', board, cells={{col=1基,row=1基}}, t, dur, key }
+   { kind='aura', board, group, t, dur, key }
+   { kind='shake', board, amp, t, dur, key }
+ 音效规则对齐单机（main.lua CORE.dispatch）：
+   move→SFX.move（非 force，帧闸）；rotate/hold→SFX.rotate；lock→SFX.lock（force；
+   同组同帧会消行时 lock 事件 cleared>0 直接跳过，同单机 hadClear 规则）；
+   clear→SFX_CLEAR[n]；garbage send→garbageSend+garbageRecv；dry/recv→garbageRecv；
+   skill→SFX.skill.nahida；技能失败→skillFail；升级→level；结束→over（playOver 只响一次）。
+   碰撞→SFX.rotate（= view_fx.sfxFor('collide')），按组 0.18s 节流防 DAS 连发。
+ 契约：Lua 5.3；不 require/不 print/不碰 game；spec = { audio, sfx, viewFx, log?, collideGap? }。
+========================================================================]]
+M.arenaFeedback = function(spec)
+  spec = spec or {}
+  local A = spec.audio
+  local SFX = (type(A) == 'table' and type(A.SFX) == 'table') and A.SFX or {}
+  local CLEAR = (type(A) == 'table' and type(A.SFX_CLEAR) == 'table') and A.SFX_CLEAR or {}
+  local VFX = spec.viewFx
+  local DUR = (type(VFX) == 'table' and type(VFX.DUR) == 'table')
+    and VFX.DUR or { clear = 0.28, hit = 0.18, aura = 0.55 }
+  local SHAKE = (type(VFX) == 'table' and type(VFX.SHAKE) == 'table')
+    and VFX.SHAKE or { amp = 3, dur = 0.16 }
+  local sfxFn = spec.sfx
+  local logFn = spec.log
+  local collideGap = tonumber(spec.collideGap) or 0.18
+  local P = {}
+  local active, levels, lastCollide = {}, {}, {}
+  local seq, time, roundKey, overKey = 0, 0, nil, nil
+  local stats = { sfx = {}, byName = {}, events = 0, effects = 0,
+    byEffect = {}, byType = {}, over = 0, resets = 0, drops = 0 }
+
+  local function log(msg)
+    if type(logFn) == 'function' then pcall(logFn, msg) end
+  end
+  -- 新增的客户端诊断只记每局各来源、各盘的首次样例。计数、音效、动效和报错不采样。
+  local traced = {}
+  local function firstCue(kind, ev)
+    if not logFn then return false end
+    local key = kind .. ':' .. tostring(ev.source) .. ':' .. tostring(ev.board)
+    if traced[key] then return false end
+    traced[key] = true
+    return true
+  end
+  local function copyCells(cells)
+    if type(cells) ~= 'table' then return nil end
+    local out = {}
+    for i = 1, #cells do
+      local c = cells[i]
+      local col = tonumber(c and (c.col or c[1]))
+      local row = tonumber(c and (c.row or c[2]))
+      if col and row then out[#out + 1] = { col = col, row = row } end
+    end
+    return out
+  end
+  local function copyRows(rows)
+    local out = {}
+    if type(rows) ~= 'table' then return out end
+    for i = 1, #rows do
+      local r = tonumber(rows[i])
+      if r then out[#out + 1] = math.floor(r) end
+    end
+    return out
+  end
+
+  local function emitSfx(id, force, name, ev)
+    if not id then
+      stats.drops = stats.drops + 1
+      return false
+    end
+    stats.sfx[id] = (stats.sfx[id] or 0) + 1
+    stats.byName[name or '?'] = (stats.byName[name or '?'] or 0) + 1
+    local ok = false
+    if type(sfxFn) == 'function' then
+      local okCall, res = pcall(sfxFn, id, force == true)
+      ok = okCall and res ~= false
+    end
+    if not ok or firstCue('sfx:' .. name, ev) then
+      log(string.format('arena-fx sfx name=%s id=%d force=%d type=%s board=%s group=%s src=%s ok=%s',
+        name, id, force and 1 or 0, tostring(ev.type),
+        tostring(ev.board or '-'), tostring(ev.group or '-'), tostring(ev.source or '-'), tostring(ok)))
+    end
+    return ok
+  end
+
+  local function spawn(kind, fields, dur, ev)
+    seq = seq + 1
+    local item = { kind = kind, t = 0, dur = dur or 0.2, key = 'aef' .. seq, seq = seq,
+      source = ev and ev.source or nil }
+    if type(fields) == 'table' then
+      for k, v in pairs(fields) do if v ~= nil then item[k] = v end end
+    end
+    active[#active + 1] = item
+    stats.effects = stats.effects + 1
+    stats.byEffect[kind] = (stats.byEffect[kind] or 0) + 1
+    if firstCue('fx:' .. kind, item) then
+      log(string.format('arena-fx fx kind=%s key=%s board=%s group=%s src=%s rows=%s cells=%s',
+        kind, item.key, tostring(item.board or '-'), tostring(item.group or '-'),
+        tostring(item.source or '-'), item.rows and #item.rows or '-', item.cells and #item.cells or '-'))
+    end
+    return item
+  end
+
+  local function consume(ev)
+    if type(ev) ~= 'table' then return end
+    local ty = ev.type
+    stats.events = stats.events + 1
+    stats.byType[ty or '?'] = (stats.byType[ty or '?'] or 0) + 1
+    if ty == 'move' then
+      emitSfx(SFX.move, false, 'move', ev)
+    elseif ty == 'rotate' then
+      emitSfx(SFX.rotate, false, 'rotate', ev)
+    elseif ty == 'hold' then
+      -- 单机 hold 用 rotate 音；强制锁定（forced）紧跟 lock 事件，由 lock 出声避免双播
+      if not ev.forced then emitSfx(SFX.rotate, false, 'hold', ev) end
+    elseif ty == 'collide' then
+      local k = tostring(ev.group or 0) .. ':' .. tostring(ev.board or 0)
+      local last = lastCollide[k]
+      if (not last) or (time - last) >= collideGap then
+        lastCollide[k] = time
+        emitSfx(SFX.rotate, false, 'collide', ev)   -- = view_fx.sfxFor('collide')
+        local cells = copyCells(ev.cells)
+        if cells and #cells > 0 then
+          spawn('collide', { board = ev.board, cells = cells }, DUR.hit, ev)
+        end
+        spawn('shake', { board = ev.board, amp = 2 }, SHAKE.dur, ev)
+      else
+        stats.drops = stats.drops + 1
+      end
+    elseif ty == 'lock' then
+      -- 同批同组会消行：单机规则=只响消行音/闪行，锁音不叠（lock 事件自带 cleared）
+      if (tonumber(ev.cleared) or 0) > 0 then
+        stats.drops = stats.drops + 1
+        return
+      end
+      emitSfx(SFX.lock, true, 'lock', ev)
+      local cells = copyCells(ev.cells)
+      if cells and #cells > 0 then
+        spawn('collide', { board = ev.board, cells = cells }, DUR.hit, ev)
+      end
+      spawn('shake', { board = ev.board, amp = 2 }, SHAKE.dur, ev)
+    elseif ty == 'clear' then
+      local n = math.floor(tonumber(ev.n) or 0)
+      local id = nil
+      if #CLEAR > 0 then
+        local i = n
+        if i < 1 then i = 1 elseif i > #CLEAR then i = #CLEAR end
+        id = CLEAR[i]
+      end
+      emitSfx(id, true, 'clear' .. tostring(n), ev)
+      spawn('clear', { board = ev.board, rows = copyRows(ev.rows), n = n }, DUR.clear, ev)
+      spawn('shake', { board = ev.board, amp = (n >= 3) and 5 or (SHAKE.amp or 3) }, SHAKE.dur, ev)
+    elseif ty == 'garbage' then
+      local n = math.floor(tonumber(ev.n) or 1)
+      if ev.kind == 'send' then
+        emitSfx(SFX.garbageSend, true, 'garbageSend', ev)
+        emitSfx(SFX.garbageRecv, true, 'garbageRecv', ev)
+      else
+        emitSfx(SFX.garbageRecv, true, 'garbageRecv', ev)
+      end
+      spawn('shake', { board = ev.board, amp = (n >= 3) and 4 or 2 }, SHAKE.dur, ev)
+    elseif ty == 'skill' then
+      if ev.cast ~= false then
+        local id = (type(SFX.skill) == 'table' and SFX.skill.nahida) or SFX.level
+        emitSfx(id, true, 'skill', ev)
+        spawn('aura', { board = ev.board, group = ev.group, x = ev.x, y = ev.y, R = ev.R },
+          DUR.aura, ev)
+      end
+    elseif ty == 'skill-fail' then
+      emitSfx(SFX.skillFail, true, 'skillFail', ev)
+    elseif ty == 'skill-end' or ty == 'topout' then
+      -- 技能结束/顶死没有独立音：状态文本/结算由视图与 playOver 负责
+    end
+  end
+
+  -- 升级音：只看快照 groups[].level 增长（host/mirror 均有该字段）；首次观察不响。
+  local function observeLevels(snap)
+    local groups = snap and snap.groups
+    if type(groups) ~= 'table' then return end
+    for i = 1, #groups do
+      local g = groups[i]
+      local id = g and g.id
+      local lv = tonumber(g and g.level)
+      if id and lv then
+        local prev = levels[id]
+        if prev and lv > prev then
+          emitSfx(SFX.level, true, 'level', { type = 'level', board = g.board, group = id, source = 'snap' })
+        end
+        levels[id] = lv
+      end
+    end
+  end
+
+  function P.reset(key)
+    active, levels, lastCollide = {}, {}, {}
+    traced = {}
+    if key ~= nil then roundKey = key end
+    stats.resets = stats.resets + 1
+  end
+
+  -- 结束音：host rawRes / mirror END / SETTLE 都经 scr_arena.onEnd 到达；同一轮只响一次。
+  function P.playOver(key)
+    local tag = key or roundKey or 'end'
+    if overKey == tag then return false end
+    overKey = tag
+    stats.over = stats.over + 1
+    return emitSfx(SFX.over, true, 'over', { type = 'over', source = 'onEnd' })
+  end
+
+  function P.update(dt, events, snap)
+    dt = tonumber(dt) or 0
+    if dt > 0 then
+      time = time + dt
+      local i = 1
+      while i <= #active do
+        local item = active[i]
+        item.t = item.t + dt
+        if item.t >= item.dur then table.remove(active, i) else i = i + 1 end
+      end
+    end
+    if type(events) == 'table' then
+      for i = 1, #events do
+        local ok, err = pcall(consume, events[i])
+        if not ok then log('arena-fx consume error :: ' .. tostring(err)) end
+      end
+    end
+    if snap then observeLevels(snap) end
+    stats.active = #active
+    stats.time = time
+    return #active
+  end
+
+  function P.effects() return active end
+  function P.active() return #active end
+  function P.time() return time end
+  function P.key() return roundKey end
+  function P.stats()
+    local s = {}
+    for k, v in pairs(stats) do
+      if type(v) == 'table' then
+        local c = {}
+        for kk, vv in pairs(v) do c[kk] = vv end
+        s[k] = c
+      else s[k] = v end
+    end
+    s.active = #active
+    return s
+  end
+  return P
+end
+
 return M

@@ -8,6 +8,7 @@ function M.new(env)
   local currentRound, activeRound, localStart, timeoutHold, lastMatch
   local hover, press, mask = nil, nil, 0
   local room, net, social, online, solo
+  local arenaKey, arenaFx
   local function now() return clock end
   local function pid() return env.selfNo() or 0 end
   local function send(pkt)
@@ -49,8 +50,20 @@ function M.new(env)
   solo, online = makeGuide(false), makeGuide(true)
 
   local socialModule = load('view_social')
+  -- v6.91：音效 id 表与反馈调度（复用单机 audio.lua / view_fx 数值；不建控件）
+  local arenaAudio = env.audio or load('audio')
+  local viewFxM = load('view_fx')
+  arenaFx = load('fx').arenaFeedback { audio = arenaAudio, sfx = env.sfx,
+    viewFx = viewFxM, log = log }
+  local function roundKeyOf()
+    local mm = room.match()
+    if not mm then return nil end
+    return tostring(mm.id) .. '/' .. tostring(mm.round)
+  end
   local court = load('view_arena').new { config=cfg, layers=env.layers, kit=env.kit,
-    copy=cfg.COPY, social=socialModule }
+    copy=cfg.COPY, social=socialModule, board=load('view_board'),
+    preview=load('view_preview'), skill=load('view_skill'), fx=viewFxM,
+    audio=arenaAudio, hud=load('view_hud') }
   social = load('scr_social').new { view=court, now=now, log=log, selfId=pid,
     sendWire=room.send, sendNextRound=room.setNextRound, onHint=env.hint,
     onInput=function(action) return net:input(action) end,
@@ -61,6 +74,7 @@ function M.new(env)
   net = load('scr_arena').new { arena=load('core_arena'), wire=load('core_arena_wire'),
     selfId=pid, isSpectator=room.isSpectator, now=now, log=log, send=env.send, config=cfg,
     onSocialWire=social.ingestWire,
+    onEnd=function() arenaFx.playOver(arenaKey or roundKeyOf()) end,
     arenaSpec={ arenaBoard=load('core_arena_board'), boardModule=load('core_board'),
       pieces=load('core_pieces').new{shapes=cfg.SHAPES,cols=cfg.COLS},
       rngModule=load('core_rng'), skill=load('core_mp_skill'), num=cfg.NUM,
@@ -116,6 +130,11 @@ function M.new(env)
     local member = playing or spectator
     local run = member and m.stage == 'RUN'
     if activeRound and (not run or id ~= activeRound) then
+      -- 离场前把尚未取走的反馈（如终局同批消行/垃圾行）消费掉再释放队列，避免静默丢失
+      if net and type(net.takeFeedback) == 'function' then
+        local rest = net:takeFeedback()
+        if #rest > 0 then arenaFx.update(0, rest, net:getSnapshot()) end
+      end
       local completed = playing and m.stage == 'SETTLE' and id == activeRound
         and m.timeout == 0
       if online.isFormal() then online.onFormalEnd {completed=completed, aborted=not completed} end
@@ -176,15 +195,25 @@ function M.new(env)
     local playing = m and m.isPlayer
     local spectator = m and room.isSpectator()
     local run = syncStage(m, playing, spectator)
+    if not run and arenaKey then
+      arenaKey = nil
+      arenaFx.reset()
+    end
     local W,H,mobile = env.canvas()
     local o = {W=W,H=H,mobile=mobile,canvas={W= W,H=H,W,H},
       device=mobile and 'mobile' or 'pc', now=clock}
     if run then
+      local key = m and (tostring(m.id) .. '/' .. tostring(m.round)) or nil
+      if key ~= arenaKey then arenaKey = key; arenaFx.reset(key) end
       net:tick(dt)
+      local fb = net:takeFeedback()
+      local snap = net:getSnapshot()
+      arenaFx.update(dt, fb, snap)
       social.setCanvas(W,H)
       social.setDevice(o.device)
-      social.setMatch(m,net:getSnapshot(),{selfId=pid(),spectator=spectator})
+      social.setMatch(m,snap,{selfId=pid(),spectator=spectator})
       social.tick()
+      o.effects = arenaFx.effects()
       view.draw('arena',social.nodes(o),true)
     elseif timeoutHold and not online.timeoutDone() then
       guideScreen(online,dt,o)

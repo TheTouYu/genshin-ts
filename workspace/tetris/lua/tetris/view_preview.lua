@@ -153,16 +153,29 @@ M.new = function(spec)
   end
 
   -- ===== 槽位规格：第 i 块在哪、多大、多淡 =====
-  local function slotGeom(i)
-    if i <= 1 then return { cell = G.cell1, pitch = G.pitch1, y = G.y1, fade = 0 } end
-    return { cell = G.cell2, pitch = G.pitch2, y = G.y1 - G.stepY * (i - 1), fade = G.fade2 }
+  -- v691：opts.scale / opts.y / opts.stepY / opts.rowStep —— 多人对局屏复用预览列时的缩放与横排。
+  -- 全部可选，缺省与旧版逐字相同（scale=1, y=150, stepY=72, 竖排）。
+  local function slotGeom(i, opts)
+    opts = opts or {}
+    local sc = tonumber(opts.scale) or 1
+    local y1 = tonumber(opts.y) or G.y1
+    local stepY = tonumber(opts.stepY) or (G.stepY * sc)
+    local g
+    if i <= 1 then g = { cell = G.cell1, pitch = G.pitch1, y = y1, fade = 0 }
+    else g = { cell = G.cell2, pitch = G.pitch2, y = y1 - stepY * (i - 1), fade = G.fade2 } end
+    g.cell = g.cell * sc
+    g.pitch = g.pitch * sc
+    if opts.rowStep then g.y = y1 end             -- 横排：各槽同一 y，由调用方给 x 偏移
+    return g
   end
   S.slotGeom = slotGeom
 
-  local function labelNode(key, text, x, y, w, ink, park)
+  local function labelNode(key, text, x, y, w, ink, park, font, h)
+    font = font or G.labelFont
+    h = h or G.labelH
     return { key = key, layer = M.LAYER, tpl = 'stext', name = key,
-      pos = park and { G.parkX, G.parkY } or { x, y }, size = { w, G.labelH },
-      text = text, font = G.labelFont, fcolor = ink,
+      pos = park and { G.parkX, G.parkY } or { x, y }, size = { w, h },
+      text = text, font = font, fcolor = ink,
       bg = 0,                                        -- 透明：模板 stext 缺省白底会挡背后内容
       align = 'Middle', valign = 'Middle',          -- valign=Middle 是硬要求（main.lua:615）
       role = 'label', parked = park or nil }
@@ -222,6 +235,14 @@ M.new = function(spec)
     opts = opts or {}
     local queue = opts.queue or {}
     local cx = cxOf(opts)
+    local labelX = tonumber(opts.labelX) or cx
+    local sc = tonumber(opts.scale) or 1
+    local y1 = tonumber(opts.y) or G.y1
+    local labelY = tonumber(opts.labelY) or (y1 + (G.labelY - G.y1) * sc)
+    local labelFont = math.max(10, math.floor((tonumber(opts.labelFont) or G.labelFont) * sc + 0.5))
+    local labelW = tonumber(opts.labelW) or (G.labelWNext * sc)
+    local labelH = tonumber(opts.labelH) or math.max(24, math.floor(G.labelH * (labelFont / G.labelFont) + 0.5))
+    local rowStep = tonumber(opts.rowStep) or 0
     local slots = opts.slots or math.min(#queue, M.MAX_SLOTS)
     if slots < 0 then slots = 0 end
     if slots > M.MAX_SLOTS then slots = M.MAX_SLOTS end   -- 实例预算硬顶，显式传参也不放行
@@ -229,12 +250,13 @@ M.new = function(spec)
     -- noLabel：接线期现网标题是服务端 textbox，运行时再出一份文字就是双影
     if not opts.noLabel then
       -- 手机双持：标题停靠（见头注释 D6；audit 能证明留在 gutR 会出界）
-      out[#out + 1] = labelNode('pvNextLabel', M.LABEL_NEXT, cx, G.labelY, G.labelWNext,
-        opts.accent or TH.textSub, opts.device == 'mobile' and opts.dual == true)
+      out[#out + 1] = labelNode('pvNextLabel', M.LABEL_NEXT, labelX, labelY, labelW,
+        opts.accent or TH.textSub, opts.device == 'mobile' and opts.dual == true, labelFont, labelH)
     end
     for i = 1, slots do
-      local g = slotGeom(i)
-      putPiece(out, 'pvNext' .. i .. 'C', 'next', i, queue[i], cx, g.y, g, 1, opts,
+      local g = slotGeom(i, opts)
+      local sx = cx + (i - 1) * rowStep
+      putPiece(out, 'pvNext' .. i .. 'C', 'next', i, queue[i], sx, g.y, g, 1, opts,
         'nextCell', (g.fade or 0) > 0)
     end
     return out
@@ -250,15 +272,19 @@ M.new = function(spec)
   function S.hold(opts)
     opts = opts or {}
     local cx = cxOf(opts)
+    local sc = tonumber(opts.scale) or 1
     local cy = tonumber(opts.holdCy) or G.holdY
     local can = opts.canHold ~= false
+    local labelFont = math.max(10, math.floor((tonumber(opts.labelFont) or G.labelFont) * sc + 0.5))
+    local labelW = tonumber(opts.labelW) or (G.labelWHold * sc)
+    local labelH = tonumber(opts.labelH) or math.max(24, math.floor(G.labelH * (labelFont / G.labelFont) + 0.5))
     local out = {}
     if not opts.noLabel then
-      local labY = G.labelY + (cy - G.holdY)
-      out[#out + 1] = labelNode('pvHoldLabel', M.LABEL_HOLD, -cx, labY, G.labelWHold,
-        can and TH.textMain or TH.textDim)
+      local labY = cy + (G.labelY - G.holdY) * sc
+      out[#out + 1] = labelNode('pvHoldLabel', M.LABEL_HOLD, -cx, labY, labelW,
+        can and TH.textMain or TH.textDim, false, labelFont, labelH)
     end
-    local g = { cell = G.holdCell, pitch = G.holdPitch, y = cy, fade = G.holdFade }
+    local g = { cell = G.holdCell * sc, pitch = G.holdPitch * sc, y = cy, fade = G.holdFade }
     putPiece(out, 'pvHoldC', 'hold', 0, opts.holdName, cx, g.y, g, -1, opts, 'holdCell', not can)
     return out
   end

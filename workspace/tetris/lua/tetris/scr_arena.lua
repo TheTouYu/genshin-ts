@@ -123,6 +123,24 @@ M.new = function(spec)
   for k, v in pairs(M.DEFAULTS) do opts[k] = v end
   if type(spec.opts) == 'table' then for k, v in pairs(spec.opts) do opts[k] = v end end
   local chargeMax = tonumber(opts.chargeMax) or 40
+  local skillCdMax = 18
+  if type(spec.arenaSpec) == 'table' and type(spec.arenaSpec.skill) == 'table'
+      and type(spec.arenaSpec.skill.NUM) == 'table' then
+    skillCdMax = tonumber(spec.arenaSpec.skill.NUM.CD) or skillCdMax
+  end
+  -- v6.91 镜像本地预检 / 静默锁元数据重建用（缺省 nil 则只禁用对应表现，不影响同步）
+  local piecesMod = type(spec.arenaSpec) == 'table' and spec.arenaSpec.pieces or nil
+  local boardMod = type(spec.arenaSpec) == 'table' and spec.arenaSpec.boardModule or nil
+  local arenaBoardInst = nil
+  local arenaBoardKit = type(spec.arenaSpec) == 'table' and spec.arenaSpec.arenaBoard or nil
+  if type(arenaBoardKit) == 'table' and type(arenaBoardKit.new) == 'function'
+      and piecesMod and boardMod then
+    -- core_arena_board 模块只导出 new；镜像本地碰撞预检需要实例方法 collides/canLock（只读，不写盘）
+    local okAB, inst = pcall(arenaBoardKit.new, { pieces = piecesMod, boardModule = boardMod })
+    if okAB and type(inst) == 'table' and type(inst.collides) == 'function' then
+      arenaBoardInst = inst
+    end
+  end
 
   local S = {}
   S.phase = M.PHASE.IDLE
@@ -166,6 +184,11 @@ M.new = function(spec)
   S.offline = {}
   S.prevPlayers = nil
   S.recentEvents = {}
+  -- v6.91：表现反馈队列 + 镜像差分状态（只读；不参与任何发包/判定）
+  S.fbQueue = {}
+  S.fbEnded = false
+  S.mfx = { pendingClear = {}, pendingHold = {}, pendingOffline = {} }
+  S.rowSilentMask = { [1] = 0, [2] = 0 }
   S.stats = {
     packetsSent = 0, packetsRecv = 0, intsSent = 0, sendErrors = 0,
     inputs = 0, inputsSent = 0, inputRejected = 0,
@@ -175,6 +198,7 @@ M.new = function(spec)
     hostStarts = 0, mirrorStarts = 0, spectatorStarts = 0,
     secondMatchRejected = 0, hostLost = 0, ignoredKind = 0, noMatch = 0,
     socialSent = 0, socialRecv = 0, socialDropped = 0,
+    fbGenerated = 0, rowMetaSent = 0, rowMetaDropped = 0,
     byKindSent = {}, byKindRecv = {},
   }
   S.social = { markers = {}, markerCount = 0, messages = {}, lastMarkAt = nil, lastEmoteAt = nil }
@@ -295,7 +319,14 @@ M.new = function(spec)
   end
 
   -- ===== 镜像状态 =====
+  -- v6.91：镜像差分反馈的挂起标记（clear/hold/offline 事件先于 PIECE 包到达；
+  -- 见到挂起标记的下一次 PIECE 变化不算锁定/移动，避免与事件反馈重复播放）。
+  local function resetMirrorFx()
+    S.mfx = { pendingClear = {}, pendingHold = {}, pendingOffline = {} }
+  end
+
   local function resetMirrorState()
+    resetMirrorFx()
     S.m = {
       cols = { [1] = 10, [2] = 10 }, rows = { [1] = 20, [2] = 20 },
       cells = { [1] = newCells(20, 10), [2] = newCells(20, 10) },
@@ -330,6 +361,9 @@ M.new = function(spec)
     S.offline = {}
     S.prevPlayers = nil
     S.recentEvents = {}
+    S.fbQueue = {}
+    S.fbEnded = false
+    S.rowSilentMask = { [1] = 0, [2] = 0 }
     S.social.markers = {}
     S.social.markerCount = 0
     S.social.messages = {}
@@ -346,6 +380,483 @@ M.new = function(spec)
     S.lastEmitGroupT = nil
     S.m = nil
     resetMirrorState()
+  end
+
+  -- ===== v6.91 表现反馈队列（零发包、零玩法副作用）=====
+  -- 主机：喂 engine 的全量事件（含 input/lock，二者不进线包）；镜像：喂已转发的
+  -- EVENT + PIECE 差分（从可见状态变化推导移动/旋转/锁定）。任一方都不会因此多发一个包。
+  local function pushFb(ev)
+    if type(ev) ~= 'table' then return end
+    ev.at = now()
+    S.fbQueue[#S.fbQueue + 1] = ev
+    S.stats.fbGenerated = (S.stats.fbGenerated or 0) + 1
+    -- 防御：正常调用方（scr_session）每拍取走队列；如果外部单独使用 scr_arena 长期不取，
+    -- 丢掉最旧反馈而不是无限增长内存（只影响表现队列，不影响任何玩法/发包）。
+    while #S.fbQueue > 256 do table.remove(S.fbQueue, 1) end
+  end
+
+  local function fbCells(cells)
+    if type(cells) ~= 'table' then return nil end
+    local out = {}
+    for i = 1, #cells do
+      local c = cells[i]
+      local col = tonumber(c and (c.col or c[1]))
+      local row = tonumber(c and (c.row or c[2]))
+      if col and row then out[#out + 1] = { col = col, row = row } end
+    end
+    return out
+  end
+
+  local function rowsFromMask(mask)
+    local out = {}
+    local m = W.toint(mask or 0)
+    for r = 1, 20 do
+      if (m & (1 << (r - 1))) ~= 0 then out[#out + 1] = r end
+    end
+    return out
+  end
+
+  -- 主机：engine 事件 → 反馈事件（所有玩家/AI 的操作都进队列，客户端各播一次）。
+  local function feedHostEvent(ev)
+    if type(ev) ~= 'table' then return end
+    local ty = ev.type
+    if ty == 'input' then
+      local me = myId()
+      local act = ev.action or ev.act
+      local isLocal = (ev.player == me)
+      if ev.ok then
+        if act == 'left' or act == 'right' then
+          pushFb({ type = 'move', board = ev.board, group = ev.group, player = ev.player,
+            localPlayer = isLocal, dir = (act == 'left') and -1 or 1, source = 'host' })
+        elseif act == 'rot' then
+          pushFb({ type = 'rotate', board = ev.board, group = ev.group, player = ev.player,
+            localPlayer = isLocal, source = 'host' })
+        elseif act == 'hard' and ev.supported then
+          pushFb({ type = 'collide', board = ev.board, group = ev.group, player = ev.player,
+            localPlayer = isLocal, cells = fbCells(ev.cells), action = 'hard', source = 'host' })
+        end
+        -- soft 成功 = 下落一步（单机无音）；hold/skill 成功由后续 hold/skill 事件驱动
+      else
+        local why = ev.reason
+        if why == 'blocked' or why == 'supported' then
+          pushFb({ type = 'collide', board = ev.board, group = ev.group, player = ev.player,
+            localPlayer = isLocal, cells = fbCells(ev.cells), action = act, source = 'host' })
+        elseif act == 'skill' and (why == 'charge' or why == 'not-ready'
+            or why == 'cd' or why == 'active') then
+          pushFb({ type = 'skill-fail', board = ev.board, group = ev.group, player = ev.player,
+            localPlayer = isLocal, reason = why, source = 'host' })
+        end
+      end
+    elseif ty == 'lock' then
+      pushFb({ type = 'lock', board = ev.board, group = ev.group, cells = fbCells(ev.cells),
+        hard = ev.hard and true or false, embedded = ev.embedded and true or false,
+        cleared = tonumber(ev.cleared) or 0, source = 'host' })
+    elseif ty == 'clear' then
+      pushFb({ type = 'clear', board = ev.board, group = ev.group, n = tonumber(ev.n) or 0,
+        rows = copyList(ev.rows), combo = tonumber(ev.combo) or 0,
+        b2b = ev.b2b and true or false, score = tonumber(ev.score) or 0,
+        level = tonumber(ev.level), lines = tonumber(ev.lines), source = 'host' })
+    elseif ty == 'garbage' then
+      pushFb({ type = 'garbage', board = ev.board, n = tonumber(ev.n) or 0,
+        kind = ev.kind or 'recv', from = ev.from, group = ev.group, source = 'host' })
+    elseif ty == 'skill' then
+      if ev.cast then
+        pushFb({ type = 'skill', board = ev.board, group = ev.group, cast = true,
+          removed = tonumber(ev.removed) or 0, duration = ev.duration, left = ev.left, source = 'host' })
+      end
+    elseif ty == 'skill-end' then
+      pushFb({ type = 'skill-end', board = ev.board, group = ev.group, source = 'host' })
+    elseif ty == 'hold' then
+      pushFb({ type = 'hold', board = ev.board, group = ev.group, inName = ev.inName,
+        outName = ev.outName, forced = ev.forced and true or false, source = 'host' })
+    elseif ty == 'topout' then
+      pushFb({ type = 'topout', board = ev.board, group = ev.group, team = ev.team,
+        player = ev.player, source = 'host' })
+    end
+  end
+
+  -- 镜像：只处理线上既有 EVENT（clear/garbage/skill/skill-end/hold/topout/offline/online）。
+  local function feedMirrorEvent(ev)
+    if type(ev) ~= 'table' then return end
+    local ty = ev.type
+    local board = ev.board or 1
+    local gid = ev.group
+    if ty == 'clear' then
+      local rows = rowsFromMask(ev.rowsMask)
+      pushFb({ type = 'clear', board = board, group = gid, n = tonumber(ev.n) or 0,
+        rows = rows, combo = tonumber(ev.combo) or 0, score = tonumber(ev.score) or 0,
+        source = 'mirror' })
+      S.mfx.pendingClear[board .. ':' .. tostring(gid)] = true
+    elseif ty == 'garbage' then
+      pushFb({ type = 'garbage', board = board, n = tonumber(ev.n) or 0,
+        kind = ev.kind or 'recv', from = ev.from, group = gid, source = 'mirror' })
+    elseif ty == 'skill' then
+      if ev.cast ~= false then
+        pushFb({ type = 'skill', board = board, group = gid, cast = true,
+          removed = tonumber(ev.removed) or 0, duration = ev.duration, left = ev.left, source = 'mirror' })
+      end
+    elseif ty == 'skill-end' then
+      pushFb({ type = 'skill-end', board = board, group = gid, source = 'mirror' })
+    elseif ty == 'hold' then
+      pushFb({ type = 'hold', board = board, group = gid, inName = ev.inName,
+        outName = ev.outName, forced = false, source = 'mirror' })
+      S.mfx.pendingHold[board .. ':' .. tostring(gid)] = true
+    elseif ty == 'topout' then
+      pushFb({ type = 'topout', board = board, group = gid, team = ev.team,
+        player = ev.player, source = 'mirror' })
+    elseif ty == 'offline' then
+      if gid then S.mfx.pendingOffline[gid] = true end
+    end
+  end
+
+  local function mirrorSlotGroup(board, slot)
+    local sm = S.m and S.m.slotMap and S.m.slotMap[board]
+    local gid = sm and sm[slot]
+    if gid then
+      local g = S.m.groups and S.m.groups[gid]
+      if g then return gid, g end
+    end
+    for gid2, g in pairs((S.m and S.m.groups) or {}) do
+      if (tonumber(g.board) or 1) == board and (tonumber(g.slot) or 0) == slot then
+        return gid2, g
+      end
+    end
+    return nil, nil
+  end
+
+  -- 镜像推定「落地接触格」（1 基 col/row）：PIECE 包先于 ROW 包到达，所以此刻 S.m.cells
+  -- 还是锁定前的盘面；把旧活动块按同一盘面/其它旧活动块下落到支撑位，即锁定位置。
+  -- 用途仅为碰撞闪白定位，不参与任何判定；失败时回退到旧活动块坐标。
+  -- v6.91：不改变 host 发包节奏（不强制 PIECE 先于 ROW）。ROW 可能先于 PIECE 到：
+  -- 那时 S.m.cells 已含落定方块，先在盘面找「旧块形状+颜色」的落定格（精确命中），
+  -- 找不到（PIECE 先到 / 盘面尚未合并）再用旧活动块下落推算。两条路都只读镜像本地状态。
+  local function mirrorLockedShapeCells(board, oldPiece)
+    local m = S.m
+    local b = m and m.cells and m.cells[board]
+    if not b or not oldPiece or type(oldPiece.cells) ~= 'table' then return nil end
+    local color = tonumber(oldPiece.color)
+    if not color or color == 0 then return nil end
+    local rows = (m.rows and m.rows[board]) or 20
+    local cols = (m.cols and m.cols[board]) or 10
+    local ox = tonumber(oldPiece.x) or 1
+    local oy = tonumber(oldPiece.y) or 1
+    local rel = {}
+    for i = 1, #oldPiece.cells do
+      local cc = oldPiece.cells[i]
+      local col = tonumber(cc.col or cc[1])
+      local row0 = tonumber(cc.row or cc[2])
+      if not col or not row0 then return nil end
+      rel[#rel + 1] = { dc = col - ox, dr = row0 - oy }
+    end
+    local inShape = {}
+    for i = 1, #rel do inShape[rel[i].dr .. ':' .. rel[i].dc] = true end
+    local best = nil
+    for x = 1, cols do
+      for y = oy, rows do
+        local good = true
+        for i = 1, #rel do
+          local c = x + rel[i].dc
+          local r = y + rel[i].dr
+          if c < 1 or c > cols or r < 1 or r > rows then good = false break end
+          local v = b[r] and b[r][c]
+          if v ~= color then good = false break end
+        end
+        if good then
+          -- 支撑判据：每个底部格（同一列下方无同形状格）正下方须有方块或地面
+          for i = 1, #rel do
+            local dr, dc = rel[i].dr, rel[i].dc
+            if not inShape[(dr + 1) .. ':' .. dc] then
+              local c = x + dc
+              local r = y + dr
+              if r < rows then
+                local below = b[r + 1] and b[r + 1][c]
+                if not below or below == 0 then good = false break end
+              end
+            end
+          end
+        end
+        if good then
+          local dx = math.abs(x - ox)
+          -- 同列优先；落块在旧堆之上 ⇒ 取最上面的匹配（y 最小）；软降/重力锁定时 y==oy
+          if (not best) or dx < best.dx or (dx == best.dx and y < best.y) then
+            best = { x = x, y = y, dx = dx }
+          end
+        end
+      end
+    end
+    if not best then return nil end
+    local out = {}
+    for i = 1, #rel do
+      out[#out + 1] = { col = best.x + rel[i].dc, row = best.y + rel[i].dr }
+    end
+    return out
+  end
+
+  local function mirrorLandingCells(board, oldPiece, oldSlots)
+    local m = S.m
+    local b = m and m.cells and m.cells[board]
+    if not b or not oldPiece or type(oldPiece.cells) ~= 'table' then return nil end
+    local rows = (m.rows and m.rows[board]) or 20
+    local cols = (m.cols and m.cols[board]) or 10
+    local function blocked(y)
+      for i = 1, #oldPiece.cells do
+        local cc = oldPiece.cells[i]
+        local col = tonumber(cc.col or cc[1])
+        local row0 = tonumber(cc.row or cc[2])
+        if not col or not row0 then return true end
+        local rr = y + (row0 - oldPiece.y)
+        if rr > rows then return true end
+        if rr >= 1 and col >= 1 and col <= cols then
+          local v = b[rr] and b[rr][col]
+          if v and v ~= 0 then return true end
+        end
+        for s2, op in pairs(oldSlots or {}) do
+          if s2 ~= nil and op ~= oldPiece and type(op.cells) == 'table' then
+            for j = 1, #op.cells do
+              local oc = op.cells[j]
+              local c2 = tonumber(oc.col or oc[1])
+              local r2 = tonumber(oc.row or oc[2])
+              if c2 == col and r2 == rr then return true end
+            end
+          end
+        end
+      end
+      return false
+    end
+    local y = tonumber(oldPiece.y) or 1
+    local guard = 0
+    while guard < 64 and not blocked(y + 1) do
+      y = y + 1
+      guard = guard + 1
+    end
+    local out = {}
+    local shifted = y - (tonumber(oldPiece.y) or y)
+    for i = 1, #oldPiece.cells do
+      local cc = oldPiece.cells[i]
+      local col = tonumber(cc.col or cc[1])
+      local row0 = tonumber(cc.row or cc[2])
+      if col and row0 then out[#out + 1] = { col = col, row = row0 + shifted } end
+    end
+    return out
+  end
+
+  -- 镜像：PIECE 差分 → 移动/旋转/锁定。顺序与主机事件流同语义，且每条变化只产出一次反馈。
+  local function feedMirrorPiece(board, oldSlots, newSlots)
+    if not S.mfx then resetMirrorFx() end
+    local mfx = S.mfx
+    for s = 1, 4 do
+      local old = oldSlots and oldSlots[s]
+      local new = newSlots and newSlots[s]
+      local gid = mirrorSlotGroup(board, s)
+      local key = board .. ':' .. tostring(gid or ('s' .. s))
+      local skip = false
+      if mfx.pendingClear[key] then mfx.pendingClear[key] = nil; skip = true end
+      if mfx.pendingHold[key] then mfx.pendingHold[key] = nil; skip = true end
+      if gid and mfx.pendingOffline[gid] then mfx.pendingOffline[gid] = nil; skip = true end
+      if not skip then
+        if old ~= nil and new == nil then
+          local cells = mirrorLockedShapeCells(board, old) or mirrorLandingCells(board, old, oldSlots)
+            or fbCells(old.cells)
+          pushFb({ type = 'lock', board = board, group = gid, cells = cells,
+            hard = false, cleared = 0, source = 'mirror' })
+        elseif old ~= nil and new ~= nil then
+          if old.name ~= new.name then
+            -- 旧块已锁、新块已出（clear/hold/offline 已由 skip 吃掉）
+            local cells = mirrorLockedShapeCells(board, old) or mirrorLandingCells(board, old, oldSlots)
+              or fbCells(old.cells)
+            pushFb({ type = 'lock', board = board, group = gid, cells = cells,
+              hard = false, cleared = 0, source = 'mirror' })
+          elseif old.rot ~= new.rot then
+            pushFb({ type = 'rotate', board = board, group = gid, source = 'mirror' })
+          elseif old.x ~= new.x then
+            pushFb({ type = 'move', board = board, group = gid,
+              dir = (new.x > old.x) and 1 or -1, source = 'mirror' })
+          end
+          -- 仅 y 变化 = 重力/软降/技能/消行位移/垃圾顶推：单机无音，不产生反馈
+        end
+      end
+    end
+  end
+
+  -- 镜像技能可放性（只给镜像本地失败提示用；不参与输入路由/判定）。
+  local function mirrorOwnGroup(player)
+    local m = S.m
+    if not m or not m.groups then return nil end
+    local grp = nil
+    for _, g in pairs(m.groups) do
+      local ps = g.players or {}
+      for i = 1, #ps do
+        if ps[i] == player then grp = g break end
+      end
+      if grp then break end
+    end
+    return grp
+  end
+
+  local function mirrorCastState(player)
+    local grp = mirrorOwnGroup(player)
+    if not grp then return nil end
+    if grp.isAI or grp.offline or grp.active == false then return false, grp end
+    if (tonumber(grp.skillLeft) or 0) > 0 then return false, grp end
+    if (tonumber(grp.cd) or 0) > 0 then return false, grp end
+    local maxc = tonumber(grp.chargeMax) or tonumber(chargeMax) or 40
+    if (tonumber(grp.charge) or 0) < maxc - 1e-9 then return false, grp end
+    return true, grp
+  end
+
+  -- ===== v6.91 镜像本地受阻反馈（纯本地预检；不改变输入发送，不新增通信）=====
+  -- 镜像收不到 host 的 input 拒绝回执（INPUT 不转发）；对本人 left/right/rot 用最近一次已同步
+  -- 镜像状态跑与 host 相同的 core_arena_board 碰撞判定：本地若确定被挡，就在按键当帧播碰撞
+  -- 反馈（音效/闪白/轻震）；输入仍照旧发给 host 裁决。与 host 对同一输入的 collide 各自一端一次。
+  local function mirrorPieceRel(p)
+    if type(p) ~= 'table' then return nil end
+    local rel = {}
+    if type(p.boxCells) == 'table' and #p.boxCells == 4 then
+      for i = 1, 4 do
+        local b = p.boxCells[i]
+        local dr = tonumber(b and (b.dr or b[1]))
+        local dc = tonumber(b and (b.dc or b[2]))
+        if not dr or not dc then return nil end
+        rel[i] = { dr, dc }
+      end
+    elseif type(p.cells) == 'table' then
+      for i = 1, #p.cells do
+        local cc = p.cells[i]
+        local col = tonumber(cc and (cc.col or cc[1]))
+        local row = tonumber(cc and (cc.row or cc[2]))
+        if not col or not row then return nil end
+        rel[i] = { row - (tonumber(p.y) or 1) + 1, col - (tonumber(p.x) or 1) + 1 }
+      end
+    end
+    if #rel ~= 4 then return nil end
+    return rel
+  end
+
+  local function mirrorBlockedPrediction(action, arg)
+    if not (arenaBoardInst and boardMod and piecesMod) then
+      return nil
+    end
+    if action ~= 'left' and action ~= 'right' and action ~= 'rot' then return nil end
+    local me = myId()
+    local g = mirrorOwnGroup(me)
+    if not g or g.isAI or g.offline or g.active == false then
+      return nil
+    end
+    local full = g.fullControl == true or (tonumber(g.skillLeft) or 0) > 0
+    local ps = g.players or {}
+    local p1, plast = ps[1], ps[#ps]
+    local allowed = false
+    if action == 'left' or action == 'right' then
+      allowed = full or g.role == 'single' or p1 == me or g.actionPlayer == me
+    else
+      allowed = full or g.role == 'single' or plast == me or g.rotationPlayer == me
+    end
+    if not allowed then
+      return nil
+    end
+    local m = S.m
+    local board = (tonumber(g.board) == 2) and 2 or 1
+    local slot = tonumber(g.slot) or 1
+    local p = m.pieces and m.pieces[board] and m.pieces[board][slot]
+    if not p then
+      return nil
+    end
+    local rel = mirrorPieceRel(p)
+    if not rel then
+      return nil
+    end
+    local rows = (m.rows and m.rows[board]) or 20
+    local cols = (m.cols and m.cols[board]) or 10
+    local piecesByGid = {}
+    for ogid, og in pairs(m.groups or {}) do
+      if (tonumber(og.board) or 1) == board then
+        local oslot = tonumber(og.slot) or 0
+        local op = oslot > 0 and m.pieces[board] and m.pieces[board][oslot]
+        if op then
+          local orel = (ogid == g.id) and rel or mirrorPieceRel(op)
+          if orel then
+            piecesByGid[ogid] = { x = op.x, y = op.y, cells = orel, n = op.n or 3 }
+          end
+        end
+      end
+    end
+    local okB, binst = pcall(boardMod.new, { cols = cols, rows = rows })
+    if not okB or type(binst) ~= 'table' or not binst.collides then return nil end
+    local bobj = { cells = m.cells[board], rows = rows, cols = cols,
+      pieces = piecesByGid, B = binst }
+    if action == 'left' or action == 'right' then
+      local dx = (action == 'left') and -1 or 1
+      return arenaBoardInst.collides(bobj, g.id, rel, p.x + dx, p.y) == true
+    end
+    local dir = (arg == -1) and -1 or 1
+    local nc = piecesMod.rotateWithKicks(rel, p.n or 3, dir, p.x, p.y,
+      function(cc, x, y) return arenaBoardInst.collides(bobj, g.id, cc, x, y) end, nil)
+    return nc == nil
+  end
+
+  -- ===== v6.91 静默锁标记：host 仅 PIECE 差分盲区生成 / mirror 还原 =====
+  -- 仅当「锁定后新活动块字 == 上次已发 PIECE 字」（连续同形跨袋边界，PIECE 差分为空）时，
+  -- 在 host 本就会发的 ROW 包 c 的 bits 12..15 置该 slot 一位（bit12=slot1..bit15=slot4）；
+  -- d..g/c 低 12 位不动，不增包不改判脏；普通锁不带任何位。旧端解码 c 只取低12位→忽略高位；
+  -- 旧包高位为0→无标记。镜像只回收已有 PIECE 姿态用原有落点推算补一次锁反馈（不保证无损几何）。
+  local function groupSlotInSnap(snap, board, gid)
+    local n = 0
+    local groups = (snap and snap.groups) or {}
+    for i = 1, #groups do
+      local g = groups[i]
+      if (tonumber(g.board) or 1) == board then
+        n = n + 1
+        if g.id == gid then return n, g end
+      end
+    end
+    return nil, nil
+  end
+
+  local function silentLockSlot(snap, ev)
+    if type(ev) ~= 'table' or ev.type ~= 'lock' then return nil end
+    if type(W.packPiece) ~= 'function' then return nil end
+    local b = (tonumber(ev.board) == 2) and 2 or 1
+    local gid = tonumber(ev.group) or 0
+    if gid < 1 then return nil end
+    local slot, grp = groupSlotInSnap(snap, b, gid)
+    if not slot or not grp or not grp.piece then return nil end
+    local newWord = W.packPiece(grp.piece)
+    local oldWord = (S.lastPieces[b] and S.lastPieces[b][slot]) or 0
+    if oldWord == 0 or newWord ~= oldWord then return nil end
+    return b, slot
+  end
+
+  local function popcount4(m)
+    local n = 0
+    for _ = 1, 4 do n = n + (m & 1); m = m >> 1 end
+    return n
+  end
+
+  local function feedMirrorRowMeta(board, mask)
+    mask = tonumber(mask) or 0
+    if mask == 0 then return end
+    if not S.mfx then resetMirrorFx() end
+    for slot = 1, 4 do
+      if ((mask >> (slot - 1)) & 1) == 1 then
+        local gid = mirrorSlotGroup(board, slot)
+        if gid then
+          local key = board .. ':' .. tostring(gid)
+          local consumeHold = S.mfx.pendingHold[key]
+          local consumeClear = S.mfx.pendingClear[key]
+          S.mfx.pendingHold[key] = nil
+          S.mfx.pendingClear[key] = nil
+          if not consumeHold and not consumeClear then
+            local old = S.m.pieces and S.m.pieces[board] and S.m.pieces[board][slot]
+            if old then
+              local cells = mirrorLockedShapeCells(board, old)
+                or mirrorLandingCells(board, old, S.m.pieces[board]) or fbCells(old.cells)
+              pushFb({ type = 'lock', board = board, group = gid, cells = cells,
+                hard = false, cleared = 0, source = 'mirror-metadata' })
+            end
+          end
+        end
+      end
+    end
   end
 
   -- ===== 回调 =====
@@ -459,6 +970,7 @@ M.new = function(spec)
     S.started = true
     S.locked = true
     S.orphan = false
+    S.fbQueue = {}; S.fbEnded = false
     S.hostSnap = (type(beginSnap) == 'table') and beginSnap or nil
     S.endSeen = false; S.endResult = nil; S.endPacketSent = false; S.settleSent = false
     S.needFull = true; S.lastFullSentT = nil; S.lastSettleT = nil; S.lastEndSentT = nil
@@ -477,6 +989,7 @@ M.new = function(spec)
     S.synced = false; S.syncing = false; S.needFull = true
     S.stateLastSeq = nil; S.lastFullSeq = nil
     S.endSeen = false; S.endResult = nil; S.endSeq = nil; S.endAnnounced = false
+    S.fbQueue = {}; S.fbEnded = false
     S.lastHostPacketT = nil; S.lastResyncSentT = nil
     resetMirrorState()
     S.lastResyncSentT = now()
@@ -684,6 +1197,29 @@ M.new = function(spec)
         return false, why or 'rejected'
       end
       return true
+    end
+    -- v6.91：镜像技能未就绪时本地给失败音（纯表现；输入仍照旧发主机裁决，不改协议）。
+    -- 镜像收不到 input 事件的回执，只能用当前已同步的组状态判定；未知时宁可不提示。
+    if name == 'skill' then
+      local can, grp = mirrorCastState(me)
+      if can == false and grp then
+        pushFb({ type = 'skill-fail', board = grp.board or 1, group = grp.id, player = me,
+          localPlayer = true, reason = 'not-ready', source = 'mirror-local' })
+      end
+    elseif name == 'left' or name == 'right' or name == 'rot' then
+      -- 镜像本人撞墙/被挡：以最近同步状态跑同一套 core_arena_board 判定；只影响本地表现，
+      -- 输入仍按原样发送（host 仍自行裁决并给 host 端 collide；不新增任何包/字段）。
+      if mirrorBlockedPrediction(name, arg) == true then
+        local grp = mirrorOwnGroup(me)
+        if grp then
+          local board = (tonumber(grp.board) == 2) and 2 or 1
+          local slot = tonumber(grp.slot) or 1
+          local p = S.m and S.m.pieces and S.m.pieces[board] and S.m.pieces[board][slot]
+          pushFb({ type = 'collide', board = board, group = grp.id, player = me,
+            localPlayer = true, cells = fbCells(p and p.cells), action = name,
+            source = 'mirror-local' })
+        end
+      end
     end
     local ok = emitOther(W.KIND.INPUT, m.id, m.round, code, W.clamp(arg or 0, 0, W.MAX_30), 0, 0, 0, 0)
     if ok then S.stats.inputsSent = S.stats.inputsSent + 1 end
@@ -898,6 +1434,7 @@ M.new = function(spec)
 
   -- ===== 镜像：应用 FULL/STATE/END =====
   local function resetMirrorFromFull(h)
+    resetMirrorFx()
     local cols = { [1] = h.cols[1] or 10, [2] = h.cols[2] or 10 }
     local rows = { [1] = h.rows[1] or 20, [2] = h.rows[2] or 20 }
     S.m = {
@@ -922,6 +1459,8 @@ M.new = function(spec)
           if r >= 1 and r <= (m.rows[board] or 20) then m.cells[board][r] = row end
         end
       end
+      -- ROW.c bits12..15 静默锁槽位掩码（旧包高位为 0 → 无标记；只读，不改 rows/状态）
+      feedMirrorRowMeta(board, (W.toint(c) >> 12) & 15)
     elseif sub == W.SUB.PIECE then
       local parsed = W.unpackPieceSub(c, d, e, f, g)
       local board = parsed.board
@@ -930,6 +1469,8 @@ M.new = function(spec)
         local w = parsed.words[s]
         if w and w ~= 0 then slots[s] = W.unpackPiece(w) end
       end
+      local oldSlots = S.m.pieces[board] or {}
+      feedMirrorPiece(board, oldSlots, slots)
       S.m.pieces[board] = slots
     elseif sub == W.SUB.GROUP then
       local grp = W.unpackGroup(c, d, e, f, g)
@@ -956,6 +1497,7 @@ M.new = function(spec)
       ev.round = S.match and S.match.round; ev.at = t
       S.m.events[#S.m.events + 1] = ev
       S.recentEvents[#S.recentEvents + 1] = ev
+      feedMirrorEvent(ev)
       notifyEvent(ev, t)
     end
   end
@@ -1101,6 +1643,12 @@ M.new = function(spec)
       end
     end
     return byBoard, pieces
+  end
+
+  -- v6.91：GROUP 包的 g 字低 20 位 = 两名玩家 PID（既有语义）；20..22 位顺带 next2Name。
+  -- 判脏只比较低 20 位：第二格预览变化绝不能多发 GROUP 包（旧端忽略高位，包数/节奏不变）。
+  local function sameGroupG(a, b)
+    return ((W.toint(a) & 0xFFFFF) == (W.toint(b) & 0xFFFFF))
   end
 
   local function ghostWord(gh)
@@ -1304,10 +1852,33 @@ M.new = function(spec)
     if fullNow then
       emitFull(snap, t)
       fullSentThisTick = true
+      -- FULL 会重置镜像基线（静默重同步，不出表现）；未发出的静默锁槽位标记随旧基线作废
+      if S.rowSilentMask then
+        for b = 1, 2 do
+          local m = S.rowSilentMask[b] or 0
+          if m ~= 0 then
+            S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(m)
+            S.rowSilentMask[b] = 0
+          end
+        end
+      end
     end
     -- 表现事件（FULL 之后发，避免被 FULL 重置）
+    -- 注意（v6.91）：发包节奏保持原样，不得为了镜像表现改 pieceDue / rowsDue；镜像落点格
+    -- 由接收侧自行推算（见 feedMirrorPiece / mirrorLockedShapeCells），客户端零新增通信。
     if type(events) == 'table' then
-      for i = 1, #events do emitEvent(events[i], t) end
+      for i = 1, #events do
+        local ev = events[i]
+        if ev and ev.type == 'lock' and not fullSentThisTick then
+          local sb, slot = silentLockSlot(snap, ev)
+          if sb and slot then
+            if not S.rowSilentMask then S.rowSilentMask = { [1] = 0, [2] = 0 } end
+            S.rowSilentMask[sb] = (S.rowSilentMask[sb] or 0) | (1 << (slot - 1))
+          end
+        end
+        feedHostEvent(ev)
+        emitEvent(ev, t)
+      end
     end
     if not fullSentThisTick then
       local byBoard, piecesBySlot = analyzeSnap(snap)
@@ -1386,12 +1957,26 @@ M.new = function(spec)
                 wl[2] = words[startRow + 1]; n = 2
               end
               local c, d, e, f, g = W.packRowSub(b, startRow, wl, cols)
+              local mask = (S.rowSilentMask and S.rowSilentMask[b]) or 0
+              if mask ~= 0 then c = c | ((mask & 15) << 12) end
               if emitState(W.KIND.STATE, m.id, m.round, c, d, e, f, g) then
                 for k = 0, n - 1 do S.lastRows[b][startRow + k] = words[startRow + k] end
+                if mask ~= 0 then
+                  S.rowSilentMask[b] = 0
+                  S.stats.rowMetaSent = (S.stats.rowMetaSent or 0) + popcount4(mask)
+                end
                 sentAny = true
               end
               i = i + n
             end
+          end
+        end
+        -- 本轮 ROW 已全部发出：仍未发出的静默锁槽位标记丢弃计数，不拖到之后的 ROW 包错时播放。
+        for b = 1, 2 do
+          local m = (S.rowSilentMask and S.rowSilentMask[b]) or 0
+          if m ~= 0 then
+            S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(m)
+            S.rowSilentMask[b] = 0
           end
         end
         if sentAny then S.lastEmitRowsT = t end
@@ -1408,7 +1993,8 @@ M.new = function(spec)
               local gc, gd, ge, gf, gg = W.packGroup(gr, s, b)
               local key = b .. ':' .. s
               local last = S.lastGroups[key]
-              if not last or last[1] ~= gc or last[2] ~= gd or last[3] ~= ge or last[4] ~= gf or last[5] ~= gg then
+              if not last or last[1] ~= gc or last[2] ~= gd or last[3] ~= ge or last[4] ~= gf
+                  or not sameGroupG(last[5], gg) then
                 if emitState(W.KIND.STATE, m.id, m.round, gc, gd, ge, gf, gg) then
                   S.lastGroups[key] = { gc, gd, ge, gf, gg }
                   sentAny = true
@@ -1541,6 +2127,7 @@ M.new = function(spec)
         gr.rotationPlayer = gr.players and gr.players[#gr.players] or nil
         if gr.isAI then gr.actionPlayer, gr.rotationPlayer = nil, nil end
         gr.chargeMax = gr.chargeMax or chargeMax
+        gr.cdMax = gr.cdMax or skillCdMax
         gr.skillState = (gr.offline and 'offline') or ((gr.skillLeft or 0) > 0 and 'take')
           or ((gr.cd or 0) > 0 and 'cd') or ((gr.charge or 0) >= (gr.chargeMax or chargeMax) and 'ready') or 'charging'
         gr.state = (gr.offline or gr.active == false) and 'offline' or ((gr.waitingSpawn or not gr.piece) and 'wait' or 'active')
@@ -1648,6 +2235,13 @@ M.new = function(spec)
   end
 
   function S:result() return S.endResult end
+  -- v6.91：取走自上次调用以来的本地表现反馈（只进本地队列；不存在任何出站路径）
+  function S:takeFeedback()
+    local out = S.fbQueue
+    S.fbQueue = {}
+    return out
+  end
+  function S:peekFeedback() return S.fbQueue end
   function S:phaseName() return S.phase end
   function S:isHost() return S.phase == M.PHASE.HOST end
   function S:isMirror() return S.phase == M.PHASE.MIRROR end

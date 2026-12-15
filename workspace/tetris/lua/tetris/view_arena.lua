@@ -4,9 +4,15 @@
  单房唯一一场（用户 2026-12-14 修订）：不做场次选择/多场；观战只看这一场并「关注某一组」。
  画面（1280×720 设计单位，中心原点 y 向上；全部乘 k = clamp(min(W/1280,H/720),1,2)）：
    · 顶栏：模式/轮次（观战加「观战中 ·」前缀）+ 倒计时 + 回厅/退出观战按钮（arena.leave / arena.exitSpectate）
-   · 两块盘：左 board1、右 board2；每盘 1 块不透明底色（COL_EMPTY）+ 横竖网格线（板色）+ 已填/活动块
-     按「同色最大矩形」贪婪合并成条（10 列盘空盘 33 节点：底 1+网格 28+外框 4；16 列 39）；
-     活动块（groups[].piece.cells 绝对格）直接叠画在盘面格色上（与锁定格同色也合并）；ghost 不画。
+   · v2.0（v691 第3项）**真正复用单人美术**：背景=cfg.MODE_BG 单人构图（cover）+ MODE_THEME 配色；
+     两块盘由注入的 view_board.arenaBoard 出——与单机同格心公式/同 cell 尺寸（cell = pitch-gap）/
+     同底板（+6）/同外框（2px、frameX/frameY）；逐格方块（同色不跨格合并），格缝网格只铺在
+     pitch-cell 的缝里、**不覆盖任何方块格**（保方块高光与边缘）；ghost 逐格淡色投影（与方块重合
+     或贴底时跳过）；活动块 groups[].piece.cells 绝对格逐格叠画（多活动块）。
+   · 预览/暂存走注入的 view_preview（下一个×1~2 横排 + 暂存；取焦点组；观战跟随关注组）；
+     技能区走注入的 view_skill（纳西妲头像/等级/充能水位/圆钮，平移后 hitId 重绑 arena.skill；
+     actor/观战/离线只读无热区）；HUD 走注入的 view_hud（单人同款「得分 N　消行 N　等级 N　已填 N」）；
+     动态反馈走注入的 view_fx（o.effects：clear/collide/aura 1-based + shake/boardShake 盘组抖动）。
    · 两侧分组卡（观战分组姓名/技能/关注）：组色条 + 第N组·P标签 + 玩家姓名（▲行动手/★旋转手/◎全控）
      + 技能状态与进度条（充能/可释放/释放中/冷却/离线/等待出块/全控/接管）+ 分数/消行；
      观战者点卡片关注（arena.follow.g<id>），关注组卡片金色高亮 + 盘上该组活动块外框。
@@ -39,19 +45,18 @@
  hits 为热区摘要 {id,key,x,y,w,h,enabled,action,release,hold,group,msgId,col}（屏幕真实 px，中心原点）。
  热区层 = toast(80) 且在节点表末尾（压在视觉体之上）；按钮视觉体 = touch(70)；卡片 = card(60)；HUD = hud(40)。
 
- 实例预算（2026-12-14 优化后实测，见 tests-lua/court_v14_test.lua ⑫ 与 .scratch/v14-court/shots）：
-   空盘 + 社交层：1600×900 pvp 10 列 ≈ 180 节点；16 列合作 ≈ 192；
-   常规高堆（半盘/满盘/垃圾行 + 活动块）：≈ 200–242；L2 真实 8 人/4v4 出图 213–292 节点；
-   最坏棋盘格（每格异色，真实俄罗斯方块不会出现）：pvp10 572 / coop16 708（约 400–520 块，逐块 1 节点）。
-   结论：空盘/常规对局已回到 430 警戒线以下；棋盘格最坏仍超，但那是病态盘面（见 ⑫ 记录）。
- 现役真机日志双盘 live=721（2026-12-11 sync-20261211，旧实现 200 格/盘逐格节点）；本屏要求 main 用独立
- render 实例并在进屏前清掉旧屏（避免常驻 + 本屏累加）；render 的 430 告警在空盘/常规局不会触发。
+ 实例预算（v2.0 实测，见 tests-lua/court_v14_test.lua ⑫ 与 .scratch/v691-art/shots/audit.json）：
+   固定成本 = 单人 view_skill.zone 246（徽记 207 块）+ 预览/暂存 ~15 + MODE_BG 构图 ~10
+   + 两盘底板/格缝/外框 ~76 + 卡片/操作/社交 ~95；
+   空盘 + 社交层：pvp10 441 / coop16 456；半盘 641/716；满盘 833/972；垃圾行 711/816；
+   棋盘格最坏（每格异色）833/972。M.BUDGET.screen=1000（430 是 render 软告警；旧双盘真机
+   live=721 已跑通）；真机实例数（含本屏 + 常驻层）在集成验收单列。
  交互 action 词表（与 arena/sync 对齐，见 M.actionOf）：left/right/soft/hard/rot/hold/skill；松手 leftUp/rightUp。
 ========================================================================]]
 
 local M = {}
 
-M.VERSION = 'v1.0-arena'
+M.VERSION = 'v2.0-arena-single-art'
 
 -- ===== 语义层（数字只在 view_layers 里出现一次）=====
 M.LAYER = {
@@ -74,16 +79,39 @@ M.PITCH = 24            -- 盘格步距（设计单位；格 22 + 缝 2）
 M.CELL = 22
 M.GAP = 40              -- 两盘内沿间距
 M.BOARD_CY = 12         -- 盘中心 y（盘高 20×24=480 ⇒ y∈[-228,252]）
-M.CARD = { h = 76, step = 80, top = 244, wMax = 240 }
+M.CARD = { h = 68, step = 72, top = 244, wMax = 240 }
 M.PAD = { w = 96, h = 56, step = 60, firstY = -80 }
 M.NEXT = { y = -100, h = 56 }
+-- v691：侧栏分区（design 单位 1280×720，全部 ×k）。单人组件（预览/暂存/技能区/HUD）与多人操作
+-- 共用侧栏——卡片压到 h=68/step=72 后，把左栏留成「暂存 + 动作键 2×2 + 标记」、右栏留成
+-- 「旋转/存取一排 + 下一个横排 + 技能区」。底部社交条固定 toast -248 / chips -300 / hint -345，
+-- 10 列时侧栏内沿 272 与 chips 横向重叠 272..308，所以 y<-272 的控件只放 x>308 的区段
+-- （技能按钮 x=560、技能行心 420、标记居中 392 都安全；技能区由 view_skill 按 place='right' 平移）。
+M.SIDE = {
+  leftPad = { { -50, -172 }, { 50, -172 }, { -50, -230 }, { 50, -230 } }, -- 左/右/加速/直落（2×2）
+  rightRowY = -38,            -- 右栏旋转/存取一排（旋转在左、存取在右）
+  markY = -288,               -- 左栏第 3 行（无动作键时上移到 -172）
+  markYAlone = -172,
+  holdCy = -112,              -- 暂存 4 格中心
+  nextY = -142, nextLabelY = -88, nextStepX = 72, nextLabelXOff = -26,
+  nextSpecY = -154, nextSpecLabelY = -100,   -- 观战多一颗「申请下一局」时整体下移
+  nextExtraY = 0,
+  skillRowX = 420, skillBtnX = 560, skillRowY = -246, skillBtnY = -258,
+  previewScale = 0.85,
+  hudX = 235, hudW = 310, hudFont = 14,
+}
 M.TOP = { y = 320, modeX = -400, modeW = 460, modeH = 44, timerW = 132, timerH = 40,
   leaveX = 536, leaveW = 190, leaveH = 44, leaveHitH = 56, labelY = 270 }
 M.SOCIAL_HINT_W = 640
 M.FONT = { mode = 17, timer = 22, team = 15, cardTitle = 13, cardNames = 11, cardSkill = 11,
   cardAI = 12, badge = 10, pad = 16, padPc = 14, mark = 14, leave = 15 }
 M.FONT_MIN = { pc = 12, mobile = 13 }
-M.BUDGET = { default = 760, screen = 760 }
+-- v691 节点账（实测，tests-lua/court_v14_test.lua ⑫ 打印）：复用单人组件后的固定成本
+--   技能区 view_skill.zone 246（其中徽记 207 块）+ 预览/暂存 ~15 + 背景构图 ~10 + 逐盘
+--   底板1+格缝网格28~34+外框4 + 每占用格 1。空盘 441~456；半盘 641~716；满盘 833~972
+--   （最坏棋盘格 972）。430 是 render 的软告警（旧双盘真机 live=721 已跑通）；质量优先
+--   「拒绝删减 → 逐格方块」，预算按最坏实测留 30 余量设 1000，真机实例数在集成验收单列。
+M.BUDGET = { default = 1000, screen = 1000 }
 
 -- ===== 热区 id 词表（字符串 action）=====
 M.HIT = {
@@ -221,7 +249,10 @@ M.textNeed = function(text, font, maxW)
     i = i + len
   end
   if cur > best then best = cur end
-  local needH = lines * (font * 1.45 + 6)
+  -- 引擎判据 requiredHeight = 1.2×字号×行数 + (0.25×字号+4) = 1.45×字号+4（单行）。
+  -- K.text 的 textMinH 用 +6 留余量；复用 view_skill 的键帽文字（12 号/22 高 → 需 21.4）合法，
+  -- 这里用引擎口径 +4，避免把合法复用节点误报成 A_TEXT_H（仍严格于引擎：小于 21.4 必报）。
+  local needH = lines * (font * 1.45 + 4)
   if maxW and maxW > 0 and best > maxW then
     local total = 0
     for line in (text .. '\n'):gmatch('([^\n]*)\n') do
@@ -236,7 +267,7 @@ M.textNeed = function(text, font, maxW)
       total = total + w
     end
     local wrapped = math.max(lines, math.ceil(total / math.max(1, maxW)))
-    needH = wrapped * (font * 1.45 + 6)
+    needH = wrapped * (font * 1.45 + 4)
   end
   return needH, best
 end
@@ -357,6 +388,36 @@ M.new = function(spec)
     pressDy = tonumber(KIT.PRESS_DY) or 4,
   }
   S.KIT = KITV
+
+  -- ===== v691：注入的单人视图模块（真正复用单人棋盘 / 预览 / 技能区 / 特效 / HUD）=====
+  -- 契约：{ board=view_board, preview=view_preview, skill=view_skill, fx=view_fx, hud=view_hud }
+  -- board 必需（盘面几何/格子/网格/外框/ghost 全由它出）；其余缺省时优雅降级：
+  --   preview 缺 → 不出预览；skill 缺 → 保留旧「技能 Z」药丸；fx 缺 → 只应用 o.boardShake；
+  --   hud 缺 → 用同一全角空格格式本地拼 HUD 文案。
+  local BOARD_MOD, PREVIEW_MOD, SKILL_MOD, FX_MOD, HUD_MOD =
+    spec.board, spec.preview, spec.skill, spec.fx, spec.hud
+  local VB, PV, SKV, FXV, HUDI
+  if BOARD_MOD and BOARD_MOD.new then VB = BOARD_MOD.new { config = cfg } end
+  if PREVIEW_MOD and PREVIEW_MOD.new then
+    local ok, inst = pcall(PREVIEW_MOD.new, { config = cfg, layers = L })
+    if ok then PV = inst end
+  end
+  if SKILL_MOD and SKILL_MOD.new and K and L then
+    local ok, inst = pcall(SKILL_MOD.new, { config = cfg, layers = L, kit = K, copy = COPY })
+    if ok then SKV = inst end
+  end
+  if FX_MOD and FX_MOD.new and L then
+    local ok, inst = pcall(FX_MOD.new, { config = cfg, layers = L,
+      skillColor = (SKILL_MOD and SKILL_MOD.COLOR and SKILL_MOD.COLOR.green) or nil })
+    if ok then FXV = inst end
+  end
+  if HUD_MOD and HUD_MOD.new then
+    local ok, inst = pcall(HUD_MOD.new, { config = cfg })
+    if ok then HUDI = inst end
+  end
+  S.MODULES = { board = VB ~= nil, preview = PV ~= nil, skill = SKV ~= nil,
+    fx = FXV ~= nil, hud = HUDI ~= nil }
+  S.VB, S.PV, S.SKV, S.FXV, S.HUDI = VB, PV, SKV, FXV, HUDI
 
   -- 社交视图模块（注入后 S.nodes 自动合流；也可后设 S.setSocial）
   local SOCIAL = spec.social
@@ -841,6 +902,35 @@ M.new = function(spec)
     local aimCols = boards[myBoard].cols
     if aimCol < 1 or aimCol > aimCols then aimCol = math.floor((aimCols + 1) / 2) end
 
+    -- v691：预览/暂存/技能区/HUD 跟谁走——
+    --   参与者 = 自己的组；观战者 = 关注组（follow）→ 无关注时首个非 AI 组 → 第一组。
+    --   这样观战不用先点卡片也能看到一份完整的单人式 HUD，点卡片/←→ 只切换焦点组。
+    local focusGroup, focusSource
+    if not spectator then focusGroup, focusSource = myGroup, 'self' end
+    if not focusGroup and follow ~= nil then
+      for _, g in ipairs(groups) do
+        if g.id == follow and not g.isAI then focusGroup, focusSource = g, 'follow' break end
+      end
+    end
+    if not focusGroup then
+      for _, g in ipairs(groups) do
+        if not g.isAI then focusGroup, focusSource = g, 'auto' break end
+      end
+    end
+    if not focusGroup and groups[1] then focusGroup, focusSource = groups[1], 'auto' end
+    local focusBoard = focusGroup and focusGroup.board or myBoard
+    if focusBoard ~= 1 and focusBoard ~= 2 then focusBoard = 1 end
+    local focusFilled = 0
+    do
+      local bd = boards[focusBoard]
+      if bd then
+        for r = 1, bd.rows do
+          local row = bd.cells[r]
+          if row then for c = 1, bd.cols do if row[c] and row[c] ~= 0 then focusFilled = focusFilled + 1 end end end
+        end
+      end
+    end
+
     local m = {
       id = id, round = round, mode = mode, stage = stage, host = host,
       players = players, names = names, selfNo = selfNo, spectator = spectator,
@@ -848,6 +938,9 @@ M.new = function(spec)
       left = clock.left, follow = follow, myGroupId = myGroup and myGroup.id or nil,
       myGroup = myGroup, myRole = myRole, myBoard = myBoard, canMark = canMark,
       padActions = padActions, markers = markerList, toasts = toastList,
+      focusGroup = focusGroup, focusGroupId = focusGroup and focusGroup.id or nil,
+      focusSource = focusSource, focusBoard = focusBoard, focusFilled = focusFilled,
+      effects = o.effects or mfield('effects'), boardShake = o.boardShake or mfield('boardShake'),
       social = { emoteReady = social.emoteReady ~= false, markReady = social.markReady ~= false,
         markMode = social.markMode == true, aimCol = aimCol,
         nextApplied = nextApplied, nextPending = nextPending },
@@ -898,7 +991,18 @@ M.new = function(spec)
     end
     lay.boardRects[1] = makeRect(1, cx1)
     lay.boardRects[2] = makeRect(2, cx2)
-    lay.nextRect = { x = panelXD * k, y = M.NEXT.y * k, w = panelWD * k, h = M.NEXT.h * k }
+    -- 观战「申请下一局」：右栏卡片正下方（h=56 设计单位），不与卡片热区/预览标签相压
+    lay.nextRect = { x = panelXD * k, y = -48 * k, w = panelWD * k, h = M.NEXT.h * k }
+    lay.side = {
+      previewScale = M.SIDE.previewScale,
+      nextY = M.SIDE.nextY * k, nextLabelY = M.SIDE.nextLabelY * k,
+      nextSpecY = M.SIDE.nextSpecY * k, nextSpecLabelY = M.SIDE.nextSpecLabelY * k,
+      nextStepX = M.SIDE.nextStepX * k, nextX = panelXD * k + M.SIDE.nextLabelXOff * k,
+      holdCy = M.SIDE.holdCy * k,
+      skillRowX = M.SIDE.skillRowX * k, skillBtnX = M.SIDE.skillBtnX * k,
+      skillRowY = M.SIDE.skillRowY * k, skillBtnY = M.SIDE.skillBtnY * k,
+      hudX = M.SIDE.hudX * k, hudW = M.SIDE.hudW * k,
+    }
     return lay
   end
 
@@ -1010,14 +1114,38 @@ M.new = function(spec)
       return node
     end
 
-    -- ① 背景 + 双盘
-    local modeTheme = (cfg.MODE_THEME and (m.mode == 1 and cfg.MODE_THEME.pvp or cfg.MODE_THEME.coop)) or {}
+    -- ① 背景（单人 MODE_BG 构图 + 模式底色）+ 双盘（view_board：逐格方块 / 格缝网格 / ghost / 外框）
+    -- v691：视觉与单机一致——底板/格子/格心/外框全部由 view_board 出；网格线只占 pitch-cell 的
+    -- 格缝、不覆盖任何方块格（方块高光与边缘保留）；同色不再跨格合并（恢复单机逐格观感）。
+    local modeKey = (m.mode == 1) and 'pvp' or 'coop'
+    local modeTheme = (cfg.MODE_THEME and cfg.MODE_THEME[modeKey]) or {}
     local bgColor = modeTheme.bg or TH.bg or C(255, 244, 250, 253)
     local plateColor = modeTheme.plate or TH.plate or C(255, 226, 240, 248)
     local emptyColor = COL.empty
     out[#out + 1] = shape('arenaBg', 0, 0, W, H, bgColor, 'rect', M.LAYER.bg, M.ROLE.bg, 'bg', true)
+    -- 单人背景构图（cfg.MODE_BG，coop=冰蓝雪山 / pvp=樱粉）：cover 缩放 bs=max(W/1280,H/720)，
+    -- 与 ui.lua 的 bgApply 同一口径；容器节点只作底图，不参与重叠审计。
+    do
+      local specs = cfg.MODE_BG and (cfg.MODE_BG[modeKey] or cfg.MODE_BG.casual)
+      local bs = math.max(W / 1280, H / 720)
+      if type(specs) == 'table' then
+        for i = 1, #specs do
+          local sp = specs[i]
+          if type(sp) == 'table' and sp.c ~= nil then
+            out[#out + 1] = {
+              key = 'arenaBgArt' .. i, name = 'arenaBgArt' .. i, role = 'bgArt',
+              layer = 'bg', tpl = 'cell', container = true, layout = 'bg',
+              pos = { (sp.x or 0) * bs, (sp.y or 0) * bs },
+              size = { (sp.w or 0) * bs, (sp.h or 0) * bs },
+              color = sp.c, image = { s = sp.s or 'rect' }, rot = sp.rot,
+            }
+          end
+        end
+      end
+    end
+    if not VB then error('view_arena: 需要注入 spec.board（view_board）') end
 
-    -- 活动块叠画：groups[].piece.cells 绝对格 [row][col] = piece.color
+    -- 活动块叠画：groups[].piece.cells 绝对格 [row][col] = piece.color（多活动块逐格叠加）
     local pieceAt = {}
     for _, g in ipairs(m.groups) do
       local pc = g.piece
@@ -1037,29 +1165,50 @@ M.new = function(spec)
         end
       end
     end
+
+    -- 盘组轻抖：o.boardShake 直接给位移；o.effects 的 shake 条目用 view_fx.S.shake 计算（两者叠加）。
+    local shake = { [1] = { dx = 0, dy = 0 }, [2] = { dx = 0, dy = 0 } }
+    local function addShake(b, dx, dy)
+      b = (tonumber(b) == 2) and 2 or 1
+      shake[b].dx = shake[b].dx + (tonumber(dx) or 0)
+      shake[b].dy = shake[b].dy + (tonumber(dy) or 0)
+    end
+    do
+      local bs = o.boardShake or m.boardShake
+      if type(bs) == 'table' then
+        if type(bs[1]) == 'table' or type(bs[2]) == 'table' then
+          for b = 1, 2 do
+            local s = bs[b]
+            if type(s) == 'table' then addShake(b, s.dx or s[1], s.dy or s[2]) end
+          end
+        elseif bs.dx ~= nil or bs.dy ~= nil or bs[1] ~= nil then
+          addShake(1, bs.dx or bs[1], bs.dy or bs[2])
+        end
+      end
+    end
+    local effList = o.effects or m.effects or {}
+    if FXV and type(effList) == 'table' then
+      for i = 1, #effList do
+        local e = effList[i]
+        if type(e) == 'table' and e.kind == 'shake' then
+          local dx, dy = FXV.shake { t = tonumber(e.t) or 0, amp = e.amp, dur = e.dur }
+          addShake(e.board, dx, dy)
+        end
+      end
+    end
+
+    -- 每盘外框色：合作 board1=合作主题色 / board2 AI=灰；对抗 team1 红 / team2 蓝。
+    local fcolByBoard = {}
+    for b = 1, 2 do
+      if m.mode == 0 then
+        fcolByBoard[b] = (b == 2) and COL.gray or (modeTheme.frame or COL.blue)
+      else
+        fcolByBoard[b] = S.teamColor(m.boards[b].team or b)
+      end
+    end
     for b = 1, 2 do
       local bd = m.boards[b]
       local br = lay.boardRects[b]
-      -- 实例预算优化（lead 2026-12-14：511–664 节点超 430 警戒）：
-      --   空格不再逐格建节点：整盘 1 块底色（不透明）+ (列-1)+(行-1) 条横竖网格线（板色，压底）；
-      --   实格/活动块按「同色最大矩形」贪婪合并成条（横向优先、再向下扩同宽同色），空盘只花
-      --   1 + (cols-1) + (rows-1) + 4 外框 = 33~39 个节点/盘（10 列：1+9+19+4=33；16 列：39）。
-      --   高堆压力见 tests-lua/court_v14_test.lua ⑫：空盘/半盘/满盘/棋盘格最坏逐项记录。
-      local gapPx = br.pitch - br.cell
-      local gl = math.max(1.5, gapPx)
-      out[#out + 1] = shape('arenaPlate' .. b, br.cx, br.cy, br.width, br.height,
-        emptyColor, 'rect', M.LAYER.boardBg, M.ROLE.boardBg, 'plate' .. b, true)
-      -- 横竖网格线（板色；container=true 只作装饰，不参与 layout 重叠审计）
-      local gcol = plateColor
-      for c = 1, bd.cols - 1 do
-        out[#out + 1] = shape('arenaGridV' .. b .. '_' .. c, br.left + c * br.pitch, br.cy, gl, br.height,
-          gcol, 'rect', M.LAYER.board, M.ROLE.grid, 'grid' .. b, true)
-      end
-      for r = 1, bd.rows - 1 do
-        out[#out + 1] = shape('arenaGridH' .. b .. '_' .. r, br.cx, br.top - r * br.pitch, br.width, gl,
-          gcol, 'rect', M.LAYER.board, M.ROLE.grid, 'grid' .. b, true)
-      end
-      -- 已填格 + 活动块（pieceAt 覆盖）；按同色最大矩形合并
       local grid = {}
       for r = 1, bd.rows do
         local row = bd.cells[r] or {}
@@ -1071,50 +1220,39 @@ M.new = function(spec)
         end
         grid[r] = line
       end
-      local covered = {}
-      for r = 1, bd.rows do covered[r] = {} end
-      for r = 1, bd.rows do
-        for c = 1, bd.cols do
-          local col = grid[r][c]
-          if col and not covered[r][c] then
-            local c1 = c
-            while c1 + 1 <= bd.cols and not covered[r][c1 + 1] and grid[r][c1 + 1] == col do c1 = c1 + 1 end
-            local r1 = r
-            while r1 + 1 <= bd.rows do
-              local fits = true
-              for cc = c, c1 do
-                if covered[r1 + 1][cc] or grid[r1 + 1][cc] ~= col then fits = false break end
+      -- 本盘 ghost：同组 piece.color 淡化；与堆叠/活动块同位（贴底）的投影格跳过，避免盖住实体块。
+      local ghosts = {}
+      local seenGhost = {}
+      for _, g in ipairs(m.groups) do
+        if g.board == b and type(g.ghost) == 'table' and type(g.ghost.cells) == 'table' then
+          local gc = S.colorOf(g.piece and g.piece.color) or S.pairColor(g.colorIdx or g.id or 1)
+          local cells = {}
+          for j = 1, #g.ghost.cells do
+            local cc = g.ghost.cells[j]
+            local c2 = tonumber(cc.col or cc[1])
+            local r2 = tonumber(cc.row or cc[2])
+            if c2 and r2 and c2 >= 1 and c2 <= bd.cols and r2 >= 1 and r2 <= bd.rows then
+              if not (grid[r2] and grid[r2][c2]) then
+                local gk = r2 .. '_' .. c2
+                if not seenGhost[gk] then
+                  seenGhost[gk] = true
+                  cells[#cells + 1] = { col = c2, row = r2 }
+                end
               end
-              if not fits then break end
-              r1 = r1 + 1
             end
-            for rr = r, r1 do for cc = c, c1 do covered[rr][cc] = true end end
-            local w = (c1 - c + 1) * br.pitch - gapPx
-            local h = (r1 - r + 1) * br.pitch - gapPx
-            local cx = br.left + ((c + c1) / 2 - 0.5) * br.pitch
-            local cy = br.top - ((r + r1) / 2 - 0.5) * br.pitch
-            out[#out + 1] = shape('arenaB' .. b .. 'b' .. r .. '_' .. c, cx, cy, w, h, col,
-              'rect', M.LAYER.board, M.ROLE.block, 'block' .. b)
           end
+          if #cells > 0 then ghosts[#ghosts + 1] = { cells = cells, color = gc } end
         end
       end
-      -- 外框 4 条：队色（合作 board1=合作主题色、board2 AI=灰；对抗 team1 红/team2 蓝）
-      local fcol
-      if m.mode == 0 then
-        if b == 2 then fcol = COL.gray else fcol = modeTheme.frame or COL.blue end
-      else
-        fcol = S.teamColor(bd.team or b)
-      end
-      local fw = 2.6 * k
-      local halfW, halfH = br.width / 2, br.height / 2
-      out[#out + 1] = shape('arenaFrame' .. b .. 'L', br.cx - halfW - fw / 2, br.cy, fw, br.height + 2 * fw,
-        fcol, 'rect', M.LAYER.frame, M.ROLE.frame, 'frame' .. b)
-      out[#out + 1] = shape('arenaFrame' .. b .. 'R', br.cx + halfW + fw / 2, br.cy, fw, br.height + 2 * fw,
-        fcol, 'rect', M.LAYER.frame, M.ROLE.frame, 'frame' .. b)
-      out[#out + 1] = shape('arenaFrame' .. b .. 'T', br.cx, br.cy + halfH + fw / 2, br.width + 2 * fw, fw,
-        fcol, 'rect', M.LAYER.frame, M.ROLE.frame, 'frame' .. b)
-      out[#out + 1] = shape('arenaFrame' .. b .. 'B', br.cx, br.cy - halfH - fw / 2, br.width + 2 * fw, fw,
-        fcol, 'rect', M.LAYER.frame, M.ROLE.frame, 'frame' .. b)
+      local bn = VB.arenaBoard {
+        cx = br.cx, cy = br.cy, cols = bd.cols, rows = bd.rows,
+        cell = br.cell, pitch = br.pitch, frameW = 2,
+        grid = grid, ghosts = ghosts,
+        plateColor = emptyColor, gridColor = plateColor, frameColor = fcolByBoard[b],
+        ghostKeep = 0.55, keyPrefix = 'arena', boardIndex = b,
+        dx = shake[b].dx, dy = shake[b].dy,
+      }
+      for i = 1, #bn do out[#out + 1] = bn[i] end
     end
 
     -- ② 队标（分数 + 你）
@@ -1162,6 +1300,23 @@ M.new = function(spec)
       M.mix(COL.card, COL.gold, 0.35), M.LAYER.hud, M.ROLE.timer, 'timer'))
     out[#out + 1] = label('arenaTimerT', 0, M.TOP.y * k, M.TOP.timerW * k - 10, timerText,
       S.fontOf(M.FONT.timer, k, device), COL.ink, M.LAYER.hud, M.ROLE.timerText, 'timer')
+    -- 单人同款 HUD（view_hud 注入时直接复用 H.hudText；缺省用同一全角空格格式）：
+    -- 焦点组（自己 / 观战关注组）的 得分·消行·等级 + 焦点盘已填格数，放 timer 与回厅按钮之间。
+    local fg = m.focusGroup
+    local hudFilled = math.floor(tonumber(m.focusFilled) or 0)
+    local fgScore = fg and math.floor(tonumber(fg.score) or 0) or 0
+    local fgLines = fg and math.floor(tonumber(fg.lines) or 0) or 0
+    local fgLevel = fg and math.floor(tonumber(fg.level) or 1) or 1
+    local hudStr
+    if HUDI and HUDI.hudText then
+      hudStr = HUDI.hudText { score = fgScore, lines = fgLines, level = fgLevel, filled = hudFilled }
+    else
+      local SEP = (HUDI and HUDI.SEP) or '\227\128\128'
+      hudStr = '得分 ' .. fgScore .. SEP .. '消行 ' .. fgLines .. SEP .. '等级 ' .. fgLevel
+        .. SEP .. '已填 ' .. hudFilled
+    end
+    out[#out + 1] = label('arenaHudT', M.SIDE.hudX * k, M.TOP.y * k, M.SIDE.hudW * k, hudStr,
+      S.fontOf(M.SIDE.hudFont, k, device), COL.ink, M.LAYER.hud, 'hudText', 'hud')
     -- 回厅 / 退出观战
     local leaveId = m.spectator and M.HIT.EXIT or M.HIT.LEAVE
     local leaveLabel
@@ -1227,10 +1382,10 @@ M.new = function(spec)
       local tx = x + 4 * k
       local tw = w - 26 * k
       if g.isAI then
-        out[#out + 1] = label(base .. 'Title', tx, y + 15 * k, tw,
+        out[#out + 1] = label(base .. 'Title', tx, y + 13 * k, tw,
           S.copy(M.COPY_KEY.cardAITitle) or 'AI 对手', S.fontOf(M.FONT.cardAI, k, device),
           COL.ink, M.LAYER.card, M.ROLE.cardAI, layKey)
-        out[#out + 1] = label(base .. 'Sub', tx, y - 11 * k, tw,
+        out[#out + 1] = label(base .. 'Sub', tx, y - 10 * k, tw,
           string.format(S.copy(M.COPY_KEY.cardAISubFmt) or '%d 分 · %d 行',
             math.floor(tonumber(g.score) or 0), math.floor(tonumber(g.lines) or 0)),
           S.fontOf(M.FONT.cardSkill, k, device), COL.sub, M.LAYER.card, M.ROLE.cardAI, layKey)
@@ -1239,7 +1394,7 @@ M.new = function(spec)
         if g.role == 'single' then
           title = title .. ' · ' .. (S.copy(M.COPY_KEY.cardSingleTag) or '全控')
         end
-        out[#out + 1] = label(base .. 'Title', tx, y + 24 * k, tw, title,
+        out[#out + 1] = label(base .. 'Title', tx, y + 20 * k, tw, title,
           S.fontOf(M.FONT.cardTitle, k, device), COL.ink, M.LAYER.card, M.ROLE.cardTitle, layKey)
         -- 姓名行：▲行动手 / ★旋转手 / ◎全控；拿到名字显示 'P1 名字'，否则 'P1'
         local nameParts = {}
@@ -1260,7 +1415,7 @@ M.new = function(spec)
         end
         local namesText = table.concat(nameParts, ' ')
         if namesText == '' then namesText = M.tagOf(g) end
-        out[#out + 1] = label(base .. 'Names', tx, y + 7 * k, tw, namesText,
+        out[#out + 1] = label(base .. 'Names', tx, y + 3 * k, tw, namesText,
           S.fontOf(M.FONT.cardNames, k, device), COL.ink, M.LAYER.card, M.ROLE.cardNames, layKey)
         -- 技能状态 + 进度条
         local maxc = math.max(1, tonumber(g.chargeMax) or 40)
@@ -1299,7 +1454,7 @@ M.new = function(spec)
         out[#out + 1] = label(base .. 'Skill', tx, y - 12 * k, tw, sText,
           S.fontOf(M.FONT.cardSkill, k, device), sColor, M.LAYER.card, M.ROLE.cardSkill, layKey)
         local barW = w - 30 * k
-        local barY = y - 31 * k
+        local barY = y - 28 * k
         out[#out + 1] = shape(base .. 'BarT', x + 4 * k, barY, barW, 5 * k,
           M.mix(COL.card, COL.dim, 0.25), 'rect', M.LAYER.card, M.ROLE.cardBar, layKey)
         if ratio and ratio > 0.02 then
@@ -1328,14 +1483,13 @@ M.new = function(spec)
     for i = 1, #leftGroups do addCard(leftGroups[i], 1, i) end
     for i = 1, #rightGroups do addCard(rightGroups[i], 2, i) end
 
-    -- ⑤ pad（按职责裁剪；PC 带键位、移动端用短标签）+ 标记按钮
+    -- ⑤ 单人预览/暂存 + 技能区（view_preview / view_skill 复用）+ pad（按职责裁剪）+ 标记
     local allowed = {}
     for _, a in ipairs(m.padActions or {}) do allowed[a] = true end
     local padNodes, padHitList = {}, {}
     local myG = m.myGroup
     local myAccent = (myG and not myG.isAI) and S.pairColor(myG.colorIdx or 1)
       or ((m.mode == 1) and S.teamColor(m.myBoard) or (modeTheme.accent or COL.gold))
-    local leftN, rightN = 0, 0
     local function addPad(def, x, y)
       local hid = M.HIT.ACTION_PREFIX .. def.id
       local st = stateOf(hid)
@@ -1356,18 +1510,27 @@ M.new = function(spec)
       node.__meta = { action = def.id, release = def.release, hold = def.hold == true }
       padHitList[#padHitList + 1] = node
     end
+    -- 左栏：动作键 2×2（左/右 上排；加速/直落 下排），给暂存与 HUD 让出竖向空间
+    local leftN = 0
     for _, id in ipairs(M.PAD_LEFT) do
       if allowed[id] then
-        local def = M.PAD_ACTION[id]
-        addPad(def, -lay.panelX, (M.PAD.firstY - leftN * M.PAD.step) * k)
+        local off = M.SIDE.leftPad[leftN + 1] or { 0, M.SIDE.markY }
+        addPad(M.PAD_ACTION[id], -lay.panelX + off[1] * k, off[2] * k)
         leftN = leftN + 1
       end
     end
+    -- 右栏：旋转 + 存取一排（技能改由单人 view_skill 圆钮承担；未注入 skill 模块时退回药丸）
+    local zoneSkill = (SKV ~= nil) and (K ~= nil) and (m.focusGroup ~= nil)
+    local rightSlots = {}
     for _, id in ipairs(M.PAD_RIGHT) do
-      if allowed[id] then
-        local def = M.PAD_ACTION[id]
-        addPad(def, lay.panelX, (M.PAD.firstY - rightN * M.PAD.step) * k)
-        rightN = rightN + 1
+      if allowed[id] and not (id == 'skill' and zoneSkill) then rightSlots[#rightSlots + 1] = id end
+    end
+    for i = 1, #rightSlots do
+      local offX = (#rightSlots == 1) and 0 or ((i == 1) and -50 or 50)
+      if rightSlots[i] == 'skill' then
+        addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + 50 * k, -100 * k)
+      else
+        addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + offX * k, M.SIDE.rightRowY * k)
       end
     end
     -- 标记按钮（参与者；标记态下文案变「发送落点」）
@@ -1377,7 +1540,7 @@ M.new = function(spec)
       local hid = M.HIT.MARK
       local st = stateOf(hid)
       local x = -lay.panelX
-      local y = (M.PAD.firstY - leftN * M.PAD.step) * k
+      local y = ((leftN == 0) and M.SIDE.markYAlone or M.SIDE.markY) * k
       local w, h = M.PAD.w * k, M.PAD.h * k
       local base = markMode and M.mix(COL.gold, COL.card, 0.35) or S.btnColor(st, COL.gold)
       if st ~= M.STATE.NORMAL and not markMode then base = M.mix(base, COL.gold, 0.12) end
@@ -1394,12 +1557,197 @@ M.new = function(spec)
       markBtnNode.__meta = { action = 'mark' }
     end
 
-    -- ⑥ 盘面 overlay：关注组活动块外框 / 标记瞄准列（层 toast，压在盘格之上）
+    -- ⑥ 单人预览 / 暂存（view_preview）：焦点组的 next（host 带 next2Name 时横排两块）+ hold。
+    local previewNodes = {}
+    if PV and fg then
+      local sc = M.SIDE.previewScale
+      local isSpec = m.spectator == true
+      local settled = (m.stage == M.STAGE.SETTLE) or m.over
+      local nq = {}
+      if not settled then
+        if fg.nextName ~= nil then nq[#nq + 1] = fg.nextName end
+        if fg.next2Name ~= nil then nq[#nq + 1] = fg.next2Name end
+      end
+      local pvNext = PV.next {
+        cx = lay.side.nextX, labelX = lay.panelX,
+        y = isSpec and lay.side.nextSpecY or lay.side.nextY,
+        labelY = isSpec and lay.side.nextSpecLabelY or lay.side.nextLabelY,
+        rowStep = lay.side.nextStepX, scale = sc, slots = #nq, queue = nq,
+        noLabel = false, accent = COL.sub, labelFont = 22, labelH = 44,
+      }
+      for i = 1, #pvNext do previewNodes[#previewNodes + 1] = pvNext[i] end
+      -- 暂存位置随左栏卡片数下移：1 张卡时贴卡片下方（像单机左栏），4 张卡时落在 -122 设计位。
+      local nLeftCards = math.max(1, #leftGroups)
+      local lastCardBottom = (M.CARD.top - (nLeftCards - 1) * M.CARD.step) - M.CARD.h / 2
+      local holdCyPx = (lastCardBottom - 116) * k
+      local pvHold = PV.hold {
+        cx = lay.panelX, holdCy = holdCyPx, scale = sc,
+        holdName = (not settled) and fg.holdName or nil,
+        canHold = (not settled) and (fg.canHold ~= false) or false,
+        noLabel = false, accent = COL.ink, labelFont = 22, labelH = 44,
+      }
+      for i = 1, #pvHold do previewNodes[#previewNodes + 1] = pvHold[i] end
+    end
+
+    -- ⑦ 单人技能区（view_skill.zone）：焦点组的共享小草神技能（头像/等级/充能条/圆形 Q 键）。
+    --    热区仍绑 hitId='arena.skill'（职责门/观战门在 scr_social.actionAllowed，不在这里放松）。
+    local skillNodes = {}
+    if zoneSkill and fg then
+      local skillHitId = M.HIT.ACTION_PREFIX .. 'skill'
+      local offline = (fg.offline == true) or (fg.state == 'offline') or (fg.topout == true)
+      local canPress = (allowed.skill == true) and (not offline) and (not m.over)
+        and (m.stage ~= M.STAGE.SETTLE)
+      if offline then
+        local txt = fg.topout and (S.copy(M.COPY_KEY.skillTopout) or '已顶死')
+          or (S.copy(M.COPY_KEY.skillOffline) or '离线')
+        skillNodes[#skillNodes + 1] = label('arenaSkillOffT', lay.side.skillRowX, lay.side.skillRowY,
+          200 * k, '技能 · ' .. txt, S.fontOf(14, k, device), COL.dim, M.LAYER.hud, 'skillText', 'skill')
+      else
+        local stt = fg.skillState or 'charging'
+        local zst = (stt == 'take') and 'take' or ((stt == 'cd') and 'cd' or 'ready')
+        local charge = math.max(0, tonumber(fg.charge) or 0)
+        local cmax = math.max(1, tonumber(fg.chargeMax) or 40)
+        local full = charge >= cmax - 1e-6
+        local cdLeft = math.max(0, tonumber(fg.cd) or 0)
+        local cdTotal = tonumber(fg.cdMax) or 18
+        if cdTotal < cdLeft then cdTotal = cdLeft end
+        if cdTotal <= 0 then cdTotal = 18 end
+        local takeLeft = math.max(0, tonumber(fg.skillLeft) or 0)
+        local takeTotal = math.max(0.01, tonumber(fg.skillDuration) or 10)
+        local zui = { hover = (hover == skillHitId), down = (press == skillHitId) }
+        local zon = {
+          CursorEnter = function() if onHover then onHover(skillHitId, true) end end,
+          CursorExit = function() if onHover then onHover(skillHitId, false) end end,
+          CursorDown = function() if onPress then onPress(skillHitId, true) end end,
+          CursorUp = function() if onPress then onPress(skillHitId, false) end end,
+          CursorClick = function() if onActivate then onActivate(skillHitId) end end,
+        }
+        local zn = SKV.zone {
+          canvas = { W, H }, device = device, place = 'right', scale = 1,
+          state = zst, cdLeft = cdLeft, cdTotal = cdTotal, takeLeft = takeLeft,
+          takeTotal = takeTotal, pair = true, tierName = nil,
+          lv = math.floor(tonumber(fg.skillLevel) or 1),
+          -- 手机没有 Z 键：键帽写「点」（轻点图标释放）；PC 写 Z（与 main 的 Z→skill 一致）。
+          ui = zui, on = zon, keyLabel = (device == 'mobile') and '点' or 'Z',
+          energy = charge, energyMax = cmax, charge = true, full = full,
+          flash = 0, pulse = 0,
+        }
+        -- view_skill 的 PC 侧栏位是画布边锚定；平移到设计坐标（570? 不：技能键 560*k、行心 420*k、
+        -- 行 y=-246*k、键 y=-258*k），保证 1280/1600/2013/2560/3080 画布上都不压 chips（x≤308）。
+        -- 注意：layout 是 view_skill **模块**的导出（M.layout），不是实例 S 的方法。
+        local LYS = SKILL_MOD and SKILL_MOD.layout and SKILL_MOD.layout(device, W, H, 1, 'right')
+        local curX = (LYS and LYS.cx) or (W / 2 - 82)
+        local curBtnY = (LYS and LYS.btnY) or (-H / 2 + 150)
+        local ddx = lay.side.skillBtnX - curX
+        local ddy = lay.side.skillBtnY - curBtnY
+        for i = 1, #zn do
+          local n = zn[i]
+          if type(n.pos) == 'table' then
+            n.pos = { (tonumber(n.pos[1]) or 0) + ddx, (tonumber(n.pos[2]) or 0) + ddy }
+          end
+          if n.tpl == 'hit' then
+            if canPress then
+              n.hitId = skillHitId
+              n.hitEnabled = true
+              n.name = 'skBtnHit'
+              n.role = M.ROLE.padHit
+              n.layer = M.LAYER.hit
+              n.container = true
+              n.layout = 'hit.' .. skillHitId
+              n.cursor = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
+              n.on = zon
+              n.__meta = { action = 'skill' }
+              local needW, needH = KITV.minW * k, KITV.minH * k
+              n.size = { math.max(n.size[1] or 0, needW), math.max(n.size[2] or 0, needH) }
+              skillNodes[#skillNodes + 1] = n
+            end
+          else
+            n.role = (n.tpl == 'stext' or n.text ~= nil) and 'skillText' or 'skillShape'
+            skillNodes[#skillNodes + 1] = n
+          end
+        end
+      end
+    end
+
+    -- ⑧ 表现层特效（view_fx：clear / collide / aura）：scr_* 传事件描述（1-based），view 层建节点。
+    local fxNodes = {}
+    if FXV and type(effList) == 'table' then
+      for i = 1, #effList do
+        local e = effList[i]
+        if type(e) == 'table' then
+          local bdIdx = (tonumber(e.board) == 2) and 2 or 1
+          local br = lay.boardRects[bdIdx]
+          local board = { cx = br.cx + shake[bdIdx].dx, cy = br.cy + shake[bdIdx].dy,
+            cols = br.cols, rows = br.rows, pitch = br.pitch, cell = br.cell }
+          local key = tostring(e.key or ('e' .. i)):gsub('[^%w_]', '_')
+          local kp = 'fx_' .. key .. '_'
+          local nodesE = nil
+          if e.kind == 'clear' then
+            local rows0 = {}
+            for j = 1, #(e.rows or {}) do
+              local r1 = math.floor(tonumber(e.rows[j]) or 0)
+              if r1 >= 1 then rows0[#rows0 + 1] = r1 - 1 end
+            end
+            nodesE = FXV.clear { board = board, rows = rows0, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          elseif e.kind == 'collide' then
+            local cells0 = {}
+            for j = 1, #(e.cells or {}) do
+              local c = e.cells[j]
+              local c1 = tonumber(c.col or c[1]) or 0
+              local r1 = tonumber(c.row or c[2]) or 0
+              if c1 >= 1 and r1 >= 1 then cells0[#cells0 + 1] = { c1 - 1, r1 - 1 } end
+            end
+            nodesE = FXV.collide { board = board, cells = cells0, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          elseif e.kind == 'aura' then
+            local x, y, R = tonumber(e.x), tonumber(e.y), tonumber(e.R)
+            if x == nil or y == nil then
+              local tg = nil
+              for _, g in ipairs(m.groups) do
+                if (e.group == nil or g.id == e.group) and g.board == bdIdx and g.piece then tg = g break end
+              end
+              if tg then
+                local sx, sy, cnt = 0, 0, 0
+                for j = 1, #(tg.piece.cells or {}) do
+                  local cc = tg.piece.cells[j]
+                  local c2 = tonumber(cc.col or cc[1])
+                  local r2 = tonumber(cc.row or cc[2])
+                  if c2 and r2 then
+                    sx = sx + board.cx + (c2 - 1 - (br.cols - 1) / 2) * br.pitch
+                    sy = sy + board.cy + ((br.rows - 1) / 2 - (r2 - 1)) * br.pitch
+                    cnt = cnt + 1
+                  end
+                end
+                if cnt > 0 then x, y = sx / cnt, sy / cnt end
+              end
+              if x == nil then x, y = board.cx, board.cy end
+            end
+            if R == nil then R = math.max(64 * k, math.min(110 * k, 0.36 * br.width)) end
+            nodesE = FXV.aura { x = x, y = y, R = R, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          end
+          if nodesE then
+            for j = 1, #nodesE do
+              local n = nodesE[j]
+              n.role = 'fx'
+              n.layout = 'fx'
+              fxNodes[#fxNodes + 1] = n
+            end
+          end
+        end
+      end
+    end
+
+    -- ⑨ 盘面 overlay：关注组活动块外框 / 标记瞄准列（层 toast，压在盘格之上）
     local overlayNodes = {}
     if m.follow then
       local g = nil
       for _, gg in ipairs(m.groups) do if gg.id == m.follow then g = gg break end end
-      local br = g and lay.boardRects[g.board]
+      local br0 = g and lay.boardRects[g.board]
+      local shk = g and shake[g.board or 1] or { dx = 0, dy = 0 }
+      local br = br0 and { cx = br0.cx + shk.dx, cy = br0.cy + shk.dy, cols = br0.cols,
+        rows = br0.rows, pitch = br0.pitch, cell = br0.cell } or nil
       local pc = g and g.piece
       if g and br and pc and type(pc.cells) == 'table' and #pc.cells > 0 then
         local cmin, cmax, rmin, rmax
@@ -1431,7 +1779,11 @@ M.new = function(spec)
       end
     end
     if m.canMark and m.social.markMode then
-      local br = lay.boardRects[m.myBoard]
+      local br0 = lay.boardRects[m.myBoard]
+      local shk = shake[m.myBoard] or { dx = 0, dy = 0 }
+      local br = br0 and { cx = br0.cx + shk.dx, cy = br0.cy + shk.dy, cols = br0.cols,
+        rows = br0.rows, pitch = br0.pitch, cell = br0.cell, height = br0.height,
+        cells = br0.cells } or nil
       local col = m.social.aimCol
       if br and col >= 1 and col <= br.cols then
         local function cellX(c) return br.cx + (c - 1 - (br.cols - 1) / 2) * br.pitch end
@@ -1474,7 +1826,11 @@ M.new = function(spec)
       socialNodes, socialHits = SVIEW.nodes(sctx)
     end
 
-    -- ⑧ 合并：先视觉体，再 overlay，再社交，最后所有 hit（层 toast、同层排最后 ⇒ 压在视觉体之上）
+    -- ⑩ 合并：先视觉体，再单人预览/技能/特效/overlay，再 pad，再社交，最后所有 hit
+    --    （层序最终由 layer 语义排序；这里保持「hit 在节点表尾部」的既有契约）
+    for i = 1, #previewNodes do out[#out + 1] = previewNodes[i] end
+    for i = 1, #skillNodes do out[#out + 1] = skillNodes[i] end
+    for i = 1, #fxNodes do out[#out + 1] = fxNodes[i] end
     for i = 1, #overlayNodes do out[#out + 1] = overlayNodes[i] end
     for i = 1, #padNodes do out[#out + 1] = padNodes[i] end
     for i = 1, #cardHits do out[#out + 1] = cardHits[i] end
@@ -1545,8 +1901,11 @@ M.new = function(spec)
     local budget = o.budget or M.BUDGET.screen or 760
     if #list > budget then add('A_BUDGET', '-', string.format('节点数 %d > 预算 %d', #list, budget)) end
     local hits, seenKeys, seenHits = {}, {}, {}
-    local overlayRoles = { marker = true, markerTag = true, followOutline = true, aim = true }
-    local redAllow = { boardFrame = true, cardStrip = true, block = true }
+    -- fx（消行闪白/碰撞/光环）与 ghost 等压盘节点允许覆盖盘面；棋盘格/网格/投影之间仍互相审计。
+    local overlayRoles = { marker = true, markerTag = true, followOutline = true, aim = true, fx = true }
+    -- 红色只允许出现在「游戏语义色」：队色外框/组色条/方块（含预览里的 Z 块与投影）。
+    local redAllow = { boardFrame = true, cardStrip = true, block = true,
+      nextCell = true, holdCell = true, ghost = true }
     local layerSet = (L and L.L) or {}
     for i = 1, #list do
       local n = list[i]
