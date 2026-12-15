@@ -65,7 +65,7 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 ### 63 AUX：`a=version`
 
-`b=pendingJoinMask`（16 位“本局后加入”）；`c=lastTeamMask`（16 位上局/上轮参赛者，解散时写入）；`d=flags`（bit0=stage≥PLAY，即本场已进入准备/正式阶段）；`e=myGuideMask`（按收件人不同，3 位：1 全控 /2 行动手 /4 旋转手，来自服务器对成就 7/8/9 的查询，可累积）；`f=g=0`。
+`b=pendingJoinMask`（16 位“本局后加入”）；`c=lastTeamMask`（16 位上局/上轮参赛者，解散时写入）；`d=flags`（bit0=stage≥PLAY，即本场已进入准备/正式阶段）；`e=myGuideMask`（按收件人不同，3 位：1 全控 /2 行动手 /4 旋转手，C 仍查询已移除的成就 7/8/9，不保证跨局持久化）；`f=g=0`。
 
 ## 4. 40 / 58 / 59 与名字、回执、重同步
 
@@ -93,7 +93,7 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 ### 30–36 / 20 / 38（比赛与引导）
 
 - 比赛 kind 30/31 只在 RUN 且 matchId/round 匹配时路由给 host（30 限参赛者，31 允许观战者）；32/33/36 仅 host 发给参赛者+观战者（排除 host）；20 END 只认 host 且当前 matchId/round。A 仅首次 RUN→SETTLE 接收 20；B 在 RUN 或 SETTLE 转发 20 给其他参赛者+观战者。20 字段原样转发：`a=matchId,b=round,c=winner|reason<<2|board<<5,d=reason,e=score1,f=score2,g=at10`。
-- 38 GUIDE_DONE 归 B：单机（soloMask 命中且 `a=1`）记成就 7；多人必须 SETTLE、`timeout=0`、仍在参赛 ord、`c==round` 且按 ord 推导的角色 `a` 匹配（1 全控/2 行动/4 旋转）才记 7/8/9。RUN/PLAY 或旧轮次忽略。38 不中继。
+- 38 GUIDE_DONE 归 B：单机（soloMask 命中且 `a=1`）尝试记成就 7；多人必须 SETTLE、`timeout=0`、仍在参赛 ord、`c==round` 且按 ord 推导的角色 `a` 匹配（1 全控/2 行动/4 旋转）才尝试记 7/8/9。RUN/PLAY 或旧轮次忽略。38 不中继。**这是图的请求，不代表地图有这些成就。**
 
 ### 关键动作速查
 
@@ -123,5 +123,5 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 - `.scratch/v14-room/WIRE.md` 前 6 节是提议稿：其中“67 NOTICE 广播”“邀请 4 槽”“RUN 阶段 LEAVE 可拒绝/离开”“BACK 仅 SETTLE 全员”等已被后续实现覆盖；读 §7–§9 和上面的索引。与当前源码仍有细小出入：`49 START` 人数不足时当前 A 图只合并 pending 并停在 VOTE，不发 §7.13 的 `REJECT(49,11)`；`45` 空目标也走 `REJECT(45,10)`，`NO_TARGET(9)` 此路径未用；`47 PICK` 额外校验 `e=round`。`META.timeout[25,27)` 是两位半开区间（值域 0..3），bit27 未用。
 - `.scratch/v14-room/API.md` 的旧段落仍有“邀请并发上限 4”“取消广播 65”“793 passed / L0 65/66”等过时口径；最新小节与 `scr_room.lua` 是 3 条上限、65 定向到剩余待回应者、客户端生成 1..15 号。`scr_room.lua` 个别旧注释仍写“上限 4”或 `b=4` 服务器分配 id，保留作兼容代码路径，实际 wire 以 `inviteTarget`/`onPacket` 为准。
-- [玩法规则](multiplayer-rules-v1.md)和[单场修订](room-v14-20261214.md)不是字段字典。旧稿的双图说明只适用于当时部署；成就 7–9 是否仍在保存后的地图中要单独核对，不能由 `guideMask` 的源码推断。
+- [玩法规则](multiplayer-rules-v1.md)和[单场修订](room-v14-20261214.md)不是字段字典。旧稿的双图说明只适用于当时部署。2026-12-15 用户确认普通成就限 5 条，2–6 已用满，超限的 7–9 已手动移除；不能补回或挪用原有成就。
 - `scr_room.lua` 的 `65 b=4 SENT` 与 `bindOutgoing` 当前服务端不发送，属于兼容旧 server 分配 id 的死路径；新实现不要据此等待 `SENT`，也不要把 `id=nil` 当正常邀请状态。

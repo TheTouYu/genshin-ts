@@ -15,7 +15,8 @@
 | 棋盘越界、多人同盘重叠、掉线后卡住 | `node qxqy/run-l0.mjs arena_fuzz` | [固定种子压测](../tests-lua/arena_fuzz_test.lua)来自 `v14-arena/fuzz.lua`。9 种阵容 × 6 局，每步查棋盘、活动块与结算。末组离线可能立即结算，后续 step 拒绝是预期。失败按 cfg/rep/step 从头复跑。 |
 | 赛场视图与真实快照不一致 | `node qxqy/run-l0.mjs arena_court` | [集成用例](../tests-lua/arena_court_test.lua)来自 `v14-court/integration_arena.lua`。真实引擎驱动 2/8 人合作、1v1、3v3、4v4；核对组卡、列宽、观战无操作区、关注与标记。纯 Lua，不是设备截图。 |
 | 比赛包量过大 | `lua53 tests-lua/sync_v14_test.lua`（或本机 Lua 5.3 路径） | [同步预算断言](../tests-lua/sync_v14_test.lua)打印 `LOAD`；默认入口只摘末行。[容量与实测口径](multiplayer-capacity-20261214.md)来自 `v14-sync/load-budget.md`。包数不是实机 f6。 |
-| 教学完成后又出现 | [独立练习盘](../lua/tetris/core_guide.lua) → [会话接线](../lua/tetris/scr_session.lua) → [教学用例](../tests-lua/guide_v14_test.lua) | `v14-guide/DESIGN.md` 的“未接主链”已过时。单机原盘与练习盘隔离；分查本局达成、38 上报、地图成就 7/8/9、下次 63.e 的 1/2/4 位，缺任何一层都不能宣称跨局解锁。 |
+| 教学完成后又出现 | [独立练习盘](../lua/tetris/core_guide.lua) → [会话接线](../lua/tetris/scr_session.lua) → [教学用例](../tests-lua/guide_v14_test.lua) | 练习盘与单机原盘隔离。38 上报和 63.e 仍依赖已移除的成就 7–9；单局测试不能证明跨局解锁。 |
+| 客户端发布前后检查 | [成就规格](../qxqy/v14-achievements.mjs)只保留现有条目；`node qxqy/v14-readback.mjs <候选> <回读地图> <对应Temp> <注入版脚本目录>` | 每关普通成就最多 5 个，隐藏项也占位。本图保留 2–6，不能用旧 8 条候选。检查四图挂载、三张房间相关图的连线、两份地图一致和内外源码。来自 `v690`，不是写回命令。 |
 
 ## 已有日志怎么复用
 

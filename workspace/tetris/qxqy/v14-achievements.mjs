@@ -1,4 +1,4 @@
-// Build a spec from this map, preserving its existing flags, progress ids and extreme icon.
+// Preserve the existing ordinary achievements. Hidden guide entries also consume slots.
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readAchievements} from '../../../dist/src/cli/gil_achievements.js'
 import assert from 'node:assert/strict'
@@ -7,13 +7,7 @@ const source = readAchievements(readFileSync(original))
 const {image,imageBytes,...extreme} = source.extreme
 const {normal,flags} = source
 assert(image?.length && flags.f6===1)
-const roles=['全操作','行动手','旋转手']
-const entries=roles.map((role,i)=>({id:i+7,name:role+'初试',desc:`以${role}身份完成一局正式对局。`,hidden:true,count:1,rarity:'bronze'}))
-for(const entry of entries){
-  const old=normal.find(row=>row.id===entry.id)
-  if(old) assert.deepEqual(old,entry)
-  else normal.push(entry)
-}
+assert(normal.length<=5,`普通成就超限：${normal.length}/5（含隐藏项），停止生成；不自动删项`)
 if (!result) writeFileSync(spec,JSON.stringify({normal,flags,extreme}),{flag:'wx'})
 else {
   const back=readAchievements(readFileSync(result))

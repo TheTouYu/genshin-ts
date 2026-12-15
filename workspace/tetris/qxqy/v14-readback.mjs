@@ -12,7 +12,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex')
 const cli=(path, ...args)=>execFileSync(process.execPath,[resolve(root,'../../dist/src/cli/gsts.js'),...args,'--gil',path],{encoding:'utf8',maxBuffer:64*1024*1024})
 const read = (file,id) => cli(file,'assets:node-graphs','read','--graph',String(id))
   .replace(/ pos=\([^)]*\)/g,'').replaceAll('\r','')
-for(const id of [1073741827,1073741826]) {
+for(const id of [1073741827,1073741826,1073741828]) {
   const graph = read(actual,id)
   if (candidate!==actual) assert.equal(sha(graph),sha(read(candidate,id)),`logic ${id}`)
   const nodes = new Set([...graph.matchAll(/^n=(\d+) /gm)].map(m=>m[1]))
@@ -48,7 +48,8 @@ const map = readFileSync(actual)
 assert.equal(sha(map),sha(readFileSync(mirror)))
 const ach=readAchievements(map)
 assert.deepEqual(ach,readAchievements(readFileSync(candidate)))
-assert.deepEqual(ach.normal.map(v=>v.id),[2,3,4,5,6,7,8,9])
+// This map already uses all five ordinary achievements; never restore role IDs 7–9.
+assert.deepEqual(ach.normal.map(v=>v.id),[2,3,4,5,6])
 const registry = parseScriptRegistry(map.subarray(20,map.length-4))
 const scripts = new Map(registry.map(r=>[r.name,r]))
 assert.equal(scripts.size,registry.length)
@@ -64,6 +65,7 @@ for(const entry of scripts.values()){
 }
 assert(scripts.get('main_1').source === scripts.get('main_2').source)
 const mounts=cli(actual,'assets:mounts','list')
-assert.match(mounts,/1094713345/)
-for(const id of [1073741825,1073741826,1073741827]) assert(mounts.includes('graph='+id))
+const level = mounts.split('\n').find(line=>line.startsWith('target=1094713345 kind=entity graphs='))
+assert(level, 'missing live level entity')
+assert.deepEqual(level.split('graphs=')[1].trim().split(',').sort(),['1073741825','1073741826','1073741827','1073741828'])
 console.log('Scripts',scripts.size-1,'plus baseline, Save/Temp',sha(map),scripts.get('main_2').source.match(/^BUILD_TAG = .*$/m)[0])
