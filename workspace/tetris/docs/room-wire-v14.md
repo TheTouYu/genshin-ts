@@ -1,0 +1,127 @@
+# v14 房间线协议与开发者索引
+
+> 状态：当前实现索引（含 2026-12-15 四图服务端源码）；真机行为未验收
+> 来源：`lua/tetris/{core_room,scr_room,scr_session}.lua`、`server-v14/src/{graph,tick,run}.ts` 与共享常量/字段的静态核对；不是游戏内行为证据
+> 最近校验：2026-12-15
+> 适用范围：地图 1073741834、单房单场、`tetris_mp_msg` 的 v14 房间协议；`server-v14` 已写回不等同真机通过
+
+**先分清两个数**：房间看 `members`，参赛看 `players`。实机 3740 里同版 60 的 `c=262144` 是两名成员、无人参赛；62 的 `b=641=1+5×128` 是 P1、P5。`players=` 空不代表没人。复跑见[工具索引](REUSE.md)，部署状态见[交接首节](HANDOFF-multiplayer-20261205.md)。
+
+## 1. 先看哪里
+
+| 层 | 入口 | 职责 |
+|---|---|---|
+| 线格式/纯逻辑 | [core_room.lua](../lua/tetris/core_room.lua) | `M.WIRE`、40–68 编解码、60–63 位布局、`assignments`、`arrangePlayers`、`buildMatch` |
+| 房间控制器 | [scr_room.lua](../lua/tetris/scr_room.lua) | 收四包、原子应用、ACK/RESYNC、邀请、投票、HELLO 节流；`poll/send/selfNo/now` 注入，不碰 `game.*` |
+| 会话/路由 | [scr_session.lua](../lua/tetris/scr_session.lua) | `tick()` 推进会话，`onPacket()` 分流，PLAY 教学/准备闸与 RUN 比赛屏切换 |
+| 纯描述视图 | [view_room.lua](../lua/tetris/view_room.lua) | `V.screen(model, opts)`；热区字符串与 `scr_room.activate(id)` 共用 ID |
+| 服务端 A | [graph.ts](../server-v14/src/graph.ts) | 大厅 `_GSTS_lobby` / 1073741827：41–52、20 END 上报、邀请三槽与 TTL |
+| 服务端 C | `server-v14/src/tick.ts`（本机四图工作树） | `_GSTS_room_tick` / 1073741828：唯一 boot/1Hz 时钟；回收离线、阶段推进、60–63 与 64–66 出箱 |
+| 服务端 B | [run.ts](../server-v14/src/run.ts) | `_GSTS_run` / 1073741826：读 A→玩家变量桥；40→68、53/54→69/70、30–36/20 路由、38 成就验收 |
+| 共享状态 | [room.ts](../server-v14/src/shared/room.ts)、同目录 `fields.ts`（本机四图工作树） | kind/常量、`arrangePlayers`、邀请槽、桥写入、42 个 `tr14_` 共享整数 |
+| 服务端说明 | [README.md](../server-v14/README.md)、[INJECT.md](../server-v14/INJECT.md) | 当前四图范围、部署/回读边界与限制；优先级低于源码 |
+
+四图 = A 大厅 + B 转发 + C 时钟 + 原结算图 `1073741825`。本页服务端依据是 12-15 本机四图工作树，**不是仅检出客户端提交就能构建的发布包**；若缺 C 或 `fields.ts`，不可退回双图推断现役。A/C 共用关卡实体上的 42 个 `tr14_` 整数。`tetris_lobby_state/_seats/_seats_hi` 是 A/C→B 的桥，v14 客户端从 60–63 取名单；**自己的身份仍由 [main.lua](../lua/main.lua) 的 `FN.lobbySelf()` 优先读 `tetris_lobby_me`，再回退 `seatSelf()`**。桥布局见 `run.ts` 与 `writeBridge`：`state` 含 matchId[0,5)、round[5,10)、stage[10,13)、mode[13,14)、host[14,19)、timeout[19,21)、soloMask 低 10 位[21,31)；`seats` 存 ord 槽 0–5，`seats_hi` 存 ord 槽 6–7 + specMask + solo 高位。
+
+## 2. 传输与身份（最容易混）
+
+- 传输仍是 `tetris_mp_msg` 10 个 31 位无符号整数：`from, seq, kind, a, b, c, d, e, f, g`（0..0x7FFFFFFF）。房间动作 `scr_room.send` 自动填 `from=自己、seq 递增`；快照由 C 发 `from=0, seq=0`。
+- **成员（member）**：62 快照中的在线玩家项，最多 16 项；`activity` 2 bit：0 在房间、1 单机、2 当前参赛、3 观战。离线者不在 62；房间人数不是参赛人数。
+- **参赛者（participant）**：61 中的有序 `players`（`ord`，最多 8，非零、无空洞），是投票、READY/START/RESTART/BACK 的唯一资格集合。`players` 顺序即权威座次，不是玩家号升序的隐含假设。
+- **观战者（spectator）**：`specMask` / `activity=3`，可同时在 `pendingJoinMask` 等下一局；不在 `players`，不参与准备/重开/回厅表决。`JOIN` b=1 进入观战；b=0 在 VOTE 加入参赛，在 PLAY/RUN/SETTLE 转观战并记 `pendingJoinMask`。接受邀请、单机预约同理。
+- **单机成员**：`activity=1`，可收非阻挡邀请；选择“本局后加入”只写 `pendingJoinMask`，不抢当前局。`START` 并入 `pendingJoinMask`，`RESTART` 再并入 `nextRoundMask`（均按 pid 升序追加到 ord，最多 8）。
+- 单场不变式：任一时刻至多一场；42 OPEN 在已有场时回 66 `REJECT(42,1)`，不改当前局。旧轮次靠动作里的 `round` 和快照 `round` 隔离。
+- 分组：`stage` 0 无 /1 VOTE /2 PLAY /3 RUN /4 SETTLE；`mode` 0 合作 /1 对抗。合作全在队 1；对抗队 1 为 ord 前 `floor(n/2)` 项（n<2 取 n）。队内每 2 人一组，相对奇数位=行动手、偶数位=旋转手；奇数尾/1v1 为单人全控。离场只压缩 ord，不重排剩余人。
+
+## 3. 快照 60–63：位布局
+
+C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同 `a=version`（`version = version % 255 + 1`，1..255）；没有对局也递增。客户端按 version 集齐四包才整体应用；同 version 重发也会再应用以校正 `left`，不做“只收更大版本”的单调丢弃。真机日志的同秒簇不等于稳定 1Hz，不能由此承诺延迟上限。
+
+### 60 META：`a=version`
+
+`b = meta`：
+
+| 位 | 宽 | 字段 | 值 |
+|---|---:|---|---|
+| 0..4 | 5 | matchId | 0 无场；1..31（回绕避开 0） |
+| 5..9 | 5 | round | VOTE 新场=1；RESTART +1，1..31 回绕避开 0 |
+| 10..12 | 3 | stage | 0 NONE /1 VOTE /2 PLAY /3 RUN /4 SETTLE |
+| 13 | 1 | mode | 0 合作 /1 对抗 |
+| 14..18 | 5 | host | 玩家号 0..16 |
+| 19..24 | 6 | left | 秒；PLAY 上限 60；其他阶段按 0/保留语义 |
+| 25..26 | 2 | timeout | 0 无 /1 PLAY 超时回厅 /2 房主离开中止 /3 人数不足中止；bit27 未用 |
+
+`c = counts`：coopVotes[0,4)、pvpVotes[4,8)、nPlayers[8,12)、nSpectators[12,17)、nMembers[17,22)、pendingJoinCount[22,26)。投票每项 0..8，快照只是派生计数，动作仍以服务端处理为准。
+
+`d=readyMask`、`e=restartMask`、`f=backMask`、`g=nextRoundMask`，各 16 位位图，bit(pid-1)=1。readyMask 在 PLAY 准备、RUN/SETTLE 保留；restart/back 在 SETTLE 互斥；nextRound 是观战/非参赛者的下一局申请。
+
+### 61 PLAYERS：`a=version`
+
+`b` 存槽 0..5（每项 5 bit，低→高，共 30 bit）；`c` 存槽 6..7（每项 5 bit，低 10 位）；`d..g=0`。解码按 META 的 `nPlayers` 取前 n 项并去尾 0；每个非零值直接是 pid，顺序就是服务端排好的权威座次。**玩家号不需要连续，也不能按位图升序重建座次**。
+
+### 62 MEMBERS：`a=version`
+
+`b,c,d,e` 共 4×31 bit，实际用每字低 28 bit；每 4 项放进一个字，每项 7 bit = pid 低 5 位 | activity 高 2 位（entry = pid | activity<<5）。项的排列是 tick 枚举 1..16 并按在线顺序收集，等价 pid 升序；有效项数由 META 的 `nMembers` 给出（不是固定 16）。`f,g=0`。观战/单机/房间状态从 activity 判断，**不要拿 62 推导参赛队员**。
+
+### 63 AUX：`a=version`
+
+`b=pendingJoinMask`（16 位“本局后加入”）；`c=lastTeamMask`（16 位上局/上轮参赛者，解散时写入）；`d=flags`（bit0=stage≥PLAY，即本场已进入准备/正式阶段）；`e=myGuideMask`（按收件人不同，3 位：1 全控 /2 行动手 /4 旋转手，来自服务器对成就 7/8/9 的查询，可累积）；`f=g=0`。
+
+## 4. 40 / 58 / 59 与名字、回执、重同步
+
+- **40 HELLO（C→S）**：`a..g` 各 3 字节，按低字节优先拼成 21 字节 UTF-8 名字；`from=发送者 pid`。B 收到后立即改发 **68 NAME** 给其他在线者（`from=该 pid, seq=0, a..g` 原样），不落库、不占快照、不因阶段停止。客户端非空名字按节流发送（8s 心跳、名字变化、发现未知成员时限频请求）；缺省显示 `P<pid>`。
+  **v6.90 客户端源码**：无昵称且无缓存时不发 40，仍显示 `P<pid>`；真名迟到时补发。主页房间按钮改走 `scr_session.openRoom()`，不进旧版单人预览。无需改变服务端名单协议。
+- **58 ACK（C→S）**：`a=已应用的 version`。客户端每应用一个新 version 回一次 ACK（重复版本不重复 ACK）；**服务端不消费**：A 的 kind 范围包含 58 但没有分支，C 只广播快照，B 不转发。ACK 不清 64/65/66 待发槽，不是载入闸，也不是可靠送达确认。
+- **59 RESYNC_REQ（C→S）**：`a=0`。客户端超过 1.5s 未应用新快照才发，且两次发送至少隔 2s（另有限流/启动路径）；**服务端同样无消费分支**，不会立即单播快照，也不清出箱；等 C 下一个 1Hz tick 重发完整 60–63。缺四包之一时客户端不会用残包更新状态。
+
+## 5. 其他事件契约
+
+### 64 / 65 / 66（C 的定向出箱，下一拍发送）
+
+- **64 INVITE**：`from=发起者, seq=0, a=inviteId(1..15), b=发起者 pid, c=invite kind(0 本场/1 上局/2 观战), d=matchId, e=ttl=20, f=scope(0 全房/1 指定/2 上局队友/3 观战者), g=scope==1 ? targetPid : 0`。`45` 由客户端生成 `e=inviteId`，A 三并发槽（id 冲突/槽满/无目标 → `66 REJECT(45,10)`），单条多目标共用一 id/一记录。scope0 是创建时所有在线非发起者，可能包含已在场玩家，由客户端忽略指向本场的邀请。
+- **65 INVITE_END**：`from=0, a=inviteId, b=1 拒绝/2 接受/3 取消, c=byPid, g=1 表示该收件人的待回应清零/记录清空`。逐人应答只从 `invTgt` 去掉 responder；`b=1/2` 只发 `inviter | responder`，其他目标保留自己的邀请；`b=3` 只发剩余待回应者。过期清槽但**不发 65**，客户端按 `64.e` 本地过期；过期后应答回 `66 REJECT(46,7)`。`b=0/4` 是旧草案残余，当前服务端不发。
+- **66 REJECT**：`from=0, seq=0, a=被拒 kind, b=reason, c=matchId, d=0`。主要 reason：1 SECOND_MATCH、2 NO_MATCH、3 BAD_STAGE、4 NOT_HOST、5 FULL、6 NOT_JOINABLE、7 INVITE_NOT_FOUND、8 INVITE_EXPIRED、9 NO_TARGET、10 NOT_ALLOWED、11 PLAYERS_MIN。当前邀请过期槽为 7（不是 8）。
+- 64/65/66 是三类独立槽，同拍互不覆盖；同类同拍仍可能后写覆盖前写，属于 best-effort，不是队列。状态必须等 60–63 校正。
+- **67 NOTICE 当前不发**。客户端保留旧解码分支兼容，但提示改由快照迁移（回厅/重开/进入 PLAY）、`timeout`、65、66 推导；不要再依赖 67。
+
+### 53 / 54 → 69 / 70（B 图）
+
+- C→S **53 MARK**：`a=board, b=col, c=row, d=group, e=round`。仅 PLAY/RUN 且是参赛者、`e==round` 时路由；只发给**同队其他参赛者**（不含自己、观战、对手）。B 输出 **69**：`a=原发送者, b=board, c=col, d=row, e=group, f=g=0`。
+- C→S **54 EMOTE**：B 输出 **70** 给除发送者外的所有在线者；`a=原发送者, b=原 a, c=原 b, d..g=0`。当前实现不按阶段或队伍限制 54 的转发。
+- 客户端 [scr_session.lua](../lua/tetris/scr_session.lua) 收到 69/70 转给 `net:onRelay`（社交/比赛层），不归房间状态机；发送入口是 `scr_room.send` 或注入 `sendWire`。
+
+### 30–36 / 20 / 38（比赛与引导）
+
+- 比赛 kind 30/31 只在 RUN 且 matchId/round 匹配时路由给 host（30 限参赛者，31 允许观战者）；32/33/36 仅 host 发给参赛者+观战者（排除 host）；20 END 只认 host 且当前 matchId/round。A 仅首次 RUN→SETTLE 接收 20；B 在 RUN 或 SETTLE 转发 20 给其他参赛者+观战者。20 字段原样转发：`a=matchId,b=round,c=winner|reason<<2|board<<5,d=reason,e=score1,f=score2,g=at10`。
+- 38 GUIDE_DONE 归 B：单机（soloMask 命中且 `a=1`）记成就 7；多人必须 SETTLE、`timeout=0`、仍在参赛 ord、`c==round` 且按 ord 推导的角色 `a` 匹配（1 全控/2 行动/4 旋转）才记 7/8/9。RUN/PLAY 或旧轮次忽略。38 不中继。
+
+### 关键动作速查
+
+| kind | 字段要点 | 服务端判据 |
+|---|---|---|
+| 41 ACTIVITY | a=0 房间 /1 单机 | 只改 soloMask；已在参赛/观战者不会被标单机 |
+| 42 OPEN | a=mode 0/1 | 已有场 → REJECT(42,1)，不改状态；成功建 VOTE 场，host=发起者 |
+| 43 JOIN | a=matchId(0=当前), b=0 参赛/1 观战 | VOTE 的 b=0 才入 ord；其他阶段 b=0 → 观战+pendingJoin |
+| 44 LEAVE | a=matchId(0=当前) | 只登记 leaveMask，下一拍离场；客户端 VOTE 发 44，PLAY/RUN/SETTLE 走 51 |
+| 45 INVITE / 46 RESP | 45 `a=scope,b=targetPid,c=matchId,d=kind,e=inviteId`；46 `a=inviteId,b=0/1/2/3,c=matchId` | 逐人应答；取消 b=3 仅发起者；邀请 20s TTL |
+| 47 PICK | a=matchId,b=modeVote(0/1/2无),c=teamPref,d=rolePref,e=round | 仅 VOTE 参赛者；三者均写入，START 时 arrangePlayers |
+| 48 READY | a=matchId,b=1/0,c=round | 仅 PLAY 参赛者；全员就绪立即 RUN，否则 60s 倒计时 |
+| 49 START | a=matchId,b=1,c=round | 仅 VOTE host；并 pendingJoin 后人数≥2 才定 mode、排序、进 PLAY(60s)；不足2不迁移且当前 A 图不回 REJECT(49,11) |
+| 50 RESTART | a=matchId,b=1/0,c=round | 仅 SETTLE 参赛者，全员同意；round+1、追加 pendingJoin+nextRound、回 PLAY(60s) |
+| 51 BACK | a=matchId,b=1/0,c=round | PLAY/RUN/SETTLE 参赛者；同意数×2>n 后下一拍解散回厅；清 restart，lastTeamMask=原参赛掩码 |
+| 52 NEXT_ROUND | a=1/0,b=matchId(0/当前),c=round | 非参赛者且当前轮可登记；下一轮 RESTART 并入 |
+
+## 6. 源码与测试指路
+
+- 客户端：`scr_session.onPacket` 只把 69/70 交给比赛层；其余 `>=60` 交 `scr_room.onPacket`；比赛包交给当前 activeRound 的 `net`。`syncStage` 按 matchId/round 切 PLAY/RUN/SETTLE，旧轮不串场。
+- 服务端：`graph.ts` 处理 41–52、20、58/59 范围但无 58/59 分支；`tick.ts` 是唯一广播口并按 60/61/62/63 原子快照构造；`run.ts` 是唯一中继口。`room.ts/fields.ts` 是位布局与共享字段真源。
+- 房间与协议测试：`tests-lua/room_v14_test.lua`（含模拟 server、D5 空昵称/ACK/RESYNC、D2 逐人邀请、D7 排序与三槽）、`tests-lua/arena_v14_test.lua`、`tests-lua/sync_v14_test.lua`、`tests-lua/court_v14_test.lua`、`tests-lua/session_view_test.lua`。L0 入口 `node qxqy/run-l0.mjs`，可加子串如 `room`；只跑指向性用例即可。
+- 服务端回归：`server-v14/tools/room-model.test.mjs`（85 项模型边界）、`room-helpers.test.mjs`、`invite-slots.test.mjs`、`room-ir.test.mjs`（解释编译 IR，含 ACK 不清待发槽）、`verify-graph.mjs`、`verify-map.mjs`。图结构/IR 通过不等于引擎真实时钟或真机行为。
+- 自动化桥接/出图：`node qxqy/v14-entry.mjs --dock` 从主页点进房间；`--multi` 从配置好的比赛状态开始，不能替代入口测试。`v14-readback.mjs` 是回读工具，`v14-achievements.mjs` 处理成就规格，不属于模拟器回放。
+
+## 7. 与草稿/正式文档的差异（以源码为准）
+
+- `.scratch/v14-room/WIRE.md` 前 6 节是提议稿：其中“67 NOTICE 广播”“邀请 4 槽”“RUN 阶段 LEAVE 可拒绝/离开”“BACK 仅 SETTLE 全员”等已被后续实现覆盖；读 §7–§9 和上面的索引。与当前源码仍有细小出入：`49 START` 人数不足时当前 A 图只合并 pending 并停在 VOTE，不发 §7.13 的 `REJECT(49,11)`；`45` 空目标也走 `REJECT(45,10)`，`NO_TARGET(9)` 此路径未用；`47 PICK` 额外校验 `e=round`。`META.timeout[25,27)` 是两位半开区间（值域 0..3），bit27 未用。
+- `.scratch/v14-room/API.md` 的旧段落仍有“邀请并发上限 4”“取消广播 65”“793 passed / L0 65/66”等过时口径；最新小节与 `scr_room.lua` 是 3 条上限、65 定向到剩余待回应者、客户端生成 1..15 号。`scr_room.lua` 个别旧注释仍写“上限 4”或 `b=4` 服务器分配 id，保留作兼容代码路径，实际 wire 以 `inviteTarget`/`onPacket` 为准。
+- [玩法规则](multiplayer-rules-v1.md)和[单场修订](room-v14-20261214.md)不是字段字典。旧稿的双图说明只适用于当时部署；成就 7–9 是否仍在保存后的地图中要单独核对，不能由 `guideMask` 的源码推断。
+- `scr_room.lua` 的 `65 b=4 SENT` 与 `bindOutgoing` 当前服务端不发送，属于兼容旧 server 分配 id 的死路径；新实现不要据此等待 `SENT`，也不要把 `id=nil` 当正常邀请状态。

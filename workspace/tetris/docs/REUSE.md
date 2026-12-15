@@ -1,0 +1,39 @@
+# 方块大战｜复用入口与实验收尾
+
+> 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
+> 来源：受管代码、默认回归、模拟器回放及 3740 冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
+> 最近校验：2026-12-15
+> 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
+
+## 先按问题找入口
+
+| 想做什么 | 第一步 | 结果怎么看 / 从哪提炼 |
+|---|---|---|
+| 改完 Lua 先验收 | `node qxqy/run-l0.mjs`；单项可加文件名子串，例如 `arena_` | [默认入口](../qxqy/run-l0.mjs)自动发现 `tests-lua/` 下的 `*_test.lua`、`*_audit.lua`；需要 Lua 5.3，可设 `LUA_BIN`。不执行服务端图。 |
+| 双人只见自己、邀请发错人 | `node qxqy/v14-entry.mjs --dock`；需要图再加 `--out=.scratch/<任务>/dock` | [入口回放](../qxqy/v14-entry.mjs)用 `QXQY_SIMULATOR` 指向模拟器根，内存构建，不依赖旧 save。PC 先一人开窗，手机收到双人帧后再开；重开、点邀请、查 42→45 与 58。来自 `pair3740`，不能用已组队的 `--multi` 代替。 |
+| 组队、身份、同步出错 | [房间协议](room-wire-v14.md) → [房间控制器](../lua/tetris/scr_room.lua) → [房间用例](../tests-lua/room_v14_test.lua) | 从 `v14-room/WIRE.md`、`API.md` 校正。先分成员/参赛者，再看相同版本四包。名字不是在线登记；不要反转旧壳的禁单机标记。 |
+| 棋盘越界、多人同盘重叠、掉线后卡住 | `node qxqy/run-l0.mjs arena_fuzz` | [固定种子压测](../tests-lua/arena_fuzz_test.lua)来自 `v14-arena/fuzz.lua`。9 种阵容 × 6 局，每步查棋盘、活动块与结算。末组离线可能立即结算，后续 step 拒绝是预期。失败按 cfg/rep/step 从头复跑。 |
+| 赛场视图与真实快照不一致 | `node qxqy/run-l0.mjs arena_court` | [集成用例](../tests-lua/arena_court_test.lua)来自 `v14-court/integration_arena.lua`。真实引擎驱动 2/8 人合作、1v1、3v3、4v4；核对组卡、列宽、观战无操作区、关注与标记。纯 Lua，不是设备截图。 |
+| 比赛包量过大 | `lua53 tests-lua/sync_v14_test.lua`（或本机 Lua 5.3 路径） | [同步预算断言](../tests-lua/sync_v14_test.lua)打印 `LOAD`；默认入口只摘末行。[容量与实测口径](multiplayer-capacity-20261214.md)来自 `v14-sync/load-budget.md`。包数不是实机 f6。 |
+| 教学完成后又出现 | [独立练习盘](../lua/tetris/core_guide.lua) → [会话接线](../lua/tetris/scr_session.lua) → [教学用例](../tests-lua/guide_v14_test.lua) | `v14-guide/DESIGN.md` 的“未接主链”已过时。单机原盘与练习盘隔离；分查本局达成、38 上报、地图成就 7/8/9、下次 63.e 的 1/2/4 位，缺任何一层都不能宣称跨局解锁。 |
+
+## 已有日志怎么复用
+
+从仓库根执行（输入为已冻结副本，**不要求为此开启全量日志**）：
+
+```bash
+node scripts/py.mjs workspace/tetris/tools/room_log.py <冻结日志.gia>
+node scripts/py.mjs workspace/tetris/tools/room_log_test.py
+```
+
+- [只读报告](../tools/room_log.py)把 `pair3740` 的多份探针合成一个入口，沿用仓库 `debug-log-investigator` 的 GIA 解码器。输出到标准输出，不抄昵称或日志正文。无房间证据时退出 2；[合成用例](../tools/room_log_test.py)不需要原件。
+- 当前只识别本项目四图中 B 的 10 整数入站和 C 同记录内的 60–63；**按收件人集齐**，同一发布去重。`memberIdsAndPlayerCount` 的 `1,5 / 0` 表示 P1、P5 在线且未参赛。空表不是零人。缺包或分歧看 `incompleteOrDisagree`，再查对应原帧。`roomOpenRecordMembers` 是 v6.90 主动开窗时客户端读数，不等于服务器发布次数。
+- 自动按 f3 秒数回退估算分界，把两次计时之间的无秒段归到下一局。用启动行复核；有误可重复给 `--cut N` 指定每个后续会话首条记录（从 0 编号）。3740 手工切点是 `--cut 1504`，不是首个新秒所在的 1720。
+- `f6`、`byGraph` 只加已记录的负载；无时间的记录不进 `peakSecLoad`。`f6Missing` 单列，未观测值不是 0。`emptyHelloRecordF6` 是含空 40 的整条 B 记录合计，不是发送函数自身消耗，更不是预计降幅。`tickPeak` 是 f22 同秒最大打印数，不能直接判定时钟重复启动或踢出原因。
+
+## 每轮收尾：让下一位能复跑
+
+1. **先查，再新建。** `node tools/reuse-audit.mjs` 汇总 `.scratch/`、`.gsts/`、`server-v14/.scratch/` 的候选；追加片段如 `v14-sync` 列具体路径。[盘点器](../tools/reuse-audit.mjs)只列文件名，不执行旧脚本。`tracked` 为已受管，`notes/code` 为本地候选，排除了常见镜像、备份及非代码产物；不是全量清单或删除许可。
+2. **只留一份正式实现。** 实验集中在 `.scratch/<任务>/`。复用前先比正式版本。通用逻辑放 `tools/`，模拟器入口放 `qxqy/`，可重复用例进 `tests-lua/`。去掉机器路径、旧版本硬编码和对隐藏副本的依赖；保留失败判据和最小脱敏输入。已有入口就扩充，不复制整套。
+3. **沉淀结论。** 新工具在上表加一行：问题、入口、判据、来源与不能证明什么。协议改动更新协议页；版本、样本指纹、未验项只在交接首节记。涉及新链接时精确暂存后跑 `node tools/reuse-audit.mjs --check`，同时检查目标存在、在 Git 索引里且不回链隐藏实验。
+4. **保留原件，不默认清理。** 地图、玩家资料、日志、发布快照、部署/恢复脚本与历史截图留原位，按需登记路径、摘要或散列。`mp-proto` 有受管原型，不是生产源；`headcheck` 是较旧测试副本；`v14-home/sim` 是模拟器镜像。`.gsts` 中 `fix-*`、`split3054` 中写回脚本不可按名称直接运行。未甄别的探针保留候选身份。
