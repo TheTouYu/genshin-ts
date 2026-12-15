@@ -6,6 +6,7 @@ local M = {}
 function M.new(spec)
   local r, page, modal = spec.render, nil, false
   local callbacks, S = {}, {}
+  local windowX, epoch
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
   local function bind(node, key)
@@ -25,16 +26,26 @@ function M.new(spec)
     node.cursor, node.on = events, slot.handlers
   end
 
-  function S.draw(name, nodes, full)
-    if page ~= name then
+  function S.draw(name, nodes, full, window)
+    -- 周边场景重建后，不能仅凭同名节点 diff 判断邀请仍在最上层。
+    local nextEpoch = not full and name and spec.epoch and spec.epoch() or nil
+    if page ~= name or epoch ~= nextEpoch then
       callbacks = {}
       r.clear()
-      page = name
+      page, epoch = name, nextEpoch
       spec.log('session screen=' .. tostring(name or 'local'))
+    end
+    if windowX and not window then
+      windowX = nil
+      if spec.window then spec.window(false) end
     end
     if full ~= modal then
       modal = full
       if modal then spec.suspend() else spec.resume() end
+    end
+    if window and window ~= windowX then
+      windowX = window
+      if spec.window then spec.window(true, windowX) end
     end
     if not name then return end
     local live = {}
@@ -50,6 +61,7 @@ function M.new(spec)
   end
 
   function S.modal() return modal end
+  function S.windowed() return windowX ~= nil end
   function S.page() return page end
   return S
 end

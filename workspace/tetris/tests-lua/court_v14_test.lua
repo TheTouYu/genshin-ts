@@ -657,9 +657,9 @@ do
   ok(leftPc == '左移 ←', '⑤-15 PC pad 标签带键位（左移 ←）', tostring(leftPc))
   local mprev = A.model(match, snap, { canvas = { 1600, 900 }, device = 'mobile', selfId = 1 })
   local nmobNodes = A.nodes(mprev, { canvas = { 1600, 900 }, device = 'mobile' })
-  local leftMb = nil
-  for _, nd in ipairs(byPrefix(nmobNodes, 'arenaPad_')) do if nd.text and nd.text:find('左移') then leftMb = nd.text end end
-  ok(leftMb == '左移', '⑤-16 手机 pad 标签=按钮短名（左移）', tostring(leftMb))
+  local leftMb = nodeByKey(nmobNodes, 'arenaPad_leftIcon')
+  ok(leftMb and leftMb.image.s == 'triangle' and leftMb.rot == 90 and not nodeByKey(nmobNodes, 'arenaPad_leftT'),
+    '⑤-16 手机左键与单机一致：三角图元，不叠文字')
   -- 热区包住可视体
   local covBad = 0
   for id, h in pairs(hact) do
@@ -1548,6 +1548,38 @@ do
   ok(SS.onKey('nextRound') == true and sent[1] and sent[1].type == 'nextRound' and sent[1].on == true, '⑬-47 观战 Q（settle→nextRound）申请下一局', sent[1] and sent[1].type)
   ok(SS.onKey('back') == true and #leaves == 1 and leaves[1] == 'exitSpectate', '⑬-48 观战 V（back）退出观战（onLeave exitSpectate）')
   ok(SS.onKey('left') == true and SS.state().follow ~= nil, '⑬-49 观战 ← 切到首个关注组', tostring(SS.state().follow))
+end
+
+-- 真正通过视图的按下、滑出和抬起回调；只调 activate 无法发现黏键和丢失权限。
+do
+  local t, inputs = 0, {}
+  local kit = CFG.NUM.UI_KIT
+  local s = SSM.new { view=A, now=function() return t end,
+    repeatDelay=kit.HOLD_DELAY, repeatRate=kit.HOLD_RATE,
+    onInput=function(a) inputs[#inputs+1]=a return true end }
+  local seed = {mode=1, players={1,2,3,4,5,6}}
+  local match, snap = makeMatch(seed), makeSnap(seed)
+  s.setDevice('mobile'); s.setCanvas(1280,720)
+  s.setMatch(match,snap,{selfId=1,spectator=false})
+  local n = s.nodes()
+  local h = nodeByKey(n,'arenaPadHit_left')
+  local l, r = nodeByKey(n,'arenaPad_leftIcon'), nodeByKey(n,'arenaPad_rightIcon')
+  ok(l and r and l.image.s=='triangle' and r.image.s=='triangle' and l.rot==90 and r.rot==-90,
+    '⑭-1 真机方向键用左右三角图元')
+  ok(h and h.on.CursorExit and not h.on.CursorClick and not nodeByKey(n,'arenaPadHit_hold2'),
+    '⑭-2 行动手不显示存取热区，按住键不重复派发 click')
+  h.on.CursorDown(); t=kit.HOLD_DELAY-0.001; s.tick()
+  ok(#inputs==1 and inputs[1]=='left', '⑭-3 首次按下立即走一步，等待期间不重发')
+  t=t+0.002; s.tick(); t=t+kit.HOLD_RATE; s.tick()
+  ok(#inputs==3 and inputs[3]=='left', '⑭-4 连发读单机间隔')
+  h.on.CursorExit(); h.on.CursorUp(); t=t+1; s.tick()
+  ok(#inputs==4 and inputs[4]=='leftUp' and not next(s.state().pressed), '⑭-5 滑出松手一次，迟到抬起不重复')
+  h.on.CursorDown(); s.setMatch(match,snap,{selfId=2,spectator=false}); s.tick()
+  ok(#inputs==6 and inputs[6]=='leftUp' and not next(s.state().pressed), '⑭-6 失去移动权限即清除按住')
+  n=s.nodes(); nodeByKey(n,'arenaPadHit_hold2').on.CursorClick(); nodeByKey(n,'arenaPadHit_rot2').on.CursorClick()
+  ok(#inputs==8 and inputs[7]=='hold' and inputs[8]=='rot', '⑭-7 两个镜像键各派发一次规范动作')
+  s.setMatch(match,snap,{selfId=1,spectator=false}); h.on.CursorDown(); s.resetSocial(); t=t+1; s.tick()
+  ok(#inputs==9 and not next(s.state().pressed), '⑭-8 离开旧局不向新局补发按键')
 end
 
 print(string.format('\ncourt_v14: %d passed, %d failed', pass, fail))

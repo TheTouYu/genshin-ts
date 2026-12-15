@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.91'
+BUILD_TAG = 'v6.92'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -1609,6 +1609,18 @@ end
 renderPiece = function()
   renderAll()
   if g.gameOver or not g.piece then return end
+  -- 用硬降同一碰撞函数，只改现有空格的颜色。活动块最后绘制，重合时不被染浅。
+  if guideStage == 1 and seatOfBoard(g) and VB then
+    local p = g.piece
+    local drop = BOARD.dropRows(g.board, p.cells, p.x, p.y)
+    if drop > 0 then
+      local tint = VB.ghostColor(p.color, CFG.COL_EMPTY)
+      for i = 1, #p.cells do
+        local r, c = p.y + drop + p.cells[i][1] - 1, p.x + p.cells[i][2] - 1
+        if r >= 1 and r <= ROWS and c >= 1 and c <= COLS then paint(r, c, tint) end
+      end
+    end
+  end
   for i = 1, 4 do
     local br = g.piece.y + g.piece.cells[i][1] - 1
     local bc = g.piece.x + g.piece.cells[i][2] - 1
@@ -1719,7 +1731,7 @@ local function startIfWaiting()
       if FN.mpPrompt then FN.mpPrompt('正在进入房间…', 2) end
       return
     end
-    if SH.room then
+    if (FN.session and FN.session.inRoom()) or (not FN.session and SH.room) then
       if FN.roomBlock then FN.roomBlock('startIfWaiting') end
       return
     end
@@ -2506,6 +2518,7 @@ end
 -- 对策不是到处补 teardown，而是**让展台的存在由状态推导**：每帧比对一次，
 --   该在就建、不该在就拆。所有入口（键盘/鼠标/手机/倒计时）自动一致。
 FN.stageWanted = function()
+  if FN.session and FN.session.modal() then return false end
   -- v11 boot 窗（§14.13.1）：进关 1.0–1.5s 只显示「正在进入房间…」，不建标题展台
   if FN.SHELL and not FN.SHELL.bootDone then return false end
   if guideStage ~= 0 then return false end          -- 非标题页：展台从不该在
@@ -2612,7 +2625,7 @@ FN.overlayOpen = function()
     or (UI4 and UI4.noteOn and true) or false
 end
 
-menuSelectMode = function(i)
+menuSelectMode = function(i, sameScreen)
   if guideStage ~= 0 or pendingMode or FN.overlayOpen() then return end
   -- v11 桌面壳门闩（§14.13.1）：房间态下 1–4 模式卡/数字键只弹通知，不选模式
   local SH = FN.SHELL
@@ -2621,7 +2634,11 @@ menuSelectMode = function(i)
       if FN.mpPrompt then FN.mpPrompt('正在进入房间…', 2) end
       return
     end
-    if SH.room then
+    if FN.session and i >= 3 and not sameScreen and (IS_MOBILE or FN.session.people() > 1 or FN.session.inRoom()) then
+      keyConsumedFrame = frameSeq
+      return FN.session.openRoom(i == 3 and 1 or 0)
+    end
+    if (FN.session and FN.session.inRoom()) or (not FN.session and SH.room) then
       if FN.roomBlock then FN.roomBlock('mode' .. tostring(i)) end
       return
     end
@@ -2684,6 +2701,16 @@ TITLEV.opts = function()
     canvas = { (CANVAS_W or 1280) / (VIEW_S or 1), (CANVAS_H or 720) / (VIEW_S or 1) },
     device = IS_MOBILE and 'mobile' or 'pc',
     active = TITLEV.sel, hover = TITLEV.hover, pressed = TITLEV.press,
+    room = FN.session and {
+      locked = FN.session.inRoom(), online = IS_MOBILE or FN.session.people() > 1,
+      status = FN.session.homeStatus(),
+      open = function()
+        if pendingMode or FN.overlayOpen() or guideStage ~= 0 or FN.session.modal() then return end
+        keyConsumedFrame = frameSeq
+        FN.dockAct('dock.lobby')
+      end,
+      localPlay = function(i) return menuSelectMode(i, true) end,
+    },
     -- stage.mode ⇒ 模式名大字（MS.focusLock 的 0.5s 动画窗 = pendingMode 期）
     stage = { on = true, visible = true, mode = TITLEV.pendingMode,
       boardW = ((COLS-1)*PITCH + CELL) / VIEW_S,
@@ -2725,6 +2752,7 @@ TITLEV.apply = function()
   end
   TITLEV.zones = zones
   MS.zones = zones                      -- 手柄/焦点导航的既有入口
+  if TITLEV.live and TITLEV.bindRoomEntries and TITLEV.bindRoomEntries() then TITLEV.reg() end
   return true
 end
 
@@ -2766,6 +2794,32 @@ TITLEV.bindZones = function()
   end
   local rsStates = entryStates('menuEntryRoster')
   local hsStates = entryStates('menuEntryHelp')
+  -- 迟到成员会在同一张主页新增同屏旁路。只给新热区注册一次，收窗/退房时刷新主卡底色。
+  local bound = {}
+  TITLEV.bindRoomEntries = function()
+    local changed = false
+    for _, name in ipairs({'menuOnline','menuLocal1','menuLocal2'}) do
+      local z = R.get(name .. 'Zone')
+      local state = bound[name]
+      local locked = name == 'menuOnline' and FN.session and FN.session.inRoom()
+      if not z then
+        if state then bound[name], changed = nil, true end
+      elseif not state or state.zone ~= z then
+        local st = {zone=z, locked=locked, paint=entryStates(name)}
+        bound[name], changed = st, true
+        if st.paint then
+          PT.onCursor(z, 'CursorEnter', function() sfx(SFX.hover, true) st.paint:enter() end)
+          PT.onCursor(z, 'CursorExit', function() st.paint:leave() end)
+          PT.onCursor(z, 'CursorDown', function() st.paint:down() end)
+          PT.onCursor(z, 'CursorUp', function() st.paint:up() end)
+        end
+      elseif state.locked ~= locked then
+        state.locked, state.paint = locked, entryStates(name) or state.paint
+      end
+    end
+    return changed
+  end
+  TITLEV.bindRoomEntries()
   local rz, hz = R.get('menuRosterZone'), R.get('menuHelpZone')
   if rz then
     PT.onCursor(rz, 'CursorEnter', function()
@@ -2799,6 +2853,11 @@ TITLEV.reg = function()
   if rz then UI4.regAdd('menu.entryRoster', rz, IS_MOBILE and 330 or 412, IS_MOBILE and 112 or 140) end
   if hz then UI4.regAdd('menu.entryHelp', hz, IS_MOBILE and 216 or 270, IS_MOBILE and 112 or 140) end
   if kz then UI4.regAdd('menu.help', kz, 260, 56) end
+  if R.get('menuOnlineZone') then UI4.regAdd('menu.online', R.get('menuOnlineZone'), 396, 78) end
+  for i = 1, 2 do
+    local z = R.get('menuLocal' .. i .. 'Zone')
+    if z then UI4.regAdd('menu.sameScreen' .. i, z, 184, 50) end
+  end
   UI4.dump('menu')
   print('menu zones n=' .. (#TITLEV.zones + (rz and 1 or 0) + (hz and 1 or 0) + (kz and 1 or 0)))
   if kz then print('menu help zone=ok') else print('menu help zone=none（仅键盘 H/E 可开说明页）') end
@@ -2809,6 +2868,8 @@ TITLEV.open = function()
     print('menu cards no view（view_title 未装配）')
     return false
   end
+  MS_EPOCH = (MS_EPOCH or 0) + 1
+  TITLEV.roomKey = FN.session and FN.session.homeStatus()
   TITLEV.R.clear()                      -- 再清自己那份（实例上限 430 是全工程总账，先清后建）
   TITLEV.hover, TITLEV.press, TITLEV.sel = nil, nil, nil   -- 重建即清三态（复局防串）
   TITLEV.pendingMode, TITLEV.pendingSize = nil, nil
@@ -2829,6 +2890,7 @@ TITLEV.close = function()
   local n = TITLEV.n or 0
   TITLEV.R.clear()
   TITLEV.live, TITLEV.n, TITLEV.nodes = false, 0, nil
+  TITLEV.bindRoomEntries = nil
   TITLEV.zones = {}
   MS.zones = TITLEV.zones
   MS.stageOn = false
@@ -2926,8 +2988,7 @@ MS.teardown = function() TITLEV.close() end
 -- 入口函数改名不变：全体调用点（startIfWaiting / exitToMenu / closeHelp / OnStart / FN.syncStage）
 -- 继续走这两个名字，只是实现换成"清一份 + apply 一份描述"。
 buildMenuCards = function()
-  -- v6.50：每次重建菜单层都推进代数 ⇒ 结算键据此销毁重建，重新排到本层之后（见 FN.settleBtnRender）。
-  MS_EPOCH = (MS_EPOCH or 0) + 1
+  if FN.session and FN.session.modal() then return false end
   return TITLEV.open()
 end
 destroyMenuCards = function() return TITLEV.close() end
@@ -4594,7 +4655,8 @@ FN.timeTick = function(d)
     FN.homeLabel('回主页')
   end
   if TMZ.armT > 0 and TMZ.clock >= TMZ.armT then TMZ.armT = 0 end
-  if guideStage == 1 and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
+  if guideStage == 1 and not (FN.session and FN.session.modal())
+    and not MODE_OVER and not helpOpen and not (ROSTER and ROSTER.on)
     and not (SETTLEV and SETTLEV.live) and G[1] and not G[1].gameOver then
     PLAYT.playT = PLAYT.playT + d
   end
@@ -4643,6 +4705,11 @@ FN.settleAllowed = function()
 end
 FN.settleRequest = function(via)
   if not FN.settleAllowed() then return false end
+  if FN.session and FN.session.inRoom() then
+    TMZ.armT = 0
+    FN.session.explainLock()
+    return false
+  end
   if PLAYT.t < FN.settleMinT() then
     FN.settleEarly(via)
     return 'early'
@@ -4679,6 +4746,7 @@ end
 -- 提示走 topBanner（不占操作说明的 botBanner 位），TMZ.mpT 到点自动清。
 FN.mpPrompt = function(msg, dur)
   if not msg or msg == '' then return end
+  if FN.session and FN.session.prompt then return FN.session.prompt(msg, dur) end
   setText(topBanner, msg)
   trySet(topBanner, 'fontSize', 20)
   tryCall(topBanner, 'SetVisible', true)
@@ -4780,10 +4848,9 @@ end
 FN.settleBtnShouldShow = function()
   -- v1.3：多人局（大厅/准备闸/对局）不出现单机「结算·可结算」按钮 —— 房间级结算不能由一个人点。
   if FN.MP and FN.MP.S and FN.MP.S.active() then return false end
-  -- v11（P11/P18）：房间态（stage 1..4）连**单机 HUD/结算键**都不许漏到桌面上——
-  -- 桌面只应有标题展台 + 大厅窗口 + dock。旧规则只挡 stage>=5，所以投票屏右上还挂着
-  -- 「结算·剩 m:ss」，用户看图当成「这是游玩页」。
-  if FN.SHELL and FN.SHELL.room then return false end
+  -- 最小化仍在房间；保留同位置的退房提示，绝不由它直接结算。
+  if FN.session and FN.session.modal() then return false end
+  if not FN.session and FN.SHELL and FN.SHELL.room then return false end
   if FN.LOBBY and FN.LOBBY.live then return false end
   -- 与 FN.settleRequest 的准入保持一致（v6.45：标题菜单 0 / 局内 1 / 浮层暂停 2 都算在关卡里）
   if not FN.settleAllowed() then return false end
@@ -4801,7 +4868,7 @@ FN.settleBtnRender = function()
   -- 新卡片/底板建在键体之后 ⇒ 压住键体，而热区在 touch 层照收点击 ⇒ 正是"看不见但能点"。
   -- 修法：菜单重建一次就把键体**销毁重建一次**（MS_EPOCH 由 buildMenuCards 递增），让它的创建
   -- 顺序排在菜单之后。只在 epoch 变化时做，平时仍走 apply 的字段级 diff，不闪。
-  local ep = MS_EPOCH or 0
+  local ep = FN.layerEpoch()
   if SBZ.epoch ~= ep then
     SBZ.epoch = ep
     if SBZ.live then
@@ -4819,7 +4886,8 @@ FN.settleBtnRender = function()
   local W, H = CANVAS_W or 1600, CANVAS_H or 900
   local mobile = IS_MOBILE and true or false
   local k = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1
-  local st = FN.timeState()
+  local locked = FN.session and FN.session.inRoom() or false
+  local st = locked and 'locked' or FN.timeState()
   -- 签名里的 playT 取到半秒：剩下的秒数一变就重画（否则文案会卡在旧值上）；
   -- 屏名也进签名：换屏后已登记的控件变了 ⇒ 候选位要重算（不然键会留在上一屏的空位上）。
   local scr = tostring(guideStage)
@@ -4838,7 +4906,7 @@ FN.settleBtnRender = function()
   local S1 = SKV.list[1].S
   local nodes = S1.settleBtn {
     canvas = { W, H }, device = mobile and 'mobile' or 'pc', scale = k, anchor = anchor,
-    state = st, playT = PLAYT.t, minT = FN.settleMinT(), ui = SBZ.ui, on = SBZ.on,
+    state = st, locked = locked, playT = PLAYT.t, minT = FN.settleMinT(), ui = SBZ.ui, on = SBZ.on,
   }
   SBZ.R.apply(nodes)
   SBZ.live = true
@@ -4882,6 +4950,12 @@ FN.achToastPush = function(id)
   return true
 end
 
+-- 标题、整屏或任一遮挡层切换后，同键的旧实例未必仍在最上面。
+FN.layerEpoch = function()
+  return table.concat({MS_EPOCH or 0, guideStage, tostring(SETTLEV.live),
+    tostring(helpOpen), tostring(ROSTER and ROSTER.on), tostring(UI4.noteOn),
+    tostring(CHGV and CHGV.open), FN.session and FN.session.page() or 'local'}, ':')
+end
 FN.achToastTick = function(d)
   if ACHT.phase == 'idle' then return end
   local st = ACHT.M.advance(ACHT.phase, ACHT.t, d)
@@ -4897,6 +4971,21 @@ FN.achToastTick = function(d)
       print('toast done')
     end
   end
+end
+
+FN.toastFrame = function(d)
+  if ACHT.phase == 'idle' and not ACHT.live then return end
+  local busy = FN.session and FN.session.noticeVisible()
+  local epoch = FN.layerEpoch()
+  if ACHT.live and (busy or epoch ~= ACHT.epoch) then
+    ACHT.R.clear()
+    ACHT.live, ACHT.sig = false, nil
+  end
+  ACHT.epoch = epoch
+  -- 可操作邀请优先。暂停计时而不是让成就压住邀请，或在其下面悄悄过期。
+  if busy then return end
+  FN.achToastTick(d)
+  FN.achToastRender()
 end
 
 FN.achToastRender = function()
@@ -5049,6 +5138,7 @@ end
 --   casual：就地 newGame（v1 语义不变）；
 --   双屏三模式：拆对家盘/装饰 → 回 stage0 → enterMode 重建 G[2] → startIfWaiting 进引导倒计时。
 restartMatch = function()
+  if FN.session and FN.session.inRoom() then return FN.roomBlock('restart') end
   local mode = MODE
   if FN.session and (mode == 'casual' or mode == 'ai-battle') then
     settleDestroy()
@@ -6404,11 +6494,13 @@ function OnStart()
         end
         LB.SH = LB.SHELLV.new({
           platform = PT, config = CFG, layers = VIEW_LAYERS_M, dock = LB.DOCK,
+          epoch = function() return MS_EPOCH end,
           render = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end }),
           canvas = function()
             return CANVAS_W or 1600, CANVAS_H or 900, IS_MOBILE and 'mobile' or 'pc'
           end,
           dockVisible = function()
+            if FN.overlayOpen() or SETTLEV.live then return false end
             if FN.session and FN.session.modal() then return false end
             if FN.SHELL and not FN.SHELL.bootDone then return false end   -- boot 窗只留一行字
             -- 联机对局（准备闸/RUN）不是桌面：dock 会让位（闸期底部还有操作说明）
@@ -7290,10 +7382,10 @@ function OnStart()
     end
   end
   -- ===== v11 桌面壳（§14.13）：boot 窗 / 房间态门闩 / dock / 最小化 =====
-  -- SH.room 是旧版「禁止单机」门闩，不是 v14 成员数。v14 允许在线成员独立单机。
+  -- 收到在线名单不等于进房。主动入房后，最小化不能解除单机门闩。
   FN.roomState = function()
     if FN.session then
-      FN.SHELL.room, FN.SHELL.players = false, FN.session.people()
+      FN.SHELL.room, FN.SHELL.players = FN.session.inRoom(), FN.session.people()
       return FN.SHELL
     end
     local LB = FN.LOBBY
@@ -7307,6 +7399,11 @@ function OnStart()
   end
   -- 单机拦截：房间态下 1–4 卡 / 数字键 / 任意键一律只弹通知（§14.13.1）
   FN.roomBlock = function(why)
+    if FN.session then
+      print('solo blocked room via=' .. tostring(why))
+      FN.session.explainLock()
+      return true
+    end
     local LB = FN.LOBBY
     if LB and LB.SH then
       LB.SH.restore('lobby')
@@ -7378,6 +7475,13 @@ function OnStart()
       end
     end
     FN.roomState()
+    if FN.session and TITLEV.live and not pendingMode and not FN.overlayOpen() then
+      local status = FN.session.homeStatus()
+      if status ~= TITLEV.roomKey then
+        TITLEV.roomKey = status
+        TITLEV.apply()
+      end
+    end
     -- §14.13.2：原底注「1-4 选模式 · 任意键 = 休闲 · H 游戏说明」收进 dock 上方
     -- ⇒ 主页/大厅的 service botBanner 不再写同一句（否则与 dock 上方那行重复、还压 dock 条）。
     -- 只清一次：demoLoopReset / exitToMenu 每次重建标题页时会重新写回，由它们复位标记。
@@ -7536,13 +7640,35 @@ function OnStart()
   -- Rebuild graphics from the retained local state. Never enter a new game on resume.
   FN.session = loadModule('scr_session').new {
     load=loadModule, config=CFG, layers=VIEW_LAYERS_M, kit=SETTLEV.KIT, copy=CFG.COPY,
+    soloSkill=SKILLS and SKILLS.NUM,
     render=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
+    toastRender=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
     canvas=function() local w,h=PT.canvas() return w,h,IS_MOBILE end,
     selfNo=FN.lobbySelf, send=FN.mpSend, log=print, hint=FN.mpPrompt,
     sound=function(kind) if SFX[kind] then sfx(SFX[kind], true) end end,
     -- v6.91：多人对局屏反馈（音效复用单机 audio 表/帧闸；不新增模块 local）
     audio=AUDIO, sfx=function(id, force) return sfx(id, force) end,
     overlay=FN.overlayOpen,
+    epoch=FN.layerEpoch,
+    leaveSolo=function()
+      -- 只有服务器确认本人成为选手/观战者才关结算；收到或拒绝邀请绝不拆页面。
+      if helpOpen then closeHelp() end
+      if ROSTER and ROSTER.on then FN.rosterToggle() end
+      if UI4.noteOn then UI4.noteClose() end
+      pendingMode, pendingT = nil, 0
+      if guideStage ~= 0 or SETTLEV.live then
+        g = G[1]
+        settleDestroy()
+        FN.exitToMenu()
+      end
+    end,
+    window=function(on, boardX)
+      if not on then BR.clear() return end
+      g = G[1]
+      FN.restoreBoard()
+      placeBoard(g, boardX)
+      renderPiece()
+    end,
     suspend=function()
       g=G[1]
       if TITLEV.live then TITLEV.close() end
@@ -8120,7 +8246,8 @@ function OnStart()
       end
       return true
     end
-    if FN.SHELL and FN.SHELL.room and action:match('^mode[1-4]$') then
+    if (FN.session and FN.session.inRoom() or not FN.session and FN.SHELL and FN.SHELL.room)
+        and action:match('^mode[1-4]$') then
       if phase ~= 'up' then FN.roomBlock('key ' .. tostring(action)) end
       return true
     end
@@ -8365,6 +8492,13 @@ function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
   if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then
+    if FN.session.windowed() then
+      g = G[1]
+      autoTick(d)
+    end
+    -- 用时门槛按进关时长累计；窗口、练习、比赛也能收到成就。
+    FN.timeTick(d)
+    FN.toastFrame(d)
     -- v6.91：会话模态页也推进帧号——否则 sfx 帧闸停在 boot 末帧，非 force 的动作音
     -- （move/rotate/collide）整场只响第一条。session.tick 内已按当前帧号播放，这里补 +1。
     frameSeq = frameSeq + 1
@@ -8407,8 +8541,7 @@ function OnUpdate(dt)
   if FN.timeTick then pcall(FN.timeTick, d) end
   if FN.settleBtnRender then pcall(FN.settleBtnRender) end
   -- v6.49：成就通知（队列推进 + 出描述）。放在结算键之后：同一帧里结算键先就位，通知卡再压在它上面。
-  if FN.achToastTick then pcall(FN.achToastTick, d) end
-  if FN.achToastRender then pcall(FN.achToastRender) end
+  FN.toastFrame(d)
   -- v6.38：技能计时按席位各走各的（冷却 / 能量 / 天赋计时器 / 到期效果）。
   -- 到期效果的落点 = 该席位自己的盘（以前派发给上一帧留下的任意盘 g）。
   if SK and SKILLS and SKILLS.tick then
@@ -8506,6 +8639,7 @@ function OnUpdate(dt)
       end
       if pendingT >= 0.5 then
         pendingMode = nil
+        if FN.session and FN.session.inRoom() then return FN.roomBlock('pending') end
         trySet(topBanner, 'fontSize', 34)
         trySet(topBanner, 'fontColor', C_GOLD2)
         if not FN.session or (MODE ~= 'casual' and MODE ~= 'ai-battle') then FN.enterMode() end

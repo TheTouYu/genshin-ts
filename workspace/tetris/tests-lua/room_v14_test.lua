@@ -903,9 +903,21 @@ do
   ok(c1.S.screenName() == 'home', 'C 空房 auto=home', c1.S.screenName())
   local nodes, hits = checkView(c1, 'C home(空房)')
   ok(#nodes > 30, 'C home 节点数', #nodes)
-  ok(nodeByKey(nodes, 'roomTitle') and nodeByKey(nodes, 'roomTitle').text == '多人房间', 'C home 标题')
-  ok(hitById(hits, 'room.open.coop') and hitById(hits, 'room.open.pvp') and hitById(hits, 'room.solo.start'),
-    'C home 有 合作组队/对抗组队/去玩单机 热区')
+  ok(nodeByKey(nodes, 'roomTitle') and nodeByKey(nodes, 'roomTitle').text == '多人联机', 'C home 标题')
+  ok(hitById(hits, 'room.open.coop') and hitById(hits, 'room.open.pvp')
+    and hitById(hits, 'room.minimize') and hitById(hits, 'room.close') and not hitById(hits, 'room.solo.start'),
+    'C home 组队、最小化与个人退出独立，不能在房间内开始单机')
+  for _, wh in ipairs({{1280,720},{1600,900},{2400,1080}}) do
+    local layout = VIEWM.windowLayout(wh[1],wh[2])
+    local r = 153 * math.min(wh[1]/1280,wh[2]/720)
+    local wn, whits = VIEW.screen(c1.S.model(), {canvas=wh,window=true})
+    local rim = nodeByKey(wn,'roomRim') or nodeByKey(wn,'roomCard')
+    ok(layout.boardX-r > -wh[1]/2 and layout.boardX+r < rim.pos[1]-rim.size[1]/2,
+      'C 演示盘完整且不被房间遮挡 '..wh[1])
+    local close = hitById(whits, 'room.close')
+    ok(nodeByKey(wn, 'roomHit.room.close').pos[1] == close.x and close.x + close.w/2 < wh[1]/2,
+      'C 热区随窗移动 '..wh[1])
+  end
   ok(#c1.S.model().members == 1 and c1.S.model().members[1].isMe == true, 'C 空房成员含自己')
   -- 手机画布
   checkView(c1, 'C home(手机 2400x1080)', { W = 2400, H = 1080 }, 'mobile')
@@ -922,7 +934,7 @@ do
   local m2 = c1.S.model()
   c1.S.activate('room.tab.invites')
   local nInv = c1.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
-  ok(nodeByKey(nInv, 'roomTitle').text == '邀请', 'C 邀请屏标题')
+  ok(nodeByKey(nInv, 'roomTitle').text == '邀请队友', 'C 邀请屏标题')
   checkView(c1, 'C invites(空)')
   -- 空邀请屏三个发起按钮：无对局时全房/上局/观战应禁用
   local _, hInv = c1.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
@@ -995,7 +1007,8 @@ do
   local beforeId = c2.S.match().id
   local beforePlayers = table.concat(c2.S.match().players, ',')
   local vBefore = S.version
-  c2.S.openMatch(1)
+  ok(not c2.S.openMatch(1) and #S.rejects == 0, 'D1 客户端禁止重复开场')
+  c2.S.send(CORE.KC.OPEN, 1) -- 绕过按钮模拟仍在途的旧请求，保留服务端拒绝验证。
   S.pump()  -- 只收 REJECT，不广播快照
   ok(S.version == vBefore, 'D1 第二场拒绝不 bump version')
   ok(#S.rejects == 1 and S.rejects[1].reason == CORE.REJECT.SECOND_MATCH, 'D1 server 拒绝 SECOND_MATCH')
@@ -1015,7 +1028,7 @@ do
   local _, hTeam2 = c2.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
   ok(hitById(hTeam2, 'room.start').enabled == false, 'D1 非房主开始按钮禁用')
 
-  -- 投票/分工：c1 合作, c2 合作；c2 选队1/旋转 → 合作下分队按钮禁用；再切对抗验证分队
+  -- 投票期间允许预选分队，服务端 START 时才锁定模式。
   ok(c1.S.activate('room.pick.mode.0') == true, 'D1 c1 投合作')
   ok(c2.S.activate('room.pick.mode.0') == true, 'D1 c2 投合作')
   ok(c2.S.activate('room.pick.role.2') == true, 'D1 c2 选旋转偏好')
@@ -1028,6 +1041,8 @@ do
   ok(pktPick and pktPick.a == 1 and pktPick.b == 0 and pktPick.d == 2 and pktPick.e == 1,
     'D1 PICK 包字段 a=matchId,b=mode,c=team,d=role,e=round')
   checkView(c1, 'D1 team(2人合作)')
+  local _, beforeStart = c2.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
+  ok(hitById(beforeStart, 'room.pick.team.2').enabled, 'D1 合作发起也能提前选择对抗队伍')
   -- 切对抗：c1/c2 都投对抗，c1 队1行动，c2 队2旋转
   c1.S.activate('room.pick.mode.1'); c2.S.activate('room.pick.mode.1')
   c1.S.activate('room.pick.team.1'); c1.S.activate('room.pick.role.1')
@@ -1106,8 +1121,8 @@ do
   ok(c1.S.match().stage == 'SETTLE' and c1.S.match().timeout == 0 and c1.S.timeoutReason() == 0, 'D1 RUN→SETTLE（正常结算 timeout=0）')
   ok(c1.S.screenName() == 'settle', 'D1 settle 屏')
   local nodesS, hitsS = checkView(c1, 'D1 settle')
-  ok(nodeByKey(nodesS, 'roomVoteTitle1').text == '同局重开' and nodeByKey(nodesS, 'roomVoteTitle2').text == '回大厅',
-    'D1 结算两投票卡')
+  ok(nodeByKey(nodesS, 'roomVoteTitle1').text == '再来一局' and nodeByKey(nodesS, 'roomVoteTitle2').text == '一起回大厅'
+    and nodeByKey(nodesS, 'roomSettleHint').text:find('我先退出', 1, true), 'D1 两项集体投票与个人退出分开')
   ok(nodeByKey(nodesS, 'roomVoteProg1').text == '已同意 0/2' and nodeByKey(nodesS, 'roomVoteProg2').text == '已同意 0/2',
     'D1 2人局 重开 need=2 全员 / 回厅 need=2(floor(2/2)+1)', (nodeByKey(nodesS, 'roomVoteProg1') or {}).text .. ' | ' .. (nodeByKey(nodesS, 'roomVoteProg2') or {}).text)
   -- 同局重开：全员同意
@@ -1209,6 +1224,9 @@ do
   c1.S.activate('room.invite.all')
   local pktAll = lastSent(c1, CORE.KC.INVITE)
   ok(pktAll and pktAll.a == CORE.INVITE_TARGET.ALL, 'D2 全房邀请 scope=0')
+  local invites = countSent(c1, CORE.KC.INVITE)
+  ok(not c1.S.activate('room.invite.all') and countSent(c1, CORE.KC.INVITE) == invites,
+    'D2 等待回应时不重复占用全房邀请槽')
   S.flush()
   ok(#c3.S.model().invites.incoming == 1 and #c4.S.model().invites.incoming == 1, 'D2 全房邀请送达 c3/c4')
   ok(#c2.S.model().invites.incoming == 0, 'D2 已在场者不重复收全房邀请')
@@ -1687,7 +1705,8 @@ do
   ok(c1.S.model().myPick.teamPref == 2 and c1.S.model().myPick.rolePref == 2,
     'D4 本地偏好记录（c1 队2/旋转）', c1.S.model().myPick.teamPref .. '/' .. c1.S.model().myPick.rolePref)
   local pktPick = lastSent(c1, CORE.KC.PICK)
-  ok(pktPick and pktPick.b == 2 and pktPick.c == 2 and pktPick.d == 2, 'D4 PICK 带 teamPref/rolePref（task-8 生效）')
+  ok(pktPick and pktPick.b == 1 and pktPick.c == 2 and pktPick.d == 2,
+    'D4 PICK 保留房主开场的对抗票及 teamPref/rolePref')
   ok(c1.S.match().players[1] == 1 and c1.S.match().players[4] == 4, 'D4 VOTE 期 players 按玩家号升序')
   local _, hT = c1.S.nodes { canvas = { W = 1600, H = 900 }, device = 'pc' }
   checkView(c1, 'D4 team(4人 2v2)')
@@ -1813,6 +1832,7 @@ end
 do
   -- 缺包：收 3/4 不应用；1.5s 后发 RESYNC；补第 4 包后应用并 ACK
   local S = newSim()
+  S.version = 174  -- sync 发布 175、176；下一拍 177
   nowT = 0
   local c1 = client(S, 1, '甲')
   c1.S.open()
@@ -2002,10 +2022,11 @@ do
   ok(k1.S.onAction('confirm', nil, 'down') == true, 'D6 confirm 激活焦点')
   S3.flush()
   ok(k1.S.match() ~= nil, 'D6 键盘 confirm 能开局（焦点在合作组队）', k1.S.match() and k1.S.match().id)
-  -- 回到 home 后 back 关闭
+  -- 不提供最小化宿主时，back 请求退出；真实离场以快照为准。
   k1.S.onAction('back', nil, 'down')
-  local exited = k1.exit
-  ok(exited == 'close', 'D6 back 在无 override 时触发关闭回调', exited)
+  ok(not k1.exit and k1.S.busy() and lastSent(k1, CORE.KC.LEAVE), 'D6 不能在离场确认前解锁')
+  S3.flush()
+  ok(k1.exit == 'left' and not k1.S.busy(), 'D6 离场确认后触发关闭回调', k1.exit)
 end
 
 -- ==========================================================================
@@ -2113,11 +2134,12 @@ do
   ok(lines[4] == '组4 队伍2：P8（全控）', 'D7b 预览组4 文案', lines[4])
   ok(ys[1] > ys[2] and ys[2] > ys[3] and ys[3] > ys[4], 'D7b 4 组预览逐行下移不重叠',
     table.concat(ys, ','))
-  ok(nodeByKey(nT, 'roomPreviewTitle').text == '当前座次预览（服务端权威）', 'D7b 预览标题')
-  ok(nodeByKey(nT, 'roomEyebrow').text:find('按偏好分队/分工', 1, true) ~= nil
-    and nodeByKey(nT, 'roomEyebrow').text:find('同优先级按玩家号升序', 1, true) ~= nil, 'D7b 眉标写明按偏好排座规则')
-  ok(nodeByKey(nT, 'roomFoot').text:find('按分队/分工偏好排座', 1, true) ~= nil
-    and nodeByKey(nT, 'roomFoot').text:find('同优先级按玩家号升序', 1, true) ~= nil, 'D7b 底注写明偏好排座规则', nodeByKey(nT, 'roomFoot') and nodeByKey(nT, 'roomFoot').text)
+  ok(nodeByKey(nT, 'roomPreviewTitle').text == '当前分组预览 · 开局时排定', 'D7b 预览不是最终分组')
+  ok(nodeByKey(nT, 'roomTitle').text:find('你是房主', 1, true)
+    and nodeByKey(nT, 'roomEyebrow').text:find('由你开始准备', 1, true), 'D7b 眉标写明房主职责')
+  local foot = nodeByKey(nT, 'roomFoot').text
+  ok(foot:find('自动分配', 1, true) and foot:find('同队和不同分工', 1, true)
+    and foot:find('玩家号小的优先', 1, true), 'D7b 底注写明偏好排座规则', foot)
   ok(nodeByKey(nT, 'roomPickTeamLbl').text == '分队偏好'
     and nodeByKey(nT, 'roomPickRoleLbl').text == '分工偏好', 'D7b 按钮=分队/分工偏好（生效）')
 end
@@ -2308,6 +2330,74 @@ do
   ok(p1.S.activate('room.member.invite.5') == true, 'D7f 取消后可邀请 P5')
   S.flush(); S.flush()
   ok(#p1.S.model().invites.outgoing == 3, 'D7f 恢复 3 条')
+end
+
+-- D8. 真实窗口偏好、回执和同一轮倒计时的反例。
+do
+  nowT = 0
+  local sim, mini = newSim(), 0
+  local opts = {blocksSolo=true, onMinimize=function() mini=mini+1 end}
+  local a, b = client(sim,1,'甲',opts), client(sim,5,'乙',opts)
+  a.S.open(); b.S.open(); sim.sync(); sim.sync()
+  ok(a.S.openMatch(1) and not a.S.openMatch(0), 'D8 不重复 OPEN')
+  sim.flush(); sim.flush()
+  ok(countSent(a,CORE.KC.PICK)==1 and lastSent(a,CORE.KC.PICK).b==1, 'D8 确认为房主后只投一次初始票')
+  ok(b.S.joinMatch() and b.S.pendingText() and not b.S.joinMatch(), 'D8 入队等待期不重复发送')
+  sim.flush()
+  ok(not b.S.pendingText(), 'D8 入队回执立即清理等待提示')
+  ok(not a.S.switchToWatch(), 'D8 房主不能把自己直接转成旁观者')
+  ok(b.S.pick({teamPref=2,rolePref=1}) and b.S.activate('room.minimize'), 'D8 非房主选择后最小化')
+  sim.flush()
+  ok(mini==1 and b.S.model().myPick.teamPref==2 and b.S.model().myPick.rolePref==1, 'D8 同阶段快照保留偏好')
+  ok(not b.S.activate('room.solo.start') and not b.S.isSolo(), 'D8 禁止旧热区绕开房间锁')
+  local joins = countSent(b, CORE.KC.JOIN)
+  ok(b.S.activate('room.switchWatch') and not b.S.activate('room.switchWatch'), 'D8 转观战防重复')
+  ok(countSent(b,CORE.KC.LEAVE)==1 and countSent(b,CORE.KC.JOIN)==joins, 'D8 离场确认前不能发送观战')
+  sim.flush()
+  ok(countSent(b,CORE.KC.JOIN)==joins+1 and lastSent(b,CORE.KC.JOIN).b==1, 'D8 收到移除后 JOIN 观战')
+  sim.flush()
+  ok(b.S.isSpectator() and not b.S.busy(), 'D8 观战生效')
+  local _, specHits = b.S.nodes {}
+  ok(hitById(specHits,'room.match.join').enabled and b.S.activate('room.match.join'), 'D8 可从观战页重新参赛')
+  ok(not b.S.closeRoom(), 'D8 改为参赛等待回执中不混发 LEAVE')
+  sim.flush()
+  ok(b.S.match().isPlayer and not b.S.busy(), 'D8 改为参赛收到选手回执')
+  a.S.start(); sim.flush()
+  ok(a.S.left()==60 and not b.S.minimize(), 'D8 准备开始即还原，不跳过准备')
+  advNow(4.1); sim.match.left=56; sim.flush()
+  advNow(1.1); ok(a.S.left()==55, 'D8 走表至 55')
+  sim.match.left=56; sim.flush()
+  ok(a.S.left()==55 and a.S.match().left==55, 'D8 迟到的 56 不回跳')
+  advNow(0.9); sim.flush()
+  ok(a.S.left()==54, 'D8 重复快照不会延后下一秒')
+  sim.match.left=45; sim.flush()
+  ok(a.S.left()==45, 'D8 允许向前校准')
+  sim.match.round=2; sim.match.left=60; sim.flush()
+  ok(a.S.left()==60, 'D8 新轮重置倒计时')
+end
+
+do
+  nowT = 0
+  local sim = newSim()
+  local a = client(sim,1,'甲')
+  a.S.open()
+  local function snapshot(v, stage, host)
+    local part = {matchId=3,round=1,stage=stage,host=host or 1,left=56,
+      players={1,5},members={{id=1,activity=2},{id=5,activity=2}}}
+    return CORE.snapshotPackets(v,part)
+  end
+  local function push(p) for _,pkt in ipairs(p) do a.S.onPacket(pkt) end end
+  push(snapshot(254, CORE.STAGE.VOTE, 5))
+  push(snapshot(255, CORE.STAGE.VOTE))
+  ok(a.S.model().notice.kind=='hostChange', 'D8 仅凭四包得知自己接任房主')
+  local old = snapshot(255, CORE.STAGE.VOTE, 5)
+  push(snapshot(1, CORE.STAGE.PLAY))
+  local ack = a.S.stats().acks
+  push(old); push(snapshot(1, CORE.STAGE.VOTE))
+  ok(a.S.match().stage=='PLAY' and a.S.stats().version==1 and a.S.stats().acks==ack,
+    'D8 255→1 可回绕，迟到或重复的完整快照都不能倒退阶段')
+  advNow(6); push(snapshot(200,CORE.STAGE.RUN))
+  ok(a.S.match().stage=='RUN', 'D8 断流后能重建版本基线')
 end
 
 -- 收尾

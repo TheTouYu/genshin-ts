@@ -509,11 +509,22 @@ M.new = function(spec)
           (base // 65536) % 256, (base // 256) % 256)), 'fourstar')
       -- 标题（键位数字 + 模式名，左对齐）与特色句
       local hot = (st ~= 'normal')
+      local name, desc = m.name, m.desc
+      if opts.room then
+        if opts.room.locked then
+          name = ({ '休闲', 'AI 对抗', '返回房间', '返回组队' })[i]
+          desc = i < 3 and '退出房间后可玩' or opts.room.status
+        elseif i >= 3 then
+          local online = opts.room.online
+          name = i == 3 and (online and '联机对抗' or '同屏对战') or (online and '联机合作' or '同屏合作')
+          desc = online and (i == 3 and '在线组队 · 分队对决' or '两人共操 · 一起挑战 AI') or '本地双人 · 共用一台电脑'
+        end
+      end
       txt('menuTitle' .. i, M.ROLE.cardTitle, M.LAYER.card,
-        tostring(m.key or '') .. '  ' .. tostring(m.name or ''), cx + CD.titleDx,
+        tostring(m.key or '') .. '  ' .. tostring(name or ''), cx + CD.titleDx,
         cy + dy + CD.titleDy, CD.titleW, CD.titleH, CD.titleFs[st],
         hot and ((m.colorDeep) or ink) or ink, 'Left')
-      txt('menuDesc' .. i, M.ROLE.cardDesc, M.LAYER.card, tostring(m.desc or ''),
+      txt('menuDesc' .. i, M.ROLE.cardDesc, M.LAYER.card, tostring(desc or ''),
         cx + CD.titleDx, cy + dy + CD.descDy, CD.descW, CD.descH, CD.descFs,
         hot and ink or subInk, 'Left')
       -- 透明命中热区（现网 menuZone i：胶囊 +16/+8；热区不随三态位移）
@@ -524,6 +535,28 @@ M.new = function(spec)
       if on.CursorDown == nil and on.CursorClick == nil then on = nil end
       hit('menuZone' .. i, cx + CD.pillDx, cy, CD.hitW, CD.hitH,
         { 'CursorDown', 'CursorClick' }, on)
+    end
+
+    -- 不依赖底栏的联机主入口。固定热区、回调按点击当下的房间状态再判断。
+    if opts.room then
+      local online = opts.room
+      local x, y = -410, -218
+      local tint = online.locked and goldDeep or K.C(255, 32, 121, 113)
+      local white = K.C(255, 255, 255, 255)
+      pill('menuOnline', M.ROLE.entryBg, M.LAYER.card, x, y, 396, 78, tint)
+      txt('menuOnlineT', M.ROLE.entryTitle, M.LAYER.card,
+        online.locked and '返回多人房间' or '多人联机', x, y + 13, 358, 42, 24, white)
+      txt('menuOnlineS', M.ROLE.entrySub, M.LAYER.card, online.status,
+        x, y - 17, 358, 30, 16, white)
+      hit('menuOnlineZone', x, y, 396, 78, { 'CursorClick' }, clickOnly(online.open))
+      if online.online and device ~= 'mobile' and not online.locked then
+        for j, caption in ipairs({'本地同屏对战', '本地同屏合作'}) do
+          local cx, id = 332 + (j - 1) * 198, 'menuLocal' .. j
+          pill(id, M.ROLE.entryBg, M.LAYER.card, cx, y, 184, 50, K.over(wall, gold, 0.22))
+          txt(id .. 'T', M.ROLE.entrySub, M.LAYER.card, caption, cx, y, 170, 36, 17, ink)
+          hit(id .. 'Zone', cx, y, 184, 50, { 'CursorClick' }, clickOnly(cb(online.localPlay, j+2)))
+        end
+      end
     end
 
     -- ===== ⑦ 两张入口卡（角色档案 / 说明，card 层）=====
@@ -574,7 +607,7 @@ M.new = function(spec)
     hit('menuHelpZone', hx, ey, hp.w + EN.hitPadW, hp.h + EN.hitPadH, { 'CursorClick' },
       clickOnly(opts.onHelp))
     -- 底部提示条第三段「H 游戏说明」本身也是鼠标入口（现网 MS.buildHoverZones 的 menuHelpZone）
-    if stageOn then
+    if stageOn and not opts.room then
       hit('menuHintZone', M.HINT.segs[3].x, -(halfH - M.HINT.dy), 260, 56,
         { 'CursorClick' }, clickOnly(opts.onHelp))
     end

@@ -91,6 +91,12 @@ M.LIMIT = {
   nextPendingTimeout = 3.0,
 }
 
+-- v6.92：触屏按住连发。正式接线由 scr_session 注入单机 UI_KIT 的节拍。
+-- 只对 left/right/soft 生效；core_arena/scr_arena 每次 input 只走一格，不内置 DAS，
+-- 所以由本控制器在 tick 里按 st.pressed 重发。每次重发前重新过 actionAllowed：
+-- 松手、观战、结算、死亡、职责切换/技能结束导致失权，当拍立即停发并补 release。
+M.REPEAT = { DELAY = 0.26, RATE = 0.075, ACTIONS = { left = true, right = true, soft = true } }
+
 -- 语义事件 → 线协议载荷 {kind,a,b,c,d,e,f,g}（sync sendWire / room 均可直接发）
 M.encode = function(evt)
   if type(evt) ~= 'table' then return nil end
@@ -151,6 +157,9 @@ M.new = function(spec)
   local onInput = spec.onInput
   local onLeave = spec.onLeave
   local onHint = spec.onHint
+  local REPEAT_DELAY = tonumber(spec.repeatDelay) or M.REPEAT.DELAY
+  local REPEAT_RATE = tonumber(spec.repeatRate) or M.REPEAT.RATE
+  if REPEAT_RATE <= 0 then REPEAT_RATE = M.REPEAT.RATE end
   local LIM = {}
   for k, v in pairs(M.LIMIT) do LIM[k] = v end
   if type(spec.limits) == 'table' then
@@ -178,7 +187,7 @@ M.new = function(spec)
     markMode = false, aimCol = nil,
     nextApplied = false, nextPending = false, nextTarget = nil, nextAt = -1e9, nextAcked = false,
     emoteTimes = {}, lastEmoteAt = -1e9, lastMarkAt = -1e9,
-    hover = nil, press = nil, focus = nil, pressed = {},
+    hover = nil, press = nil, focus = nil, pressed = {}, repeatAt = {},
     lastHint = nil, lastHintAt = -1e9, hintCount = 0,
   }
   local canvas = spec.canvas or { W = 1600, H = 900 }
@@ -313,8 +322,8 @@ M.new = function(spec)
     st.nextAcked = false
     st.emoteTimes = {}
     st.lastEmoteAt, st.lastMarkAt = -1e9, -1e9
-    st.pressed = {}
-    st.press = nil
+    S.clearHeld(false) -- 离开旧局不向新局补发上一局的按键
+    st.hover = nil
     log('social reset (new match/round)')
   end
 
@@ -421,13 +430,16 @@ M.new = function(spec)
             st.press = nil
             return false
           end
+          if st.pressed[id] then return true end
           st.pressed[id] = true
+          st.repeatAt[id] = now() + REPEAT_DELAY
           emitInput(act.action)
         end
       else
         if st.press == id then st.press = nil end
         if act.hold and st.pressed[id] then
           st.pressed[id] = nil
+          st.repeatAt[id] = nil
           if act.release then emitInput(act.release) end
         end
       end
@@ -439,6 +451,20 @@ M.new = function(spec)
     return true
   end
   function S.setPress(id, down) return S.press(id, down) end
+
+  -- 切场景/换轮/失权时由接线方或 tick 调用：清空按住集合，可选补发方向松手。
+  function S.clearHeld(sendRelease)
+    local ids = {}
+    for id in pairs(st.pressed) do ids[#ids + 1] = id end
+    for i = 1, #ids do
+      local id = ids[i]
+      st.pressed[id] = nil
+      st.repeatAt[id] = nil
+      local act = (V and V.actionOf) and V.actionOf(id) or nil
+      if sendRelease and act and act.release then emitInput(act.release) end
+    end
+    st.press = nil
+  end
 
   actionAllowed = function(m, action)
     if not m then return true end
@@ -803,6 +829,23 @@ M.new = function(spec)
   function S.tick()
     local t = now()
     local changed = false
+    -- 按住 left/right/soft：到点重发；每次先复核权限，失权/死亡/结算/观战立即停发并清键。
+    local heldIds = {}
+    for id in pairs(st.pressed) do heldIds[#heldIds + 1] = id end
+    for i = 1, #heldIds do
+      local id = heldIds[i]
+      local act = (V and V.actionOf) and V.actionOf(id) or nil
+      if not (act and act.type == 'input' and act.hold and M.REPEAT.ACTIONS[act.action]) then
+        st.pressed[id], st.repeatAt[id] = nil, nil
+      elseif not actionAllowed(model(), act.action) then
+        S.press(id, false)
+      elseif t >= st.repeatAt[id] then
+        emitInput(act.action)
+        -- 保留正常帧的零头；卡顿回来不追发一整串输入。
+        local nextAt = st.repeatAt[id] + REPEAT_RATE
+        st.repeatAt[id] = nextAt > t and nextAt or t + REPEAT_RATE
+      end
+    end
     for i = #st.markers, 1, -1 do
       local mk = st.markers[i]
       if t - (tonumber(mk.at) or 0) >= LIM.markLife then table.remove(st.markers, i); changed = true end

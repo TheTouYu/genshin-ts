@@ -45,6 +45,8 @@ M.parseId = function(id)
   if rest == 'tab.invites' then return 'tab', 'invites' end
   if rest == 'tab.spectate' then return 'tab', 'spectate' end
   if rest == 'close' then return 'close', nil end
+  if rest == 'minimize' then return 'minimize', nil end
+  if rest == 'switchWatch' then return 'switchWatch', nil end
   if rest == 'solo.start' then return 'soloStart', nil end
   local pid = rest:match('^member%.invite%.(%d+)$')
   if pid then return 'memberInvite', tonumber(pid) end
@@ -132,6 +134,11 @@ M.new = function(spec)
   local recvAt = 0
   local leftVal = 0
   local leftAt = 0
+  -- 44 只登记离场；下一帧完整快照确认已不在名单后，才允许换观战或解锁主页。
+  local transition, joiningAt, openingMode, joiningText, joiningAs
+  local function clearJoin()
+    joiningAt, openingMode, joiningText, joiningAs = nil, nil, nil, nil
+  end
   local playCache = nil        -- 最近一次 PLAY 的 players/readyMask（超时原因用）
   local pendingTimeout = nil
   local pendingTimeoutReason = nil
@@ -321,6 +328,8 @@ M.new = function(spec)
     local prevMatchId = prev and tonumber(prev.matchId) or 0
     local prevStage = prev and tonumber(prev.stage) or 0
     local prevRound = prev and tonumber(prev.round) or 0
+    local idChanged = (not prev) or prevMatchId ~= f.matchId or prevRound ~= f.round
+    local stageChanged = (not prev) or prevStage ~= f.stage or idChanged
     local dissolveReason = 0
     if (f.timeout or 0) > 0 then
       if (not prev) or (prev.timeout or 0) ~= f.timeout or stageChanged or idChanged then
@@ -344,8 +353,6 @@ M.new = function(spec)
     lastFrameAt = now
     local isNewVersion = (version ~= curVersion)
     curVersion = version
-    local idChanged = (not prev) or prevMatchId ~= f.matchId or prevRound ~= f.round
-    local stageChanged = (not prev) or prevStage ~= f.stage or idChanged
     match = C.buildMatch(f, names)
     if match then C.decorateMatch(match, f, selfPid) end
     -- members 排序
@@ -377,15 +384,11 @@ M.new = function(spec)
       readyPending = nil
       roomOverride = nil
     end
-    if f.stage == ST.PLAY then
-      if (not prev) or prevStage ~= ST.PLAY or prevMatchId ~= f.matchId or prevRound ~= f.round
-        or (prev.left or 0) ~= (f.left or 0) then
-        leftVal = f.left or 0
-        leftAt = now
-      end
-    else
-      leftVal = f.left or 0
-      leftAt = now
+    -- 同一准备期只允许把截止时刻提前；迟到的整秒数不能把 55 又改回 56。
+    -- 也不能按每个快照重置小数余量。是否超时、是否开赛仍由服务端决定。
+    local remaining = math.max(0, f.left or 0)
+    if stageChanged or f.stage ~= ST.PLAY or now + remaining < leftAt + leftVal then
+      leftVal, leftAt = remaining, now
     end
     if readyPending and match and match.ready[selfPid] == readyPending.value then
       readyPending = nil
@@ -444,6 +447,47 @@ M.new = function(spec)
     if match and timeoutInfo and (timeoutInfo.reason or 0) > 0 then
       match.timeout = timeoutInfo.reason
     end
+    local attached = match and (match.isPlayer or S.isSpectator())
+    -- 观众改为参赛：旧身份也在房内，不能用“还在房内”充当 JOIN 成功。
+    -- START 抢先到达时，服务端会把迟到的申请改成观战并排队等下一局。
+    local confirmed = attached and (not joiningAt
+      or (joiningAs == 'watch' and S.isSpectator())
+      or (joiningAs == 'host' and match.isPlayer and match.host == selfPid)
+      or (joiningAs == 'play' and (match.isPlayer or match.stageNo ~= ST.VOTE
+        or C.bit(f.pendingJoinMask or 0, selfPid - 1) == 1)))
+    if confirmed then
+      local vote = openingMode
+      clearJoin()
+      soloEndPrompt = false
+      if match.isPlayer then
+        for i = #invitesIn, 1, -1 do
+          if invitesIn[i].matchId == match.id then table.remove(invitesIn, i) end
+        end
+      end
+      if notice and (notice.kind == 'invite' or notice.kind == 'soloEnded'
+        or notice.kind == 'joinTimeout') then notice = nil end
+      if prev and not idChanged and match.isPlayer and prev.host ~= match.host
+        and match.stageNo == ST.VOTE then
+        setNotice('hostChange', match.host == selfPid and '你已成为房主 · 由你邀请队友、开始准备'
+          or ('房主已变更为 ' .. C.displayName(names, match.host)), {ttl=4})
+      end
+      -- OPEN 设置预览模式，不代表投过票。等四包里确认为房主后只投一次。
+      if vote ~= nil and match.host == selfPid and match.stageNo == ST.VOTE then
+        S.pick({modeVote=vote})
+      end
+    end
+    if transition and (not attached or match.id ~= transition.mid) then
+      local request = transition
+      transition = nil
+      if not attached then
+        roomOverride, hoverId, pressId, focusId = nil, nil, nil, nil
+        if request.to == 'home' then
+          if onExit then onExit('left') end
+        elseif request.to == 'watch' and match and match.id == request.mid then
+          S.enterSpectate()
+        end
+      end
+    end
     -- ACK：每版本一次；身份刚就绪时 lastAckVersion=-1 补发
     if version ~= lastAckVersion then
       lastAckVersion = version
@@ -466,6 +510,13 @@ M.new = function(spec)
   local function onSnapshotPart(pkt)
     local version = tonumber(pkt.a) or 0
     local kind = tonumber(pkt.kind)
+    -- 时钟图按 1..255 循环发布。乱序补齐的旧四包不能重新打开上一阶段或撤销离场。
+    -- 长时间断流则让完整新帧重新建立基线（包括重新开图的序号重置）。
+    if version < 1 or version > 255 then return false end
+    if curVersion > 0 and lastFrameAt and nowFn() - lastFrameAt < 5 then
+      local distance = (version - curVersion) % 255
+      if distance == 0 or distance > 127 then return false end
+    end
     local bag = partsByVer[version]
     if not bag then
       bag = {}
@@ -556,8 +607,8 @@ M.new = function(spec)
     dismissed[id] = nil
     stats.inviters = stats.inviters + 1
     if (not solo) or roomOverride ~= nil then
-      setNotice('invite', string.format(copyOr('room.invites.inFmt', 'P%d %s 邀请你加入%s'),
-        from, nameOf(from), kindNameOf(kind)), { ttl = 4 })
+      setNotice('invite', string.format(copyOr('room.invites.inFmt', '%s 邀请你加入%s'),
+        nameOf(from), kindNameOf(kind)), { ttl = 4 })
     end
     emitChange()
     if onInvite then pcall(onInvite, it) end
@@ -622,6 +673,9 @@ M.new = function(spec)
     local reason = tonumber(pkt.b) or 0
     local nm = reasonName(reason)
     stats.rejects = stats.rejects + 1
+    if reqKind == KC.OPEN or reqKind == KC.JOIN or reqKind == KC.INVITE_RESP then
+      clearJoin()
+    elseif reqKind == KC.LEAVE then transition = nil end
     -- 邀请附带 OPEN（无对局时先开合作组队）：若并发被 SECOND_MATCH 拒，不算用户的「开第二场」意图
     if reason == C.REJECT.SECOND_MATCH and inviteOpenAt and nowFn() - inviteOpenAt <= 0.5 then
       inviteOpenAt = nil
@@ -832,6 +886,14 @@ M.new = function(spec)
       end
     end
     if inviteOpenAt and now - inviteOpenAt > 0.5 then inviteOpenAt = nil end
+    if transition and now - transition.at >= 5 then
+      transition = nil
+      hint('尚未确认离场，请重试')
+    end
+    if joiningAt and now - joiningAt >= 5 then
+      clearJoin()
+      setNotice('joinTimeout', '没有收到入队确认，请重试', { ttl=4 })
+    end
     if poll then
       local ok, list = pcall(poll)
       if ok and type(list) == 'table' then
@@ -1057,7 +1119,7 @@ M.new = function(spec)
         ms, #(match.players or {}))
     end
     return {
-      screen = 'soloNotice', solo = true,
+      screen = 'soloNotice', solo = solo,
       invite = { id = it.id, from = it.from, fromName = nameOf(it.from), kind = it.kind,
         kindName = kindNameOf(it.kind), matchId = it.matchId, matchSummary = summary },
     }
@@ -1142,6 +1204,8 @@ M.new = function(spec)
       screen = S.screenName(),
       live = true,
       solo = solo,
+      leaving = transition and transition.to,
+      joining = joiningAt ~= nil,
       self = selfPid,
       selfName = selfName,
       members = mlist,
@@ -1173,9 +1237,13 @@ M.new = function(spec)
   end
 
   function S.openMatch(mode)
+    if joiningAt or transition or match then return false end
     mode = (tonumber(mode) == 1) and 1 or 0
     local ok = S.send(KC.OPEN, mode)
-    if ok then hint(copyOr('room.hint.opening', '正在发起对局…')) end
+    if ok then
+      joiningAt, openingMode, joiningAs = nowFn(), mode, 'host'
+      joiningText = copyOr('room.hint.opening', '正在发起对局…')
+    end
     return ok
   end
 
@@ -1186,13 +1254,16 @@ M.new = function(spec)
       emitChange()
       return true
     end
-    if solo then
-      solo = false
-      if onLeaveSolo then pcall(onLeaveSolo, 'join') end
-    end
-    roomOverride = nil
+    if transition or joiningAt then return false end
     local ok = S.send(KC.JOIN, match.id, 0)
-    if ok then hint(copyOr('room.hint.joining', '正在加入对局…')) end
+    if ok then
+      joiningAt, roomOverride, joiningAs = nowFn(), nil, 'play'
+      if solo then
+        solo = false
+        if onLeaveSolo then pcall(onLeaveSolo, 'join') end
+      end
+      joiningText = copyOr('room.hint.joining', '正在加入对局…')
+    end
     emitChange()
     return ok
   end
@@ -1204,13 +1275,16 @@ M.new = function(spec)
       emitChange()
       return true
     end
-    if solo then
-      solo = false
-      if onLeaveSolo then pcall(onLeaveSolo, 'spectate') end
-    end
-    roomOverride = nil
+    if transition or joiningAt then return false end
     local ok = S.send(KC.JOIN, match.id, 1)
-    if ok then hint(copyOr('room.hint.spectating', '正在进入观战…')) end
+    if ok then
+      joiningAt, roomOverride, joiningAs = nowFn(), nil, 'watch'
+      if solo then
+        solo = false
+        if onLeaveSolo then pcall(onLeaveSolo, 'spectate') end
+      end
+      joiningText = copyOr('room.hint.spectating', '正在进入观战…')
+    end
     emitChange()
     return ok
   end
@@ -1394,6 +1468,15 @@ M.new = function(spec)
     end
     if selfPid <= 0 then syncSelf() end
     local now = nowFn()
+    -- 三个页面共用发件箱。全房邀请还在等待时，不让连点或快捷键占满三个槽。
+    if scope == C.INVITE_TARGET.ALL then
+      for _, it in ipairs(invitesOut) do
+        if it.scope == scope and it.expiresAt > now and (it.matchId == 0 or (match and it.matchId == match.id)) then
+          hint('已邀请 · 请在「邀请」查看回应')
+          return false
+        end
+      end
+    end
     -- 解析目标（先校验，再决定是否先 OPEN）
     local targetName
     if scope == C.INVITE_TARGET.ONE then
@@ -1466,7 +1549,11 @@ M.new = function(spec)
     if not hadMatch then
       -- 无对局：先发起合作组队（server 顺序处理 OPEN → INVITE(c=0)）
       inviteOpenAt = now
-      S.send(KC.OPEN, 0)
+      if not joiningAt then
+        if not S.send(KC.OPEN, 0) then return false end
+        joiningAt, joiningAs = now, 'host'
+        joiningText = copyOr('room.hint.opening', '正在发起对局…')
+      end
       mid = 0
       nPlayers = 1
       targetName = targetName or scopeNameOf(scope)
@@ -1509,24 +1596,27 @@ M.new = function(spec)
   end
 
   function S.acceptInvite(id, later)
+    if transition or joiningAt then return false end
     id = tonumber(id) or 0
     local it, idx = findInviteIn(id)
     if not it then
       hint(reasonText(C.REJECT.INVITE_NOT_FOUND))
       return false
     end
-    table.remove(invitesIn, idx)
-    dismissed[id] = true
     local mid = it.matchId or (match and match.id or 0)
     local resp = later and C.INVITE_RESP.LATER or C.INVITE_RESP.NOW
     local ok = S.send(KC.INVITE_RESP, id, resp, mid)
+    if not ok then return false end
+    table.remove(invitesIn, idx)
+    dismissed[id] = true
     if ok and solo then deferredMatch = later and mid or nil end
     if later then
       hint(copyOr('room.notice.inviteLater', '已预约本局结束后加入'))
       emitChange()
       return ok
     end
-    hint(copyOr('room.notice.inviteAccepted', '已接受邀请'))
+    joiningText = '正在加入 · 等待房间确认'
+    joiningAt, joiningAs = nowFn(), 'play'
     roomOverride = nil
     if solo then
       solo = false
@@ -1568,7 +1658,7 @@ M.new = function(spec)
   end
 
   function S.startSolo()
-    if inMatchAsPlayer() or S.isSpectator() then
+    if spec.blocksSolo or inMatchAsPlayer() or S.isSpectator() then
       hint(reasonText(C.REJECT.NOT_ALLOWED))
       return false
     end
@@ -1584,11 +1674,20 @@ M.new = function(spec)
   end
 
   local function doClose()
+    if joiningAt then hint('正在同步入队信息，请稍候') return false end
     if solo then
       roomOverride = nil
       soloEndPrompt = false
       emitChange()
       if onReturnSolo then pcall(onReturnSolo) end
+      return true
+    end
+    if inMatchAsPlayer() or S.isSpectator() then
+      if transition then return false end
+      local mid = match.id
+      if not S.send(KC.LEAVE, mid) then return false end
+      transition = { to='home', mid=mid, at=nowFn() }
+      emitChange()
       return true
     end
     emitChange()
@@ -1598,6 +1697,32 @@ M.new = function(spec)
 
   function S.closeRoom()
     return doClose()
+  end
+
+  function S.busy() return transition ~= nil or joiningAt ~= nil end
+  function S.pendingText() return joiningAt and joiningText or nil end
+
+  function S.explainLock()
+    setNotice('locked', '你还在多人房间 · 请先点「退出房间 · 回主页」再玩单机', {ttl=5})
+  end
+
+  function S.switchToWatch()
+    if transition or not inMatchAsPlayer() or match.stageNo ~= ST.VOTE
+      or match.host == selfPid then return false end
+    local mid = match.id
+    if not S.send(KC.LEAVE, mid) then return false end
+    transition = { to='watch', mid=mid, at=nowFn() }
+    emitChange()
+    return true
+  end
+
+  function S.minimize()
+    if solo or not spec.onMinimize or (inMatchAsPlayer() and match.stageNo ~= ST.VOTE) then
+      return false
+    end
+    hoverId, pressId, focusId = nil, nil, nil
+    spec.onMinimize()
+    return true
   end
 
   function S.openRoom(tab)
@@ -1659,6 +1784,7 @@ M.new = function(spec)
 
   function S.activate(hitId)
     if not live or hitId == nil then return false end
+    if transition then return false end
     local parser = (V and V.parseId) or M.parseId
     local kind, arg = parser(hitId)
     if not kind then
@@ -1677,6 +1803,8 @@ M.new = function(spec)
       return true
     end
     if kind == 'close' then return doClose() end
+    if kind == 'minimize' then return S.minimize() end
+    if kind == 'switchWatch' then return S.switchToWatch() end
     if kind == 'soloStart' then return S.startSolo() end
     if kind == 'memberInvite' then return S.inviteTarget(C.INVITE_TARGET.ONE, arg, 0) end
     if kind == 'inviteAll' then return S.inviteTarget(C.INVITE_TARGET.ALL, 0, 0) end
@@ -1751,6 +1879,11 @@ M.new = function(spec)
     if screen == 'run' then return {}, {} end
     if o.focus == nil then o.focus = focusId end
     local model = S.model()
+    if S.pendingText() then
+      model.notice = {text = S.pendingText(), kind = 'joining'}
+    elseif o.message and not model.notice and not model.leaving then
+      model.notice = {text = o.message, kind = 'hint'}
+    end
     local nodes, hits = V.screen(model, o)
     lastHits = hits
     return nodes, hits
@@ -1772,7 +1905,8 @@ M.new = function(spec)
       -- 初次导航优先落在一个「动作按钮」上（跳过底部页签/关闭，避免 confirm 又切回页签）
       local pick
       for _, h in ipairs(en) do
-        if not tostring(h.id):match('^room%.tab%.') and h.id ~= 'room.close' then pick = h break end
+        if not tostring(h.id):match('^room%.tab%.') and h.id ~= 'room.close'
+          and h.id ~= 'room.minimize' then pick = h break end
       end
       focusId = (pick or en[1]).id
       emitChange()
@@ -1803,6 +1937,7 @@ M.new = function(spec)
 
   function S.onAction(action, keyName, phase)
     if not live then return false end
+    if transition then return true end
     if phase == 'up' then return true end
     local screen = S.screenName()
     if screen == 'none' then
@@ -1830,6 +1965,7 @@ M.new = function(spec)
         emitChange()
         return true
       end
+      if spec.onMinimize and not solo then return S.minimize() end
       return doClose()
     end
     if action == 'confirm' then
@@ -1925,6 +2061,8 @@ M.new = function(spec)
     partOrder = {}
     curVersion = -1
     lastAckVersion = -1
+    clearJoin()
+    transition, deferredMatch = nil, nil
     lastFrameAt = nil
     lastResyncAt = -100
     lastHelloAt = -100

@@ -439,6 +439,12 @@ M.new = function(spec)
 
   -- ===== 每帧 =====
   function S.tick(dt)
+    -- 引擎只按创建顺序叠放。背景重建时，普通 apply 不会重建同名底栏。
+    local epoch = spec.epoch and spec.epoch()
+    if epoch ~= S.epoch then
+      S.epoch, S.lastSig = epoch, nil
+      R.clear()
+    end
     local id = S.activeId
     if id then
       local def = S.windows[id]

@@ -68,7 +68,7 @@ env.FN.LOBBY.SH = {
 }
 run(fragment('  FN.roomBlock = function(why)', '  FN.lobbyMinimize = function'), env)
 env.guideStage = 0
-run(fragment('menuSelectMode = function(i)', '-- ===== v6.4 标题屏'), env)
+run(fragment('menuSelectMode = function(i, sameScreen)', '-- ===== v6.4 标题屏'), env)
 for i = 1, 4 do
   env.menuSelectMode(i)
   check(env.UI4.noteOn and env.NOTEV.which == 'room', 'mode card ' .. i .. ' opens room notice')

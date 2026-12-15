@@ -34,11 +34,14 @@ M.DEFAULTS = {
   ghostEvery = 0.05,       -- 落点（ghost）差量最小间隔
   rowsEvery = 0.1,         -- 板面行差量最小间隔（10Hz）
   groupEvery = 0.1,        -- 组 HUD 差量最小间隔（10Hz）
-  fullPeriod = 20.0,       -- 周期全量兜底（秒；<=0 关闭）
+  fullPeriod = 30.0,       -- 周期全量兜底（秒；<=0 关闭；有 1s 心跳后无需高频兜底）
   fullCooldown = 0.25,     -- 两次 FULL 最小间隔（合并 RESYNC 请求）
-  resyncEvery = 0.4,       -- 镜像重复 RESYNC 最小间隔
-  syncingTimeout = 0.9,    -- FULL 发出后多久没收到 SYNC_DONE 视为丢包重请
-  silenceTimeout = 3.0,    -- 已同步后多久没有任何 host 包视为失联重请
+  resyncEvery = 0.4,       -- 镜像重复 RESYNC 最小间隔（指数退避基数）
+  -- 3744 的 32/33 记录成簇，两场各自序号连续。5s 一批只是压力回放模型，不是固定投递机制。
+  -- 超时必须大于批间隔+一个分帧 FULL 的发送跨度，否则镜像每次都在半途放弃 FULL 并狂发 RESYNC。
+  syncingTimeout = 7.0,    -- FULL 发出后多久没收到任何后续包视为丢包重请
+  syncMaxSpan = 12.0,      -- 单次 FULL 从 FULL 头起最长等待（秒；包一直来但永远没 SYNC_DONE 也重请）
+  silenceTimeout = 7.0,    -- 已同步后多久没有任何 host 包视为失联重请（> 回放模型 5s 成簇间隔）
   settleRepeat = 1.0,      -- 服务端未推 stage 前重发 SETTLE 的间隔（幂等）
   markerTtl = 3.5,
   emoteTtl = 4.0,
@@ -48,6 +51,18 @@ M.DEFAULTS = {
   maxMessages = 5,
   chargeMax = 40,
   autoFull = true,
+  -- v6.92 出站节流/重同步。默认“差量不节流、只限流 FULL”：常态差量(PIECE/ROW/GHOST/GROUP/EVENT)全量即发，
+  -- 保留 v6.91 的逐手反馈（rotate/move/lock 差分音效与落地格），不要为了成簇/回放模型去压日常增量；
+  -- stateRate>0 才启用公共令牌桶（压力/实验用；7/s 会合并多步动作，反馈回归会红）。
+  stateRate = 0,           -- 0=关闭常态化令牌桶（旧即时发送）；>0=STATE/FULL 公共令牌桶速率（个/秒）
+  stateBurst = 8,          -- 令牌桶突发上限（仅 stateRate>0 生效）
+  stateMaxPerTick = 2,     -- 每 tick 最多发出的 STATE 类包（仅 stateRate>0 生效）
+  pieceRate = 0,           -- PIECE 专用子桶速率（仅 stateRate>0 生效；<=0 取 stateRate*70%）
+  fullMaxPerTick = 3,      -- FULL 流式每 tick 最多包数（只限流快照重传，独立于差量；<=0 不限）
+  heartbeat = 1.0,         -- 无差量时 CLOCK 心跳保活间隔（秒；<=0 关闭）
+  endRepeat = 1.0,         -- END 重发间隔（秒）
+  resyncMax = 3.0,         -- 镜像 RESYNC 指数退避上限（秒）
+  startWait = 5.0,         -- 开局已发一次 start RESYNC 后的宽限（秒）；等主机首个 FULL 到达（回放模型下可能成簇晚到）前不重复催
   localEcho = false,       -- true 时把本地社交回显也交给 onSocial/onSocialWire（court 自己乐观显示，默认关）
 }
 
@@ -180,6 +195,18 @@ M.new = function(spec)
   S.lastEmitGhostT = nil
   S.lastEmitRowsT = nil
   S.lastEmitGroupT = nil
+  S.mPending = nil
+  S.pendingEvents = {}
+  S.fullActive = false
+  S.fullOut = nil
+  S.fullIdx = 0
+  S.fullTicksCur = 0
+  S.fullStartT = nil
+  S.txLeft = 0
+  S.txBlocked = false
+  S.rr = 1
+  S.lastHbT = nil
+  S.resyncBackoff = nil
   S.peer = {}
   S.offline = {}
   S.prevPlayers = nil
@@ -193,7 +220,7 @@ M.new = function(spec)
     packetsSent = 0, packetsRecv = 0, intsSent = 0, sendErrors = 0,
     inputs = 0, inputsSent = 0, inputRejected = 0,
     staleRound = 0, staleSeq = 0, selfEcho = 0, badSender = 0, badAction = 0, gap = 0,
-    resyncSent = 0, resyncReq = 0, resyncTimeouts = 0, fullSent = 0, fullRecv = 0,
+    resyncSent = 0, resyncReq = 0, resyncTimeouts = 0, fullSent = 0, fullRecv = 0, fullDone = 0,
     stateIgnored = 0, endSent = 0, endRecv = 0, settleSent = 0, settleRecv = 0, settleDup = 0,
     hostStarts = 0, mirrorStarts = 0, spectatorStarts = 0,
     secondMatchRejected = 0, hostLost = 0, ignoredKind = 0, noMatch = 0,
@@ -268,6 +295,58 @@ M.new = function(spec)
     S.seqState = S.seqState + 1
     if S.seqState > 2000000000 then S.seqState = 1 end
     return rawSend(S.seqState, kind, a, b, c, d, e, f, g)
+  end
+
+  -- v6.92 主机 STATE 出站令牌桶（短租约）：stateRate<=0 关闭；每 tick 另有 stateMaxPerTick 上限
+  local txTok = { t = nil, v = 0 }
+  -- v6.92 PIECE 专用子桶：避免高频横移把公共桶吃光导致 ROW/GROUP（锁/消行/分数）饿死；
+  -- 也让 PIECE 不必排在 CLOCK/GROUP 之后等待。pieceRate<=0 时取 stateRate 的 70%。
+  local pcTok = { t = nil, v = 0 }
+  local function txResetTokens()
+    txTok.t = nil; txTok.v = 0
+    pcTok.t = nil; pcTok.v = 0
+  end
+  local function pcTake(t)
+    local rate = tonumber(opts.stateRate) or 0
+    if rate <= 0 then return true end
+    if S.txBypass then return true end
+    local pr = tonumber(opts.pieceRate) or 0
+    if pr <= 0 then pr = rate * 0.7 end
+    if pr > rate then pr = rate end
+    if pr <= 0 then return true end
+    local burst = tonumber(opts.stateBurst) or 8
+    local pb = math.max(1, math.floor(burst * pr / rate + 0.5))
+    if pcTok.t == nil then pcTok.t = t; pcTok.v = pb end
+    if t > pcTok.t then
+      pcTok.v = math.min(pb, pcTok.v + (t - pcTok.t) * pr)
+      pcTok.t = t
+    end
+    if pcTok.v >= 1 then pcTok.v = pcTok.v - 1; return true end
+    return false
+  end
+  local function txTake(t)
+    local rate = tonumber(opts.stateRate) or 0
+    if rate <= 0 then return true end
+    -- v6.92 终局旁路：hostTick 置 S.txLeft=1000000 时 (S.endSeen) 连令牌桶也绕过，最后快照的 ROW/EVENT/END 不能因令牌耗尽丢
+    if S.txBypass then return true end
+    local burst = tonumber(opts.stateBurst) or 8
+    if txTok.t == nil then txTok.t = t; txTok.v = burst end
+    if t > txTok.t then
+      txTok.v = math.min(burst, txTok.v + (t - txTok.t) * rate)
+      txTok.t = t
+    end
+    if txTok.v >= 1 then txTok.v = txTok.v - 1; return true end
+    return false
+  end
+  local function emitPacedState(t, kind, a, b, c, d, e, f, g, sameSeq)
+    if (S.txLeft or 0) <= 0 then return false end
+    if not txTake(t) then S.txBlocked = true; return false end
+    S.txLeft = S.txLeft - 1
+    -- sameSeq=true：重传同一个序号（SYNC_DONE 双发共用序号）；丢第一份时第二份仍是 expected=last+1，不触发 seq gap
+    local ok
+    if sameSeq then ok = rawSend(S.seqState, kind, a, b, c, d, e, f, g) else ok = emitState(kind, a, b, c, d, e, f, g) end
+    if not ok then S.txLeft = S.txLeft + 1 end
+    return ok
   end
 
   -- ===== match 拷贝与校验 =====
@@ -364,6 +443,10 @@ M.new = function(spec)
     S.fbQueue = {}
     S.fbEnded = false
     S.rowSilentMask = { [1] = 0, [2] = 0 }
+    S.mPending = nil
+    S.pendingEvents = {}
+    S.fullActive = false; S.fullOut = nil; S.fullIdx = 0; S.fullTicksCur = 0; S.fullStartT = nil
+    S.txLeft = 0; S.txBlocked = false; S.rr = 1; S.lastHbT = nil; S.resyncBackoff = nil
     S.social.markers = {}
     S.social.markerCount = 0
     S.social.messages = {}
@@ -942,6 +1025,11 @@ M.new = function(spec)
     S.needFull = false
     S.syncing = false
     S.resyncPending = false
+    S.fullActive = false
+    S.fullOut = nil
+    S.fullIdx = 0
+    S.fullTicksCur = 0
+    S.pendingEvents = {}
   end
 
   local sendResync
@@ -977,6 +1065,10 @@ M.new = function(spec)
     S.peer = {}; S.offline = {}; S.prevPlayers = {}
     for i = 1, #m.players do S.prevPlayers[m.players[i]] = true end
     S.stats.hostStarts = S.stats.hostStarts + 1
+    S.fullActive = false; S.fullOut = nil; S.fullIdx = 0; S.fullTicksCur = 0
+    S.pendingEvents = {}; S.txLeft = 0; S.txBlocked = false; S.rr = 1; S.lastHbT = nil
+    S.resyncBackoff = nil
+    txResetTokens()
     log('arena host start id=' .. tostring(m.id) .. ' round=' .. tostring(m.round) .. ' players=' .. tostring(#m.players))
     return true
   end
@@ -991,6 +1083,7 @@ M.new = function(spec)
     S.endSeen = false; S.endResult = nil; S.endSeq = nil; S.endAnnounced = false
     S.fbQueue = {}; S.fbEnded = false
     S.lastHostPacketT = nil; S.lastResyncSentT = nil
+    S.startedT = now()
     resetMirrorState()
     S.lastResyncSentT = now()
     S.stats.resyncSent = S.stats.resyncSent + 1
@@ -1409,7 +1502,7 @@ M.new = function(spec)
       local ok, res, why = pcall(S.engine.setOffline, S.engine, from, false)
       if not ok or res == false then log('arena resync setOffline false rejected p=' .. tostring(from) .. ' :: ' .. tostring(why or res)) end
     end
-    S.resyncPending = true
+    if not S.fullActive then S.resyncPending = true end
     S.stats.resyncReq = S.stats.resyncReq + 1
     log('arena resync req from=' .. tostring(from) .. ' reason=' .. tostring(c))
     return true
@@ -1433,11 +1526,11 @@ M.new = function(spec)
   end
 
   -- ===== 镜像：应用 FULL/STATE/END =====
+  -- v6.92 原子重同步：FULL 头只构建 staging（S.mPending），live S.m 保留上一好帧直到 SYNC_DONE。
   local function resetMirrorFromFull(h)
-    resetMirrorFx()
     local cols = { [1] = h.cols[1] or 10, [2] = h.cols[2] or 10 }
     local rows = { [1] = h.rows[1] or 20, [2] = h.rows[2] or 20 }
-    S.m = {
+    S.mPending = {
       cols = cols, rows = rows,
       cells = { [1] = newCells(rows[1], cols[1]), [2] = newCells(rows[2], cols[2]) },
       groups = {}, groupOrder = {}, slotMap = { [1] = {}, [2] = {} },
@@ -1449,9 +1542,11 @@ M.new = function(spec)
 
   local function applyStateSub(c, d, e, f, g, t)
     local sub = W.toint(c) & 15
+    -- v6.92：FULL 同步期间写入 staging（S.mPending），SYNC_DONE 才原子切换；live 保持上一好帧
+    local staging = S.mPending ~= nil
+    local m = staging and S.mPending or S.m
     if sub == W.SUB.ROW then
       local board = ((W.toint(c) >> 4) & 1) + 1
-      local m = S.m
       local cols = m.cols[board] or 10
       local parsed = W.unpackRowSub(c, d, e, f, g, cols)
       if parsed.board == board then
@@ -1460,42 +1555,69 @@ M.new = function(spec)
         end
       end
       -- ROW.c bits12..15 静默锁槽位掩码（旧包高位为 0 → 无标记；只读，不改 rows/状态）
-      feedMirrorRowMeta(board, (W.toint(c) >> 12) & 15)
+      if not staging then feedMirrorRowMeta(board, (W.toint(c) >> 12) & 15) end
+    elseif sub == W.SUB.ROWX then
+      local board = ((W.toint(c) >> 4) & 1) + 1
+      local cols = m.cols[board] or 10
+      local parsed = W.unpackRowsDense(c, d, e, f, g, cols)
+      if parsed.board == board then
+        for r, row in pairs(parsed.rows) do
+          if r >= 1 and r <= (m.rows[board] or 20) then m.cells[board][r] = row end
+        end
+      end
     elseif sub == W.SUB.PIECE then
       local parsed = W.unpackPieceSub(c, d, e, f, g)
       local board = parsed.board
       local slots = {}
       for s = 1, 4 do
         local w = parsed.words[s]
-        if w and w ~= 0 then slots[s] = W.unpackPiece(w) end
+        if w and w ~= 0 then
+          slots[s] = W.unpackPiece(w, { xShift = parsed.shifts and parsed.shifts[s] or 0 })
+        end
       end
-      local oldSlots = S.m.pieces[board] or {}
-      feedMirrorPiece(board, oldSlots, slots)
-      S.m.pieces[board] = slots
+      if not staging then
+        local oldSlots = m.pieces[board] or {}
+        feedMirrorPiece(board, oldSlots, slots)
+      end
+      m.pieces[board] = slots
+      if parsed.ghostInPiece then
+        -- v6.92 投影随 PIECE 捎带：整体替换该盘 ghost（槽位 y=0 即无投影；x 已按真实锚还原）。
+        -- 4 槽/ghost 与块不匹配时 wire 不置 bit17（ghostInPiece=false），仍由独立 GHOST 子包更新。
+        local ng = {}
+        if parsed.ghosts then
+          for s = 1, 4 do
+            local gh = parsed.ghosts[s]
+            if gh then ng[s] = { x = gh.x, y = gh.y } end
+          end
+        end
+        m.ghosts[board] = ng
+      end
     elseif sub == W.SUB.GROUP then
       local grp = W.unpackGroup(c, d, e, f, g)
       if grp and grp.id and grp.id > 0 then
-        S.m.groups[grp.id] = grp
-        local ord = S.m.groupOrder
+        m.groups[grp.id] = grp
+        local ord = m.groupOrder
         local found = false
         for i = 1, #ord do if ord[i] == grp.id then found = true break end end
         if not found then ord[#ord + 1] = grp.id; table.sort(ord) end
-        S.m.slotMap[grp.board] = S.m.slotMap[grp.board] or {}
-        S.m.slotMap[grp.board][grp.slot] = grp.id
+        m.slotMap[grp.board] = m.slotMap[grp.board] or {}
+        m.slotMap[grp.board][grp.slot] = grp.id
       end
     elseif sub == W.SUB.GHOST then
       local parsed = W.unpackGhostSub(c, d, e)
       local board = parsed.board
       local gs = {}
       for s = 1, 4 do gs[s] = parsed.ghosts[s] end
-      S.m.ghosts[board] = gs
+      m.ghosts[board] = gs
     elseif sub == W.SUB.CLOCK then
       local cl = W.unpackClockSub(c)
-      S.m.clock.left = cl.left; S.m.clock.limit = cl.limit
+      m.clock.left = cl.left; m.clock.limit = cl.limit
     elseif sub == W.SUB.EVENT then
       local ev = W.unpackEventSub(c, d, e, f, g)
       ev.round = S.match and S.match.round; ev.at = t
-      S.m.events[#S.m.events + 1] = ev
+      -- 事件是即时的表现反馈：始终记到 live 镜像（staging 期间也不延迟）
+      local live = S.m
+      live.events[#live.events + 1] = ev
       S.recentEvents[#S.recentEvents + 1] = ev
       feedMirrorEvent(ev)
       notifyEvent(ev, t)
@@ -1519,30 +1641,45 @@ M.new = function(spec)
       if S.lastFullSeq and seq <= S.lastFullSeq then S.stats.staleSeq = S.stats.staleSeq + 1; return false, 'stale-full' end
       S.lastFullSeq = seq; S.stateLastSeq = seq
       S.syncing = true; S.synced = false; S.needFull = false
+      S.stats.synced = false
+      S.syncStartT = t
       S.lastHostPacketT = t
       S.stats.fullRecv = S.stats.fullRecv + 1
-      resetMirrorFromFull(W.unpackFullHeader(c, d))
+      resetMirrorFromFull(W.unpackFullHeader(c, d)) -- 仅写 S.mPending；live S.m 不动
       return true
     elseif kind == W.KIND.STATE then
       if S.needFull or S.stateLastSeq == nil then
         S.stats.stateIgnored = S.stats.stateIgnored + 1
-        if not S.lastResyncSentT or (t - S.lastResyncSentT) >= opts.resyncEvery then
-          sendResync(S.syncing and 'gap' or 'start', true)
-        end
+        -- v6.92：退避重请统一由 mirrorTick 负责（不再每条被忽略的包都尝试 RESYNC）
         return false, 'need-full'
       end
       if seq <= S.stateLastSeq then S.stats.staleSeq = S.stats.staleSeq + 1; return false, 'stale-seq' end
       if seq ~= S.stateLastSeq + 1 then
         S.stats.gap = S.stats.gap + 1
         S.needFull = true; S.syncing = false; S.synced = false; S.stateLastSeq = nil
+        S.stats.synced = false
+        S.mPending = nil; S.syncStartT = nil
+        S.resyncBackoff = nil
         sendResync('gap', true)
+        S.resyncBackoff = math.min(tonumber(opts.resyncMax) or 3.0, (tonumber(opts.resyncEvery) or 0.4) * 2)
         return false, 'gap'
       end
       S.stateLastSeq = seq
       S.lastHostPacketT = t
-      applyStateSub(c, d, e, f, g, t)
-      if (W.toint(c) & 15) == W.SUB.SYNC_DONE then
-        S.syncing = false; S.synced = true
+      local sub = W.toint(c) & 15
+      if sub == W.SUB.SYNC_DONE then
+        if S.mPending then
+          S.m = S.mPending
+          S.mPending = nil
+          if S.endSeen and S.endResult then S.m.result = S.endResult end
+          resetMirrorFx()
+          S.stats.fullDone = (S.stats.fullDone or 0) + 1 -- 镜像提交计数（host 侧同名字段=流式发完次数）
+        end
+        S.syncing = false; S.synced = true; S.stats.synced = true
+        S.syncStartT = nil
+        S.resyncBackoff = nil
+      else
+        applyStateSub(c, d, e, f, g, t)
       end
       return true
     elseif kind == W.KIND.ENDPKT then
@@ -1552,11 +1689,12 @@ M.new = function(spec)
       local res = W.unpackEnd(c, d, e, f, g)
       res.round = S.match.round
       S.endSeen = true
-      S.m.result = res
+      if S.m then S.m.result = res end -- v6.92：END 可能早于首个 FULL 到达（S.m 尚为 nil）
       S.endResult = res
       S.stats.endRecv = S.stats.endRecv + 1
       if not S.endAnnounced then S.endAnnounced = true; notifyEnd(res) end
-      if not S.synced then sendResync('gap', false) end
+      -- 同步中（FULL 流式）不重复请求；未同步且不在同步才补请
+      if not S.synced and not S.syncing then sendResync('gap', false) end
       return true
     end
     return false
@@ -1617,7 +1755,7 @@ M.new = function(spec)
       return handleResync(from, seq, c)
     elseif kind == W.KIND.STATE or kind == W.KIND.FULL or kind == W.KIND.ENDPKT then
       if S.phase ~= M.PHASE.MIRROR and S.phase ~= M.PHASE.SPECTATOR
-        and not (kind == W.KIND.ENDPKT and S.phase == M.PHASE.DONE) then
+        and not ((kind == W.KIND.ENDPKT or kind == W.KIND.STATE or kind == W.KIND.FULL) and S.phase == M.PHASE.DONE) then
         return false, 'not-mirror'
       end
       if from ~= m.host then S.stats.badSender = S.stats.badSender + 1; return false, 'not-host' end
@@ -1657,6 +1795,19 @@ M.new = function(spec)
     local y = W.clamp(gh.y or 1, 1, 32)
     return 1 | (((x - 1) & 15) << 1) | (((y - 1) & 31) << 5)
   end
+  -- v6.92 差量基线签名：必须含负锚 shift。仅比 clamp 后的 x 字会让 x=1→0→-1 的纯横移不发生包。
+  local function pieceSig(p)
+    if not p then return 0 end
+    local w = W.packPiece(p)
+    if w == 0 then return 0 end
+    -- Fengari 只有 32bit 位运算，<<32 会回绕；用 double 乘加（<2^53 精确），Lua53 下数值 == 仍成立
+    return w + (W.pieceXShift(p) & 3) * 4294967296
+  end
+  local function ghostSig(gh)
+    if not gh then return 0 end
+    local w = ghostWord(gh)
+    return w + (W.ghostXShift(gh) & 3) * 65536
+  end
 
   local function resetHostBaseline()
     S.lastRows = { [1] = {}, [2] = {} }
@@ -1694,8 +1845,10 @@ M.new = function(spec)
     return ok
   end
 
-  -- 全量：FULL 头 → 组 → 行 → 活动块 → 落点 → 时钟 → SYNC_DONE →（若已结束）END
-  local function emitFull(snap, t)
+  -- 全量（v6.92）：构建分帧小批次包序列（不再一次性倾泻）。
+  -- 顺序：FULL 头（含 cols/rows/clock）→ 组 → 非零行（ROWX 密集：10 列 3 行/包）→ 活动块 → 落点 → SYNC_DONE。
+  -- 全零行不发（接收端 staging 从零盘起，安全）；不再附带独立 CLOCK 子包（头已带 clock）。
+  local function buildFullPackets(snap)
     local boards = snap.boards or {}
     local b1 = boards[1] or {}
     local b2 = boards[2] or {}
@@ -1704,7 +1857,6 @@ M.new = function(spec)
     local rows1 = W.clamp(b1.rows or 20, 1, 32)
     local rows2 = W.clamp(b2.rows or 20, 1, 32)
     local clock = snap.clock or { left = 0, limit = 0 }
-    local bd = snap.boards or {}
     local byBoard, piecesBySlot = analyzeSnap(snap)
     local ghostBySlot = { [1] = {}, [2] = {} }
     for b = 1, 2 do
@@ -1713,16 +1865,19 @@ M.new = function(spec)
         if gr and gr.ghost then ghostBySlot[b][s] = { x = gr.ghost.x, y = gr.ghost.y } end
       end
     end
-    local mid, rnd = S.match.id, S.match.round
+    local pk = {}
+    local function add(kind, c, d, e, f, g)
+      pk[#pk + 1] = { kind = kind, c = c, d = d or 0, e = e or 0, f = f or 0, g = g or 0 }
+    end
     local hc, hd = W.packFullHeader(cols1, cols2, rows1, rows2, clock.left or 0, clock.limit or 0)
-    emitState(W.KIND.FULL, mid, rnd, hc, hd, 0, 0, 0)
+    add(W.KIND.FULL, hc, hd)
     for b = 1, 2 do
       local list = byBoard[b]
       for s = 1, 4 do
         local gr = list[s]
         if gr then
           local gc, gd, ge, gf, gg = W.packGroup(gr, s, b)
-          emitState(W.KIND.STATE, mid, rnd, gc, gd, ge, gf, gg)
+          add(W.KIND.STATE, gc, gd, ge, gf, gg)
         end
       end
     end
@@ -1730,39 +1885,48 @@ M.new = function(spec)
       local bd2 = boards[b]
       if bd2 then
         local cols = bd2.cols or 10; local rows = bd2.rows or 20; local cells = bd2.cells or {}
-        local narrow = W.chunksPerRow(cols) <= 2
+        local maxN = W.maxDenseRows(cols)
         local r = 1
         while r <= rows do
-          local w1 = W.rowWord(cells[r], cols)
-          if narrow and r + 1 <= rows then
-            local w2 = W.rowWord(cells[r + 1], cols)
-            local c, d, e, f, g = W.packRowSub(b, r, { w1, w2 }, cols)
-            emitState(W.KIND.STATE, mid, rnd, c, d, e, f, g)
-            r = r + 2
-          else
-            local c, d, e, f, g = W.packRowSub(b, r, { w1 }, cols)
-            emitState(W.KIND.STATE, mid, rnd, c, d, e, f, g)
-            r = r + 1
+          local w = W.rowWord(cells[r], cols)
+          if w == 0 then r = r + 1 else
+            local words = { w }
+            local r2 = r + 1
+            while r2 <= rows and #words < maxN do
+              local w2 = W.rowWord(cells[r2], cols)
+              if w2 == 0 then break end
+              words[#words + 1] = w2
+              r2 = r2 + 1
+            end
+            local c, d, e, f, g = W.packRowsDense(b, r, words, cols)
+            add(W.KIND.STATE, c, d, e, f, g)
+            r = r2
           end
         end
       end
     end
     for b = 1, 2 do
       local pc, pd, pe, pf, pg = W.packPieceSub(b, piecesBySlot[b])
-      emitState(W.KIND.STATE, mid, rnd, pc, pd, pe, pf, pg)
+      add(W.KIND.STATE, pc, pd, pe, pf, pg)
     end
     for b = 1, 2 do
       local has = false
       for s = 1, 4 do if ghostBySlot[b][s] then has = true break end end
       if has then
         local gc, gd, ge = W.packGhostSub(b, ghostBySlot[b])
-        emitState(W.KIND.STATE, mid, rnd, gc, gd, ge, 0, 0)
+        add(W.KIND.STATE, gc, gd, ge, 0, 0)
       end
     end
-    local cc, cd2, ce, cf, cg = W.packClockSub(clock.left or 0, clock.limit or 0)
-    emitState(W.KIND.STATE, mid, rnd, cc, cd2, ce, cf, cg)
-    emitState(W.KIND.STATE, mid, rnd, W.SUB.SYNC_DONE, 0, 0, 0, 0)
-    -- 基线对齐（避免下一拍把全量当差量重发）
+    -- SYNC_DONE 连发两次：单包丢失不会让 staging 永远悬空（第二次在已同步时是幂等 no-op）
+    add(W.KIND.STATE, W.SUB.SYNC_DONE, 0, 0, 0, 0)
+    add(W.KIND.STATE, W.SUB.SYNC_DONE, 0, 0, 0, 0)
+    pk[#pk].sameSeq = true -- 第二份 DONE 复用第一份序号（丢第一份→第二份 last+1 直接提交；两份都到→第二份 stale 丢）
+    return pk, byBoard, piecesBySlot, ghostBySlot, clock
+  end
+
+  -- 基线对齐：FULL 开始时立即对齐（FULL 流式发送期间不把全量当差量重发）
+  local function alignHostBaseline(snap, byBoard, piecesBySlot, ghostBySlot, clock)
+    local boards = snap.boards or {}
     resetHostBaseline()
     for b = 1, 2 do
       local bd2 = boards[b] or {}
@@ -1771,8 +1935,8 @@ M.new = function(spec)
       for s = 1, 4 do
         local gr = byBoard[b][s]
         local piece = gr and gr.piece
-        S.lastPieces[b][s] = piece and W.packPiece(piece) or 0
-        S.lastGhosts[b][s] = ghostWord(ghostBySlot[b][s])
+        S.lastPieces[b][s] = pieceSig(piece)
+        S.lastGhosts[b][s] = ghostSig(ghostBySlot[b][s])
       end
     end
     for b = 1, 2 do
@@ -1785,27 +1949,64 @@ M.new = function(spec)
         end
       end
     end
-    S.lastClock = { left10 = W.round10t(clock.left or 0), limit10 = W.round10t(clock.limit or 0), ceil = math.ceil(tonumber(clock.left) or 0) }
+    local cl = clock or {}
+    S.lastClock = { left10 = W.round10t(cl.left or 0), limit10 = W.round10t(cl.limit or 0), ceil = math.ceil(tonumber(cl.left) or 0) }
+  end
+
+  -- 开始一次流式 FULL：只排队 + 对齐基线；实际逐拍发送在 hostTick 的预算内完成
+  local function beginFull(snap, t)
+    local pk, byBoard, piecesBySlot, ghostBySlot, clock = buildFullPackets(snap)
+    alignHostBaseline(snap, byBoard, piecesBySlot, ghostBySlot, clock)
+    S.fullOut = pk
+    S.fullIdx = 0
+    S.fullTicksCur = 0
+    S.fullActive = true
+    S.fullStartT = t
     S.lastFullSentT = t
     S.needFull = false
     S.resyncPending = false
     S.stats.fullSent = S.stats.fullSent + 1
-    if S.endSeen and S.endResult then emitEnd(t) end
+    S.stats.fullPackets = #pk
+    -- 未发出的静默锁槽位标记随旧基线作废
+    if S.rowSilentMask then
+      for b = 1, 2 do
+        local mk = S.rowSilentMask[b] or 0
+        if mk ~= 0 then
+          S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(mk)
+          S.rowSilentMask[b] = 0
+        end
+      end
+    end
   end
 
+  -- 事件先入队（由 hostTick 在预算内按序 flush；FULL 流式期间以及 clear/hold 等必须
+  -- 先于对应 PIECE 到达，因此队列未清空时不发差量）
   local function emitEvent(ev, t)
     if not ev or not M.EVENT_FORWARD[ev.type or ''] then return false end
-    local ec, ed, ee, ef, eg = W.packEventSub(ev)
-    if not ec then return false end
-    local ok = emitState(W.KIND.STATE, S.match.id, S.match.round, ec, ed, ee, ef, eg)
-    if ok then
-      local cp = shallowCopy(ev)
-      cp.round = S.match.round; cp.at = t
-      S.recentEvents[#S.recentEvents + 1] = cp
-      notifyEvent(cp, t)
-    end
-    return ok
+    local cp = shallowCopy(ev)
+    cp.round = S.match.round; cp.at = t
+    S.pendingEvents[#S.pendingEvents + 1] = cp
+    return true
   end
+
+  local function flushEvents(t)
+    while #S.pendingEvents > 0 do
+      local cp = S.pendingEvents[1]
+      local ec, ed, ee, ef, eg = W.packEventSub(cp)
+      if not ec then
+        table.remove(S.pendingEvents, 1)
+      else
+        local ok = emitPacedState(t, W.KIND.STATE, S.match.id, S.match.round, ec, ed, ee, ef, eg)
+        if not ok then return #S.pendingEvents end
+        table.remove(S.pendingEvents, 1)
+        cp.at = t
+        S.recentEvents[#S.recentEvents + 1] = cp
+        notifyEvent(cp, t)
+      end
+    end
+    return 0
+  end
+
 
   -- ===== 主机 tick =====
   local function hostTick(dt, t)
@@ -1840,36 +2041,70 @@ M.new = function(spec)
       notifyEnd(S.endResult)
       log('arena result winner=' .. tostring(S.endResult.winner) .. ' reason=' .. tostring(S.endResult.reason) .. ' at=' .. tostring(S.endResult.at))
     end
-    -- 是否需要 FULL
-    local fullNow = false
-    if not S.lastFullSentT then fullNow = true
-    elseif S.needFull or S.resyncPending then
-      if (t - S.lastFullSentT) >= opts.fullCooldown then fullNow = true end
-    elseif opts.autoFull and opts.fullPeriod > 0 and (t - S.lastFullSentT) >= opts.fullPeriod then
-      fullNow = true
-    end
-    local fullSentThisTick = false
-    if fullNow then
-      emitFull(snap, t)
-      fullSentThisTick = true
-      -- FULL 会重置镜像基线（静默重同步，不出表现）；未发出的静默锁槽位标记随旧基线作废
-      if S.rowSilentMask then
-        for b = 1, 2 do
-          local m = S.rowSilentMask[b] or 0
-          if m ~= 0 then
-            S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(m)
-            S.rowSilentMask[b] = 0
-          end
-        end
+
+    -- v6.92 出站预算：每 tick 最多 stateMaxPerTick 个 STATE/FULL，令牌桶平滑（stateRate=0 退化旧即时发送）
+    local seqAtTickStart = S.seqState
+    local rate = tonumber(opts.stateRate) or 0
+    -- v6.92 终局 tick 绕过节流：最后快照的差量/事件/FULL 余包/END 必须在同一 tick 内先于 SETTLE(20) 发出
+    -- （3744 回放见主机出站成簇，回归用 ~5s 成簇回放模型；server 只在 RUN 中继 32/33/36，END 排在 20 之前才不会被 stageDrop）
+    S.txLeft = (rate > 0 and not S.endSeen) and (tonumber(opts.stateMaxPerTick) or 2) or 1000000
+    S.txBypass = S.endSeen and true or false
+    S.txBlocked = false
+
+    -- 是否需要开启新一轮 FULL（流式进行中不重启；期间的 RESYNC 合并进在途 FULL）
+    local fullActiveAtStart = (S.fullActive and S.fullOut ~= nil) and true or false
+    if not fullActiveAtStart then
+      local fullNow = false
+      if not S.lastFullSentT then fullNow = true
+      elseif S.needFull or S.resyncPending then
+        if (t - S.lastFullSentT) >= (tonumber(opts.fullCooldown) or 0.25) then fullNow = true end
+      elseif opts.autoFull and opts.fullPeriod > 0 and (t - S.lastFullSentT) >= opts.fullPeriod then
+        fullNow = true
+      end
+      if fullNow then
+        beginFull(snap, t)
+        fullActiveAtStart = true
       end
     end
-    -- 表现事件（FULL 之后发，避免被 FULL 重置）
-    -- 注意（v6.91）：发包节奏保持原样，不得为了镜像表现改 pieceDue / rowsDue；镜像落点格
-    -- 由接收侧自行推算（见 feedMirrorPiece / mirrorLockedShapeCells），客户端零新增通信。
+
+    -- 1) 继续流式发送 FULL 包（每 tick 预算内 1..stateMaxPerTick 个）
+    if S.fullActive and S.fullOut then
+      local pk = S.fullOut
+      local tickStartIdx = S.fullIdx
+      -- v6.92：FULL 走独立小步限流（默认每 tick 3 包），不把整份快照一次倾泻到主机出站；
+      -- 差量不受此限（stateRate=0 时随状态变化即时发送，保留逐手反馈）。
+      -- 一旦报 20，服务端即停止转发 32/33/36。终局要把在途 FULL 和差量先送完。
+      local fullLim = S.endSeen and 0 or tonumber(opts.fullMaxPerTick)
+      if fullLim == nil then fullLim = 3 end
+      local sentFull = 0
+      while S.txLeft > 0 and S.fullIdx < #pk and (fullLim <= 0 or sentFull < fullLim) do
+        local p = pk[S.fullIdx + 1]
+        if not emitPacedState(t, p.kind, m.id, m.round, p.c, p.d, p.e, p.f, p.g, p.sameSeq) then break end
+        S.fullIdx = S.fullIdx + 1
+        sentFull = sentFull + 1
+      end
+      if S.fullIdx > tickStartIdx then S.fullTicksCur = (S.fullTicksCur or 0) + 1 end
+      if S.fullIdx >= #pk then
+        local nPk, nTk = #pk, S.fullTicksCur or 0
+        S.fullActive = false
+        S.fullOut = nil
+        S.fullIdx = 0
+        S.fullTicksCur = 0
+        S.needFull = false
+        S.resyncPending = false
+        S.stats.fullDone = (S.stats.fullDone or 0) + 1
+        S.stats.fullLastPackets = nPk
+        S.stats.fullLastTicks = nTk
+        log('arena full done packets=' .. tostring(nPk) .. ' ticks=' .. tostring(nTk))
+      end
+    end
+
+    -- 2) 事件统一入队；FULL 流式期间不发事件（等到 SYNC_DONE 之后）；预算内按序 flush。
+    --    队列未清空时不发差量：clear/hold 必须排在对应 PIECE 前，否则镜像差分反馈会重复。
     if type(events) == 'table' then
       for i = 1, #events do
         local ev = events[i]
-        if ev and ev.type == 'lock' and not fullSentThisTick then
+        if ev and ev.type == 'lock' and not fullActiveAtStart then
           local sb, slot = silentLockSlot(snap, ev)
           if sb and slot then
             if not S.rowSilentMask then S.rowSilentMask = { [1] = 0, [2] = 0 } end
@@ -1880,64 +2115,24 @@ M.new = function(spec)
         emitEvent(ev, t)
       end
     end
-    if not fullSentThisTick then
+    local pendingEv = #S.pendingEvents
+    if not S.fullActive then pendingEv = flushEvents(t) end
+
+    -- 3) 差量：仅当没有在途 FULL 且事件队列已清空；类别轮转公平（rows→clock→piece→ghost→group）。
+    --    被预算拒绝时不更新基线，下一轮按最新快照重发；不积压旧队列。
+    if not S.fullActive and pendingEv == 0 then
       local byBoard, piecesBySlot = analyzeSnap(snap)
-      -- 活动块
-      local pieceDue = S.endSeen or not S.lastEmitPieceT or (t - S.lastEmitPieceT) >= opts.pieceEvery
-      if pieceDue then
+
+      local function catRows()
+        local rowsDue = S.endSeen or not S.lastEmitRowsT or (t - S.lastEmitRowsT) >= opts.rowsEvery
+        if not rowsDue then return end
         local sentAny = false
-        for b = 1, 2 do
-          local changed = false
-          local words = {}
-          for s = 1, 4 do
-            local p = piecesBySlot[b][s]
-            local w = p and W.packPiece(p) or 0
-            words[s] = w
-            if w ~= S.lastPieces[b][s] then changed = true end
-          end
-          if changed then
-            local pc, pd, pe, pf, pg = W.packPieceSub(b, piecesBySlot[b])
-            if emitState(W.KIND.STATE, m.id, m.round, pc, pd, pe, pf, pg) then
-              for s = 1, 4 do S.lastPieces[b][s] = words[s] end
-              sentAny = true
-            end
-          end
-        end
-        if sentAny then S.lastEmitPieceT = t end
-      end
-      -- 落点
-      local ghostDue = S.endSeen or not S.lastEmitGhostT or (t - S.lastEmitGhostT) >= opts.ghostEvery
-      if ghostDue then
-        local sentAny = false
-        for b = 1, 2 do
-          local gs = {}
-          local changed = false
-          local words = {}
-          for s = 1, 4 do
-            local gr = byBoard[b][s]
-            local gh = gr and gr.ghost
-            local w = ghostWord(gh)
-            words[s] = w
-            gs[s] = gh and { x = gh.x, y = gh.y } or nil
-            if w ~= S.lastGhosts[b][s] then changed = true end
-          end
-          if changed then
-            local gc, gd, ge = W.packGhostSub(b, gs)
-            if emitState(W.KIND.STATE, m.id, m.round, gc, gd, ge, 0, 0) then
-              for s = 1, 4 do S.lastGhosts[b][s] = words[s] end
-              sentAny = true
-            end
-          end
-        end
-        if sentAny then S.lastEmitGhostT = t end
-      end
-      -- 板面行
-      local rowsDue = S.endSeen or not S.lastEmitRowsT or (t - S.lastEmitRowsT) >= opts.rowsEvery
-      if rowsDue then
-        local sentAny = false
-        for b = 1, 2 do
+        local incomplete = false
+        for off = 0, 1 do
+          local b = (((tonumber(S.rowNextB) or 1) - 1 + off) % 2) + 1
           local bd = snap.boards and snap.boards[b]
           if bd then
+            local boardSent = false
             local cols = bd.cols or 10
             local rows = bd.rows or 20
             local cells = bd.cells or {}
@@ -1950,6 +2145,7 @@ M.new = function(spec)
             local narrow = W.chunksPerRow(cols) <= 2
             local i = 1
             while i <= #changed do
+              if S.txLeft <= 0 then incomplete = true break end
               local startRow = changed[i]
               local wl = { words[startRow] }
               local n = 1
@@ -1959,68 +2155,215 @@ M.new = function(spec)
               local c, d, e, f, g = W.packRowSub(b, startRow, wl, cols)
               local mask = (S.rowSilentMask and S.rowSilentMask[b]) or 0
               if mask ~= 0 then c = c | ((mask & 15) << 12) end
-              if emitState(W.KIND.STATE, m.id, m.round, c, d, e, f, g) then
+              if emitPacedState(t, W.KIND.STATE, m.id, m.round, c, d, e, f, g) then
                 for k = 0, n - 1 do S.lastRows[b][startRow + k] = words[startRow + k] end
                 if mask ~= 0 then
                   S.rowSilentMask[b] = 0
                   S.stats.rowMetaSent = (S.stats.rowMetaSent or 0) + popcount4(mask)
                 end
                 sentAny = true
+                boardSent = true
+              else
+                incomplete = true
+                break
               end
               i = i + n
             end
+            if incomplete then S.rowNextB = b break end
+            if boardSent then S.rowNextB = (b % 2) + 1 end
           end
         end
-        -- 本轮 ROW 已全部发出：仍未发出的静默锁槽位标记丢弃计数，不拖到之后的 ROW 包错时播放。
-        for b = 1, 2 do
-          local m = (S.rowSilentMask and S.rowSilentMask[b]) or 0
-          if m ~= 0 then
-            S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(m)
-            S.rowSilentMask[b] = 0
+        -- 全部已改变行都已发出：仍未发出的静默锁槽位标记丢弃计数，不拖到之后的 ROW 包错时播放。
+        if not incomplete then
+          for b = 1, 2 do
+            local mk = (S.rowSilentMask and S.rowSilentMask[b]) or 0
+            if mk ~= 0 then
+              S.stats.rowMetaDropped = (S.stats.rowMetaDropped or 0) + popcount4(mk)
+              S.rowSilentMask[b] = 0
+            end
           end
         end
         if sentAny then S.lastEmitRowsT = t end
       end
-      -- 组 HUD
-      local groupDue = S.endSeen or not S.lastEmitGroupT or (t - S.lastEmitGroupT) >= opts.groupEvery
-      if groupDue then
+
+      local function catClock()
+        local clock = snap.clock or { left = 0, limit = 0 }
+        local left = tonumber(clock.left) or 0
+        local limit = tonumber(clock.limit) or 0
+        local ceilLeft = math.ceil(left)
+        local lim10 = W.round10t(limit)
+        if (not S.lastClock) or ceilLeft ~= S.lastClock.ceil or lim10 ~= S.lastClock.limit10 then
+          local cc, cd2, ce, cf, cg = W.packClockSub(left, limit)
+          if emitPacedState(t, W.KIND.STATE, m.id, m.round, cc, cd2, ce, cf, cg) then
+            S.lastClock = { left10 = W.round10t(left), limit10 = lim10, ceil = ceilLeft }
+          end
+        end
+      end
+
+      local function catPiece()
+        local pieceDue = S.endSeen or not S.lastEmitPieceT or (t - S.lastEmitPieceT) >= opts.pieceEvery
+        if not pieceDue then return end
         local sentAny = false
-        for b = 1, 2 do
-          local list = byBoard[b]
+        local start = tonumber(S.pcNext) or 1
+        for off = 0, 1 do
+          -- v6.92：跨调用游标 pcNext 轮转两块盘。原先固定 b=1 起，每有 1 个令牌都先给 board1，
+          -- board2 还没轮到就因预算耗尽被 break，结果 AI 盘的活动块/投影长时间停在旧值（实测 15s 只更新 1 次）。
+          local b = ((start - 1 + off) % 2) + 1
+          local changed = false
+          local words = {}
           for s = 1, 4 do
-            local gr = list[s]
-            if gr then
-              local gc, gd, ge, gf, gg = W.packGroup(gr, s, b)
-              local key = b .. ':' .. s
-              local last = S.lastGroups[key]
-              if not last or last[1] ~= gc or last[2] ~= gd or last[3] ~= ge or last[4] ~= gf
-                  or not sameGroupG(last[5], gg) then
-                if emitState(W.KIND.STATE, m.id, m.round, gc, gd, ge, gf, gg) then
-                  S.lastGroups[key] = { gc, gd, ge, gf, gg }
-                  sentAny = true
-                end
-              end
+            local p = piecesBySlot[b][s]
+            local w = pieceSig(p)
+            words[s] = w
+            if w ~= S.lastPieces[b][s] then changed = true end
+          end
+          if changed then
+            if S.txLeft <= 0 then S.pcNext = b; break end
+            if not pcTake(t) then S.pcNext = b; break end
+            -- v6.92：≤3 活动槽时 PIECE 最后一个空字捎带整盘投影 y（x 跟随真实锚），
+            -- 一次令牌同时更新活动块+落点；4 槽/异常时 packPieceSub 自动不置 bit17，由 catGhost 独立补发。
+            local gs, gw = {}, {}
+            for s = 1, 4 do
+              local gr = byBoard[b][s]
+              local gh = gr and gr.ghost
+              gs[s] = gh and { x = gh.x, y = gh.y } or nil
+              gw[s] = ghostSig(gh)
             end
+            local pc, pd, pe, pf, pg = W.packPieceSub(b, piecesBySlot[b], gs)
+            if emitPacedState(t, W.KIND.STATE, m.id, m.round, pc, pd, pe, pf, pg) then
+              for s = 1, 4 do S.lastPieces[b][s] = words[s] end
+              if ((pc >> 17) & 1) == 1 then
+                for s = 1, 4 do S.lastGhosts[b][s] = gw[s] end
+                S.stats.ghostPiggy = (S.stats.ghostPiggy or 0) + 1
+              else
+                S.stats.ghostSeparate = (S.stats.ghostSeparate or 0) + 1
+              end
+              S.pcNext = (b % 2) + 1
+              sentAny = true
+            else
+              S.pcNext = b
+              break
+            end
+          end
+        end
+        if sentAny then S.lastEmitPieceT = t end
+      end
+
+      local function catGhost()
+        local ghostDue = S.endSeen or not S.lastEmitGhostT or (t - S.lastEmitGhostT) >= opts.ghostEvery
+        if not ghostDue then return end
+        local sentAny = false
+        local start = tonumber(S.ghNext) or 1
+        for off = 0, 1 do
+          local b = ((start - 1 + off) % 2) + 1
+          local gs = {}
+          local changed = false
+          local words = {}
+          for s = 1, 4 do
+            local gr = byBoard[b][s]
+            local gh = gr and gr.ghost
+            local w = ghostSig(gh)
+            words[s] = w
+            gs[s] = gh and { x = gh.x, y = gh.y } or nil
+            if w ~= S.lastGhosts[b][s] then changed = true end
+          end
+          if changed then
+            local gc, gd, ge = W.packGhostSub(b, gs)
+            if emitPacedState(t, W.KIND.STATE, m.id, m.round, gc, gd, ge, 0, 0) then
+              for s = 1, 4 do S.lastGhosts[b][s] = words[s] end
+              S.ghNext = (b % 2) + 1
+              sentAny = true
+            else
+              S.ghNext = b
+              break
+            end
+          end
+        end
+        if sentAny then S.lastEmitGhostT = t end
+      end
+
+      local function catGroup()
+        local groupDue = S.endSeen or not S.lastEmitGroupT or (t - S.lastEmitGroupT) >= opts.groupEvery
+        if not groupDue then return end
+        local sentAny = false
+        local list = {}
+        for b = 1, 2 do
+          local boardList = byBoard[b]
+          for s = 1, 4 do
+            local gr = boardList[s]
+            if gr then list[#list + 1] = { b = b, s = s, gr = gr } end
+          end
+        end
+        local n = #list
+        if n == 0 then return end
+        local cur = ((tonumber(S.grNext) or 1) - 1) % n + 1
+        for _ = 1, n do
+          local it = list[cur]
+          local gc, gd, ge, gf, gg = W.packGroup(it.gr, it.s, it.b)
+          local key = it.b .. ':' .. it.s
+          local last = S.lastGroups[key]
+          if not last or last[1] ~= gc or last[2] ~= gd or last[3] ~= ge or last[4] ~= gf
+              or not sameGroupG(last[5], gg) then
+            if emitPacedState(t, W.KIND.STATE, m.id, m.round, gc, gd, ge, gf, gg) then
+              S.lastGroups[key] = { gc, gd, ge, gf, gg }
+              sentAny = true
+              cur = (cur % n) + 1
+              S.grNext = cur
+            else
+              S.grNext = cur
+              return
+            end
+          else
+            cur = (cur % n) + 1
+            S.grNext = cur
           end
         end
         if sentAny then S.lastEmitGroupT = t end
       end
-      -- 时钟（只在整秒变化时发，10Hz 以内）
-      local clock = snap.clock or { left = 0, limit = 0 }
-      local left = tonumber(clock.left) or 0
-      local limit = tonumber(clock.limit) or 0
-      local ceilLeft = math.ceil(left)
-      local lim10 = W.round10t(limit)
-      if (not S.lastClock) or ceilLeft ~= S.lastClock.ceil or lim10 ~= S.lastClock.limit10 then
-        local cc, cd2, ce, cf, cg = W.packClockSub(left, limit)
-        if emitState(W.KIND.STATE, m.id, m.round, cc, cd2, ce, cf, cg) then
-          S.lastClock = { left10 = W.round10t(left), limit10 = lim10, ceil = ceilLeft }
+
+      -- v6.92 调度：PIECE 最优先（活动块响应不等 CLOCK/GROUP；自带 pieceRate 子桶限速，防独占公共桶），
+      -- 其后 bulk 四类按 S.rr 轮转（rows→clock→ghost→group 次序仅决定同 tick 余量分配），
+      -- 各类内部再按盘/组游标轮转，被预算拒绝的项停在游标首位下一令牌先服务它。
+      if S.txLeft > 0 then
+        S.txBlocked = false
+        catPiece()
+      end
+      if S.txLeft > 0 and not S.txBlocked then
+        local cats = { catRows, catClock, catGhost, catGroup }
+        local nc = #cats
+        local idx = ((S.rr or 1) - 1) % nc + 1
+        local checked = 0
+        while checked < nc do
+          S.txBlocked = false
+          cats[idx]()
+          checked = checked + 1
+          idx = idx + 1
+          if idx > nc then idx = 1 end
+          if S.txLeft <= 0 or S.txBlocked then break end
         end
+        S.rr = idx
       end
     end
-    -- 结束上报：END（镜像）+ SETTLE（服务端，重复幂等直到 stage 离开 RUN）
-    if S.endSeen and S.endResult then
-      if not fullSentThisTick and not S.endPacketSent then emitEnd(t) end
+
+    -- 4) 心跳：本 tick 一个 STATE 都没发且距上次心跳 ≥ heartbeat 时，发一个当前 CLOCK 保活
+    --    （计入同一令牌桶；镜像不再因 3s 无包误判断线重同步）
+    local hb = tonumber(opts.heartbeat) or 0
+    if hb > 0 and not S.fullActive and S.seqState == seqAtTickStart
+        and (t - (S.lastHbT or -1e9)) >= hb then
+      local clock = snap.clock or {}
+      local cc, cd2, ce, cf, cg = W.packClockSub(clock.left or 0, clock.limit or 0)
+      if emitPacedState(t, W.KIND.STATE, m.id, m.round, cc, cd2, ce, cf, cg) then
+        S.lastHbT = t
+        S.stats.heartbeats = (S.stats.heartbeats or 0) + 1
+      end
+    end
+
+    -- 5) 结束上报：END（镜像，绕开令牌桶按 endRepeat 重试直到阶段离开 RUN）+ SETTLE（服务端，幂等重发）
+    if S.endSeen and S.endResult and not S.fullActive then
+      local lastEnd = S.lastEndSentT
+      if (not S.endPacketSent) or lastEnd == nil or (t - lastEnd) >= (tonumber(opts.endRepeat) or 1.0) then
+        emitEnd(t)
+      end
       if (not S.settleSent) or (t - (S.lastSettleT or -1e9)) >= opts.settleRepeat then
         emitSettle(t)
       end
@@ -2030,26 +2373,44 @@ M.new = function(spec)
   -- ===== 镜像 tick =====
   local function mirrorTick(dt, t)
     if not S.match or not S.started or S.orphan then return end
+    local maxBackoff = tonumber(opts.resyncMax) or 3.0
+    local baseEvery = tonumber(opts.resyncEvery) or 0.4
+    local function noteSent(prev, wait)
+      if S.lastResyncSentT ~= prev then
+        S.resyncBackoff = math.min(maxBackoff, (wait or baseEvery) * 2)
+        S.stats.resyncBackoffSent = (S.stats.resyncBackoffSent or 0) + 1
+      end
+    end
     if S.syncing then
       -- FULL 已开始但尚未收到 SYNC_DONE：若一段时间没有新的连续包（末包丢失），重请 FULL
       local ref = S.lastHostPacketT or S.lastResyncSentT or -1e9
-      if (t - ref) >= opts.syncingTimeout then
-        S.syncing = false; S.synced = false; S.needFull = true; S.stateLastSeq = nil
-        S.stats.resyncTimeouts = S.stats.resyncTimeouts + 1
+      local span = (S.syncStartT and (t - S.syncStartT)) or 0
+      if (t - ref) >= opts.syncingTimeout or span >= (tonumber(opts.syncMaxSpan) or 12.0) then
+        S.syncing = false; S.synced = false; S.needFull = true; S.stateLastSeq = nil; S.mPending = nil; S.syncStartT = nil
+        S.stats.resyncTimeouts = (S.stats.resyncTimeouts or 0) + 1
+        local prev = S.lastResyncSentT
         sendResync('timeout', true)
+        noteSent(prev, S.resyncBackoff or baseEvery)
       end
       return
     end
     if S.needFull then
-      if (t - (S.lastResyncSentT or -1e9)) >= opts.resyncEvery then
+      -- v6.92：开局 startMirror 已发过一次 RESYNC；首个 FULL 可能成簇晚到，宽限期内不再重复催（否则 4.5s 内 4 次）
+      if S.lastHostPacketT == nil and (t - (S.startedT or t)) < (tonumber(opts.startWait) or 5.0) then return end
+      local wait = S.resyncBackoff or baseEvery
+      if (t - (S.lastResyncSentT or -1e9)) >= wait then
+        local prev = S.lastResyncSentT
         sendResync(S.lastHostPacketT and 'gap' or 'start', false)
+        noteSent(prev, wait)
       end
       return
     end
     if S.synced and not S.endSeen and S.lastHostPacketT and (t - S.lastHostPacketT) >= opts.silenceTimeout then
-      S.synced = false; S.needFull = true; S.stateLastSeq = nil
-      S.stats.resyncTimeouts = S.stats.resyncTimeouts + 1
+      S.synced = false; S.needFull = true; S.stateLastSeq = nil; S.mPending = nil
+      S.stats.resyncTimeouts = (S.stats.resyncTimeouts or 0) + 1
+      local prev = S.lastResyncSentT
       sendResync('timeout', true)
+      noteSent(prev, baseEvery)
     end
   end
 

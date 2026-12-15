@@ -422,10 +422,13 @@ do
   -- 行动手：有技能区展示（共享技能）但无技能热区
   local _, nAct, hAct = skillCase(1, function(g) g.charge = 40; g.skillState = 'ready' end)
   ok(nodeByKey(nAct, 'skName') ~= nil and hitMap(hAct)['arena.skill'] == nil, '④-11 行动手看得到共享技能区，但无 arena.skill 热区（职责门）')
+  ok(textOf(nAct, 'skLvKT') == '看' and textOf(nAct, 'skStatus') == '队友可放'
+    and nodeByKey(nAct, 'skDisc').color ~= nodeByKey(nRot, 'skDisc').color, '④-11b 只读技能不提示施放且降亮')
   -- 观战：只读，无技能热区
   local _, nSpec, hSpec = skillCase(9, function(g) g.charge = 40; g.skillState = 'ready' end,
     { spectator = true, social = { now = 0, follow = 1 } })
   ok(nodeByKey(nSpec, 'skName') ~= nil and hitMap(hSpec)['arena.skill'] == nil, '④-12 观战只读技能区、无 arena.skill 热区')
+  ok(textOf(nSpec, 'skLvKT') == '看' and textOf(nSpec, 'skStatus') == '已就绪', '④-12b 观战者不提示可操作')
   -- 离线 / 顶死：不出圆钮热区，显示状态文案
   local _, nOff, hOff = skillCase(2, function(g) g.offline = true; g.state = 'offline'; g.skillState = 'offline' end)
   ok(hitMap(hOff)['arena.skill'] == nil and textOf(nOff, 'arenaSkillOffT') and textOf(nOff, 'arenaSkillOffT'):find('离线'),

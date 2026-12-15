@@ -65,7 +65,11 @@ M.STEPS = {
 M.WARN = { ORANGE = 20, RED = 10, LAST = 5 }
 M.TIME = { TOTAL = 60, TIMEOUT_HOLD = 2, READY_PENDING = 3 }
 -- 技能/能量：统一充能表（2 消 = 12×2 + 10 + 1 = 35，满 40 可放；冷却 18；初始时长 10s）
-M.SKILL = { MAX = 40, COST = 40, CD = 18, DUR = 10, LINE = 12, EXTRA = 10, LOCK = 1, REMOVE_ROWS = 2 }
+M.SKILL = { MAX = 40, COST = 40, CD = 18, DUR = 10, LINE = 12, EXTRA = 10, LOCK = 1, REMOVE_ROWS = 2,
+  -- 技能详情用：正式局与练习盘不同的充能/时长口径。主链可传 spec.formal = SKILLS.NUM 覆盖。
+  -- 缺省值与 skills.NUM.CHARGE.GAIN / NAHIDA.DUR_LV·TAKE_DUR 对齐（练习本身只用上面的字段）。
+  FORMAL = { CHARGE = { MAX = 40, GAIN = { line = 12, perExtra = 10, tetris = 12, lock = 1 } },
+    NAHIDA = { DUR_LV = { 3, 5 }, TAKE_DUR = { 10, 15, 20 } } } }
 
 -- ===== 棋盘 / 方块（config 未注入时的同值兜底）=====
 M.BOARD = { COLS = 10, ROWS = 20, CELL = 28, PITCH = 30 }

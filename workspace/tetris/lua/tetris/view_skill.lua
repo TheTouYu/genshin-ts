@@ -1283,7 +1283,9 @@ M.new = function(spec)
     local minT = tonumber(o.minT) or M.TIME.minT
     local left = math.max(0, minT - playT)
     local label
-    if st == 'armed' then
+    if o.locked then
+      label = '结算 · 先退房'
+    elseif st == 'armed' then
       label = '再点一次 · 结算'
     elseif st == 'early' then
       label = '还剩 ' .. M.fmtClock(left)
@@ -1298,7 +1300,7 @@ M.new = function(spec)
       armed = { fill = COL.green, ink = COL.white },
       early = { fill = C(255, 250, 214, 176), ink = C(255, 150, 92, 40) },
     }
-    local c = pal[st]
+    local c = pal[o.locked and 'wait' or st]
     local ui = o.ui or {}
     local uist = ui.down and 'press' or (ui.hover and 'hover' or 'normal')
     local fill = c.fill

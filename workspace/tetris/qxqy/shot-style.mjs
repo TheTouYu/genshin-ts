@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // v3.0 美术风格验收出图：五种界面 × 两种画布。真实模拟器渲染（renderScenePng），不是截图。
-// 用法：node qxqy/shot-style.mjs [title|game|dual|settle|help|all] [前缀]
+// 用法：node qxqy/shot-style.mjs [title|game|dual|settle|help|all] [前缀] [--fresh] [--out=目录]
 // 产物：docs/<前缀>-<屏>.png   前缀默认 st
 // 判据：每张 >20KB；每个 textbox 的 textLayout.fits 必须为 true（框高 h>=1.45*size+4 硬判据）
-import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 // 2026-12-05：同 runner，模拟器根支持 QXQY_SIMULATOR 覆盖。
 const SIM_ROOT = process.env.QXQY_SIMULATOR || '/home/h/miliastra-beyond-simulator'
@@ -15,10 +15,19 @@ const { sharedImageAssets } = await import(simUrl('studio/host/image-assets.js')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
-const save = JSON.parse(readFileSync(join(root, 'tetris.save.json'), 'utf8'))
+const args = process.argv.slice(2)
+const outDir = resolve(root, args.find(a => a.startsWith('--out='))?.slice(6) || 'docs')
+const positional = args.filter(a => !a.startsWith('--'))
+let save
+if (args.includes('--fresh')) {
+  const { buildStudio } = await import('./build.mjs')
+  const { studio } = buildStudio()
+  save = JSON.parse(Buffer.from(studio.exportData('save').data, 'base64').toString('utf8'))
+} else save = JSON.parse(readFileSync(join(root, 'tetris.save.json'), 'utf8'))
+mkdirSync(outDir, { recursive: true })
 const assets = sharedImageAssets()
-const only = process.argv[2] || 'all'
-const prefix = process.argv[3] || 'st'
+const only = positional[0] || 'all'
+const prefix = positional[1] || 'st'
 const want = (n) => only === 'all' || only === n
 let bad = 0
 
@@ -39,8 +48,9 @@ function open(canvasId) {
     const ordered = [...paint.filter((i) => !isHud(i)), ...paint.filter(isHud)]
     const img = renderPaintPng(ordered, snap.canvasWidth, snap.canvasHeight, assets)
     const buf = Buffer.from(img.data, 'base64')
-    writeFileSync(join(root, 'docs', `${prefix}-${name}.png`), buf)
-    console.log(`\n▶ docs/${prefix}-${name}.png  ${img.width}x${img.height}  ${(buf.length / 1024).toFixed(1)}KB`)
+    const file = join(outDir, `${prefix}-${name}.png`)
+    writeFileSync(file, buf)
+    console.log(`\n▶ ${file}  ${img.width}x${img.height}  ${(buf.length / 1024).toFixed(1)}KB`)
     audit(snap.scene)
     return snap
   }
@@ -170,3 +180,4 @@ if (want('charge-mobile')) {
 }
 
 console.log(bad ? `\n✗ 文本判据失败 ${bad} 条` : '\n✓ 全部 textbox 通过框高/宽度判据')
+if (bad) process.exitCode = 1

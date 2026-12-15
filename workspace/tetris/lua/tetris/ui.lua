@@ -403,10 +403,6 @@ M.new = function(spec)
   -- 棋盘格几何来自 config 顶层（cfg.CELL / cfg.GAP），不在 NUM 里
   local CELL_, GAP_ = cfg.CELL or 28, cfg.GAP or 2
   local BOARD_HALF = 4.5 * (CELL_ + GAP_) + CELL_ / 2 + 1
-  local CLUSTER_GAP = 18                                -- 簇与棋盘外沿的净空
-  local function clusterX(bw, boardCx)                  -- 相对**盘心**向外推：棋盘外沿 + 净空 + 半键宽
-    return (boardCx or BOARD_CX) + BOARD_HALF + CLUSTER_GAP + bw / 2
-  end
 
   local function planMobile(W, H, dual, guide)
     local g5 = bands(W, H)
@@ -454,26 +450,8 @@ M.new = function(spec)
       ti.topBanner = T('topBanner', 0, 60, math.min(560, W - 160), 72)
       ti.botBanner = t.botBanner
       ti.keyA, ti.keyB, ti.keyC = t.keyA, t.keyB, t.keyC
-      -- 拇指簇：左 [◀ ▶] 一行 + 旋转 上方；右 [锁定 缓降] + 暂存（镜像）
-      local bw, bh = NUM.PHONE.SIDE_W, NUM.PHONE.SIDE_H
-      -- v5.32（用户：手机端左右两边都要有「旋转」和「暂存」）：
-      --   左簇上排 = 旋转(rot) + 暂存(hold2)；右簇上排 = 暂存(hold) + 旋转(rot2)。
-      --   两侧对称，单手都能按到；act 与主键相同，逻辑零改动。
-      -- v5.35（用户：按钮直接重叠了）：原间距 130/76 对 120×72 的键只留 10/4px，
-      -- 再加上描边外扩 2px ⇒ 相邻两键贴死甚至视觉重叠。改成 144/92（净距 20/16）。
-      -- v6.28：两列簇改成**贴棋盘外沿**（原来用 colL±72 / colR±72，大画布上离盘 600+px）。
-      -- 内列 = 棋盘外沿 + 18 净空 + 半键宽；外列再外推一个键宽 + 16 净距。
-      local cx0 = clusterX(bw, 0)              -- 单盘盘心 0（原来误加 BOARD_CX=236 ⇒ 外列被推出画布）
-      local cx1 = cx0 + bw + 16                -- 外侧列中心
-      -- v6.30（用户：「移动端箭头左右反过来了，你是右左」）：◀ 必须在外侧（屏幕更左）、▶ 在内侧。
-      slots[#slots + 1] = B('left', -cx1, g5.botY + 30, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('right', -cx0, g5.botY + 30, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('rot', -cx0, g5.botY + 122, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('hold2', -cx1, g5.botY + 122, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('hard', cx1, g5.botY + 30, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('soft', cx0, g5.botY + 30, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('hold', cx0, g5.botY + 122, bw, bh, KIT.FS)
-      slots[#slots + 1] = B('rot2', cx1, g5.botY + 122, bw, bh, KIT.FS)
+      -- 单盘和联机共用八键，左右手各能旋转/存取；左箭头在外侧，右箭头在内侧。
+      slots = cfg.mobileThumbSlots(W, H, 1)
       -- 中下技能行（棋盘正下方 60px 带里）
       local sw, sh = NUM.PHONE.SKILL_W, NUM.PHONE.SKILL_H
       -- 技能三键：**右列竖排**（底部中间被 fx 的角色名卡占住 —— lead 2026-10-29 复核：

@@ -132,6 +132,10 @@ M.PAD_ACTION = {
   rot   = { id = 'rot',   label = '旋转 ↑', labelM = '旋转', key = '↑', hold = false, release = nil, side = 'right' },
   hold  = { id = 'hold',  label = '存取 G', labelM = '存取', key = 'G', hold = false, release = nil, side = 'right' },
   skill = { id = 'skill', label = '技能 Z', labelM = '技能', key = 'Z', hold = false, release = nil, side = 'right' },
+  -- v6.92：镜像拇指键（与单机 config.NUM.PHONE.items 的 rot2/hold2 同义）。id 独立，
+  -- 规范动作由 action 字段归一，避免两个热区共用同一 hitId。
+  rot2  = { id = 'rot2',  action = 'rot',  label = '旋转 ↑', labelM = '旋转', key = '↑', hold = false, release = nil, side = 'right' },
+  hold2 = { id = 'hold2', action = 'hold', label = '存取 G', labelM = '存取', key = 'G', hold = false, release = nil, side = 'left' },
 }
 M.PAD_LEFT = { 'left', 'right', 'soft', 'hard' }
 M.PAD_RIGHT = { 'rot', 'hold', 'skill' }
@@ -959,14 +963,18 @@ M.new = function(spec)
     local device = (o.device == 'mobile') and 'mobile' or 'pc'
     local b1, b2 = m.boards[1], m.boards[2]
     local rows = math.max(b1.rows, b2.rows)
-    local pitch = M.PITCH * k
-    local cell = M.CELL * k
+    -- v6.92 手机：盘缩到设计 0.75（长边 180→135 设计单位），把左下/右下让给单机同款
+    -- 双拇指键簇；下方居中留给 6 颗快捷消息与一行提示。PC 几何完全不动。
+    local mobile = (device == 'mobile')
+    local ms = mobile and 0.75 or 1
+    local pitch = M.PITCH * ms * k
+    local cell = M.CELL * ms * k
     local w1, w2 = b1.cols * pitch, b2.cols * pitch
-    local gap = M.GAP * k
+    local gap = M.GAP * ms * k
     local total = w1 + gap + w2
     local cx1 = -total / 2 + w1 / 2
     local cx2 = total / 2 - w2 / 2
-    local cy = M.BOARD_CY * k
+    local cy = (mobile and 42 or M.BOARD_CY) * k
     local halfH = rows * pitch / 2
     local top, bottom = cy + halfH, cy - halfH
     local halfTotalD = total / 2 / k
@@ -976,6 +984,7 @@ M.new = function(spec)
     local panelXD = halfTotalD + 12 + panelWD / 2
     local lay = {
       W = W, H = H, k = k, device = device, pitch = pitch, cell = cell,
+      mobile = mobile,
       rows = rows, cy = cy, top = top, bottom = bottom,
       panelW = panelWD * k, panelX = panelXD * k,
       panelWD = panelWD, panelXD = panelXD,
@@ -991,10 +1000,14 @@ M.new = function(spec)
     end
     lay.boardRects[1] = makeRect(1, cx1)
     lay.boardRects[2] = makeRect(2, cx2)
+    lay.cardTop = (mobile and 232 or M.CARD.top) * k
+    lay.cardStep = M.CARD.step * k
+    lay.cardH = M.CARD.h * k
     -- 观战「申请下一局」：右栏卡片正下方（h=56 设计单位），不与卡片热区/预览标签相压
     lay.nextRect = { x = panelXD * k, y = -48 * k, w = panelWD * k, h = M.NEXT.h * k }
+    local pvScale = mobile and 0.65 or M.SIDE.previewScale
     lay.side = {
-      previewScale = M.SIDE.previewScale,
+      previewScale = pvScale,
       nextY = M.SIDE.nextY * k, nextLabelY = M.SIDE.nextLabelY * k,
       nextSpecY = M.SIDE.nextSpecY * k, nextSpecLabelY = M.SIDE.nextSpecLabelY * k,
       nextStepX = M.SIDE.nextStepX * k, nextX = panelXD * k + M.SIDE.nextLabelXOff * k,
@@ -1003,6 +1016,21 @@ M.new = function(spec)
       skillRowY = M.SIDE.skillRowY * k, skillBtnY = M.SIDE.skillBtnY * k,
       hudX = M.SIDE.hudX * k, hudW = M.SIDE.hudW * k,
     }
+    if mobile then
+      -- 左栏：暂存贴左（label 仍在同一 x 轴，稍后平移节点）；右栏：下一块缩到 0.65 后
+      -- 落在卡片下方、技能键上方。坐标全为真实 px，不改变 view_preview/view_skill 本体。
+      lay.side.nextY = 38 * k
+      lay.side.nextLabelY = (38 + (255 - 150) * pvScale) * k
+      lay.side.nextSpecY = 38 * k
+      lay.side.nextSpecLabelY = (38 + (255 - 150) * pvScale) * k
+      lay.side.nextStepX = 48 * k
+      lay.side.nextX = lay.panelX
+      lay.side.holdCy = -110 * k
+      lay.side.skillBtnX = 552 * k
+      lay.side.skillBtnY = -254 * k
+      lay.side.skillRowX = 520 * k
+      lay.side.skillRowY = -232 * k
+    end
     return lay
   end
 
@@ -1021,10 +1049,10 @@ M.new = function(spec)
     local e = s:match('^arena%.emote%.(.+)$')
     if e then return { type = 'emote', msgId = e } end
     if s == 'arena.nextRound' then return { type = 'nextRound' } end
-    local a = s:match('^arena%.([%a]+)$')
+    local a = s:match('^arena%.([%w]+)$')
     if a and M.PAD_ACTION[a] then
       local d = M.PAD_ACTION[a]
-      return { type = 'input', action = a, release = d.release, hold = d.hold == true }
+      return { type = 'input', action = d.action or a, release = d.release, hold = d.hold == true }
     end
     return nil
   end
@@ -1105,6 +1133,12 @@ M.new = function(spec)
       if onPress then
         node.on.CursorDown = function() onPress(hitId, true) end
         node.on.CursorUp = function() onPress(hitId, false) end
+        if opts.hold then
+          node.on.CursorExit = function()
+            if onHover then onHover(hitId, false) end
+            onPress(hitId, false)
+          end
+        end
       end
       if onActivate and opts.click ~= false then
         node.on.CursorClick = function() onActivate(hitId) end
@@ -1279,7 +1313,9 @@ M.new = function(spec)
     end
     for b = 1, 2 do
       local br = lay.boardRects[b]
-      out[#out + 1] = label('arenaTeam' .. b .. 'T', br.cx, M.TOP.labelY * k, br.width, teamLabel(b),
+      local teamW = br.width
+      if lay.mobile then teamW = math.max(br.width, 200 * k) end
+      out[#out + 1] = label('arenaTeam' .. b .. 'T', br.cx, M.TOP.labelY * k, teamW, teamLabel(b),
         S.fontOf(M.FONT.team, k, device), COL.ink, M.LAYER.hud, M.ROLE.team, 'team' .. b)
     end
 
@@ -1364,8 +1400,8 @@ M.new = function(spec)
     end
     local function addCard(g, side, idx)
       local x = (side == 1) and -lay.panelX or lay.panelX
-      local y = (M.CARD.top - (idx - 1) * M.CARD.step) * k
-      local w, h = lay.panelW, M.CARD.h * k
+      local y = lay.cardTop - (idx - 1) * lay.cardStep
+      local w, h = lay.panelW, lay.cardH
       local gId = g.id
       local gcolor = S.pairColor(g.colorIdx or gId)
       local hid, st = cardState(g)
@@ -1490,47 +1526,83 @@ M.new = function(spec)
     local myG = m.myGroup
     local myAccent = (myG and not myG.isAI) and S.pairColor(myG.colorIdx or 1)
       or ((m.mode == 1) and S.teamColor(m.myBoard) or (modeTheme.accent or COL.gold))
-    local function addPad(def, x, y)
+    local function addPad(def, x, y, enabled, layoutKey, slot)
+      enabled = enabled ~= false
       local hid = M.HIT.ACTION_PREFIX .. def.id
       local st = stateOf(hid)
       local accent = (def.side == 'left') and myAccent or COL.gold
-      local base = S.btnColor(st, accent)
-      local dy = (st == M.STATE.PRESS) and -KITV.pressDy * k or 0
-      local w, h = M.PAD.w * k, M.PAD.h * k
+      local base
+      if enabled then base = S.btnColor(st, accent)
+      else base = M.mix(COL.card, COL.gray, 0.42) end
+      local dy = (enabled and st == M.STATE.PRESS) and -KITV.pressDy * k or 0
+      local w, h = slot and slot.w or M.PAD.w * k, slot and slot.h or M.PAD.h * k
       local key = 'arenaPad_' .. def.id
-      push(padNodes, pill(key, x, y + dy, w, h, base, M.LAYER.button, M.ROLE.pad, 'pad'))
-      local txt = (device == 'mobile') and def.labelM or def.label
-      padNodes[#padNodes + 1] = label(key .. 'T', x, y + dy, w - 10, txt,
-        S.fontOf((device == 'mobile') and M.FONT.pad or M.FONT.padPc, k, device),
-        COL.ink, M.LAYER.button, M.ROLE.pad, 'pad')
+      layoutKey = layoutKey or ('pad.' .. def.id)
+      push(padNodes, pill(key, x, y + dy, w, h, base, M.LAYER.button, M.ROLE.pad, layoutKey))
+      local ink = enabled and COL.ink or COL.dim
+      if slot and slot.icon then
+        local arrow = shape(key .. 'Icon', x, y + dy, slot.iw, slot.ih, ink,
+          'triangle', M.LAYER.button, M.ROLE.pad, layoutKey)
+        arrow.rot = slot.rot
+        padNodes[#padNodes + 1] = arrow
+      else
+        local txt = slot and slot.label or (device == 'mobile' and def.labelM or def.label)
+        padNodes[#padNodes + 1] = label(key .. 'T', x, y + dy, w - 10, txt,
+          slot and slot.fs or S.fontOf(device == 'mobile' and M.FONT.pad or M.FONT.padPc, k, device),
+          ink, M.LAYER.button, M.ROLE.pad, layoutKey)
+      end
+      if not enabled then return end
       local node = bindHit({
         key = 'arenaPadHit_' .. def.id, name = 'arenaPadHit_' .. def.id, role = M.ROLE.padHit,
         layer = M.LAYER.hit, tpl = 'hit', pos = { x, y }, size = { w, h },
-      }, hid, { click = not def.hold })
-      node.__meta = { action = def.id, release = def.release, hold = def.hold == true }
+      }, hid, { click = not def.hold, hold = def.hold })
+      node.__meta = { action = def.action or def.id, release = def.release, hold = def.hold == true }
       padHitList[#padHitList + 1] = node
     end
-    -- 左栏：动作键 2×2（左/右 上排；加速/直落 下排），给暂存与 HUD 让出竖向空间
     local leftN = 0
-    for _, id in ipairs(M.PAD_LEFT) do
-      if allowed[id] then
-        local off = M.SIDE.leftPad[leftN + 1] or { 0, M.SIDE.markY }
-        addPad(M.PAD_ACTION[id], -lay.panelX + off[1] * k, off[2] * k)
-        leftN = leftN + 1
-      end
-    end
-    -- 右栏：旋转 + 存取一排（技能改由单人 view_skill 圆钮承担；未注入 skill 模块时退回药丸）
     local zoneSkill = (SKV ~= nil) and (K ~= nil) and (m.focusGroup ~= nil)
-    local rightSlots = {}
-    for _, id in ipairs(M.PAD_RIGHT) do
-      if allowed[id] and not (id == 'skill' and zoneSkill) then rightSlots[#rightSlots + 1] = id end
-    end
-    for i = 1, #rightSlots do
-      local offX = (#rightSlots == 1) and 0 or ((i == 1) and -50 or 50)
-      if rightSlots[i] == 'skill' then
-        addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + 50 * k, -100 * k)
-      else
-        addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + offX * k, M.SIDE.rightRowY * k)
+    if device ~= 'mobile' then
+      -- PC：保留旧侧栏按钮（鼠标仍可点、键位提示含方向键/字母；键鼠主路径不依赖屏幕键）。
+      for _, id in ipairs(M.PAD_LEFT) do
+        if allowed[id] then
+          local off = M.SIDE.leftPad[leftN + 1] or { 0, M.SIDE.markY }
+          addPad(M.PAD_ACTION[id], -lay.panelX + off[1] * k, off[2] * k, true, 'pad')
+          leftN = leftN + 1
+        end
+      end
+      local rightSlots = {}
+      for _, id in ipairs(M.PAD_RIGHT) do
+        if allowed[id] and not (id == 'skill' and zoneSkill) then rightSlots[#rightSlots + 1] = id end
+      end
+      for i = 1, #rightSlots do
+        local offX = (#rightSlots == 1) and 0 or ((i == 1) and -50 or 50)
+        if rightSlots[i] == 'skill' then
+          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + 50 * k, -100 * k, true, 'pad')
+        else
+          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + offX * k, M.SIDE.rightRowY * k, true, 'pad')
+        end
+      end
+    else
+      -- v6.92 手机：迁移单机 8 键拇指簇（同坐标/尺寸/文字，左右各一套旋转/存取）。
+      -- 固定位置全部绘制；仅本角色可操作的键高亮并创建热区。观战/结算 padActions 为空 ⇒ 全灰、无热区。
+      local slots = cfg.mobileThumbSlots(W, H)
+      for i = 1, #slots do
+        local s = slots[i]
+        local def = M.PAD_ACTION[s.id]
+        if def then
+          local on = allowed[s.action] == true
+          addPad(def, s.x, s.y, on, 'pad.' .. def.id, s)
+          if on then leftN = leftN + 1 end
+        end
+      end
+      -- 技能由单人 view_skill 圆钮承担；未注入 skill 模块时保留药丸兜底（仅授权时可点）。
+      if not zoneSkill then
+        local on = allowed.skill == true
+        local skDef = M.PAD_ACTION.skill
+        local skX = lay.side.skillBtnX
+        local skY = lay.side.skillBtnY
+        addPad(skDef, skX, skY, on, 'pad.' .. skDef.id)
+        if on then leftN = leftN + 1 end
       end
     end
     -- 标记按钮（参与者；标记态下文案变「发送落点」）
@@ -1539,8 +1611,8 @@ M.new = function(spec)
       local markMode = m.social.markMode == true
       local hid = M.HIT.MARK
       local st = stateOf(hid)
-      local x = -lay.panelX
-      local y = ((leftN == 0) and M.SIDE.markYAlone or M.SIDE.markY) * k
+      local x = lay.mobile and (-540 * k) or (-lay.panelX)
+      local y = lay.mobile and (-290 * k) or (((leftN == 0) and M.SIDE.markYAlone or M.SIDE.markY) * k)
       local w, h = M.PAD.w * k, M.PAD.h * k
       local base = markMode and M.mix(COL.gold, COL.card, 0.35) or S.btnColor(st, COL.gold)
       if st ~= M.STATE.NORMAL and not markMode then base = M.mix(base, COL.gold, 0.12) end
@@ -1560,7 +1632,7 @@ M.new = function(spec)
     -- ⑥ 单人预览 / 暂存（view_preview）：焦点组的 next（host 带 next2Name 时横排两块）+ hold。
     local previewNodes = {}
     if PV and fg then
-      local sc = M.SIDE.previewScale
+      local sc = lay.side.previewScale
       local isSpec = m.spectator == true
       local settled = (m.stage == M.STAGE.SETTLE) or m.over
       local nq = {}
@@ -1568,24 +1640,38 @@ M.new = function(spec)
         if fg.nextName ~= nil then nq[#nq + 1] = fg.nextName end
         if fg.next2Name ~= nil then nq[#nq + 1] = fg.next2Name end
       end
-      local pvNext = PV.next {
+      local pvNextOpts = {
         cx = lay.side.nextX, labelX = lay.panelX,
         y = isSpec and lay.side.nextSpecY or lay.side.nextY,
         labelY = isSpec and lay.side.nextSpecLabelY or lay.side.nextLabelY,
         rowStep = lay.side.nextStepX, scale = sc, slots = #nq, queue = nq,
-        noLabel = false, accent = COL.sub, labelFont = 22, labelH = 44,
+        noLabel = false, accent = COL.sub,
       }
+      if not lay.mobile then pvNextOpts.labelFont, pvNextOpts.labelH = 22, 44 end
+      local pvNext = PV.next(pvNextOpts)
       for i = 1, #pvNext do previewNodes[#previewNodes + 1] = pvNext[i] end
       -- 暂存位置随左栏卡片数下移：1 张卡时贴卡片下方（像单机左栏），4 张卡时落在 -122 设计位。
       local nLeftCards = math.max(1, #leftGroups)
       local lastCardBottom = (M.CARD.top - (nLeftCards - 1) * M.CARD.step) - M.CARD.h / 2
       local holdCyPx = (lastCardBottom - 116) * k
-      local pvHold = PV.hold {
-        cx = lay.panelX, holdCy = holdCyPx, scale = sc,
+      local pvHoldOpts = {
+        cx = lay.mobile and -lay.panelX or lay.panelX,
+        holdCy = lay.mobile and lay.side.holdCy or holdCyPx, scale = sc,
         holdName = (not settled) and fg.holdName or nil,
         canHold = (not settled) and (fg.canHold ~= false) or false,
-        noLabel = false, accent = COL.ink, labelFont = 22, labelH = 44,
+        noLabel = false, accent = COL.ink,
       }
+      if not lay.mobile then pvHoldOpts.labelFont, pvHoldOpts.labelH = 22, 44 end
+      local pvHold = PV.hold(pvHoldOpts)
+      if lay.mobile then
+        -- view_preview.hold 的标题恒在 -cx；手机改成左侧暂存后把标题拉回左侧同列。
+        for i = 1, #pvHold do
+          local n = pvHold[i]
+          if n.key == 'pvHoldLabel' and type(n.pos) == 'table' then
+            n.pos[1] = -lay.panelX
+          end
+        end
+      end
       for i = 1, #pvHold do previewNodes[#previewNodes + 1] = pvHold[i] end
     end
 
@@ -1628,7 +1714,7 @@ M.new = function(spec)
           takeTotal = takeTotal, pair = true, tierName = nil,
           lv = math.floor(tonumber(fg.skillLevel) or 1),
           -- 手机没有 Z 键：键帽写「点」（轻点图标释放）；PC 写 Z（与 main 的 Z→skill 一致）。
-          ui = zui, on = zon, keyLabel = (device == 'mobile') and '点' or 'Z',
+          ui = zui, on = zon, keyLabel = not canPress and '看' or ((device == 'mobile') and '点' or 'Z'),
           energy = charge, energyMax = cmax, charge = true, full = full,
           flash = 0, pulse = 0,
         }
@@ -1663,6 +1749,14 @@ M.new = function(spec)
             end
           else
             n.role = (n.tpl == 'stext' or n.text ~= nil) and 'skillText' or 'skillShape'
+            -- 共享能量仍可读；无操作权时不能亮着绿色按钮并提示「点 / 可放」。
+            if not canPress then
+              if n.key == 'skStatus' and stt == 'ready' then n.text = m.spectator and '已就绪' or '队友可放' end
+              if n.role == 'skillShape' and type(n.color) == 'number' then
+                local alpha = M.parts(n.color)
+                n.color = alpha * 16777216 + M.mix(n.color, COL.gray, 0.64) % 16777216
+              end
+            end
             skillNodes[#skillNodes + 1] = n
           end
         end
@@ -1801,8 +1895,12 @@ M.new = function(spec)
         local ac2 = M.mix((myG and S.pairColor(myG.colorIdx or 1)) or COL.gold, COL.white, 0.10)
         overlayNodes[#overlayNodes + 1] = shape('arenaAimT', cx, cy + half + t / 2, br.cell + 2 * t, t, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
         overlayNodes[#overlayNodes + 1] = shape('arenaAimB', cx, cy - half - t / 2, br.cell + 2 * t, t, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
-        overlayNodes[#overlayNodes + 1] = shape('arenaAimCL', cx - half - t / 2, cy, t, br.cell, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
-        overlayNodes[#overlayNodes + 1] = shape('arenaAimCR', cx + half + t / 2, cy, t, br.cell, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
+        -- 手机 8 键同屏且盘面缩到 0.75 时节点预算只剩 2 个余量：目标格左右已经由
+        -- arenaAimL/R 两条整列线标出，短边省略（仍保留整列 + 落点上下括号，PC 原样不动）。
+        if not lay.mobile then
+          overlayNodes[#overlayNodes + 1] = shape('arenaAimCL', cx - half - t / 2, cy, t, br.cell, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
+          overlayNodes[#overlayNodes + 1] = shape('arenaAimCR', cx + half + t / 2, cy, t, br.cell, ac2, 'rect', M.LAYER.overlay, M.ROLE.aim, 'aim')
+        end
       end
     end
 
@@ -1824,6 +1922,44 @@ M.new = function(spec)
         onHover = onHover, onPress = onPress, onActivate = onActivate,
       }
       socialNodes, socialHits = SVIEW.nodes(sctx)
+      if lay.mobile and #socialNodes > 0 then
+        -- v6.92 手机社交层重排（不改 view_social 本体）：
+        -- 6 颗快捷消息从横排 616 宽收成中央走廊 3×2（左右避开双拇指键簇）；
+        -- 提示行从 -345 提到 -155（落在拇指簇上沿与盘底之间的横向空带）；
+        -- toast 从 -248 提到 240（盘顶上方，位于队标之下的窄带）。所有坐标都随 k 缩放。
+        local chips = SVIEW.chipRects and SVIEW.chipRects(k) or {}
+        for i = 1, #chips do
+          local col = (i - 1) % 3 + 1
+          local row = math.floor((i - 1) / 3) + 1
+          local tx = (-104 + (col - 1) * 104) * k
+          local ty = ((row == 1) and -300 or -228) * k
+          local dx, dy = tx - chips[i].x, ty - chips[i].y
+          local pfx = 'socChip' .. i
+          for j = 1, #socialNodes do
+            local n = socialNodes[j]
+            local key = tostring(n.key or '')
+            if key == pfx .. 'B' or key == pfx .. 'L' or key == pfx .. 'R'
+              or key == pfx .. 'T' or key == 'socChipHit' .. i then
+              n.pos = { n.pos[1] + dx, n.pos[2] + dy }
+            end
+          end
+          for j = 1, #socialHits do
+            local sh = socialHits[j]
+            if sh and sh.key == 'socChipHit' .. i then
+              sh.x, sh.y = sh.x + dx, sh.y + dy
+            end
+          end
+        end
+        for j = 1, #socialNodes do
+          local n = socialNodes[j]
+          local key = tostring(n.key or '')
+          if key == 'socHintT' then
+            n.pos = { n.pos[1], -155 * k }
+          elseif key:match('^socToast%d') then
+            n.pos = { n.pos[1], n.pos[2] + (240 - (-248)) * k }
+          end
+        end
+      end
     end
 
     -- ⑩ 合并：先视觉体，再单人预览/技能/特效/overlay，再 pad，再社交，最后所有 hit

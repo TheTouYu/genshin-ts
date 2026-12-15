@@ -1,7 +1,7 @@
 # v14 房间线协议与开发者索引
 
 > 状态：当前实现索引（含 2026-12-15 四图服务端源码）；真机行为未验收
-> 来源：`lua/tetris/{core_room,scr_room,scr_session}.lua`、`server-v14/src/{graph,tick,run}.ts` 与共享常量/字段的静态核对；不是游戏内行为证据
+> 来源：`lua/tetris/{core_room,scr_room,scr_session,core_arena_wire,scr_arena}.lua`、`server-v14/src/{graph,tick,run}.ts` 与共享常量/字段、模拟回放；不是游戏内行为证据
 > 最近校验：2026-12-15
 > 适用范围：地图 1073741834、单房单场、`tetris_mp_msg` 的 v14 房间协议；`server-v14` 已写回不等同真机通过
 
@@ -35,7 +35,7 @@
 
 ## 3. 快照 60–63：位布局
 
-C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同 `a=version`（`version = version % 255 + 1`，1..255）；没有对局也递增。客户端按 version 集齐四包才整体应用；同 version 重发也会再应用以校正 `left`，不做“只收更大版本”的单调丢弃。真机日志的同秒簇不等于稳定 1Hz，不能由此承诺延迟上限。
+C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同 `a=version`（`version = version % 255 + 1`，1..255）；没有对局也递增。客户端按版本集齐四包才整体应用。距上次应用不足 5 秒时，环距 `(新版本-旧版本)%255` 必须在 1..127；重复、乱序补齐的旧版本不会改画面或回 ACK。断流满 5 秒允许重新建立版本基线。**同一场、同一轮、同一阶段**的准备截止时间只许提前，不因重复读到 56 而从 55 回跳；新轮另起时钟。真机日志的同秒簇不等于稳定 1Hz，不能由此承诺延迟上限。
 
 ### 60 META：`a=version`
 
@@ -92,6 +92,9 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 ### 30–36 / 20 / 38（比赛与引导）
 
+- **v6.92 两端要一起更新**。PIECE 和 GHOST 的 `c[9..16]` 按原槽各 2 位记录左墙偏移；解码横坐标是旧字段的 `x-偏移`，并按还原后的锚点判变化。竖 I 的包围盒可到 −1，格子仍在第 1 列。PIECE 不满四项、各投影和活动块同 x 且 y 在 1..31 时可置 `c[17]`，在 `g` 按原槽各 5 位捎带 y（0 无投影）；活动块自身仍按掩码紧排。其他情况单独发 GHOST。不能依靠旧客户端理解新增位。
+- **行与全量同步**：普通 ROW 用 22 位分片；FULL 的 ROWX（子型 8）按列号从低到高，将每格 4 位拆入 `d..g` 四个 30 位字，每包至多 `floor(120/(4×列数))` 行。不要把整行塞进 32 位整数。33 先建临时盘，保留上一次完整画面；仅在序号连续、收到 SYNC_DONE 时替换。结束标志重复一次且同序号，缺口则丢临时盘重请。全量默认每拍最多 3 包，正常增量不加令牌桶；开局首请后宽限 5 秒，静默 7 秒、全量跨度 12 秒兜底。5 秒成簇只是回放工况，不是网络保证。
+- **跨阶段**：准备末段同场同轮同主机的早到状态可先缓存；正常结算同轮允许收尾。主机先发 36 再报 20，镜像收到 20 在先也只结算一次，不把中止或旧轮的包当新比赛。
 - 本地多人表现候选仅复用已有状态包空位：`GROUP.g[20..22]` 是第二预览，低 20 位保留两名玩家的 PID 且只有低位参与该字判脏。`ROW.c[12..15]` 按本盘 slot 1–4 标记锁定前后 **PIECE 字完全相同** 的情况；低 12 位行头和 d–g 行数据不变。旧端按掩码忽略高位，旧包高位为零。只在本就要发的行包上附带，不为特效另发或推迟包，也不重试；全量重建、丢包时不保证补放。普通锁定立即按原有姿态推算，不等待行包。镜像受阻预检只供本地反馈，不改变发给主机的输入和主机裁决。
 - 比赛 kind 30/31 只在 RUN 且 matchId/round 匹配时路由给 host（30 限参赛者，31 允许观战者）；32/33/36 仅 host 发给参赛者+观战者（排除 host）；20 END 只认 host 且当前 matchId/round。A 仅首次 RUN→SETTLE 接收 20；B 在 RUN 或 SETTLE 转发 20 给其他参赛者+观战者。20 字段原样转发：`a=matchId,b=round,c=winner|reason<<2|board<<5,d=reason,e=score1,f=score2,g=at10`。
 - 38 GUIDE_DONE 归 B：单机（soloMask 命中且 `a=1`）尝试记成就 7；多人必须 SETTLE、`timeout=0`、仍在参赛 ord、`c==round` 且按 ord 推导的角色 `a` 匹配（1 全控/2 行动/4 旋转）才尝试记 7/8/9。RUN/PLAY 或旧轮次忽略。38 不中继。**这是图的请求，不代表地图有这些成就。**
@@ -103,17 +106,18 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 | 41 ACTIVITY | a=0 房间 /1 单机 | 只改 soloMask；已在参赛/观战者不会被标单机 |
 | 42 OPEN | a=mode 0/1 | 已有场 → REJECT(42,1)，不改状态；成功建 VOTE 场，host=发起者 |
 | 43 JOIN | a=matchId(0=当前), b=0 参赛/1 观战 | VOTE 的 b=0 才入 ord；其他阶段 b=0 → 观战+pendingJoin |
-| 44 LEAVE | a=matchId(0=当前) | 只登记 leaveMask，下一拍离场；客户端 VOTE 发 44，PLAY/RUN/SETTLE 走 51 |
+| 44 LEAVE | a=matchId(0=当前) | 只登记 leaveMask，下一拍离场；退出房间回主页（含个人结算退出）等快照确认再解锁单机。队员转观战先 44，确认移出后再 43 b=1；不是全队 51 |
 | 45 INVITE / 46 RESP | 45 `a=scope,b=targetPid,c=matchId,d=kind,e=inviteId`；46 `a=inviteId,b=0/1/2/3,c=matchId` | 逐人应答；取消 b=3 仅发起者；邀请 20s TTL |
 | 47 PICK | a=matchId,b=modeVote(0/1/2无),c=teamPref,d=rolePref,e=round | 仅 VOTE 参赛者；三者均写入，START 时 arrangePlayers |
 | 48 READY | a=matchId,b=1/0,c=round | 仅 PLAY 参赛者；全员就绪立即 RUN，否则 60s 倒计时 |
-| 49 START | a=matchId,b=1,c=round | 仅 VOTE host；并 pendingJoin 后人数≥2 才定 mode、排序、进 PLAY(60s)；不足2不迁移且当前 A 图不回 REJECT(49,11) |
+| 49 START | a=matchId,b=1,c=round | 仅 VOTE host；并 pendingJoin 后人数≥2 才定 mode、排序、进 PLAY(60s)。有票时对抗严格多才选对抗，平票合作；无票沿用 OPEN。不足 2 不迁移且当前 A 图不回 REJECT(49,11) |
 | 50 RESTART | a=matchId,b=1/0,c=round | 仅 SETTLE 参赛者，全员同意；round+1、追加 pendingJoin+nextRound、回 PLAY(60s) |
 | 51 BACK | a=matchId,b=1/0,c=round | PLAY/RUN/SETTLE 参赛者；同意数×2>n 后下一拍解散回厅；清 restart，lastTeamMask=原参赛掩码 |
 | 52 NEXT_ROUND | a=1/0,b=matchId(0/当前),c=round | 非参赛者且当前轮可登记；下一轮 RESTART 并入 |
 
 ## 6. 源码与测试指路
 
+- 在线名单不等于加入房间。会话独立维护打开/最小化/已加入；最小化不发 LEAVE，也不开放单机。42 打开后等快照确认自己是房主才发首次 47；所有人可预选对抗队伍和分工，合作不分两队，偏好不是锁位。VOTE 观众改参赛要看 61 的新身份，不能凭仍在观战就确认。等待期重复点击不重发。
 - 客户端：`scr_session.onPacket` 只把 69/70 交给比赛层；其余 `>=60` 交 `scr_room.onPacket`；比赛包交给当前 activeRound 的 `net`。`syncStage` 按 matchId/round 切 PLAY/RUN/SETTLE，旧轮不串场。
 - 服务端：`graph.ts` 处理 41–52、20，59 的特例见 §4；`tick.ts` 是唯一广播口并按 60/61/62/63 原子快照构造；`run.ts` 是唯一中继口。`room.ts/fields.ts` 是位布局与共享字段真源。
 - 房间与协议测试：`tests-lua/room_v14_test.lua`（含模拟 server、D5 空昵称/ACK/RESYNC、D2 逐人邀请、D7 排序与三槽）、`tests-lua/arena_v14_test.lua`、`tests-lua/sync_v14_test.lua`、`tests-lua/court_v14_test.lua`、`tests-lua/session_view_test.lua`。L0 入口 `node qxqy/run-l0.mjs`，可加子串如 `room`；只跑指向性用例即可。

@@ -59,7 +59,7 @@ M.KIND = {
 }
 
 -- STATE 子类型（c 的低 4 位）
-M.SUB = { ROW = 1, PIECE = 2, GROUP = 3, CLOCK = 4, EVENT = 5, SYNC_DONE = 6, GHOST = 7 }
+M.SUB = { ROW = 1, PIECE = 2, GROUP = 3, CLOCK = 4, EVENT = 5, SYNC_DONE = 6, GHOST = 7, ROWX = 8 }
 
 -- 输入动作（与 core_arena.A:input 一致；1..7 与 arena 数字码同序；8/9 为松手清理）
 M.ACT = { left = 1, right = 2, soft = 3, hard = 4, rot = 5, hold = 6, skill = 7, leftUp = 8, rightUp = 9 }
@@ -205,24 +205,57 @@ function M.new(spec)
     return col
   end
 
-  -- ===== 板面行：64-bit word（16 格 × 4 bit）=====
+  -- 行指纹只做相等比较：空行仍为 0，非空每列一个调色板字节。不能把整行
+  -- 移进一个 Lua 整数：32 位运行时第 9 列起丢失；double 也不能精确容纳 64 位。
+  -- 线上依然是每格 4 位、小端；ROW 每字 22 位，ROWX 每字 30 位。
+  local paletteBytes = {}
+  for id = 0, 15 do paletteBytes[id] = string.char(id) end
+  local function cellId(word, col)
+    if not word or word == 0 then return 0 end
+    if type(word) == 'string' then return string.byte(word, col) or 0 end
+    -- 兼容原生 Lua 已有的整行数值调用；生产的行指纹不依赖整数宽度。
+    return (word >> ((col - 1) * 4)) & 15
+  end
+  local function putRow(lanes, width, pos, word, cols)
+    local mask = (1 << width) - 1
+    for col = 1, cols do
+      local v = cellId(word, col)
+      local k, off = 1 + math.floor(pos / width), pos % width
+      lanes[k] = lanes[k] | ((v << off) & mask)
+      if off + 4 > width then lanes[k + 1] = lanes[k + 1] | (v >> (width - off)) end
+      pos = pos + 4
+    end
+    return pos
+  end
+  local function getRow(lanes, width, pos, cols)
+    local bytes, used = {}, false
+    local mask = (1 << width) - 1
+    for col = 1, cols do
+      local k, off = 1 + math.floor(pos / width), pos % width
+      local v = ((lanes[k] or 0) & mask) >> off
+      if off + 4 > width then v = v | ((lanes[k + 1] or 0) << (width - off)) end
+      v = v & 15
+      bytes[col] = paletteBytes[v]
+      if v ~= 0 then used = true end
+      pos = pos + 4
+    end
+    return used and table.concat(bytes) or 0
+  end
   function W.rowWord(row, cols)
+    if not row then return 0 end
     cols = clamp(cols or cfg.COLS or 10, 1, M.COLS_MAX)
-    local word = 0
-    if not row then return word end
+    local bytes, used = {}, false
     for c = 1, cols do
       local id = W.colorId(row[c])
-      if id ~= 0 then word = word | ((id & 15) << ((c - 1) * 4)) end
+      bytes[c] = paletteBytes[id]
+      if id ~= 0 then used = true end
     end
-    return word
+    return used and table.concat(bytes) or 0
   end
   function W.rowFromWord(word, cols)
     cols = clamp(cols or cfg.COLS or 10, 1, M.COLS_MAX)
-    word = tonumber(word) or 0
     local row = {}
-    for c = 1, cols do
-      row[c] = W.idColor((word >> ((c - 1) * 4)) & 15)
-    end
+    for c = 1, cols do row[c] = W.idColor(cellId(word, c)) end
     return row
   end
   function W.chunksPerRow(cols)
@@ -231,15 +264,9 @@ function M.new(spec)
   end
   function W.rowChunksFromWord(word, cols)
     cols = clamp(cols or cfg.COLS or 10, 1, M.COLS_MAX)
-    local n = W.chunksPerRow(cols)
-    word = tonumber(word) or 0
     local out = {}
-    local totalBits = cols * 4
-    for k = 0, n - 1 do
-      local bits = math.min(M.CHUNK_BITS, totalBits - k * M.CHUNK_BITS)
-      local mask = (1 << bits) - 1
-      out[k + 1] = (word >> (k * M.CHUNK_BITS)) & mask
-    end
+    for k = 1, W.chunksPerRow(cols) do out[k] = 0 end
+    putRow(out, M.CHUNK_BITS, 0, word, cols)
     return out
   end
   function W.rowChunks(row, cols)
@@ -247,13 +274,7 @@ function M.new(spec)
   end
   function W.wordFromChunks(chunks, cols)
     cols = clamp(cols or cfg.COLS or 10, 1, M.COLS_MAX)
-    local n = W.chunksPerRow(cols)
-    local word = 0
-    for k = 0, n - 1 do
-      local c = tonumber(chunks and chunks[k + 1]) or 0
-      word = word | ((math.floor(c) & M.CHUNK_MASK) << (k * M.CHUNK_BITS))
-    end
-    return word
+    return getRow(chunks or {}, M.CHUNK_BITS, 0, cols)
   end
   function W.rowFromChunks(chunks, cols)
     return W.rowFromWord(W.wordFromChunks(chunks, cols), cols)
@@ -261,6 +282,18 @@ function M.new(spec)
 
   -- ===== 活动块（30 bit）：cells16 | name3 | x-1(4) | y-1(5) | rot(2) =====
   -- core_arena: piece.boxCells = {{dr,dc},...}（盒内 1..4），x/y 为包围盒左上角 1-based。
+  -- v6.92：左墙贴靠时包围盒左锚可 < 1（旋转块在盒内有空列）。word 的 x 字段保持
+  -- 旧语义（clamp 到 1..16，x>=1 时编码逐 bit 不变），负锚的偏移量另存于
+  -- c bits9..16（每槽 2 bit，0..3），由 unpackPiece(opts.xShift) 还原真实 x。
+  function W.pieceXShift(piece)
+    if not piece then return 0 end
+    local raw = tonumber(piece.x) or 1
+    local base = clamp(raw, 1, 16)
+    local sh = base - raw
+    if sh < 0 then return 0 end
+    if sh > 3 then return 3 end
+    return math.floor(sh)
+  end
   local function pieceBox(piece)
     local box = {}
     for i = 1, 4 do
@@ -309,7 +342,8 @@ function M.new(spec)
     local ni = (word >> 16) & 7
     local name = M.idxName(ni)
     if not name then return nil end
-    local x = ((word >> 19) & 15) + 1
+    -- v6.92：x 位段按 clamp 后的基准存 1..16；真实负锚（竖 I 贴左 x=-1、Z/J/L/T 贴左 x=0）由 PIECE 子包 c 的每槽 2bit xShift 还原
+    local x = ((word >> 19) & 15) + 1 - (opts and tonumber(opts.xShift) or 0)
     local y = ((word >> 23) & 31) + 1
     local rot = (word >> 28) & 3
     local boxCells = {}
@@ -411,6 +445,16 @@ function M.new(spec)
 
   -- GHOST: c = 7 | (board-1)<<4 | mask<<5；d = slot1(10bit)|slot2<<10；e = slot3|slot4<<10
   -- 每槽 10 bit：present(1) | (x-1)(4)<<1 | (y-1)(5)<<5
+  -- v6.92：负锚偏移同样存于 c bits9..16（每槽 2 bit）；旧端读 0 → 旧行为。
+  function W.ghostXShift(gh)
+    if not gh then return 0 end
+    local raw = tonumber(gh.x) or 1
+    local base = clamp(raw, 1, 16)
+    local sh = base - raw
+    if sh < 0 then return 0 end
+    if sh > 3 then return 3 end
+    return math.floor(sh)
+  end
   local function packGhostWord(gh)
     if not gh then return 0 end
     local x = clamp(gh.x or 1, 1, 16)
@@ -427,6 +471,10 @@ function M.new(spec)
       w[s] = packGhostWord(gh)
     end
     local c = M.SUB.GHOST | (((board - 1) & 1) << 4) | ((mask & 15) << 5)
+    for s = 1, 4 do
+      local gh = ghostsBySlot and ghostsBySlot[s]
+      c = c | ((W.ghostXShift(gh) & 3) << (9 + 2 * (s - 1)))
+    end
     local d = (w[1] & 1023) | ((w[2] & 1023) << 10)
     local e = (w[3] & 1023) | ((w[4] & 1023) << 10)
     return c, d, e, 0, 0
@@ -437,15 +485,18 @@ function M.new(spec)
     local mask = (c >> 5) & 15
     local ws = { d & 1023, (d >> 10) & 1023, e & 1023, (e >> 10) & 1023 }
     local out = {}
+    local shifts = {}
     for s = 1, 4 do
+      local sh = (c >> (9 + 2 * (s - 1))) & 3
+      shifts[s] = sh
       if ((mask >> (s - 1)) & 1) == 1 then
         local w = ws[s]
         if (w & 1) == 1 then
-          out[s] = { x = ((w >> 1) & 15) + 1, y = ((w >> 5) & 31) + 1 }
+          out[s] = { x = ((w >> 1) & 15) + 1 - sh, y = ((w >> 5) & 31) + 1 }
         end
       end
     end
-    return { board = board, mask = mask, ghosts = out }
+    return { board = board, mask = mask, ghosts = out, shifts = shifts }
   end
 
   -- ===== STATE 子包 =====
@@ -472,6 +523,9 @@ function M.new(spec)
     local n = (c >> 10) & 3
     cols = clamp(cols or 10, 1, M.COLS_MAX)
     local perRow = W.chunksPerRow(cols)
+    if n == 0 or n > 2 or n * perRow > 4 then
+      return { board = board, start = startRow, count = 0, rows = {}, invalid = true }
+    end
     local pool = { d, e, f, g }
     local rows = {}
     local idx = 1
@@ -483,19 +537,39 @@ function M.new(spec)
     return { board = board, start = startRow, count = n, rows = rows }
   end
 
-  -- PIECE: c = 2 | board<<4 | mask<<5；d..g = 按 slot 升序的活动块字（<=4 个）
-  function W.packPieceSub(board, piecesBySlot)
+  -- PIECE: d..g 按 slot 升序紧排活动块；少于四块时，空余的 g 可带整盘
+  -- 投影 y（每个原槽 5 位，0 表示无投影，c 第 17 位标记）。x 跟随真实锚。
+  -- 不传第三参、满四块、超范围或投影与块不对应时，仍走独立 GHOST。
+  function W.packPieceSub(board, piecesBySlot, ghostsBySlot)
     board = clamp(board or 1, 1, 2)
     local mask, words = 0, {}
+    local c = M.SUB.PIECE | (((board - 1) & 1) << 4)
     for s = 1, 4 do
       local p = piecesBySlot and piecesBySlot[s]
       local w = p and W.packPiece(p) or 0
       if w ~= 0 then
         mask = mask | (1 << (s - 1))
         words[#words + 1] = w
+        c = c | ((W.pieceXShift(p) & 3) << (9 + 2 * (s - 1)))
       end
     end
-    local c = M.SUB.PIECE | (((board - 1) & 1) << 4) | ((mask & 15) << 5)
+    c = c | ((mask & 15) << 5)
+    if ghostsBySlot and #words < 4 then
+      local packed = 0
+      for s = 1, 4 do
+        local gh = ghostsBySlot[s]
+        if gh then
+          local y = tonumber(gh.y)
+          if mask & (1 << (s - 1)) == 0 or gh.x ~= piecesBySlot[s].x
+              or not y or y < 1 or y > 31 or y % 1 ~= 0 then
+            packed = nil
+            break
+          end
+          packed = packed | (y << (5 * (s - 1)))
+        end
+      end
+      if packed then c = c | (1 << 17); words[4] = packed end
+    end
     return c, words[1] or 0, words[2] or 0, words[3] or 0, words[4] or 0
   end
   function W.unpackPieceSub(c, d, e, f, g)
@@ -505,13 +579,63 @@ function M.new(spec)
     local pool = { d, e, f, g }
     local idx = 1
     local out = {}
+    local shifts = {}
+    local embedded = mask ~= 15 and (c & (1 << 17)) ~= 0
+    local ghosts = embedded and {} or nil
     for s = 1, 4 do
+      shifts[s] = (c >> (9 + 2 * (s - 1))) & 3
       if ((mask >> (s - 1)) & 1) == 1 then
         out[s] = pool[idx] or 0
+        if embedded and out[s] ~= 0 then
+          local y = (g >> (5 * (s - 1))) & 31
+          if y ~= 0 then ghosts[s] = { x = ((out[s] >> 19) & 15) + 1 - shifts[s], y = y } end
+        end
         idx = idx + 1
       end
     end
-    return { board = board, mask = mask, words = out }
+    return { board = board, mask = mask, words = out, shifts = shifts,
+      ghostInPiece = embedded, ghosts = ghosts }
+  end
+
+  -- ROWX（v6.92，仅 FULL 用）：密集多行包。c = 8 | board<<4 | (start-1)<<5 | (n-1)<<10；
+  -- d..g = 4×30 bit 共 120 bit 的 little-endian 位流，每行 cols*4 bit（低列在前）。
+  -- n ≤ min(4, floor(120/(cols*4)))：10 列 3 行/包、11..15 列 2 行、16 列 1 行。
+  function W.maxDenseRows(cols)
+    cols = clamp(cols or 10, 1, M.COLS_MAX)
+    local n = math.floor(120 / (cols * 4))
+    if n > 4 then n = 4 end
+    if n < 1 then n = 1 end
+    return n
+  end
+  function W.packRowsDense(board, startRow, words, cols)
+    board = clamp(board or 1, 1, 2)
+    startRow = clamp(startRow or 1, 1, 32)
+    cols = clamp(cols or 10, 1, M.COLS_MAX)
+    local n = math.min(#words, W.maxDenseRows(cols))
+    if n == 0 then return nil end
+    local lanes = { 0, 0, 0, 0 }
+    local pos = 0
+    for i = 1, n do pos = putRow(lanes, 30, pos, words[i], cols) end
+    local c = M.SUB.ROWX | (((board - 1) & 1) << 4) | (((startRow - 1) & 31) << 5) | (((n - 1) & 3) << 10)
+    return c, lanes[1], lanes[2], lanes[3], lanes[4]
+  end
+  function W.unpackRowsDense(c, d, e, f, g, cols)
+    c, d, e, f, g = toint(c), toint(d), toint(e), toint(f), toint(g)
+    local board = ((c >> 4) & 1) + 1
+    local startRow = ((c >> 5) & 31) + 1
+    local n = ((c >> 10) & 3) + 1
+    cols = clamp(cols or 10, 1, M.COLS_MAX)
+    -- v6.92 防御：畸形/未来包的 n 超过该列宽容量会越界读 lanes[5]（nil 算术崩溃）；直接拒收该包
+    local maxN = W.maxDenseRows(cols)
+    if n > maxN then return { board = board, start = startRow, count = 0, rows = {}, invalid = true } end
+    local bits = cols * 4
+    local lanes = { d, e, f, g }
+    local rows = {}
+    for i = 1, n do
+      local w = getRow(lanes, 30, (i - 1) * bits, cols)
+      rows[startRow + i - 1] = W.rowFromWord(w, cols)
+    end
+    return { board = board, start = startRow, count = n, rows = rows }
   end
 
   -- CLOCK: c = 4 | left10<<4 | limit10<<15

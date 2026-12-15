@@ -1143,6 +1143,32 @@ function M.viewScale(W, H, isMobile)  -- isMobile 保留形参（调用处已传
   if s < 1 then return 1 elseif s > 2 then return 2 end
   return s
 end
+
+-- 单机原有八键也是联机练习/实战的基准。传 1 得到设计坐标（ui.scalePlan 统一缩放）；
+-- 直接绘制的视图传实际画布。左右两套旋转/存取保留独立热区，按同一 act 判权限。
+function M.mobileThumbSlots(W, H, scale)
+  local s = scale or M.viewScale(W, H, true)
+  local phone = NUM.PHONE
+  local w, h = phone.SIDE_W, phone.SIDE_H
+  local fs = math.max(12, math.floor(NUM.UI_KIT.FS * s + 0.5))
+  local inner = 4.5 * (CELL + GAP) + CELL / 2 + 1 + 18 + w / 2
+  local outer, low = inner + w + 16, 60 - H / s / 2
+  local high = low + 92
+  local at = {
+    left={-outer,low}, right={-inner,low}, rot={-inner,high}, hold2={-outer,high},
+    hard={outer,low}, soft={inner,low}, hold={inner,high}, rot2={outer,high},
+  }
+  local slots = {}
+  for _, it in ipairs(phone.items) do
+    local p = at[it.id]
+    if p then
+      slots[#slots+1] = {id=it.id, action=it.act, label=it.label, rep=it.rep,
+        x=p[1]*s, y=p[2]*s, w=w*s, h=h*s, fs=fs, icon=it.icon, rot=it.rot,
+        iw=it.iw and it.iw*s, ih=it.ih and it.ih*s}
+    end
+  end
+  return slots, s
+end
 -- 主页标题与桌面导航共用设计单位，视图只负责按各自入口缩放一次。
 M.HOME_LAYOUT = {
   title = { width = 260, font = 30, height = 54, topInset = 30, ruleWidth = 112 },

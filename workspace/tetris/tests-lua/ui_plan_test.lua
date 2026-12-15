@@ -47,6 +47,25 @@ local arrowBad, arrowWorst = 0, nil   -- ◀ 必须在 ▶ 左边：统计**违�
 local arrowChecked = 0
 local colBad, colWorst, colChecked = 0, nil, 0
 
+-- 独立冻结原单机 1280 设计坐标，防止练习/实战一起改错仍互相印证。
+local original = {left={-364,60},right={-228,60},hold2={-364,152},rot={-228,152},
+  soft={228,60},hard={364,60},hold={228,152},rot2={364,152}}
+for _, cv in ipairs({{1280,720,1},{1600,900,1.25},{2400,1080,1.5},{1280,960,1}}) do
+  local W,H,s=cv[1],cv[2],cv[3]
+  local U=UIM.new { game={},cfg=CFG,widgets={},layers={},canvas=function() return W,H end,
+    mobile=function() return true end,device=function() return 'mobile' end,log=function() end }
+  local actual={}
+  for _, b in ipairs(U.plan('game',false,false).slots) do actual[b.id]=b end
+  local slots=CFG.mobileThumbSlots(W,H)
+  ok(#slots==8,'原单机八键 '..W..'×'..H)
+  for _, b in ipairs(slots) do
+    local a, p=actual[b.id],original[b.id]
+    ok(a and p and a.x==b.x and a.y==b.y and a.w==b.w and a.h==b.h and a.fs==b.fs
+      and b.x==p[1]*s and b.y==p[2]*s-H/2 and b.w==120*s and b.h==72*s,
+      '原始坐标与缩放 '..W..'×'..H..' '..b.id)
+  end
+end
+
 for _, cv in ipairs(CANVASES) do
   local W, H, dev = cv[1], cv[2], cv[3]
   for _, dual in ipairs({ false, true }) do

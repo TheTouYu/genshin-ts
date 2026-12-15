@@ -21,7 +21,7 @@
    rows          缺省 20；baseCols 缺省 10；colsPerExtraGroup 缺省 2
    holeRng       {rand=fn}（缺省内部整数 LCG；正式接线传 main 的 aiRand 包装）
    matchSeconds  缺省 180（RUN 时钟；<=0 关闭时钟胜负；match.matchSeconds 优先）
-   aiLevel       缺省 2（1..3）；aiDelay 缺省 {1:1.0, 2:0.65, 3:0.35}（每块 AI 思考时长）
+   aiLevel       缺省 2（1..3）；aiDelay 未指定则使用 NUM.aiPace(本局档位, 当前等级)
    ai            可选 {plan=function(ctx)->{x=,rot=}}；缺省内置 1-ply 启发式 AI（硬降）
    seed          缺省 20261214；match.seed 可覆盖
 
@@ -257,8 +257,10 @@ local function validateMatch(match, self)
   end
   local aiLevel = math.floor(numOr(match.aiLevel, self._aiLevel))
   if aiLevel < 1 then aiLevel = 1 elseif aiLevel > 3 then aiLevel = 3 end
-  local aiDelay = numOr(match.aiDelay, self._aiDelay)
-  if aiDelay < 0 then aiDelay = 0 end
+  -- 未显式指定 aiDelay 时留 nil → tickAI 按 NUM.aiPace 动态现算；显式值仍原样透传
+  local aiDelay = match.aiDelay
+  if aiDelay == nil and not self._aiPace then aiDelay = self._aiDelay end
+  if aiDelay ~= nil and aiDelay < 0 then aiDelay = 0 end
   local limit = match.matchSeconds
   if limit == nil then limit = self._matchSeconds end
   limit = numOr(limit, 180)
@@ -823,89 +825,160 @@ local function tickGravity(self, dt)
 end
 
 ----------------------------------------------------------------------------
--- 合作 AI（默认内置 1-ply 启发式；可注入 spec.ai.plan；硬降落地，不走重力）
+-- 合作 AI（默认内置 BCTS 1-ply 评估；可注入 spec.ai.plan；硬降落地，不走重力）
+-- v6.91：旧内置启发式（高度/洞/相邻差）只看当前盘面，实测 seed 20261214 无操作
+-- 29.25s 顶死只消 4 行，且不会补最左空列。现改为：
+--   ① 精确可达枚举：出生位逐次顺时针旋转 → 在出生行逐格横移 → 直落，碰撞口径与
+--      executeAIPlan 走同一 AB.collidesStack，避免"算得出但走不到"的候选；
+--   ② BCTS 8 特征评估（权重真源 NUM.BW / 简易档 NUM.BW_SIMPLE，经 spec.num 注入；
+--      缺省用同值兜底）：landing height、eroded piece cells×消行、row/col transitions、
+--      holes、hole depth、rows with holes、cumulative wells；
+--   ③ 档位只改评估与节奏：1 档=简化评估（弱），2/3 档=BCTS；节奏由 tickAI 用
+--      NUM.aiPace(档位, g.level) 现算（显式 aiDelay 优先，测试/回放可锁死）。
 ----------------------------------------------------------------------------
+
+local AI_BW_FALLBACK = { LH = -12.63, ER = 6.60, RT = -9.22, CT = -19.77,
+  HO = -13.08, CW = -10.49, HD = -1.61, RH = -24.04 }
+local AI_BW_SIMPLE = { LH = -1.00, ER = 1.00, RT = 0, CT = 0, HO = -0.35, CW = 0, HD = 0, RH = 0 }
+
+local function aiEvalPlacement(stack, rows, cols, cells, x, y, bw)
+  local sim = {}
+  for r = 1, rows do
+    local src = stack[r]
+    local row = {}
+    for c = 1, cols do row[c] = src[c] end
+    sim[r] = row
+  end
+  local lhSum = 0
+  for i = 1, 4 do
+    local br = y + cells[i][1] - 1
+    local bc = x + cells[i][2] - 1
+    sim[br][bc] = 2
+    lhSum = lhSum + (rows - br + 1)
+  end
+  local lh = lhSum / 4
+  local eroded, complete = 0, 0
+  local r = rows
+  while r >= 1 do
+    local row = sim[r]
+    local full = true
+    for c = 1, cols do if row[c] == 0 then full = false break end end
+    if full then
+      for c = 1, cols do if row[c] == 2 then eroded = eroded + 1 end end
+      table.remove(sim, r)
+      local nr = {}
+      for c = 1, cols do nr[c] = 0 end
+      table.insert(sim, 1, nr)
+      complete = complete + 1
+    else
+      r = r - 1
+    end
+  end
+  local epc = eroded * complete
+  local rt = 0
+  for rr = 1, rows do
+    local row = sim[rr]
+    local prev = true
+    for c = 1, cols do
+      local cur = row[c] ~= 0
+      if cur ~= prev then rt = rt + 1 end
+      prev = cur
+    end
+    if not prev then rt = rt + 1 end
+  end
+  local ct, holes, hdepth, rowsWithHoles = 0, 0, 0, 0
+  local heights = {}
+  local rowHasHole = {}
+  for c = 1, cols do
+    local prev = false
+    local seen = false
+    local filledAbove = 0
+    local colH = 0
+    for rr = 1, rows do
+      local cur = sim[rr][c] ~= 0
+      if cur ~= prev then ct = ct + 1 end
+      prev = cur
+      if cur then
+        if not seen then colH = rows - rr + 1; seen = true end
+        filledAbove = filledAbove + 1
+      elseif seen then
+        holes = holes + 1
+        hdepth = hdepth + filledAbove
+        rowHasHole[rr] = true
+      end
+    end
+    if not prev then ct = ct + 1 end
+    heights[c] = colH
+  end
+  for rr = 1, rows do if rowHasHole[rr] then rowsWithHoles = rowsWithHoles + 1 end end
+  local cw = 0
+  for c = 1, cols do
+    local left = rows + 1
+    if c > 1 then left = heights[c - 1] end
+    local right = rows + 1
+    if c < cols then right = heights[c + 1] end
+    local nb = left
+    if right < nb then nb = right end
+    local d = nb - heights[c]
+    if d > 0 then cw = cw + d * (d + 1) / 2 end
+  end
+  return bw.LH * lh + bw.ER * epc + bw.RT * rt + bw.CT * ct
+    + bw.HO * holes + bw.CW * cw + bw.HD * hdepth + bw.RH * rowsWithHoles
+end
 
 local function defaultAIPlan(self, g, board)
   local AB = self._board
   local P = self._pieces
   local p = g.piece
-  local baseCells = p.cells
   local rows, cols = board.rows, board.cols
+  local NUM = self._num
+  local bw = AI_BW_FALLBACK
+  if self._active.aiLevel == 1 then
+    bw = (NUM and NUM.BW_SIMPLE) or AI_BW_SIMPLE
+  elseif NUM and NUM.BW then
+    bw = NUM.BW
+  end
+  local stack = board.cells
+  local x0, y0 = p.x, p.y
+  local cells = p.cells
   local best = nil
+  local ok = not AB.collidesStack(board, cells, x0, y0)
   for t = 0, 3 do
-    local cells = baseCells
-    for _ = 1, t do cells = P.rotateCells(cells, p.n, 1) end
-    local wmax = 1
-    for i = 1, #cells do
+    if not ok then break end
+    local wmin, wmax = 4, 1
+    for i = 1, 4 do
+      if cells[i][2] < wmin then wmin = cells[i][2] end
       if cells[i][2] > wmax then wmax = cells[i][2] end
     end
-    for x = 1, cols - wmax + 1 do
-      if not AB.collidesStack(board, cells, x, 1) then
-        local y = 1
-        local guard = 0
-        while y < rows and not AB.collidesStack(board, cells, x, y + 1) do
-          y = y + 1
-          guard = guard + 1
-          if guard > rows + 4 then break end
-        end
-        local sim = AB.copyCells(board)
-        for i = 1, #cells do
-          local br = y + cells[i][1] - 1
-          local bc = x + cells[i][2] - 1
-          if br >= 1 and br <= rows and bc >= 1 and bc <= cols then sim[br][bc] = 1 end
-        end
-        local cleared = 0
-        local r = rows
-        while r >= 1 do
-          local full = true
-          for c = 1, cols do
-            if sim[r][c] == 0 then full = false break end
-          end
-          if full then
-            table.remove(sim, r)
-            local row = {}
-            for c = 1, cols do row[c] = 0 end
-            table.insert(sim, 1, row)
-            cleared = cleared + 1
-          else
-            r = r - 1
-          end
-        end
-        local heights = {}
-        local holes, agg, maxH = 0, 0, 0
-        for c = 1, cols do
-          local h = 0
-          local seen = false
-          for r2 = 1, rows do
-            if sim[r2][c] ~= 0 then
-              if not seen then
-                seen = true
-                h = rows - r2 + 1
-                if h > maxH then maxH = h end
-              end
-            elseif seen then
-              holes = holes + 1
-            end
-          end
-          heights[c] = h
-          agg = agg + h
-        end
-        local bump = 0
-        for c = 1, cols - 1 do bump = bump + math.abs(heights[c] - heights[c + 1]) end
-        local score = cleared * 120 - agg * 2.5 - holes * 9 - bump * 1.5 - maxH
-        if cleared >= 4 then score = score + 40 end
-        if (not best) or score > best.score + 1e-9
-          or (math.abs(score - best.score) <= 1e-9 and x < best.x) then
-          best = { x = x, rot = t, score = score }
-        end
+    local xs = { x0 }
+    -- 包围盒内的前导空列允许锚点为 0 / -1；不要漏掉可达的最左列。
+    for x = x0 - 1, 2 - wmin, -1 do
+      if AB.collidesStack(board, cells, x, y0) then break end
+      xs[#xs + 1] = x
+    end
+    for x = x0 + 1, cols - wmax + 1 do
+      if AB.collidesStack(board, cells, x, y0) then break end
+      xs[#xs + 1] = x
+    end
+    for _, x in ipairs(xs) do
+      local y = y0
+      while y < rows and not AB.collidesStack(board, cells, x, y + 1) do y = y + 1 end
+      local score = aiEvalPlacement(stack, rows, cols, cells, x, y, bw)
+      if (not best) or score > best.score + 1e-9
+        or (math.abs(score - best.score) <= 1e-9 and (x < best.x or (x == best.x and t < best.rot))) then
+        best = { x = x, rot = t, score = score }
       end
     end
+    cells = P.rotateCells(cells, p.n, 1)
+    ok = not AB.collidesStack(board, cells, x0, y0)
   end
   return best
 end
 
 local function planAI(self, g, board)
+  if not self._ai or type(self._ai.plan) ~= 'function' then
+    return defaultAIPlan(self, g, board)
+  end
   local AB = self._board
   local ctx = {
     board = g.board, cols = board.cols, rows = board.rows,
@@ -913,12 +986,9 @@ local function planAI(self, g, board)
     piece = { name = g.piece.name, n = g.piece.n, rot = g.piece.rot,
       x = g.piece.x, y = g.piece.y, cells = copyBox(g.piece.cells) },
     nextName = g.nextName, holdName = g.holdName, canHold = g.canHold,
-    level = g.level, aiLevel = self._aiLevel,
+    level = g.level, aiLevel = self._active.aiLevel,
   }
-  if self._ai and type(self._ai.plan) == 'function' then
-    return self._ai.plan(ctx)
-  end
-  return defaultAIPlan(self, g, board)
+  return self._ai.plan(ctx)
 end
 
 local function executeAIPlan(self, g, plan)
@@ -968,7 +1038,13 @@ local function tickAI(self, dt)
     if st.result then return end
     if g.isAI and g.active and g.piece then
       g.aiT = (g.aiT or 0) + dt
-      local delay = g.aiDelay or self._aiDelay or 0.65
+      local delay = g.aiDelay
+      if delay == nil then
+        -- 未显式给 aiDelay → 按 NUM.aiPace(档位, 当前等级) 现算（与单机 AI 同一节奏真源）
+        local pace = self._num and self._num.aiPace
+        if type(pace) == 'function' then delay = pace(st.aiLevel or self._aiLevel, g.level or 1) end
+        if delay == nil then delay = AI_DELAY_BY_LEVEL[st.aiLevel] or self._aiDelay end
+      end
       if g.aiT >= delay then
         g.aiT = 0
         local board = st.boards[g.board]
@@ -1026,6 +1102,7 @@ function M.new(spec)
   A._ai = spec.ai
   A._aiLevel = aiLevel
   A._aiDelay = numOr(spec.aiDelay, AI_DELAY_BY_LEVEL[aiLevel] or 0.65)
+  A._aiPace = (spec.aiDelay == nil)
   A._matchSeconds = numOr(spec.matchSeconds, 180)
   A._seed = math.floor(numOr(spec.seed, 20261214))
   A._baseCols = math.floor(numOr(spec.baseCols, 10))

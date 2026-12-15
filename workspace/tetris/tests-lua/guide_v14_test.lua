@@ -9,6 +9,9 @@ local VKIT = load('lua/tetris/view_kit.lua')
 local CORE = load('lua/tetris/core_guide.lua')
 local SCR = load('lua/tetris/scr_guide.lua')
 local VG = load('lua/tetris/view_guide.lua')
+local SKILLS = load('lua/tetris/skills.lua')
+local MPSKILL = load('lua/tetris/core_mp_skill.lua')
+local MP_FORMAL = { CHARGE = { MAX = MPSKILL.NUM.CHARGE_MAX, GAIN = MPSKILL.NUM.GAIN }, NAHIDA = MPSKILL.NUM }
 
 local pass, fail = 0, 0
 local function ok(cond, name, extra)
@@ -168,7 +171,7 @@ local function mk(opts)
   local realSfx = env.sfx
   env.sfx = function(k) sfx[#sfx + 1] = k; if realSfx then realSfx(k) end end
   local S = SCR.new({ core = CORE, config = CFG, now = opts.now or nowFn,
-    storage = opts.storage, warn = opts.warn, time = opts.time,
+    storage = opts.storage, warn = opts.warn, time = opts.time, formal = opts.formal,
     log = function(m) logs[#logs + 1] = m end, env = env })
   return S, logs, sfx, env
 end
@@ -479,7 +482,7 @@ do
   S.begin({ kind = 'single', mode = 'casual', role = 'full' })
   ok(S.onAction('hard') == true and S.state().current == 2, 'D52 onAction(hard) 内部 play 并验证推进')
   ok(S.onAction('leftUp') == true and S.state().current == 2, 'D53 释放动作被消费不推进')
-  ok(S.onAction('help') == false, 'D54 未知动作不消费')
+  ok(S.onAction('bogus') == false, 'D54 未知动作不消费')
   S.onAction('reset')
   ok(S.practiceState().piece.name == 'O' and S.state().current == 2, 'D55 onAction(reset) 重置练习盘但保留进度')
   -- 完成剩余步骤 → free → confirm 开始正式局
@@ -565,11 +568,12 @@ do
   ok(textOf(nodes, 'guideNoteT') ~= nil and textOf(nodes, 'guideNoteT'):find('不自动下落', 1, true) ~= nil, 'E13 练习不计分/不自动下落说明')
   ok(findKey(nodes, 'guideKeyHintT') ~= nil and findKey(nodes, 'guidePadleftB') == nil, 'E14 PC 显示键位提示、不出触屏按钮')
   ok(findKey(nodes, 'guideHoldEmptyT') ~= nil and findKey(nodes, 'guideNextC1') ~= nil, 'E15 存取为空 + 下一块预览（I）')
-  -- 移动端：触屏 7 键（角色允许全 7）+ 重置/返回 = 9 热区
+  -- 移动端：单机同款 8 槽 + 技能键 + 重置/返回/完整技能详情 = 12 热区
   local mn, mh, mi = renderAt(m, 1280, 720, true)
   ok(#mi == 0, 'E16 单机 teach MB lint 0 issue', #mi)
-  ok(countPrefix(mn, 'guidePad') >= 7 and findKey(mn, 'guidePadleftB') ~= nil and findKey(mn, 'guidePads kill1B') == nil, 'E17 移动端触屏按钮存在')
-  ok(#mh == 9 and hitByAction(mh, 'left') and hitByAction(mh, 'right') and hitByAction(mh, 'rot') and hitByAction(mh, 'soft') and hitByAction(mh, 'hard') and hitByAction(mh, 'hold') and hitByAction(mh, 'skill1'), 'E18 移动端 7 个动作热区 + 重置/返回 = 9', #mh)
+  ok(findKey(mn, 'guidePadleftIcon').rot == 90 and findKey(mn, 'guidePadrightIcon').rot == -90
+    and findKey(mn, 'guidePadSkillB') ~= nil, 'E17 移动端技能按钮与方向图元存在')
+  ok(#mh == 12 and hitByAction(mh, 'left') and hitByAction(mh, 'right') and hitByAction(mh, 'rot') and hitByAction(mh, 'soft') and hitByAction(mh, 'hard') and hitByAction(mh, 'hold') and hitByAction(mh, 'skill1'), 'E18 移动端 7 个动作热区 + 重置/返回/详情 = 12', #mh)
   ok(countPrefix(mn, 'guideCell') == 200, 'E19 移动端同样画 200 格完整棋盘')
   -- 点击回调：onAction 收到 action 字符串
   local clicked = {}
@@ -582,7 +586,18 @@ do
   if hReset and hReset.on then hReset.on.CursorClick() end
   if hSkill and hSkill.on then hSkill.on.CursorClick() end
   ok(clicked[1] == 'left' and clicked[2] == 'reset' and clicked[3] == 'skill1', 'E21 点击派发 action 字符串', table.concat(clicked, ','))
-  ok(#ch == 9, 'E22 带回调时 hits 数量不变')
+  ok(#ch == 12, 'E22 带回调时 hits 数量不变')
+  local pn = renderAt(m, 2400, 1080, true, { onPadPress=S.onPadPress })
+  for _, slot in ipairs(CFG.mobileThumbSlots(2400, 1080)) do
+    local hit = findKey(pn,'guideHitPad' .. slot.id)
+    ok(hit.action == slot.action and hit.pos[1] == slot.x and hit.pos[2] == slot.y
+      and hit.size[1] == slot.w and hit.size[2] == slot.h, 'E22 同单机完整热区 ' .. slot.id)
+  end
+  local touch = findKey(pn,'guideHitPadleft').on
+  touch.CursorDown()
+  ok(S.padHeld and S.padHeld.action=='left' and not touch.CursorClick, 'E22 练习长按不叠加 click')
+  touch.CursorExit(); touch.CursorUp()
+  ok(not S.padHeld, 'E22 练习滑出立即释放按住，重复松手安全')
 end
 
 do
@@ -598,7 +613,7 @@ do
   ok(textOf(nodes, 'guideBtnPrimaryT') == VG.TEXT.start, 'E25 主按钮=开始正式对局', textOf(nodes, 'guideBtnPrimaryT'))
   ok(hitByAction(hits, 'start') ~= nil and hitByAction(hits, 'start').hitId == 'guide.start', 'E26 开始按钮热区 action=start')
   ok(hitByAction(hits, 'relearn') ~= nil and textOf(nodes, 'guideBtnRow2T') == VG.TEXT.relearn, 'E27 重新学习入口')
-  ok(#hits == 4, 'E28 单机 free 热区=开始/重新学习/重置/返回=4', #hits)
+  ok(#hits == 5, 'E28 单机 free 热区=开始/重新学习/重置/返回/完整详情=5', #hits)
   local cells = countPrefix(nodes, 'guideCell')
   ok(cells == 200, 'E29 free 仍画完整棋盘', cells)
   ok(textOf(nodes, 'guideEnergyT') == '能量 0 / 40' and findKey(nodes, 'guideEnergyFill') == nil, 'E30 技能放完后能量 0 / 能量条不画填充')
@@ -647,7 +662,7 @@ do
   ok(#mi == 0, 'E48 行动手 MB lint 0 issue', #mi)
   ok(hitByAction(mh, 'left') and hitByAction(mh, 'right') and hitByAction(mh, 'soft') and hitByAction(mh, 'hard'), 'E49 移动端行动手 4 动作可点')
   ok(hitByAction(mh, 'rot') == nil and hitByAction(mh, 'hold') == nil and hitByAction(mh, 'skill1') == nil, 'E50 非职责动作不出热区')
-  ok(#mh == 6, 'E51 行动手触屏热区=4 动作+重置+返回=6', #mh)
+  ok(#mh == 7, 'E51 行动手触屏热区=4 动作+重置+返回+完整详情=7', #mh)
   ok(findKey(mn, 'guidePadrotB') ~= nil and findKey(mn, 'guidePadrotT').fcolor ~= nil, 'E52 非职责触屏按钮仍画（灰态）')
 end
 
@@ -720,10 +735,156 @@ do
   ok(textOf(n2, 'guideTitleT') == '1v1 对抗 · 逐步教学', 'E76 1v1 标题', textOf(n2, 'guideTitleT'))
   ok((textOf(n2, 'guideUnlockT') or ''):find('1v1 与单人共用', 1, true) ~= nil, 'E77 1v1 共用全操作解锁说明')
   ok(findKey(n2, 'guideStep8T') ~= nil, 'E78 1v1 8 步清单')
+  for _, phone in ipairs({false, true}) do
+    local duo = mk { storage = sharedStorage({}) }
+    duo.begin({ kind = 'multi', mode = 'pvp', role = 'action', playerKey = 'P1', myNo = 1, readyTotal = 6, total = 60 })
+    local d, _, issues = renderAt(duo.model(), 1280, 720, phone)
+    ok(#issues == 0 and textOf(d, 'guideTitleT') == '对抗 · 行动手 · 逐步教学'
+      and textOf(d, 'guideSkillStateT') == '由旋转手释放' and not (textOf(d, 'guideUnlockT') or ''):find('1v1'),
+      'E78b 多人对抗按实际分工教学，不展示 1v1 或错误技能提示', textOf(d, 'guideTitleT'))
+  end
   -- 宽屏 2100×900 与 4:3 也过 lint
   local _, _, i3 = renderAt(S2.model(), 2100, 900, false)
   local _, _, i4 = renderAt(S2.model(), 1280, 960, false)
   ok(#i3 == 0 and #i4 == 0, 'E79 宽屏 2100×900 / 4:3 1280×960 lint 0 issue')
+end
+
+-- =============================================================
+-- G. 完整技能详情：第一视角、真实数值生成、权限分流、三画布不压按钮
+-- =============================================================
+local function helpGapOk(nodes)
+  local last = findKey(nodes, 'guideHelpPracticeT')
+  local btn = findKey(nodes, 'guideBtnHelpCloseB')
+  if not (last and btn and last.pos and last.size and btn.pos and btn.size) then return false end
+  return (last.pos[2] - last.size[2] / 2) > (btn.pos[2] + btn.size[2] / 2 + 2)
+end
+do
+  T = 1000
+  local S = mk { storage = sharedStorage({}), formal = SKILLS.NUM }
+  S.begin({ kind = 'single', mode = 'casual', role = 'full' })
+  ok(S.onAction('help') == true and S.model().helpOpen == true, 'G1 单机帮助按钮打开完整技能详情')
+  local m = S.model()
+  local nodes, hits, issues = renderAt(m, 1600, 900, false)
+  ok(#issues == 0, 'G2 技能详情 PC lint 0 issue', #issues)
+  ok(textOf(nodes, 'guideHelpTitleT') == '技能详情 · 纳西妲 Q · 单机练习', 'G3 详情标题含当前身份', textOf(nodes, 'guideHelpTitleT'))
+  local role = textOf(nodes, 'guideHelpRoleT') or ''
+  ok(role:find('当前是单机练习', 1, true) ~= nil and role:find('能量 40 / 40', 1, true) ~= nil and role:find('冷却 0.0 秒', 1, true) ~= nil,
+    'G4 单机练习身份与实时能量/冷却', role)
+  local charge = textOf(nodes, 'guideHelpChargeT') or ''
+  local chargeFlat = charge:gsub('\n', '')
+  ok(chargeFlat:find('练习盘：落块 +1、每行 +12；双消额外 +10（共 35）；三消及以上直接充满 40。', 1, true) ~= nil
+    and chargeFlat:find('单机正式局（纳西妲）：落块 +1、每行 +12；同次第 2 行起每多一行额外 +10，四消再 +12；双消 +35；三消及以上直接充满 40。', 1, true) ~= nil
+    and chargeFlat:find('纳西妲能量最高 40 点；其他角色各有独立技能和充能。', 1, true) ~= nil
+    and chargeFlat:find('共享能量', 1, true) == nil and chargeFlat:find('你们这一对', 1, true) == nil,
+    'G5 单机练习/正式两套真实充能公式，不冒用多人共享口径', charge)
+  local effect = textOf(nodes, 'guideHelpEffectT') or ''
+  local effectFlat = effect:gsub('\n', '')
+  ok(effectFlat:find('练习盘：点技能会模拟清除底部 2 行有方块的行，并进入 10 秒技能演示，不送行。', 1, true) ~= nil
+    and effectFlat:find('单机正式局：纳西妲 Q 是「智慧代打」，由 AI 接手约 10–20 秒，每级额外 +0.04 秒，不是直接清底，也不是由你全控；按任意键可提前交还。', 1, true) ~= nil,
+    'G6 单机练习模拟清底、正式局 AI 代打与成长时长', effect)
+  ok(effectFlat:find('双方全控', 1, true) == nil and effectFlat:find('额外送对手', 1, true) == nil
+    and not effectFlat:find('吸', 1, true), 'G7 单机详情不写多人全控、共享能量或技能期送行', effect)
+  local release = textOf(nodes, 'guideHelpReleaseT') or ''
+  ok(release:find('练习盘全部按键可用', 1, true) ~= nil and release:find('PC 按 Z', 1, true) ~= nil
+    and release:find('单机正式局可选不同角色', 1, true) ~= nil and release:find('AI「智慧代打」', 1, true) ~= nil
+    and release:find('并非由你全控', 1, true) ~= nil,
+    'G8 单机权限：练习全键可用，正式局可选角色且纳西妲为 AI 代打', release)
+  local cost = textOf(nodes, 'guideHelpCostT') or ''
+  ok(cost:find('消耗 40 点能量', 1, true) ~= nil and cost:find('18 秒冷却', 1, true) ~= nil
+    and cost:find('重新充满 40 点', 1, true) ~= nil, 'G9 消耗冷却以按键者视角完整说明', cost)
+  local practice = textOf(nodes, 'guideHelpPracticeT') or ''
+  ok(practice:find('初始就是 40 点满能量', 1, true) ~= nil and practice:find('不自动回复', 1, true) ~= nil
+    and practice:find('准备倒计时', 1, true) ~= nil and practice:find('不计入正式解锁', 1, true) ~= nil,
+    'G10 练习初始满能量、不回流倒计时、不计分/解锁', practice)
+  -- 第一人称称呼检查：行动权限段不再用生硬的“玩家/行动手：”作主语。
+  ok(release:find('你', 1, true) ~= nil, 'G11 权限文案有“你”作主语')
+  -- 三画布：文本块全部在底部按钮上方（移动 16:9 字号取整最容易顶到按钮）。
+  ok(helpGapOk(nodes), 'G12 PC 1600×900 最后一行在返回练习按钮上方')
+  for _, wh in ipairs({ { 1280, 720 }, { 2400, 1080 } }) do
+    local mn, mh, mi = renderAt(m, wh[1], wh[2], true)
+    ok(#mi == 0, 'G13 详情移动端 ' .. wh[1] .. '×' .. wh[2] .. ' lint 0 issue', #mi)
+    ok(helpGapOk(mn), 'G14 详情移动端 ' .. wh[1] .. '×' .. wh[2] .. ' 不压返回练习按钮')
+    ok(hitByAction(mh, 'helpClose') ~= nil and hitByAction(mh, 'left') == nil and hitByAction(mh, 'skill1') == nil,
+      'G15 详情打开时只有关闭热区，不越权操作棋盘 ' .. wh[1])
+    local p = findKey(mn, 'guideHelpPanelB')
+    local bot = findKey(mn, 'guideHelpPracticeT')
+    ok(p and bot and (bot.pos[2] - bot.size[2] / 2) > (p.pos[2] - p.size[2] / 2),
+      'G16 详情文字未掉出面板下沿 ' .. wh[1])
+  end
+  ok(#hits == 1 and hitByAction(hits, 'helpClose') ~= nil, 'G17 PC 详情仅保留关闭热区', #hits)
+  ok(S.onAction('left') == true and S.model().helpOpen == true and S.state().completed == 0,
+    'G18 详情打开时游戏键被消费但不执行')
+  ok(S.onAction('helpClose') == true and S.model().helpOpen == false, 'G19 返回练习关闭详情')
+
+  -- 多人三种身份：行动手只得到行动手权限说明；旋转手可见技能/释放；观战无操作。
+  local A = mk { storage = sharedStorage({}), formal = MP_FORMAL }
+  A.begin({ kind = 'multi', mode = 'coop', role = 'action', playerKey = 'P1', myNo = 1, total = 60 })
+  A.onAction('help')
+  local an, ah, ai = renderAt(A.model(), 1600, 900, false)
+  local ar = textOf(an, 'guideHelpReleaseT') or ''
+  local arFlat = (ar:gsub('\n', ''))
+  ok(#ai == 0 and textOf(an, 'guideHelpTitleT') == '技能详情 · 纳西妲 Q · 行动手', 'G20 行动手详情标题与 lint')
+  ok(arFlat:find('不能旋转、存取或释放技能', 1, true) ~= nil and arFlat:find('技能由旋转手发动', 1, true) ~= nil
+    and arFlat:find('你也能使用全部操作', 1, true) ~= nil and arFlat:find('PC 按 Z', 1, true) == nil,
+    'G21 行动手：常态受限、不可自放，技能期共享全控', ar)
+  local ac = textOf(an, 'guideHelpChargeT') or ''
+  local ae = textOf(an, 'guideHelpEffectT') or ''
+  local acFlat = ac:gsub('\n', '')
+  local aeFlat = ae:gsub('\n', '')
+  ok(acFlat:find('共享能量最高 40 点；本组落块和消行充能，别组不计。', 1, true) ~= nil
+    and acFlat:find('多人正式局：落块 +1、每行 +12；同次第 2 行起每多一行额外 +10，四消再 +12；双消 +35；三消及以上直接充满 40。', 1, true) ~= nil,
+    'G21b 多人充能只计本组落块和消行', ac)
+  ok(aeFlat:find('双方全控基础约 10–20 秒，每级额外 +0.04 秒；释放立刻清除底部 2 行有方块的行（不足 2 行则清实际行数）', 1, true) ~= nil
+    and aeFlat:find('全控时移动、旋转、加速、直落、存取全部按键可用', 1, true) ~= nil
+    and aeFlat:find('全控期间本组每次消行额外送对手 1 行垃圾（合作给AI、对抗给对方）', 1, true) ~= nil
+    and aeFlat:find('练习盘同样清底 2 行、全控 10 秒，但不送行', 1, true) ~= nil,
+    'G21c 多人正式局全控时长/每级加成/全键/额外垃圾与练习盘口径', ae)
+  ok(#ah == 1 and helpGapOk(an), 'G22 行动手详情不泄露操作热区且不压按钮')
+
+  local R = mk { storage = sharedStorage({}), formal = MP_FORMAL }
+  R.begin({ kind = 'multi', mode = 'coop', role = 'rotate', playerKey = 'P2', myNo = 2, total = 60 })
+  R.onAction('help')
+  local rn, rh, ri = renderAt(R.model(), 1600, 900, false)
+  local rr = textOf(rn, 'guideHelpReleaseT') or ''
+  ok(#ri == 0 and textOf(rn, 'guideHelpTitleT') == '技能详情 · 纳西妲 Q · 旋转手', 'G23 旋转手详情标题与 lint')
+  ok(rr:find('旋转、存取和技能', 1, true) ~= nil and rr:find('PC 按 Z', 1, true) ~= nil
+    and rr:find('你也能移动、加速、直落', 1, true) ~= nil, 'G24 旋转手：可释放，技能期也能用行动手按键', rr)
+  ok(#rh == 1 and helpGapOk(rn), 'G25 旋转手详情不泄露操作热区且不压按钮')
+
+  local specModel = {}
+  for k, v in pairs(R.model()) do specModel[k] = v end
+  specModel.spectator = true
+  specModel.role = 'spectator'
+  local sn, sh, si = V.screen(specModel, { W = 1600, H = 900 })
+  local siList = V.lint(sn, { W = 1600, H = 900 })
+  ok(#siList == 0 and textOf(sn, 'guideHelpReleaseT') == '你正在观战：不能操作，也不能释放技能。',
+    'G26 观战详情：无操作、无释放权限', textOf(sn, 'guideHelpReleaseT'))
+  ok(#sh == 1 and hitByAction(sh, 'helpClose') ~= nil, 'G27 观战详情只剩关闭')
+
+  -- 真实数值注入：不是把 40/12/10/18/10–20 写死在 view 里。
+  local custom = { CHARGE = { MAX = 55, GAIN = { lock = 2, line = 7, perExtra = 4, tetris = 5 } },
+    NAHIDA = { TAKE_DUR = { 8, 12, 20 } } }
+  local C = SCR.new({ core = CORE, config = CFG, now = nowFn, storage = sharedStorage({}), env = {},
+    skill = { MAX = 55, COST = 55, DUR = 8 }, formal = custom })
+  C.begin({ kind = 'single', mode = 'casual', role = 'full' })
+  C.onAction('help')
+  local cn, chi, cii = renderAt(C.model(), 1600, 900, false)
+  ok(#cii == 0, 'G28 自定义数值详情 lint 0 issue')
+  local cc = textOf(cn, 'guideHelpChargeT') or ''
+  local ce = textOf(cn, 'guideHelpEffectT') or ''
+  local co = textOf(cn, 'guideHelpCostT') or ''
+  local cp = textOf(cn, 'guideHelpPracticeT') or ''
+  local ccFlat = cc:gsub('\n', '')
+  local ceFlat = ce:gsub('\n', '')
+  ok(ccFlat:find('练习盘：落块 +1、每行 +12；双消额外 +10（共 35）；三消 +47、四消 +55；单次最多 55 点。', 1, true) ~= nil
+    and ccFlat:find('单机正式局（纳西妲）：落块 +2、每行 +7；同次第 2 行起每多一行额外 +4，四消再 +5；双消 +20；三消 +31、四消 +47；单次最多 55 点。', 1, true) ~= nil
+    and ccFlat:find('纳西妲能量最高 55 点', 1, true) ~= nil,
+    'G29 练习与正式充能文案分别随注入数值重算', cc)
+  ok(ceFlat:find('由 AI 接手约 8–20 秒', 1, true) ~= nil and ceFlat:find('并进入 8 秒技能演示', 1, true) ~= nil,
+    'G30 全控时长与练习固定时长随注入数值重算', ce)
+  ok(co:find('消耗 55 点能量', 1, true) ~= nil and co:find('重新充满 55 点', 1, true) ~= nil
+    and cp:find('初始就是 55 点满能量', 1, true) ~= nil, 'G31 消耗/初始能量随注入数值重算')
+  ok(helpGapOk(cn), 'G32 长数字文案仍不压返回练习按钮')
 end
 
 -- =============================================================

@@ -67,6 +67,7 @@ M.new = function(spec)
   local SK = {}
   for k, v in pairs(CORE.SKILL) do SK[k] = v end
   if type(spec.skill) == 'table' then for k, v in pairs(spec.skill) do SK[k] = v end end
+  if type(spec.formal) == 'table' then SK.FORMAL = spec.formal end
 
   local S = { version = M.VERSION }
   S.kind, S.mode, S.role = 'single', 'casual', 'full'
@@ -86,6 +87,8 @@ M.new = function(spec)
   S.timeoutReason = nil
   S.timeoutT = 0
   S.timeoutSent = false
+  S.helpOpen = false
+  S.clockSynced = false
   S.myReady = false
   S.pendingReady = false
   S.pendingWant = nil
@@ -95,6 +98,9 @@ M.new = function(spec)
   S.waiting = {}
   S.formalActive = false
   S.spectator = false
+  S.fxSeq = 0
+  S.feedbackQ = {}
+  S.padHeld = nil
   S.renderSig = nil
   S.lastModel = nil
   S.myNo = 0
@@ -109,6 +115,107 @@ M.new = function(spec)
   end
   local function sfx(kind)
     if env.sfx then pcall(env.sfx, kind) end
+  end
+
+  local function clearFeedback()
+    S.feedbackQ = {}
+    S.padHeld = nil
+    S.fxSeq = S.fxSeq + 1
+  end
+
+  local function pushFeedback(ev)
+    ev.board = 'guide'
+    ev.t = nowFn()
+    S.feedbackQ[#S.feedbackQ + 1] = ev
+  end
+
+  -- 把棋盘格坐标统一为 1 基（arenaFeedback 的输入口径）。
+  local function pieceCells(p, dy)
+    local out = {}
+    if not (p and p.cells) then return out end
+    for i = 1, #p.cells do
+      out[i] = { col = (p.x or 1) + p.cells[i][2] - 1,
+        row = (p.y or 1) + dy + p.cells[i][1] - 1 }
+    end
+    return out
+  end
+
+  local function occupied(board, cols, rows, cells)
+    local b = {}
+    for r = 1, rows do
+      local src = board and board[r] or {}
+      local row = {}
+      for c = 1, cols do row[c] = src[c] or 0 end
+      b[r] = row
+    end
+    for i = 1, #cells do
+      local cell = cells[i]
+      if cell.row >= 1 and cell.row <= rows and cell.col >= 1 and cell.col <= cols then
+        b[cell.row][cell.col] = 1
+      end
+    end
+    return b
+  end
+
+  local function fullRows(b, cols, rows)
+    local out = {}
+    for r = 1, rows do
+      local full = true
+      for c = 1, cols do if (b[r][c] or 0) == 0 then full = false break end end
+      if full then out[#out + 1] = r end
+    end
+    return out
+  end
+
+  local function collidesAt(board, cols, rows, p, dy)
+    for i = 1, #p.cells do
+      local r = (p.y or 1) + p.cells[i][1] - 1 + dy
+      local c = (p.x or 1) + p.cells[i][2] - 1
+      if c < 1 or c > cols or r > rows then return true end
+      if r >= 1 and (board[r] or {})[c] and board[r][c] ~= 0 then return true end
+    end
+    return false
+  end
+
+  -- 练习盘事件 → 与正式局同一套 arenaFeedback 事件（见 scr_arena feedHostEvent）。
+  local function feedbackFor(a, res, pre)
+    local pv = pre.pv
+    local p = pre.piece
+    local cols, rows, board = pv.cols or 10, pv.rows or 20, pv.board or {}
+    if not res.applied then
+      if a == 'skill1' then
+        pushFeedback { type = 'skill-fail', reason = res.reason }
+      elseif a ~= 'hold' and p and p.cells then
+        pushFeedback { type = 'collide', cells = pieceCells(p, 0), source = 'input' }
+      end
+      return
+    end
+    if a == 'left' or a == 'right' then
+      pushFeedback { type = 'move', action = a }
+    elseif a == 'rot' then
+      pushFeedback { type = 'rotate' }
+    elseif a == 'hold' then
+      pushFeedback { type = 'hold' }
+    elseif a == 'skill1' then
+      pushFeedback { type = 'skill', cast = true, removed = res.skillRemoved, duration = SK.DUR, left = SK.DUR }
+    end
+    if res.locked and p then
+      local dy = 0
+      if a == 'hard' then
+        local n = 0
+        while n < rows and not collidesAt(board, cols, rows, p, n + 1) do n = n + 1 end
+        dy = n
+      end
+      local cells = pieceCells(p, dy)
+      if a == 'hard' or a == 'soft' then
+        pushFeedback { type = 'collide', cells = cells, source = 'hard' }
+      end
+      pushFeedback { type = 'lock', cells = cells, cleared = res.cleared or 0, hard = (a == 'hard') }
+      if (res.cleared or 0) > 0 then
+        local rowsHit = fullRows(occupied(board, cols, rows, cells), cols, rows)
+        pushFeedback { type = 'clear', n = res.cleared, rows = rowsHit }
+      end
+    end
   end
 
   local function loadMask(key)
@@ -203,11 +310,14 @@ M.new = function(spec)
       countdown = math.ceil(secLeft), warnLevel = warn, perSecond = (warn == 'last'),
       timeout = S.phase == 'timeout', timeoutReason = S.timeoutReason,
       timeoutT = S.timeoutT, timeoutHold = TIME.TIMEOUT_HOLD,
-      formalActive = S.formalActive,
+      formalActive = S.formalActive, helpOpen = S.helpOpen,
+      holdKeys = CORE.ROLE_ACTIONS[S.role] or CORE.ROLE_ACTIONS.full,
       practice = pv,
       skill = { energy = pv.energy, max = pv.energyMax, cd = pv.cd, cdCeil = math.ceil(pv.cd),
         left = pv.skillLeft, leftCeil = math.ceil(pv.skillLeft), active = pv.skillLeft > 0,
-        canCast = pv.canCast, cost = pv.skill.cost, cdTotal = pv.skill.cd, dur = pv.skill.dur },
+        canCast = pv.canCast, cost = pv.skill.cost, cdTotal = pv.skill.cd, dur = pv.skill.dur,
+        line = SK.LINE, extra = SK.EXTRA, lock = SK.LOCK, removeRows = SK.REMOVE_ROWS,
+        formal = SK.FORMAL },
       warn = { orange = WARN.ORANGE, red = WARN.RED, last = WARN.LAST },
     }
   end
@@ -228,7 +338,7 @@ M.new = function(spec)
       tostring(pc and pc.cells and pc.cells[1] and pc.cells[1][1]),
       tostring(pc and pc.cells and pc.cells[1] and pc.cells[1][2]),
       tostring(m.skipped), tostring(m.role), tostring(m.kind), tostring(m.mode),
-      tostring(m.secondsLeft), tostring(m.practice and m.practice.canCast),
+      tostring(m.secondsLeft), tostring(m.skill and m.skill.canCast), tostring(m.helpOpen),
     }
     return table.concat(parts, '|')
   end
@@ -305,10 +415,17 @@ M.new = function(spec)
   end
 
   S.play = function(action)
+    if S.helpOpen then return false, nil end
     if S.phase ~= 'teach' and S.phase ~= 'free' then return false, nil end
     local a = CORE.canonical(action)
     if not a or not CORE.GAME_ACTIONS[a] then return false, nil end
+    local pre = { pv = S.P.snapshot(), piece = S.P.piece and {
+      x = S.P.piece.x, y = S.P.piece.y, cells = S.P.piece.cells } or nil,
+      locked = false }
+    -- feedbackFor 需要锁块前的棋盘；snapshot 已给出深拷贝。
     local res = S.P.play(a)
+    pre.locked = true
+    feedbackFor(a, res, pre)
     if res.applied then
       S.onResult(a, true, res)
       if (res.cleared or 0) > 0 then S.onClear(res.cleared) end
@@ -330,6 +447,7 @@ M.new = function(spec)
   -- ===== 会话生命周期 =====
   S.begin = function(opts)
     opts = opts or {}
+    clearFeedback()
     if opts.spectator then
       S.spectator = true
       S.phase = 'idle'
@@ -341,6 +459,7 @@ M.new = function(spec)
     local kind = opts.kind or 'single'
     if kind ~= 'multi' and kind ~= 'local' then kind = 'single' end
     S.kind = kind
+    S.helpOpen = false
     S.mode = opts.mode or ((kind == 'single') and 'casual' or 'coop')
     local role = CORE.roleKey(opts.role or 'full')
     if not CORE.ROLE_BIT[role] then role = 'full' end
@@ -365,8 +484,11 @@ M.new = function(spec)
     if total and total <= 0 then total = nil end
     S.total = total
     S.secondsLeft = total or 0
+    S.clockSynced = false
     if total then
-      S.timeoutAt = tonumber(opts.timeoutAt) or (nowFn() + total)
+      local hasDeadline = tonumber(opts.timeoutAt) ~= nil
+      S.timeoutAt = hasDeadline and tonumber(opts.timeoutAt) or (nowFn() + total)
+      S.clockSynced = hasDeadline
       S.secondsLeft = clamp(S.timeoutAt - nowFn(), 0, total)
     else
       S.timeoutAt = nil
@@ -411,7 +533,7 @@ M.new = function(spec)
   end
 
   S.skip = function()
-    if S.phase ~= 'teach' then return false end
+    if S.helpOpen or S.phase ~= 'teach' then return false end
     if not S.canSkip() then
       log('guide skip denied locked role=' .. tostring(S.role))
       return false
@@ -436,14 +558,16 @@ M.new = function(spec)
     S.current = 1
     S.P.reset(S.seed, { role = S.role })
     if S.steps[1] == 'skill1' then S.P.refill() end
+    clearFeedback()
     log('guide relearn role=' .. tostring(S.role))
     S.render()
     return true
   end
 
   S.resetPractice = function()
-    if not S.active() or S.phase == 'timeout' then return false end
+    if S.helpOpen or not S.active() or S.phase == 'timeout' then return false end
     S.P.reset(S.seed, { role = S.role })
+    clearFeedback()
     log('guide practice reset')
     S.render()
     return true
@@ -461,6 +585,7 @@ M.new = function(spec)
     local was = S.phase
     S.phase = 'idle'
     S.formalActive = false
+    S.helpOpen = false
     S.myReady = false
     S.pendingReady, S.pendingWant, S.pendingT, S.pendingLogged = false, nil, 0, false
     S.timeout = false
@@ -468,6 +593,7 @@ M.new = function(spec)
     S.timeoutT = 0
     S.timeoutReason = nil
     S.waiting = {}
+    clearFeedback()
     log(string.format('guide abort why=%s was=%s (no unlock)', tostring(why or ''), tostring(was)))
     return true
   end
@@ -477,6 +603,7 @@ M.new = function(spec)
   end
 
   S.toggleReady = function()
+    if S.helpOpen then return false end
     if S.kind ~= 'multi' then return false end
     if S.pendingReady then return false end
     if not S.canReady() then
@@ -584,17 +711,33 @@ M.new = function(spec)
     left = tonumber(left)
     if left == nil then return false end
     if left < 0 then left = 0 end
+    if S.phase ~= 'teach' and S.phase ~= 'free' then return false end
     if total ~= nil then
       total = tonumber(total)
       if total and total > 0 then S.total = total end
     end
     if S.total and left > S.total then left = S.total end
     local before = S.secondsLeft
-    S.secondsLeft = left
-    if S.total and S.total > 0 then
-      S.timeoutAt = nowFn() + left
-      S.updateWarn()
+    if not S.total or S.total <= 0 then return false end
+    local now = nowFn()
+    if left <= 0 then
+      -- 权威归零立即生效，不被本地单调保护延后。
+      S.secondsLeft = 0
+      S.timeoutAt = now
+    elseif not S.clockSynced then
+      S.timeoutAt = now + left
+      S.clockSynced = true
+      S.secondsLeft = left
+    else
+      -- 同一轮只接受不晚于锚点的截止时间；迟到的旧快照不能把倒计时向后拨。
+      local deadline = now + left
+      if S.timeoutAt == nil or deadline <= S.timeoutAt + 0.05 then
+        if S.timeoutAt == nil or deadline < S.timeoutAt then S.timeoutAt = deadline end
+        local cur = clamp(S.timeoutAt - now, 0, S.total)
+        if cur < S.secondsLeft then S.secondsLeft = cur end
+      end
     end
+    S.updateWarn()
     if S.secondsLeft <= 0 and (S.phase == 'teach' or S.phase == 'free') then
       S.onTimeout('time')
     end
@@ -606,6 +749,8 @@ M.new = function(spec)
       return false
     end
     S.phase = 'timeout'
+    S.helpOpen = false
+    S.padHeld = nil
     S.timeout = true
     S.timeoutReason = reason or 'time'
     S.timeoutT = 0
@@ -643,7 +788,22 @@ M.new = function(spec)
     if S.phase == 'idle' or S.phase == 'formal' or S.phase == 'done' then
       return S.lastModel or S.model()
     end
-    S.P.tick(dt)
+    if not S.helpOpen then S.P.tick(dt) end
+    -- 手机按住连发：与单机 ui.tick 同一节拍（KIT.HOLD_DELAY / HOLD_RATE）。
+    local held = (not S.helpOpen) and S.padHeld or nil
+    if held then
+      local kit = (cfg.NUM and cfg.NUM.UI_KIT) or {}
+      local delay = tonumber(kit.HOLD_DELAY) or 0.26
+      local rate = math.max(0.02, tonumber(kit.HOLD_RATE) or 0.075)
+      held.t = held.t + dt
+      if (S.phase ~= 'teach' and S.phase ~= 'free') or not S.P.enabled(held.action) then
+        S.padHeld = nil
+      elseif held.t >= delay then
+        -- 同实战：单帧至多一步。卡顿后不连续补出多步，把另一块推走。
+        held.t = math.min(held.t - rate, delay - 0.001)
+        S.play(held.action)
+      end
+    end
     if S.pendingReady then
       S.pendingT = S.pendingT + dt
       if S.pendingT >= TIME.READY_PENDING and not S.pendingLogged then
@@ -680,7 +840,7 @@ M.new = function(spec)
 
   -- ===== 正式局 =====
   S.startFormal = function()
-    if S.kind == 'multi' then return false end
+    if S.helpOpen or S.kind == 'multi' then return false end
     if S.phase ~= 'free' or not S.stepsDone then return false end
     S.phase = 'formal'
     S.formalActive = true
@@ -691,6 +851,7 @@ M.new = function(spec)
   end
 
   S.onFormalStart = function()
+    S.helpOpen = false
     if S.phase == 'formal' then
       S.formalActive = true
       return true
@@ -739,9 +900,65 @@ M.new = function(spec)
   end
 
   -- ===== 统一动作入口 =====（键鼠/触屏都转 action 字符串；返回 true = 已消费）
+  S.REPEAT_ACTIONS = { left = true, right = true, soft = true }
+  S.onPadPress = function(action, down)
+    local a = CORE.canonical(action)
+    if not a then return false end
+    if not down then
+      if S.padHeld and S.padHeld.action == a then S.padHeld = nil end
+      return CORE.RELEASE_ACTIONS[tostring(action or '')] == true
+    end
+    if S.helpOpen then return false end
+    if S.phase ~= 'teach' and S.phase ~= 'free' then return false end
+    if not (CORE.GAME_ACTIONS[a] and S.P.enabled(a)) then
+      -- 被锁的键在触屏上是灰的、没有热区；即便误派发也不能越权执行。
+      return false
+    end
+    if S.padHeld and S.padHeld.action == a then return true end
+    S.padHeld = nil
+    S.onAction(a)
+    if S.REPEAT_ACTIONS[a] and S.P.enabled(a) then
+      S.padHeld = { action = a, t = 0 }
+    end
+    return true
+  end
+
+  -- 正式局同款特效通道：arenaFeedback.update(dt, takeFeedback(), feedbackSnapshot())。
+  S.takeFeedback = function()
+    local out = S.feedbackQ
+    S.feedbackQ = {}
+    return out
+  end
+  S.feedbackSnapshot = function() return { groups = {} } end
+  S.fxEpoch = function() return S.fxSeq end
+
   S.onAction = function(action)
     action = tostring(action or '')
     if S.phase == 'idle' or S.phase == 'formal' or S.phase == 'done' then return false end
+    if action == 'help' then
+      if S.phase == 'teach' or S.phase == 'free' then
+        S.helpOpen = true
+        S.padHeld = nil
+        S.render()
+        return true
+      end
+      return false
+    elseif action == 'helpClose' then
+      if S.helpOpen then
+        S.helpOpen = false
+        S.render()
+        return true
+      end
+      return false
+    end
+    if S.helpOpen then
+      if action == 'back' then
+        S.helpOpen = false
+        S.render()
+      end
+      -- 详情打开时游戏键、就绪、开始等都被消费但不执行；权威倒计时仍在 onTick 推进。
+      return true
+    end
     local a = CORE.canonical(action)
     if a and CORE.GAME_ACTIONS[a] then
       if S.phase == 'timeout' then return true end

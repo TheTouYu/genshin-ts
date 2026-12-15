@@ -40,6 +40,14 @@ M.FONT = {
 }
 M.HIT = { PAD_X = 4, PAD_Y = 4, PRESS_DY = 3 }
 
+-- 共享一份窗口边界：演示盘 306 宽，盘两侧至少各留 19。16:9 时缩窗，宽屏不放大。
+function M.windowLayout(W, H)
+  local s = math.min(W / M.CARD.BASE_W, H / M.CARD.BASE_H, M.CARD.KMAX)
+  local k = math.min(s, (W - 344 * s) / (M.CARD.W + 24))
+  local area = (M.CARD.W + 24) * k
+  return { k=k, boardX=-area/2, shift=W/2 - (M.CARD.W/2 + 24)*k }
+end
+
 -- 版面（设计单位；全文件只有这一张表出现这些数字）
 M.LAY = {
   -- 卡骨架（共用）
@@ -111,23 +119,23 @@ M.COPY_KEY = {
 -- ===== 缺省文案（改文案优先接 config.COPY.room；缺键才落这里）=====
 M.TEXT = {
   room = {
-    title = { home = '多人房间', invites = '邀请', spectate = '观战选择',
-      team = '组队投票分工', ready = '准备开始', settle = '本局结算', soloNotice = '收到邀请' },
-    eyebrow = { home = '房间 · 成员与活动', invites = '未回应 20 秒自动过期 · 可随时取消',
+    title = { home = '多人联机', invites = '邀请队友', spectate = '观战选择',
+      team = '组队与分工', ready = '准备开始', settle = '本局结算', soloNotice = '收到邀请' },
+    eyebrow = { home = '发起组队 → 邀请队友 → 房主开始准备', invites = '邀请 20 秒内有效 · 可以取消已发出的邀请',
       spectate = '全房唯一对局 · 选择关注的组', team = '组队投票 · 按偏好分队/分工（同优先级按玩家号升序）',
-      ready = '准备闸 · 60 秒倒计时', settle = '结算 · 同局重开（全员）或回大厅（过半数）',
+      ready = '先练习，再点「我准备好了」', settle = '和队友再来一局，或直接退出房间回主页',
       soloNotice = '单机中 · 非阻挡通知' },
     tabs = { home = '房间', invites = '邀请', spectate = '观战' },
-    close = { solo = '返回单机', room = '关闭房间' },
+    close = { solo = '返回单机', room = '退出房间 · 回主页' },
     activity = { room = '房间', solo = '单机中', match = '对局中', spectate = '观战中' },
     mark = { me = '（你）', host = '房主', ready = '√', wait = '○' },
     home = {
       matchFmt = '当前对局：%s · %d 人 · %s',
-      noMatch = '当前没有对局 · 可发起合作或对抗组队，或去玩单机',
+      noMatch = '还没有队伍 · 选合作或对抗，也可以直接邀请好友一起合作',
       memberFmt = 'P%d %s',
       inviteBtn = '邀请', invitedBtn = '已邀请', inMatchBtn = '已加入', spectateBtn = '观战',
       hostTag = '房主',
-      hint = '点成员右侧「邀请」或底部发起组队 · 邀请 20 秒内有效',
+      hint = '点成员旁的「邀请」发起组队 · 最小化仍在房间内，退出房间后可玩单机',
       inviteBanner = '收到 %d 条邀请 · 点底部「邀请」查看',
     },
     mode = { coop = '合作 vs AI', pvp = '分组对抗',
@@ -138,7 +146,7 @@ M.TEXT = {
       coopDesc2 = '第1行动手 · 第2旋转手 · 奇数尾全控',
       pvpDesc1 = '双方各一盘 · 前半队1 后半队2',
       pvpDesc2 = '1v1 各自全控 · 其余每 2 人一组' },
-    stage = { VOTE = '组队投票', PLAY = '准备闸', RUN = '对局中', SETTLE = '结算',
+    stage = { VOTE = '正在组队', PLAY = '练习准备', RUN = '对局中', SETTLE = '结算',
       NONE = '无' },
     open = { coop = '合作组队', pvp = '对抗组队', solo = '去玩单机' },
     match = { join = '加入对局', spectate = '观战', enter = '进入对局', back = '返回观战',
@@ -163,15 +171,15 @@ M.TEXT = {
       pickTeam = '分队偏好', pickRole = '分工偏好',
       auto = '自动', team1 = '队1', team2 = '队2',
       roleAuto = '自动', roleAct = '行动手', roleRot = '旋转手',
-      previewTitle = '当前座次预览（服务端权威）',
+      previewTitle = '当前分组预览 · 开局时排定',
       previewPair = '组%d %s：%s（行动手） / %s（旋转手）',
       previewSolo = '组%d %s：%s（单人全控）',
       hostBtn = '开始准备', notHost = '等待房主开始',
-      hostHint = '你是房主 · 选好模式与偏好后点「开始准备」（按偏好排座）',
-      guestHint = '可投票与选偏好 · 房主点「开始准备」后按偏好排座并进 60 秒准备闸',
+      hostHint = '你是房主 · 队友到齐后，点「开始准备」让大家进入练习',
+      guestHint = '选择想加入的队伍和分工，或直接最小化，等房主开始',
       leave = '离开对局', invite = '邀请成员',
       pvpNeed = '对抗至少 2 人',
-      hint = '模式按票数多数（平票/0 票→合作）；开始准备时按分队/分工偏好排座：自动补位，同优先级按玩家号升序，奇数尾/1v1 全控',
+      hint = '不选就自动分配 · 仅对抗分队 · 想共操请选同队和不同分工 · 冲突时玩家号小的优先',
     },
     ready = {
       countFmt = '%d / %d 秒', countTitle = '准备倒计时',
@@ -188,9 +196,9 @@ M.TEXT = {
     },
     settle = {
       summaryFmt = '第 %d 轮 · %s · 本局 %d 人',
-      restartTitle = '同局重开', backTitle = '回大厅',
-      restartDesc = '全员同意 · 保留模式与座次 · 回准备闸（60 秒）',
-      backDesc = '超过半数同意即回大厅 · 结束后可自由重组',
+      restartTitle = '再来一局', backTitle = '一起回大厅',
+      restartDesc = '全员同意 · 保留模式和分工，重新准备',
+      backDesc = '超过半数同意 · 全队回房间重新组队',
       agreeFmt = '已同意 %d/%d', agreeListFmt = '已同意：%s', noneAgree = '还没有人同意',
       remainFmt = '未同意：%s', allAgree = '全员同意',
       passedRestart = '全员同意 · 将进入下一轮', passedBack = '已超过半数 · 将回大厅',
@@ -198,7 +206,7 @@ M.TEXT = {
       restartBtn = '同意重开', backBtn = '同意回厅',
       spectateFmt = '观战者申请下一局：%s', spectateNone = '暂无观战者申请下一局',
       pendingFmt = '本局结束后加入：%s',
-      hint = '同局重开需全员同意；回大厅需超过半数同意；两类投票互斥；仅本局玩家可投',
+      hint = '以上两项是全队投票，只能选一项。想自己玩？点下方「我先退出」。',
       timeout = '准备超时：已返回房间',
       team1 = '队伍1', team2 = '队伍2', side = '我方', ai = 'AI',
       coopWin = '合作成功！', coopLose = '挑战失败 · AI 获胜',
@@ -207,7 +215,7 @@ M.TEXT = {
       resDetailFmt = '消行 %d / %d · 结束方式：%s',
       resNoReason = '—',
       reason = { topout = '顶死', time = '时间到', offline = '掉线', draw = '平局' },
-      hintleave = '等待全员表决…',
+      hintleave = '个人退出不用等投票 · 退出后就能玩单机',
     },
     invites = {
       inTitle = '收到邀请', outTitle = '我发出的邀请',
@@ -323,6 +331,8 @@ end
 M.ID = {
   TAB = { home = 'room.tab.home', invites = 'room.tab.invites', spectate = 'room.tab.spectate' },
   CLOSE = 'room.close',
+  MINIMIZE = 'room.minimize',
+  SWITCH_WATCH = 'room.switchWatch',
   SOLO_START = 'room.solo.start',
   MEMBER_INVITE = function(pid) return 'room.member.invite.' .. tostring(pid) end,
   INVITE_ALL = 'room.invite.all',
@@ -363,6 +373,8 @@ M.parseId = function(id)
   if rest == 'tab.invites' then return 'tab', 'invites' end
   if rest == 'tab.spectate' then return 'tab', 'spectate' end
   if rest == 'close' then return 'close', nil end
+  if rest == 'minimize' then return 'minimize', nil end
+  if rest == 'switchWatch' then return 'switchWatch', nil end
   if rest == 'solo.start' then return 'soloStart', nil end
   local pid = rest:match('^member%.invite%.(%d+)$')
   if pid then return 'memberInvite', tonumber(pid) end
@@ -517,6 +529,7 @@ M.new = function(spec)
     local device = (o.device == 'mobile') and 'mobile' or 'pc'
     local k = math.min(W / M.CARD.BASE_W, H / M.CARD.BASE_H)
     if k < M.CARD.KMIN then k = M.CARD.KMIN elseif k > M.CARD.KMAX then k = M.CARD.KMAX end
+    if o.window then k = M.windowLayout(W, H).k end
     local ctx = {
       W = W, H = H, k = k, device = device, model = model or {}, o = o, out = {}, hits = {},
       sPress = o.press, sHover = o.hover, sFocus = o.focus,
@@ -543,6 +556,7 @@ M.new = function(spec)
       return base
     end
     function ctx.push(list)
+      if list.tpl then ctx.out[#ctx.out + 1] = list return end
       for i = 1, #list do ctx.out[#ctx.out + 1] = list[i] end
     end
     function ctx.pill(key, x, y, w, h, color, layer, role, layout)
@@ -597,18 +611,25 @@ M.new = function(spec)
         local n = #(m.invites and m.invites.incoming or {})
         if n > 0 then eyebrow = eyebrow .. ' · 收到 ' .. n .. ' 条' end
       end
-      -- 卡底
+      if m.match and m.match.isPlayer and m.match.stage == 'VOTE' then
+        local host = m.self == m.match.host
+        title = title .. (host and '  ·  你是房主' or ('  ·  房主 P' .. tostring(m.match.host)))
+        if screen == 'team' then
+          eyebrow = host and '邀请队友 → 投票选模式 → 由你开始准备（平票选合作）'
+            or '投票选模式（平票选合作）· 选好分工后，等房主开始'
+        end
+      end
+      -- 同层按创建顺序绘制：整块描边必须在底板下，不能把单节点当数组丢掉。
+      local hh = M.CARD.H / 2
+      ctx.push({
+        key = 'roomRim', name = 'roomRim', layer = M.LAYER.panel, tpl = 'cell',
+        pos = { 0, 0 }, size = { ctx.px(M.CARD.W + 6), ctx.px(M.CARD.H + 6) },
+        color = COL.bezel, image = { s = 'rect' }, container = true, role = 'rim', layout = 'card',
+      })
       ctx.push({
         key = 'roomCard', name = 'roomCard', layer = M.LAYER.panel, tpl = 'cell',
         pos = { 0, 0 }, size = { ctx.px(M.CARD.W), ctx.px(M.CARD.H) },
         color = COL.card, image = { s = 'rect' }, container = true, role = 'card', layout = 'card',
-      })
-      -- 描边（四条细条，不遮内容）
-      local hw, hh = M.CARD.W / 2, M.CARD.H / 2
-      ctx.push({
-        key = 'roomRim', name = 'roomRim', layer = M.LAYER.panel, tpl = 'cell',
-        pos = { 0, 0 }, size = { ctx.px(M.CARD.W + 12), ctx.px(M.CARD.H + 12) },
-        color = COL.bezel, image = { s = 'rect' }, container = true, role = 'rim', layout = 'card',
       })
       -- 顶部描金条 + 标题 + 眉标 + 分隔线
       ctx.pill('roomTopBar', 0, hh - 10, 880, 8, COL.gold, M.LAYER.card, 'bar', 'title')
@@ -618,16 +639,27 @@ M.new = function(spec)
         'eyebrow', 'eyebrow')
       ctx.push(shape('roomRule', 0, ctx.px(LAY.ruleY), ctx.px(LAY.ruleW), 2, COL.goldDeep,
         nil, M.LAYER.card, 'rule', 'rule'))
-      -- 底部导航：三个页签 + 关闭/返回单机
+      -- 结算不混入邀请/观战导航；投票针对全队，个人退房独立可用。
+      if screen == 'settle' then
+        ctx.btn('roomClose', M.ID.CLOSE, 0, LAY.ctxY, 330, 48,
+          m.leaving and '正在退出房间…' or '我先退出 · 回主页玩单机',
+          { base = COL.softGold, accent = COL.goldDeep, enabled = not m.leaving })
+        return
+      end
       ctx.tabBtn('roomTabHome', M.ID.TAB.home, 'home', -368, LAY.navY, 100, 40, screen)
       ctx.tabBtn('roomTabInvites', M.ID.TAB.invites, 'invites', -248, LAY.navY, 120, 40, screen)
       local canSpecTab = m.match ~= nil
       ctx.tabBtn('roomTabSpectate', M.ID.TAB.spectate, 'spectate', -120, LAY.navY, 110, 40,
         screen, canSpecTab)
+      if not m.solo and (not m.match or not m.match.isPlayer or m.match.stage == 'VOTE') then
+        ctx.btn('roomMin', M.ID.MINIMIZE, 142, LAY.navY, 148, 40, '－ 最小化',
+          { base = COL.softGold, enabled = not m.leaving })
+      end
       local closeLabel = m.solo and (S.copy(M.COPY_KEY.close.solo) or '返回单机')
-        or (S.copy(M.COPY_KEY.close.room) or '关闭房间')
-      ctx.btn('roomClose', M.ID.CLOSE, 380, LAY.navY, LAY.closeW, LAY.closeH, closeLabel,
-        { base = COL.softGray, accent = COL.gray })
+        or (S.copy(M.COPY_KEY.close.room) or '退出房间 · 回主页')
+      ctx.btn('roomClose', M.ID.CLOSE, 346, LAY.navY, 212, LAY.closeH,
+        m.leaving and '正在退出…' or closeLabel, { base = COL.softGray, accent = COL.gray,
+          enabled = not (m.leaving or m.joining) })
     end
     function ctx.tabBtn(key, id, tab, x, y, w, h, cur, enabled)
       local on = (cur == tab)
@@ -757,44 +789,60 @@ M.new = function(spec)
               colX + LAY.rowBtnDX, y, LAY.rowBtnW, invBtnH,
               invited and (S.copy('room.home.invitedBtn') or '已邀请')
                 or (S.copy('room.home.inviteBtn') or '邀请'),
-              { base = invited and COL.softGray or COL.softGold, accent = COL.goldDeep,
+              { base = invited and COL.softGray or COL.softGold, primary = not invited, accent = COL.goldDeep,
                 font = M.FONT.badge, enabled = not invited, padX = 2, padY = 2 })
           end
         end
       end
     end
-    -- 底部上下文按钮：对局/组队/单机
-    local cx = { -220, 0, 220 }
+    if rowsPerCol <= 2 then
+      -- 小房通常只有两个人；用名单下方空位说明下一步，而不是等玩家试错。
+      local items
+      if not match then
+        items = {
+          { '1   选玩法', '合作打 AI 或分队对抗', COL.softGreen },
+          { '2   邀请好友', nMem < 2 and '等好友进入本地图' or '点名字旁的「邀请」', COL.softGold },
+          { '3   房主开局', '先选分工，再一起练习', COL.softCyan },
+        }
+      elseif not match.isPlayer and not m.isSpectator then
+        items = {
+          { '房主  P' .. tostring(match.host), '由房主开始准备', COL.softGold },
+          { match.stage == 'VOTE' and '加入队伍' or '申请下局',
+            match.stage == 'VOTE' and '按偏好选分工' or '本局先观战', COL.softGreen },
+          { '先看一局', '观战不占操作位', COL.softCyan },
+        }
+      end
+      for i, item in ipairs(items or {}) do
+        local x, key = (i-2)*302, 'roomStep' .. i
+        ctx.pill(key, x, -70, 282, 104, item[3], M.LAYER.card, 'guide', key)
+        ctx.label(key .. 'T', x, -52, 250, item[1], 20, COL.ink, 'guide', key)
+        ctx.label(key .. 'S', x, -86, 250, item[2], 15, COL.sub, 'guide', key)
+      end
+    end
+    local cx = { -128, 128 }
     if match then
       local isPlayer = match.isPlayer == true
       local isSpec = m.isSpectator == true
       if not isPlayer and not isSpec then
         ctx.btn('roomCtxJoin', M.ID.MATCH_JOIN, cx[1], LAY.ctxY, 190, 42,
-          S.copy('room.match.join') or '加入对局', { primary = true, accent = COL.goldDeep })
+          match.stage == 'VOTE' and '加入组队' or '申请下局并观战', { primary = true, accent = COL.goldDeep })
         ctx.btn('roomCtxSpec', M.ID.MATCH_SPECTATE, cx[2], LAY.ctxY, 190, 42,
           S.copy('room.match.spectate') or '观战', { accent = COL.cyan,
             enabled = match.stageNo >= 1 })
-        if not m.solo then
-          ctx.btn('roomCtxSolo', M.ID.SOLO_START, cx[3], LAY.ctxY, 190, 42,
-            S.copy('room.open.solo') or '去玩单机', { base = COL.softGray, accent = COL.gray })
-        end
       else
         ctx.btn('roomCtxEnter', M.ID.MATCH_ENTER, cx[1], LAY.ctxY, 190, 42,
           isSpec and (S.copy('room.match.back') or '返回观战')
-            or (S.copy('room.match.enter') or '进入对局'),
+            or (match.stage == 'VOTE' and '回到组队与分工' or (S.copy('room.match.enter') or '进入对局')),
           { primary = true })
         ctx.btn('roomCtxInvAll', M.ID.INVITE_ALL, cx[2], LAY.ctxY, 190, 42,
-          S.copy('room.invites.all') or '邀请全房', { accent = COL.goldDeep, enabled = isPlayer })
+          m.invitedAll and '已邀请 · 等待回应' or S.copy('room.invites.all') or '邀请全房',
+          { accent = COL.goldDeep, enabled = isPlayer and not m.invitedAll })
       end
     else
       ctx.btn('roomCtxCoop', M.ID.OPEN_COOP, cx[1], LAY.ctxY, 190, 42,
         S.copy('room.open.coop') or '合作组队', { primary = true, accent = COL.green })
       ctx.btn('roomCtxPvp', M.ID.OPEN_PVP, cx[2], LAY.ctxY, 190, 42,
         S.copy('room.open.pvp') or '对抗组队', { accent = COL.red })
-      if not m.solo then
-        ctx.btn('roomCtxSolo', M.ID.SOLO_START, cx[3], LAY.ctxY, 190, 42,
-          S.copy('room.open.solo') or '去玩单机', { base = COL.softGray, accent = COL.gray })
-      end
     end
     local notice = m.notice and m.notice.text or ''
     if notice == '' and m.soloEnded and m.soloEndPrompt then
@@ -961,10 +1009,16 @@ M.new = function(spec)
     -- 底部上下文
     local cx = { -220, 0, 220 }
     if m.isSpectator then
-      ctx.btn('roomCtxSpecEnter', M.ID.MATCH_ENTER, cx[1], LAY.ctxY, 190, 42,
-        S.copy('room.match.back') or '返回观战', { primary = true })
+      if match.stage == 'VOTE' then
+        ctx.btn('roomCtxSpecEnter', M.ID.MATCH_JOIN, cx[1], LAY.ctxY, 190, 42,
+          m.joining and '正在加入…' or '改为参赛', { primary = true, enabled = not m.joining })
+      else
+        ctx.btn('roomCtxSpecEnter', M.ID.MATCH_ENTER, cx[1], LAY.ctxY, 190, 42,
+          S.copy('room.match.back') or '返回观战', { primary = true })
+      end
       ctx.btn('roomCtxSpecExit', M.ID.SPEC_EXIT, cx[2], LAY.ctxY, 190, 42,
-        S.copy('room.match.exitSpec') or '退出观战', { base = COL.softGray, accent = COL.gray })
+        S.copy('room.match.exitSpec') or '退出观战', { base = COL.softGray, accent = COL.gray,
+          enabled = not m.joining })
     elseif m.match and m.match.isPlayer then
       ctx.btn('roomCtxSpecEnter', M.ID.MATCH_ENTER, cx[1], LAY.ctxY, 190, 42,
         S.copy('room.match.enter') or '进入对局', { primary = true })
@@ -1026,8 +1080,7 @@ M.new = function(spec)
       ctx.addHit('roomModeHit' .. i, id, x, LAY.modeY, LAY.modeW, LAY.modeH, true,
         md.accent, 2, 2)
     end
-    -- 分队偏好（仅对抗有效；合作灰显）
-    local pvpOn = (match.mode == 1)
+    -- VOTE 中 mode 只是发起模式，START 才按票定稿。先收偏好，最终为合作时不分队。
     local teamOpts = {
       { 0, S.copy('room.team.auto') or '自动' },
       { 1, S.copy('room.team.team1') or '队1' },
@@ -1042,7 +1095,7 @@ M.new = function(spec)
       local id = M.ID.PICK_TEAM(opt[1])
       ctx.btn('roomPickTeam' .. i, id, LAY.pickX[i], LAY.pickTeamY, LAY.pickW, LAY.pickH,
         opt[2], { base = on and COL.softGold or COL.paper, accent = COL.goldDeep,
-          font = M.FONT.pill, enabled = pvpOn })
+          font = M.FONT.pill, enabled = match.isPlayer == true })
     end
     -- 分工偏好
     local roleOpts = {
@@ -1084,15 +1137,27 @@ M.new = function(spec)
       ctx.label('roomPreview' .. gi, LAY.previewX, y, LAY.previewW, line,
         M.FONT.mini, COL.sub, 'preview', 'preview' .. gi)
     end
-    -- 底部上下文：离开对局 / 开始准备（房主）；邀请走底部「邀请」页签
-    local cx = { -220, 0, 220 }
+    -- 邀请、分工和开局放在同一屏，不让队员误以为需要自己启动。
+    local cx = { -240, 0, 240 }
     local isHost = (m.self == match.host)
-    ctx.btn('roomCtxLeave', M.ID.LEAVE, cx[1], LAY.ctxY, 190, 42,
-      S.copy('room.team.leave') or '离开对局', { base = COL.softGray, accent = COL.gray })
+    local canInvite = false
+    for _, mem in ipairs(m.members or {}) do
+      if mem.invitable and not (m.invitedSet or {})[mem.id] then canInvite = true break end
+    end
+    ctx.btn('roomCtxLeave', isHost and M.ID.LEAVE or M.ID.SWITCH_WATCH, cx[1], LAY.ctxY, 190, 42,
+      isHost and '退出组队' or '改为观战', { base = COL.softGray, accent = COL.gray })
+    ctx.btn('roomCtxInvAll', M.ID.INVITE_ALL, cx[2], LAY.ctxY, 206, 42,
+      canInvite and (m.invitedAll and '已邀请 · 等待回应' or '邀请其他队友')
+        or (#match.players < 2 and '等待队友加入' or '队友已在场'),
+      { base = COL.softGold, primary = #match.players < 2, enabled = canInvite and not m.invitedAll })
     ctx.btn('roomCtxStart', M.ID.START, cx[3], LAY.ctxY, 190, 42,
-      S.copy('room.team.hostBtn') or '开始准备',
+      isHost and S.copy('room.team.hostBtn') or S.copy('room.team.notHost'),
       { primary = true, enabled = isHost and #match.players >= 2 })
     local notice = m.notice and m.notice.text or ''
+    if notice == '' and isHost and #match.players < 2 then
+      notice = m.invitedAll and '邀请已发出 · 可最小化等待，或在「邀请」查看回应'
+        or (canInvite and '还差一位队友 · 点「邀请其他队友」，或在房间页点名邀请' or '至少需要两人 · 等待队友加入后再开始')
+    end
     if notice == '' then notice = isHost and (S.copy('room.team.hostHint') or '')
       or (S.copy('room.team.guestHint') or '') end
     ctx.noticeLine(notice, LAY.noticeY)
@@ -1365,7 +1430,7 @@ M.new = function(spec)
         on.CursorDown = function() o.onPress(h.id, true) end
         on.CursorUp = function() o.onPress(h.id, false) end
       end
-      if o.onActivate then
+      if o.onActivate and h.enabled and not model.leaving then
         on.CursorClick = function() o.onActivate(h.id) end
       end
       for k = 1, #CUR_KINDS do
@@ -1380,7 +1445,24 @@ M.new = function(spec)
         cursor = cursor, on = on,
       }
     end
+    if o.window then
+      -- 左侧留出真实演示盘。说明、形状和命中几何整体平移，不能只挪卡面。
+      local shift = M.windowLayout(ctx.W, ctx.H).shift
+      for _, n in ipairs(ctx.out) do n.pos[1] = n.pos[1] + shift end
+      for _, h in ipairs(ctx.hits) do h.x = h.x + shift end
+    end
     return ctx.out, ctx.hits
+  end
+
+  -- 短提示与邀请共用独立顶层；始终让出导航，不生成任何热区。
+  S.hint = function(text, o)
+    local w,h = o.canvas[1],o.canvas[2]
+    local k = math.min(2,w/1280,h/720)
+    local width,y = math.min(w-32,540*k),h/2-93*k
+    local out = pill('sessionHintBg',0,y,width,42*k,COL.ink,M.LAYER.toast,'bar','sessionHint')
+    out[#out+1] = label('sessionHint',0,y,width-28*k,text,S.fontOf(16,k,o.device),
+      COL.white,M.LAYER.toast,'hint','sessionHint')
+    return out
   end
 
   -- ===== ⑧ 单机小通知（非阻挡；main 叠在单机画面顶部）=====
@@ -1417,6 +1499,7 @@ M.new = function(spec)
         layer or M.LAYER.toast, role, layout)) do out[#out + 1] = n end
     end
     local stHover, stPress = o.hover, o.press
+    local ctxBtnColorLocal
     local function hitBtn(key, id, sx, sy, sw, shh, text, primary, baseColor)
       local st = M.STATE.NORMAL
       if stPress ~= nil and stPress == id then st = M.STATE.PRESS
@@ -1436,7 +1519,7 @@ M.new = function(spec)
         x = sx * k, y = (sy + dy) * k, w = sw * k + 8 * k, h = shh * k + 8 * k,
         enabled = true, accent = COL.goldDeep }
     end
-    function ctxBtnColorLocal(base, st, accent)
+    ctxBtnColorLocal = function(base, st, accent)
       if st == M.STATE.PRESS then return M.mix(M.mix(base, accent, 0.30), COL.ink, 0.10) end
       if st == M.STATE.HOVER then return M.mix(base, accent, 0.24) end
       return base
@@ -1461,14 +1544,16 @@ M.new = function(spec)
     lb('soloNoticeTxt', x - w / 2 + 280, y + 12, 320, line, M.FONT.row, COL.ink,
       'desc', 'soloBar')
     lb('soloNoticeHint', x - w / 2 + 280, y - 14, 320,
-      S.copy('room.solo.hint') or '不打断单机进度 · 关闭后继续单机', M.FONT.mini, COL.dim,
+      model.solo and '立即加入将结束单机 · 也可本局后加入' or '加入后进入多人房间 · 关闭可留在当前页面', M.FONT.mini, COL.dim,
       'hint', 'soloBar')
     -- 按钮：立即加入 / 本局后加入 / 拒绝 / 关闭（「本局后加入」加宽，原 soloLaterT 裁字）
     local bh = 34
-    hitBtn('soloAccept', M.ID.INVITE_ACCEPT(inv.id), x + w / 2 - 372, y - 2, 104, bh,
+    hitBtn('soloAccept', M.ID.INVITE_ACCEPT(inv.id), x + w / 2 - (model.solo and 372 or 306), y - 2, model.solo and 104 or 182, bh,
       S.copy('room.solo.join') or '立即加入', true)
-    hitBtn('soloLater', M.ID.INVITE_LATER(inv.id), x + w / 2 - 246, y - 2, 118, bh,
-      S.copy('room.solo.later') or '本局后加入', false)
+    if model.solo then
+      hitBtn('soloLater', M.ID.INVITE_LATER(inv.id), x + w / 2 - 246, y - 2, 118, bh,
+        S.copy('room.solo.later') or '本局后加入', false)
+    end
     hitBtn('soloDecline', M.ID.INVITE_DECLINE(inv.id), x + w / 2 - 134, y - 2, 74, bh,
       S.copy('room.solo.decline') or '拒绝', false, COL.softGray)
     hitBtn('soloClose', M.ID.INVITE_CLOSE, x + w / 2 - 55, y - 2, 58, bh,

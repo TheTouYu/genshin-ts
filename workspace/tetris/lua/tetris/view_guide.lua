@@ -37,6 +37,7 @@ M.FONT = {
   timer = 28, timerOrange = 30, timerRed = 32, timerLast = 44, timeout = 40, timeoutBody = 18,
   info = 16, infoLabel = 17, note = 15, pill = 17, btn = 21, btn2 = 18, btn3 = 17,
   pad = 19, keyHint = 17, boardTag = 18, energy = 15, mini = 14, empty = 18,
+  helpTitle = 33, helpHead = 24, helpStatus = 21, helpBody = 20, helpNote = 18, helpBtn = 24,
 }
 M.LAYOUT = {
   boardX = -430, boardY = 15,
@@ -79,8 +80,8 @@ M.TEXT = {
   markDone = '√', markTodo = '○',
   step = {
     clear = { pc = '按空格直接落下，消掉这一行', mobile = '点「直落」消掉这一行' },
-    left = { pc = '按 ← 左移', mobile = '点「左移」' },
-    right = { pc = '按 → 右移', mobile = '点「右移」' },
+    left = { pc = '按 ← 左移', mobile = '点左三角，向左移动' },
+    right = { pc = '按 → 右移', mobile = '点右三角，向右移动' },
     rot = { pc = '按 ↑ 旋转方块', mobile = '点「旋转」' },
     soft = { pc = '按 ↓ 加速下落', mobile = '点「加速」' },
     hard = { pc = '按空格直接落下', mobile = '点「直落」' },
@@ -89,8 +90,8 @@ M.TEXT = {
   },
   skillLabel = '技能效果', rulesLabel = '胜负规则',
   skill = {
-    single = '能量满时释放：清除底部 2 行有方块的行，随后 10 秒全控；练习初始满能量，消耗与冷却照常。',
-    pvp = '能量满时按 Z 释放：清除底部 2 行有方块的行，随后全控 10 秒；练习初始满能量。',
+    single = '练习满能量开局，可清底部 2 行。正式局按角色切换技能，纳西妲可让 AI 代打。',
+    pvp = '满 40 点能量可清除底部 2 行，冷却 18 秒。练习初始满能量。',
     coopAction = '技能由旋转手释放：共享 40 点能量，冷却 18 秒；技能持续期间双方全控并可做全部操作。',
     coop = '共享 40 点能量，冷却 18 秒。清除底部 2 行有方块的行，随后 10–20 秒双方全控；练习初始满能量。',
   },
@@ -313,6 +314,15 @@ M.new = function(spec)
     local current = math.floor(tonumber(model.current) or 1)
     local completed = math.floor(tonumber(model.completed) or 0)
     local isTimeout = phase == 'timeout'
+    -- 模式和职责正交：对抗也有多人共操，不能给行动手展示 1v1 / 按 Z。
+    local duel = model.pvp and model.role == 'full' and (tonumber(model.readyTotal) or 0) <= 2
+    local actionOnly = model.kind == 'multi' and model.role == 'action'
+    local roleTitle = actionOnly and T.actionRole or (model.role == 'rotate' and T.rotateRole or T.fullRole)
+    local modeLabel = model.kind == 'single' and T.singleMode or (duel and T.pvpMode
+      or ((model.pvp and '对抗 · ' or '') .. roleTitle))
+    local skillText = model.kind == 'single' and T.skill.single or (actionOnly and T.skill.coopAction
+      or (model.role == 'full' and T.skill.pvp or T.skill.coop))
+    local unlockText = model.unlocked and T.unlockUnlocked or (duel and T.unlockShared or T.unlockLocked)
     local MT = (cfg.MODE_THEME and cfg.MODE_THEME[model.mode]) or {}
     local accent = MT.accent or COL.goldDeep
     local plate = MT.plate or COL.panel
@@ -386,7 +396,7 @@ M.new = function(spec)
       return out
     end
 
-    local function addHit(hitKey, hitId, action, x, y, w, h)
+    local function addHit(hitKey, hitId, action, x, y, w, h, padMode)
       local node = { key = hitKey, name = hitKey, layer = M.LAYER.hit, tpl = 'hit',
         pos = { x, y }, size = { w, h }, hitId = hitId, action = action, hitEnabled = true,
         container = true, layout = 'hit.' .. tostring(hitId) }
@@ -395,14 +405,36 @@ M.new = function(spec)
         on.CursorEnter = function() o.onHover(hitId, true) end
         on.CursorExit = function() o.onHover(hitId, false) end
       end
-      if o.onPress then
-        on.CursorDown = function() o.onPress(hitId, true) end
-        on.CursorUp = function() o.onPress(hitId, false) end
-      end
-      if o.onAction or o.onActivate then
-        on.CursorClick = function()
-          if o.onAction then o.onAction(action)
-          elseif o.onActivate then o.onActivate(hitId, action) end
+      if padMode then
+        -- 触屏游戏键走按下/抬起协议（与长按连发一致）；有 onPadPress 时不再由 click 二次派发。
+        on.CursorDown = function()
+          if o.onPress then o.onPress(hitId, true) end
+          if o.onPadPress then o.onPadPress(action, true) end
+        end
+        on.CursorUp = function()
+          if o.onPress then o.onPress(hitId, false) end
+          if o.onPadPress then o.onPadPress(action, false) end
+        end
+        on.CursorExit = function()
+          if o.onHover then o.onHover(hitId, false) end
+          on.CursorUp()
+        end
+        if not o.onPadPress and (o.onAction or o.onActivate) then
+          on.CursorClick = function()
+            if o.onAction then o.onAction(action)
+            elseif o.onActivate then o.onActivate(hitId, action) end
+          end
+        end
+      else
+        if o.onPress then
+          on.CursorDown = function() o.onPress(hitId, true) end
+          on.CursorUp = function() o.onPress(hitId, false) end
+        end
+        if o.onAction or o.onActivate then
+          on.CursorClick = function()
+            if o.onAction then o.onAction(action)
+            elseif o.onActivate then o.onActivate(hitId, action) end
+          end
         end
       end
       local kinds = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
@@ -412,6 +444,622 @@ M.new = function(spec)
       nodes[#nodes + 1] = node
       hits[#hits + 1] = { key = hitKey, hitId = hitId, action = action,
         pos = { x, y }, size = { w, h }, enabled = true }
+    end
+
+    -- ===== 练习特效（与正式局共用 view_fx）：棋盘组轻抖 + clear/collide/aura =====
+    local function appendFx(baseCx, baseCy, pitch, cellPx, shakeX, shakeY)
+      local FXV = o.viewFx
+      local effList = type(o.effects) == 'table' and o.effects or {}
+      if not FXV or #effList == 0 then return end
+      local bx0, by0 = baseCx + shakeX, baseCy + shakeY
+      local board = { cx = bx0, cy = by0, cols = COLS, rows = ROWS, pitch = pitch, cell = cellPx }
+      for i = 1, #effList do
+        local e = effList[i]
+        if type(e) == 'table' and e.kind ~= 'shake' then
+          local key = tostring(e.key or ('guide' .. i)):gsub('[^%w_]', '_')
+          local kp = 'fx_' .. key .. '_' .. i .. '_'
+          local nodesE = nil
+          if e.kind == 'clear' then
+            local rows0 = {}
+            for j = 1, #(e.rows or {}) do
+              local r1 = math.floor(tonumber(e.rows[j]) or 0)
+              if r1 >= 1 then rows0[#rows0 + 1] = r1 - 1 end
+            end
+            nodesE = FXV.clear { board = board, rows = rows0, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          elseif e.kind == 'collide' then
+            local cells0 = {}
+            for j = 1, #(e.cells or {}) do
+              local c = e.cells[j]
+              local c1 = tonumber(c.col or c[1]) or 0
+              local r1 = tonumber(c.row or c[2]) or 0
+              if c1 >= 1 and r1 >= 1 then cells0[#cells0 + 1] = { c1 - 1, r1 - 1 } end
+            end
+            nodesE = FXV.collide { board = board, cells = cells0, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          elseif e.kind == 'aura' then
+            local x, y, R = tonumber(e.x), tonumber(e.y), tonumber(e.R)
+            if x == nil or y == nil then
+              local pc = pv.piece
+              if pc and pc.cells and #pc.cells > 0 then
+                local sx2, sy2, n2 = 0, 0, 0
+                for j = 1, #pc.cells do
+                  local cc = pc.cells[j]
+                  local c2 = (tonumber(pc.x) or 1) + cc[2] - 1
+                  local r2 = (tonumber(pc.y) or 1) + cc[1] - 1
+                  sx2 = sx2 + bx0 + (c2 - 1 - (COLS - 1) / 2) * pitch
+                  sy2 = sy2 + by0 + ((ROWS - 1) / 2 - (r2 - 1)) * pitch
+                  n2 = n2 + 1
+                end
+                if n2 > 0 then x, y = sx2 / n2, sy2 / n2 end
+              end
+              if x == nil or y == nil then x, y = bx0, by0 end
+            end
+            if R == nil then R = math.max(54 * k, math.min(110 * k, 0.36 * COLS * pitch)) end
+            nodesE = FXV.aura { x = x, y = y, R = R, t = tonumber(e.t) or 0,
+              dur = e.dur, peak = e.peak, keyPrefix = kp }
+          end
+          if nodesE then
+            for j = 1, #nodesE do
+              local n = nodesE[j]
+              n.role = 'fx'
+              n.layout = 'fx'
+              nodes[#nodes + 1] = n
+            end
+          end
+        end
+      end
+    end
+
+    -- ===== 技能详情（帮助浮层）：完整说明由模型中的真实数值生成 =====
+    if model.helpOpen then
+      local Wd, Hd = W / k, H / k
+      local cw = math.min(1180, Wd - 32)
+      local ch = math.min(760, Hd - 28)
+      nodes[#nodes + 1] = { key = 'guideBg', name = 'guideBg', layer = M.LAYER.bg, tpl = 'cell',
+        pos = { 0, 0 }, size = { W, H }, color = wall, image = { s = 'rect' },
+        role = M.ROLE.bg, layout = 'bg', container = true }
+      push(rrect('guideHelpPanel', 0, 0, cw, ch, M.mix(COL.card, accent, 0.05), 'panel', 'panel'))
+      local sk = model.skill or {}
+      local maxE = math.floor(tonumber(sk.energyMax or sk.max) or 40)
+      local energy = math.floor(tonumber(sk.energy) or 0)
+      local cost = math.floor(tonumber(sk.cost) or 40)
+      local cdTotal = tonumber(sk.cdTotal) or 18
+      local cdNow = tonumber(sk.cd) or 0
+      local dur = tonumber(sk.dur) or 10
+      local rem = math.floor(tonumber(sk.removeRows) or 2)
+      local gainLock = math.floor(tonumber(sk.lock) or 1)
+      local gainLine = math.floor(tonumber(sk.line) or 12)
+      local gainExtra = math.floor(tonumber(sk.extra) or 10)
+      local roleTxt = (model.kind == 'multi') and (T[model.role == 'action' and 'actionRole' or (model.role == 'rotate' and 'rotateRole' or 'fullRole')] or T.fullRole) or T.fullRole
+      local tf = fontOf(M.FONT.helpTitle)
+      local cursor = ch / 2 - 80
+      local function putHelp(key, str, designFont, color, role, gap)
+        local f = fontOf(designFont)
+        local w = px(cw - 100)
+        local wrapped = M.wrapText(str, f, w)
+        local lines = select(2, wrapped:gsub('\n', '')) + 1
+        -- 紧凑但仍留约 1.5 倍行距；详情新增“练习/正式”两套充能口径后，
+        -- 原 +6 的额外留白会让 16:9 底行压到返回练习按钮。
+        local h = math.ceil(f * 1.38 + 4) * lines + 2
+        nodes[#nodes + 1] = mkText(key, 0, px(cursor) - h / 2, w, wrapped, f, color, role, 'help.body', 'Left')
+        cursor = cursor - h / k - (gap or 6)
+      end
+      -- 帮助只讲玩家能直接感知的结果；练习与正式局的充能口径不同，
+      -- 分别取 model.skill（core_guide.SKILL）与 formal（skills.NUM）的真实数值。
+      local F = sk.formal
+      local pLine, pExtra, pLock = gainLine, gainExtra, gainLock
+      local fmax, fl, fp, flk, ftet = maxE, pLine, pExtra, pLock, 0
+      if type(F) == 'table' and type(F.CHARGE) == 'table' and type(F.CHARGE.GAIN) == 'table' then
+        local fg = F.CHARGE.GAIN
+        fmax = math.floor(tonumber(F.CHARGE.MAX) or fmax)
+        fl = math.floor(tonumber(fg.line) or fl)
+        fp = math.floor(tonumber(fg.perExtra) or fp)
+        flk = math.floor(tonumber(fg.lock) or flk)
+        ftet = math.floor(tonumber(fg.tetris) or 0)
+      end
+      local durMax = tonumber(F and F.NAHIDA and F.NAHIDA.TAKE_DUR and F.NAHIDA.TAKE_DUR[#F.NAHIDA.TAKE_DUR]) or dur
+      if durMax < dur then durMax = dur end
+      local durMin = tonumber(F and F.NAHIDA and F.NAHIDA.TAKE_DUR and F.NAHIDA.TAKE_DUR[1]) or dur
+      if durMin > durMax then durMin = durMax end
+      local perLv = 0
+      if model.kind == 'multi' then
+        perLv = tonumber(F and F.NAHIDA and F.NAHIDA.DUR_PER_LV) or 0
+      else
+        perLv = tonumber(F and F.META and F.META.AI_DUR_PER_LV) or 0
+      end
+      local function numStr(v)
+        v = tonumber(v) or 0
+        local r = math.floor(v + 0.5)
+        if math.abs(v - r) < 0.005 then return tostring(r) end
+        local s = string.format('%.2f', v)
+        s = s:gsub('0+$', '')
+        s = s:gsub('%.$', '')
+        return s
+      end
+      local perLvTxt = (perLv > 0) and ('，每级额外 +' .. numStr(perLv) .. ' 秒') or ''
+      local durRangeTxt = (durMin == durMax) and numStr(durMax) or (numStr(durMin) .. '–' .. numStr(durMax))
+      local roleWord = (model.kind == 'single') and '单机练习' or tostring(roleTxt)
+      local titleText = '技能详情 · 纳西妲 Q · ' .. tostring(roleWord)
+      nodes[#nodes + 1] = mkText('guideHelpTitleT', 0, px(ch / 2 - 38), px(cw - 60), titleText, tf,
+        COL.ink, M.ROLE.title, 'help.title')
+      local releaseTxt
+      if model.spectator then
+        releaseTxt = '你正在观战：不能操作，也不能释放技能。'
+      elseif model.kind == 'single' then
+        releaseTxt = string.format('练习盘全部按键可用；能量满 %d 点且冷却结束时，点「技能」（PC 按 Z）模拟清底。单机正式局可选不同角色；纳西妲的 Q 由 AI「智慧代打」，并非由你全控。', maxE)
+      elseif model.role == 'action' then
+        releaseTxt = '你是行动手：常态可以用移动、加速、直落，不能旋转、存取或释放技能；技能由旋转手发动。技能期间双方全控，你也能使用全部操作。'
+      elseif model.role == 'rotate' then
+        releaseTxt = string.format('你是旋转手：常态可以用旋转、存取和技能。能量满 %d 点且冷却结束时，点「技能」（PC 按 Z）释放。技能期间双方全控，你也能移动、加速、直落。', maxE)
+      else
+        releaseTxt = string.format('你们这一组由你全控：移动、旋转、加速、直落、存取和技能都可以用。能量满 %d 点且冷却结束时，点「技能」（PC 按 Z）释放。', maxE)
+      end
+      local roleLead = (model.kind == 'single') and '当前是单机练习' or ('你现在是' .. tostring(roleWord))
+      putHelp('guideHelpRoleT', roleLead .. ' · 能量 ' .. energy .. ' / ' .. maxE ..
+        ' · 冷却 ' .. string.format('%.1f', math.max(0, cdNow)) .. ' 秒',
+        M.FONT.helpStatus, COL.goldDeep, M.ROLE.infoLabel, 3)
+      putHelp('guideHelpChargeHeadT', '怎么充能', M.FONT.helpHead, COL.goldDeep, M.ROLE.infoLabel, 2)
+      -- 练习盘与正式局读各自真实表；单机正式局是纳西妲 AI 代打，不是多人共享能量。
+      local p2Raw = pLock + pLine * 2 + pExtra
+      local p3Raw = pLock + pLine * 3 + pExtra
+      local p4Raw = pLock + pLine * 4 + pExtra
+      local pDoubleTxt, pHi
+      if p2Raw >= maxE then
+        pDoubleTxt = string.format('双消直接充满 %d', maxE)
+        pHi = nil
+      else
+        pDoubleTxt = string.format('双消额外 +%d（共 %d）', pExtra, p2Raw)
+        if p3Raw >= maxE then
+          pHi = string.format('三消及以上直接充满 %d', maxE)
+        else
+          pHi = string.format('三消 +%d、四消 +%d；单次最多 %d 点',
+            math.min(maxE, p3Raw), math.min(maxE, p4Raw), maxE)
+        end
+      end
+      local practiceChargeTxt = string.format('练习盘：落块 +%d、每行 +%d；%s%s。',
+        pLock, pLine, pDoubleTxt, pHi and ('；' .. pHi) or '')
+      local f2Raw = flk + fl * 2 + fp
+      local f3Raw = flk + fl * 3 + fp * 2
+      local f4Raw = flk + fl * 4 + fp * 3 + ftet
+      local fDoubleTxt, fHi
+      if f2Raw >= fmax then
+        fDoubleTxt = string.format('双消直接充满 %d', fmax)
+        fHi = nil
+      else
+        fDoubleTxt = string.format('双消 +%d', f2Raw)
+        if f3Raw >= fmax then
+          fHi = string.format('三消及以上直接充满 %d', fmax)
+        elseif f4Raw >= fmax then
+          fHi = string.format('三消 +%d、四消直接充满 %d', f3Raw, fmax)
+        else
+          fHi = string.format('三消 +%d、四消 +%d；单次最多 %d 点', f3Raw, f4Raw, fmax)
+        end
+      end
+      local formalPrefix = (model.kind == 'single') and '单机正式局（纳西妲）' or '多人正式局'
+      local formalChargeTxt = string.format('%s：落块 +%d、每行 +%d；同次第 2 行起每多一行额外 +%d，四消再 +%d；\n%s%s。',
+        formalPrefix, flk, fl, fp, ftet, fDoubleTxt, fHi and ('；' .. fHi) or '')
+      local energyTail
+      if model.kind == 'single' then
+        energyTail = string.format('纳西妲能量最高 %d 点；其他角色各有独立技能和充能。', fmax)
+      else
+        energyTail = string.format('共享能量最高 %d 点；本组落块和消行充能，别组不计。', fmax)
+      end
+      putHelp('guideHelpChargeT', practiceChargeTxt .. '\n' .. formalChargeTxt .. '\n' .. energyTail,
+        M.FONT.helpBody, COL.sub, M.ROLE.skill, 4)
+      putHelp('guideHelpEffectHeadT', '技能效果', M.FONT.helpHead, COL.goldDeep, M.ROLE.infoLabel, 2)
+      local effectTxt
+      if model.kind == 'single' then
+        effectTxt = string.format('练习盘：点技能会模拟清除底部 %d 行有方块的行，并进入 %s 秒技能演示，不送行。\n单机正式局：纳西妲 Q 是「智慧代打」，由 AI 接手约 %s 秒%s，不是直接清底，也不是由你全控；按任意键可提前交还。',
+          rem, numStr(dur), durRangeTxt, perLvTxt)
+      else
+        effectTxt = string.format('多人正式局：双方全控基础约 %s 秒%s；释放立刻清除底部 %d 行有方块的行（不足 %d 行则清实际行数）。全控时移动、旋转、加速、直落、存取全部按键可用。全控期间本组每次消行额外送对手 1 行垃圾（合作给AI、对抗给对方）；练习盘同样清底 %d 行、全控 %s 秒，但不送行。',
+          durRangeTxt, perLvTxt, rem, rem, rem, numStr(dur))
+      end
+      putHelp('guideHelpEffectT', effectTxt, M.FONT.helpBody, COL.sub, M.ROLE.skill, 5)
+      putHelp('guideHelpReleaseHeadT', '使用权限', M.FONT.helpHead, COL.goldDeep, M.ROLE.infoLabel, 2)
+      putHelp('guideHelpReleaseT', releaseTxt, M.FONT.helpBody, COL.sub, M.ROLE.skill, 5)
+      putHelp('guideHelpCostHeadT', '消耗与冷却', M.FONT.helpHead, COL.goldDeep, M.ROLE.infoLabel, 2)
+      putHelp('guideHelpCostT', string.format('你每次释放消耗 %d 点能量，随后进入 %d 秒冷却；再次释放需要冷却结束，并重新充满 %d 点。',
+        cost, cdTotal, cost), M.FONT.helpBody, COL.sub, M.ROLE.skill, 2)
+      putHelp('guideHelpPracticeT', string.format('练习盘初始就是 %d 点满能量，不自动回复，也不随准备倒计时流失；不计分、不自动下落，也不计入正式解锁。',
+        maxE), M.FONT.helpNote, COL.dim, M.ROLE.unlock, 0)
+      local by = -ch / 2 + 38
+      push(pill('guideBtnHelpClose', 0, by, 300, 56, M.mix(COL.card, accent, 0.42), M.ROLE.btn, 'btn.helpClose'))
+      nodes[#nodes + 1] = mkText('guideBtnHelpCloseT', 0, px(by), px(284), '返回练习', fontOf(M.FONT.helpBtn),
+        COL.ink, M.ROLE.btnText, 'btn.helpClose')
+      addHit('guideBtnHelpCloseHit', 'guide.helpClose', 'helpClose', px(0), px(by),
+        px(math.max(M.HIT.MIN_W, 300 + M.HIT.PAD_W)), px(math.max(M.HIT.MIN_H, 56 + M.HIT.PAD_H)))
+      return nodes, hits
+    end
+
+    -- ===== 练习手机屏：与单机和实战共享拇指簇（8 槽 + 技能键）=====
+    local padOn = (mobile or o.pad == true) and o.noPad ~= true
+    if padOn then
+      local function mhover(id, action)
+        local hit = false
+        if o.focus ~= nil and (o.focus == id or o.focus == action) then hit = 'hover' end
+        if o.hover ~= nil and (o.hover == id or o.hover == action) then hit = 'hover' end
+        if o.press ~= nil and (o.press == id or o.press == action) then hit = 'press' end
+        return hit
+      end
+      local slots, ps = cfg.mobileThumbSlots(W, H)
+      local halfW, halfH = W / 2, H / 2
+      local allowed = pv.enabled or {}
+      local padTop = -1e9
+      for i = 1, #slots do
+        local sl = slots[i]
+        if sl.y + sl.h / 2 > padTop then padTop = sl.y + sl.h / 2 end
+      end
+      local titleFont = fontOf(M.FONT.title)
+      local titleY = halfH - math.max(28 * ps, 42 * k)
+      local subFont = fontOf(M.FONT.sub)
+      local subY = titleY - math.max(24 * ps, 32 * k)
+      local phaseLabel = (phase == 'teach') and T.teachSuffix or ((phase == 'timeout') and T.timeoutSuffix or T.freeSuffix)
+      local titleStr = modeLabel .. ' · ' .. phaseLabel
+      nodes[#nodes + 1] = { key = 'guideBg', name = 'guideBg', layer = M.LAYER.bg, tpl = 'cell',
+        pos = { 0, 0 }, size = { W, H }, color = wall, image = { s = 'rect' },
+        role = M.ROLE.bg, layout = 'bg', container = true }
+      nodes[#nodes + 1] = mkText('guideTitleT', 0, titleY, W - 24 * k, titleStr, titleFont,
+        COL.ink, M.ROLE.title, 'title')
+      if not isTimeout then
+        nodes[#nodes + 1] = mkText('guideSubT', 0, subY, W - 24 * k, T.subtitle, subFont,
+          COL.sub, M.ROLE.subtitle, 'subtitle')
+      end
+      -- 棋盘：夹在标题与触屏簇之间；左右信息卡止于簇顶，不压游戏键。
+      local boardTop = subY - subFont * 1.45 - 8 * k
+      local boardBottom = padTop + math.max(8 * k, 10 * ps)
+      local boardAvail = math.max(120 * ps, boardTop - boardBottom)
+      local pitch = math.min(26 * k, boardAvail / ROWS)
+      local cellPx = math.max(6, pitch - 1.7)
+      local bx, by = 0, (boardTop + boardBottom) / 2
+      local halfBW, halfBH = COLS * pitch / 2, ROWS * pitch / 2
+      local sdx, sdy = 0, 0
+      if type(o.viewFx) == 'table' and type(o.effects) == 'table' then
+        for i = 1, #o.effects do
+          local e = o.effects[i]
+          if type(e) == 'table' and e.kind == 'shake' then
+            local dx, dy = o.viewFx.shake { t = tonumber(e.t) or 0, amp = e.amp, dur = e.dur }
+            sdx, sdy = sdx + (tonumber(dx) or 0), sdy + (tonumber(dy) or 0)
+          end
+        end
+      end
+      bx, by = bx + sdx, by + sdy
+      nodes[#nodes + 1] = mkShape('guideBoardPlate', bx, by, COLS * pitch + 8, ROWS * pitch + 8,
+        plate, 'rect', M.ROLE.panel, 'boardPlate', true)
+      local pieceCells = {}
+      local piece = pv.piece
+      if piece and piece.cells then
+        for i = 1, #piece.cells do
+          local br = (piece.y or 1) + piece.cells[i][1] - 1
+          local bc = (piece.x or 1) + piece.cells[i][2] - 1
+          if br >= 1 and br <= ROWS and bc >= 1 and bc <= COLS then
+            pieceCells[(br - 1) * COLS + bc] = piece.color
+          end
+        end
+      end
+      local board = pv.board or {}
+      for r = 1, ROWS do
+        local row = board[r] or {}
+        for c = 1, COLS do
+          local idx = (r - 1) * COLS + c
+          local color = pieceCells[idx] or row[c] or 0
+          if color == 0 then color = COL.empty end
+          local dx = bx + (c - (COLS + 1) / 2) * pitch
+          local dy = by + ((ROWS + 1) / 2 - r) * pitch
+          nodes[#nodes + 1] = mkShape('guideCell' .. idx, dx, dy, cellPx, cellPx, color, 'rect', M.ROLE.cell, 'board')
+        end
+      end
+      nodes[#nodes + 1] = mkShape('guideFrame1', bx - halfBW - 1, by, 3 * k, ROWS * pitch + 8, frameC, 'rect', M.ROLE.frame, 'frame', true)
+      nodes[#nodes + 1] = mkShape('guideFrame2', bx + halfBW + 1, by, 3 * k, ROWS * pitch + 8, frameC, 'rect', M.ROLE.frame, 'frame', true)
+      nodes[#nodes + 1] = mkShape('guideFrame3', bx, by + halfBH + 1, COLS * pitch + 8, 3 * k, frameC, 'rect', M.ROLE.frame, 'frame', true)
+      nodes[#nodes + 1] = mkShape('guideFrame4', bx, by - halfBH - 1, COLS * pitch + 8, 3 * k, frameC, 'rect', M.ROLE.frame, 'frame', true)
+
+      local panelW = math.min(halfW - halfBW - 24 * k, 520 * k)
+      local panelGap = 12 * k
+      local panelTop, panelBottom = boardTop, boardBottom
+      local lcx = -(halfBW + panelGap + panelW / 2)
+      local rcx = halfBW + panelGap + panelW / 2
+      local function panel(key, cx)
+        push(rrect(key, cx / k, (panelTop + panelBottom) / 2 / k, panelW / k, (panelTop - panelBottom) / k,
+          M.mix(COL.card, accent, 0.06), 'panel', 'panel'))
+      end
+      if not isTimeout then panel('guideStepsPanel', lcx) end
+      panel('guideInfoPanel', rcx)
+
+      -- 左列（教学中）：清单 + 当前提示；底部保留存取/下一块预览
+      local lbot = panelBottom + 8 * k
+      if not isTimeout then
+        local lc = lcx
+        local stFont = fontOf(M.FONT.stepsTitle)
+        nodes[#nodes + 1] = mkText('guideStepsTitleT', lc, panelTop - 26 * k, panelW - 20 * k, T.stepsTitle,
+          stFont, COL.ink, M.ROLE.stepsTitle, 'stepsTitle')
+        local rowTop = panelTop - 62 * k
+        local rowGap = math.min(30 * k, (panelTop - panelBottom - 170 * k) / 7)
+        if rowGap < 19 * k then rowGap = 19 * k end
+        for i = 1, #steps do
+          local y = rowTop - (i - 1) * rowGap
+          local done = i <= completed
+          local cur = (phase == 'teach') and (i == current)
+          if cur then
+            nodes[#nodes + 1] = mkShape('guideStepBand' .. i, lc, y, panelW - 18 * k, rowGap + 2 * k,
+              M.mix(COL.card, accent, 0.20), 'rect', M.ROLE.stepBand, 'stepBand', true)
+          end
+          local a = steps[i]
+          local t = T.step[a]
+          local label = t and (device == 'mobile' and t.mobile or t.pc) or tostring(a)
+          local f = fontOf(M.FONT.step)
+          local color = (done or cur) and COL.ink or COL.sub
+          nodes[#nodes + 1] = mkText('guideStep' .. i .. 'T', lc, y, panelW - 22 * k,
+            (done and T.markDone or T.markTodo) .. ' ' .. label, f, color, M.ROLE.step, 'stepRow', 'Left')
+        end
+        local pcY = rowTop - #steps * rowGap + rowGap * 0.1
+        local promptStr
+        if model.stepsDone then promptStr = (model.kind == 'multi') and T.doneMulti or T.doneSingle
+        elseif model.nextAction and T.step[model.nextAction] then
+          local t = T.step[model.nextAction]
+          promptStr = (device == 'mobile' and t.mobile or t.pc) or tostring(model.nextAction)
+        else promptStr = '' end
+        if promptStr ~= '' then
+          local pf = fontOf(M.FONT.prompt)
+          local pw = M.wrapText(promptStr, pf, panelW - 28 * k)
+          local pl = select(2, pw:gsub('\n', '')) + 1
+          local ph = math.ceil(pf * 1.45 + 6) * pl + 2
+          if pcY - ph / 2 < lbot + 78 * k then pcY = lbot + 78 * k + ph / 2 end
+          nodes[#nodes + 1] = mkText('guidePromptT', lc, pcY, panelW - 22 * k, pw, pf,
+            COL.ink, M.ROLE.prompt, 'prompt')
+        end
+        -- hold / next 小预览：同一行并排，标签在上，格子在盒内。
+        local function mini(prefix, labelStr, mx, my, cells, n, color, emptyKey)
+          nodes[#nodes + 1] = mkText(prefix .. 'LabelT', mx, my + 42 * k, 94 * k, labelStr,
+            fontOf(M.FONT.mini), COL.sub, M.ROLE.hold, 'mini.' .. prefix)
+          nodes[#nodes + 1] = mkShape(prefix .. 'Box', mx, my, 68 * k, 68 * k,
+            M.mix(COL.panel, COL.card, 0.55), 'rect', M.ROLE.mini, 'mini.' .. prefix, true)
+          if not cells or #cells == 0 then
+            nodes[#nodes + 1] = mkText(emptyKey, mx, my, 58 * k, T.empty, fontOf(M.FONT.mini), COL.dim,
+              M.ROLE.mini, 'mini.' .. prefix)
+            return
+          end
+          local cs, cp = 10 * k, 11 * k
+          for i = 1, #cells do
+            local rr, cc = cells[i][1], cells[i][2]
+            nodes[#nodes + 1] = mkShape(prefix .. 'C' .. i, mx + (cc - (n + 1) / 2) * cp,
+              my + ((n + 1) / 2 - rr) * cp, cs, cs, color or COL.gray, 'rect', M.ROLE.mini, 'mini.' .. prefix)
+          end
+        end
+        mini('guideHold', T.hold, lc - 62 * k, lbot + 34 * k, pv.holdCells, pv.holdN or 0, pv.holdColor, 'guideHoldEmptyT')
+        mini('guideNext', T.next, lc + 62 * k, lbot + 34 * k, pv.nextCells, pv.nextN or 0, pv.nextColor, 'guideNextEmptyT')
+      end
+
+      -- 右列：倒计时/状态/能量/技能短说明/规则/解锁（动态堆叠不重叠）
+      local rw = panelW - 28 * k
+      local rc = panelTop - 16 * k
+      local function putM(key, str, designFont, color, role, gap, wOver, align, fontAbs)
+        local f = fontAbs or fontOf(designFont)
+        local w = wOver or rw
+        local wrapped = M.wrapText(str, f, w)
+        local lines = select(2, wrapped:gsub('\n', '')) + 1
+        local h = math.ceil(f * 1.45 + 6) * lines + 2
+        nodes[#nodes + 1] = mkText(key, rcx, rc - h / 2, w, wrapped, f, color, role, 'info', align or 'Middle')
+        rc = rc - h - (gap or 5 * k)
+        return h
+      end
+      local warn = model.warnLevel or 'normal'
+      if isTimeout then
+        putM('guideTimerT', T.timeoutTitle, M.FONT.timeout, COL.red, M.ROLE.timer, 4 * k)
+        local total = math.floor(tonumber(model.totalSeconds) or 60)
+        putM('guideTimerSubT', string.format(T.timeoutBody, total), M.FONT.timeoutBody, COL.red, M.ROLE.timer, 8 * k)
+      elseif model.kind == 'multi' and (tonumber(model.totalSeconds) or 0) > 0 then
+        local left = math.floor(tonumber(model.countdown) or 0)
+        local total = math.floor(tonumber(model.totalSeconds) or 60)
+        if warn == 'last' then
+          putM('guideTimerT', string.format(T.last, left), M.FONT.timerLast, COL.red, M.ROLE.timer, 5 * k)
+        else
+          local fdesign = (warn == 'red') and M.FONT.timerRed or ((warn == 'orange') and M.FONT.timerOrange or M.FONT.timer)
+          local color = (warn == 'red') and COL.red or ((warn == 'orange') and COL.orange or COL.ink)
+          putM('guideTimerT', string.format(T.timer, left, total), fdesign, color, M.ROLE.timer, 5 * k)
+        end
+      else
+        putM('guideTimerT', T.singleTimer, 21, COL.ink, M.ROLE.timer, 5 * k)
+      end
+      if not isTimeout then
+        local pillText, pillColor
+        if model.kind == 'multi' then
+          pillText = string.format(T.status, math.floor(tonumber(model.readyCount) or 0), math.floor(tonumber(model.readyTotal) or 0))
+          local allReady = (tonumber(model.readyTotal) or 0) > 0 and (tonumber(model.readyCount) or 0) >= (tonumber(model.readyTotal) or 0)
+          pillColor = allReady and M.mix(COL.card, COL.green, 0.42) or M.mix(COL.card, accent, 0.26)
+        elseif model.unlocked then
+          pillText, pillColor = T.unlockedPill, M.mix(COL.card, COL.green, 0.38)
+        else
+          pillText, pillColor = T.lockedPill, M.mix(COL.card, COL.gold, 0.40)
+        end
+        local pgh = 32 * k
+        local pgy = rc - pgh / 2
+        push(pill('guideStatusPill', rcx / k, pgy / k, math.min(230 * k, rw) / k, pgh / k, pillColor, M.ROLE.pill, 'pill.status'))
+        nodes[#nodes + 1] = mkText('guideStatusT', rcx, pgy, math.min(230 * k, rw) - 14 * k, pillText,
+          fontOf(M.FONT.pill), COL.ink, M.ROLE.pill, 'pill.status')
+        rc = rc - pgh - 7 * k
+        if model.kind == 'multi' and model.waitingText and model.waitingText ~= '' then
+          putM('guideWaitingT', model.waitingText, M.FONT.info, COL.sub, M.ROLE.info, 4 * k)
+        end
+        local energy = math.floor(tonumber(model.skill and model.skill.energy) or 0)
+        local energyMax = math.floor(tonumber(model.skill and model.skill.energyMax) or tonumber(model.skill and model.skill.max) or 40)
+        local cost = math.floor(tonumber(model.skill and model.skill.cost) or 40)
+        local barW = math.min(rw, 260 * k)
+        local barH = math.max(6, 10 * k)
+        nodes[#nodes + 1] = mkText('guideEnergyT', rcx - (rw - barW) / 2, rc - 9 * k, barW, string.format(T.energy, energy, energyMax),
+          fontOf(M.FONT.energy), COL.sub, M.ROLE.energy, 'energy', 'Left')
+        rc = rc - 22 * k
+        nodes[#nodes + 1] = mkShape('guideEnergyBg', rcx, rc, barW, barH, M.mix(COL.panel, COL.dim, 0.25), 'rect', M.ROLE.energyBar, 'energyBar', true)
+        local ratio = energyMax > 0 and energy / energyMax or 0
+        if ratio < 0 then ratio = 0 elseif ratio > 1 then ratio = 1 end
+        if ratio > 0.001 then
+          local fw = math.max(2, barW * ratio)
+          nodes[#nodes + 1] = mkShape('guideEnergyFill', rcx - barW / 2 + fw / 2, rc, fw, barH,
+            (energy >= cost) and COL.green or COL.gold, 'rect', M.ROLE.energyBar, 'energyBar', true)
+        end
+        rc = rc - barH / 2 - 7 * k
+        local sk = model.skill or {}
+        local skillStr, skillColor
+        if sk.active then
+          skillStr = string.format(T.skillActive, math.max(0, math.ceil(tonumber(sk.left) or 0)))
+          skillColor = COL.goldDeep
+        elseif (tonumber(sk.cdCeil) or 0) > 0 then
+          skillStr = string.format(T.skillCd, math.floor(tonumber(sk.cdCeil) or 0))
+          skillColor = COL.sub
+        elseif energy >= cost then
+          skillStr, skillColor = T.skillReady, COL.goldDeep
+        else
+          skillStr, skillColor = T.skillNoEnergy, COL.sub
+        end
+        if actionOnly then skillStr, skillColor = '由旋转手释放', COL.sub end
+        putM('guideSkillStateT', skillStr, M.FONT.energy, skillColor, M.ROLE.skillState, 4 * k)
+        putM('guideSkillT', skillText, M.FONT.info, COL.sub, M.ROLE.skill, 6 * k)
+        putM('guideRulesLabelT', T.rulesLabel, M.FONT.infoLabel, COL.goldDeep, M.ROLE.infoLabel, 1 * k, rw, 'Left')
+        local ruleText
+        if model.kind == 'single' then ruleText = (model.mode == 'ai-battle') and T.rules.aiBattle or T.rules.casual
+        elseif model.pvp then ruleText = T.rules.pvp else ruleText = T.rules.coop end
+        putM('guideRulesT', ruleText, M.FONT.info, COL.sub, M.ROLE.rules, 5 * k, rw, 'Left')
+        -- 小屏优先保留可读性；必要时压缩解锁说明到剩余空间。
+        if rc - lbot < 46 * k then unlockText = model.unlocked and '已长期解锁，可跳过教学。' or '完成一局正式对局后长期解锁。' end
+        putM('guideUnlockT', unlockText, M.FONT.note, COL.sub, M.ROLE.unlock, 0, rw, 'Left')
+      end
+
+      -- 中下按钮：成品/练习键位于双手拇指簇之间，不遮挡棋盘与技能键。
+      local negR, posL = -halfW, halfW
+      for i = 1, #slots do
+        local sl = slots[i]
+        if sl.x < 0 then negR = math.max(negR, sl.x + sl.w / 2)
+        elseif sl.x > 0 and sl.x - sl.w / 2 < posL then posL = sl.x - sl.w / 2 end
+      end
+      local gapW = posL - negR
+      local areaTop = boardBottom - 5 * k
+      local areaBot = -halfH + 8 * k
+      local function mbutton(key, action, hitId, xc, yc, bw, bh, label, enabled, primary, hitMaxW)
+        local st = (enabled and mhover(hitId, action)) or nil
+        local dy = 0
+        if enabled then if st == 'press' then dy = -2 * k elseif st == 'hover' then dy = 1.5 * k end end
+        local fill
+        if primary then
+          if not enabled then fill = M.mix(COL.card, COL.gray, 0.28)
+          elseif st == 'press' then fill = M.mix(M.mix(COL.card, accent, 0.42), COL.ink, 0.14)
+          elseif st == 'hover' then fill = M.mix(COL.card, accent, 0.56)
+          else fill = M.mix(COL.card, accent, 0.42) end
+        else
+          if not enabled then fill = M.mix(COL.card, COL.gray, 0.18)
+          elseif st == 'press' then fill = M.mix(COL.card, accent, 0.34)
+          elseif st == 'hover' then fill = M.mix(COL.card, accent, 0.30)
+          else fill = M.mix(COL.card, accent, 0.16) end
+        end
+        push(pill(key, xc / k, (yc + dy) / k, bw / k, bh / k, fill, M.ROLE.btn, 'btn.' .. key))
+        local f = math.max(13, math.floor((primary and M.FONT.btn or M.FONT.btn3) * k + 0.5))
+        nodes[#nodes + 1] = mkText(key .. 'T', xc, yc + dy, bw - 10 * k, label, f,
+          enabled and COL.ink or COL.dim, M.ROLE.btnText, 'btn.' .. key)
+        if enabled then
+          local hw = math.max(M.HIT.MIN_W * k, bw + M.HIT.PAD_W * k)
+          if hitMaxW and hw > hitMaxW then hw = hitMaxW end
+          local hh = math.max(M.HIT.MIN_H * k, bh + M.HIT.PAD_H * k)
+          addHit(key .. 'Hit', hitId, action, xc, yc, hw, hh)
+        end
+      end
+      if isTimeout then
+        mbutton('guideBtnBack', 'back', 'guide.back', 0, areaTop - 38 * k, math.min(250 * k, gapW - 24 * k),
+          58 * k, (model.kind == 'multi') and T.backMulti or T.backSingle, true, true)
+      else
+        local primaryLabel, primaryEnabled
+        if model.kind == 'multi' then
+          if model.pendingReady then primaryLabel, primaryEnabled = T.pendingReady, false
+          elseif model.myReady then primaryLabel, primaryEnabled = T.cancelReady, model.canReady == true
+          elseif not model.stepsDone then primaryLabel, primaryEnabled = T.lockedReady, false
+          else primaryLabel, primaryEnabled = T.ready, model.canReady == true end
+        else
+          if model.stepsDone then primaryLabel, primaryEnabled = T.start, model.phase == 'free'
+          else primaryLabel, primaryEnabled = T.lockedStart, false end
+        end
+        mbutton('guideBtnPrimary', (model.kind == 'multi') and 'ready' or 'start',
+          (model.kind == 'multi') and 'guide.ready' or 'guide.start', 0, areaTop - 38 * k,
+          math.min(250 * k, gapW - 24 * k), 58 * k, primaryLabel, primaryEnabled, true)
+        local colDx = gapW / 4
+        local bh2 = 48 * k
+        local bw2 = math.max(104 * k, gapW / 2 - 10 * k)
+        local row2Y = areaTop - 98 * k
+        local row3Y = row2Y - 64 * k
+        local r2Action, r2Label, r2Enabled
+        if model.phase == 'teach' then
+          r2Action, r2Enabled = 'skip', model.canSkip == true
+          r2Label = r2Enabled and T.skip or T.skipLocked
+        else
+          r2Action, r2Enabled, r2Label = 'relearn', model.canRelearn == true, T.relearn
+        end
+        mbutton('guideBtnRow2', r2Action, 'guide.' .. r2Action, -colDx, row2Y, bw2, bh2, r2Label, r2Enabled, false,
+          2 * (colDx - 2))
+        mbutton('guideBtnHelp', 'help', 'guide.help', colDx, row2Y, bw2, bh2, '技能详情', true, false, 2 * (colDx - 2))
+        mbutton('guideBtnReset', 'reset', 'guide.reset', -colDx, row3Y, bw2, bh2, T.reset, true, false, 2 * (colDx - 2))
+        mbutton('guideBtnBack', 'back', 'guide.back', colDx, row3Y, bw2, bh2,
+          (model.kind == 'multi') and T.backMulti or T.backSingle, true, false, 2 * (colDx - 2))
+      end
+
+      -- 固定键位，只有当前可操作的键亮起且有热区。方向沿用单机图元，不依赖箭头字形。
+      for i = 1, #slots do
+        local sl = slots[i]
+        local a = sl.action
+        local enabled = (not isTimeout) and allowed[a] == true
+        local hitId = 'guide.' .. tostring(sl.id)
+        local st = enabled and mhover(hitId, a) or nil
+        local fill, dy = M.mix(COL.card, COL.gray, 0.24), 0
+        if enabled then
+          if st == 'press' then fill = M.mix(M.mix(COL.card, accent, 0.30), COL.ink, 0.14); dy = -2 * ps
+          elseif st == 'hover' then fill = M.mix(COL.card, accent, 0.40)
+          else fill = M.mix(COL.card, accent, 0.26) end
+        end
+        push(pill('guidePad' .. sl.id, sl.x / k, (sl.y + dy) / k, sl.w / k, sl.h / k, fill, M.ROLE.pad, 'pad.' .. sl.id))
+        local ink = enabled and COL.ink or COL.dim
+        if sl.icon then
+          local arrow = mkShape('guidePad' .. sl.id .. 'Icon', sl.x, sl.y + dy, sl.iw, sl.ih,
+            ink, 'triangle', M.ROLE.padText, 'pad.' .. sl.id)
+          arrow.rot = sl.rot
+          nodes[#nodes + 1] = arrow
+        else
+          nodes[#nodes + 1] = mkText('guidePad' .. sl.id .. 'T', sl.x, sl.y + dy, sl.w - 10 * k,
+            sl.label, sl.fs, ink, M.ROLE.padText, 'pad.' .. sl.id)
+        end
+        if enabled then
+          addHit('guideHitPad' .. sl.id, hitId, a, sl.x, sl.y, sl.w, sl.h, true)
+        end
+      end
+      -- 技能键：放在盘外右侧最外列、与下排两键同高（不压右栏、不占上半屏远角）；
+      -- 间距由共享外列几何推出，留 10*ps 间隙防与直落/旋转热区相碰。
+      do
+        local outerX, outerY, outerW, outerH, outerFs = 364 * ps, -300 * ps, 120 * ps, 72 * ps, 19 * ps
+        local anyR = false
+        for i = 1, #slots do
+          local sl = slots[i]
+          if sl.x > 0 then
+            if (not anyR) or sl.x > outerX then outerX, outerW, outerH, outerFs = sl.x, sl.w, sl.h, sl.fs or outerFs end
+            if (not anyR) or sl.y < outerY then outerY = sl.y end
+            anyR = true
+          end
+        end
+        local sw, sh = outerW, outerH
+        local sx0 = outerX + outerW / 2 + 10 * ps + sw / 2
+        local sy0 = outerY
+        local enabled = (not isTimeout) and allowed.skill1 == true
+        local st = enabled and mhover('guide.skill1', 'skill1') or nil
+        local fill, dy = M.mix(COL.card, COL.gray, 0.24), 0
+        if enabled then
+          if st == 'press' then fill = M.mix(M.mix(COL.card, COL.gold, 0.50), COL.ink, 0.14); dy = -2 * ps
+          elseif st == 'hover' then fill = M.mix(COL.card, COL.gold, 0.55)
+          else fill = M.mix(COL.card, COL.gold, 0.42) end
+        end
+        push(pill('guidePadSkill', sx0 / k, (sy0 + dy) / k, sw / k, sh / k, fill, M.ROLE.pad, 'pad.skill1'))
+        nodes[#nodes + 1] = mkText('guidePadSkillT', sx0, sy0 + dy, sw - 10 * k, T.pad.skill1,
+          outerFs or math.max(13, math.floor(19 * ps + 0.5)), enabled and COL.ink or COL.dim, M.ROLE.padText, 'pad.skill1')
+        if enabled then
+          addHit('guideHitPadSkill', 'guide.skill1', 'skill1', sx0, sy0, sw, sh, true)
+        end
+      end
+      appendFx(bx - sdx, by - sdy, pitch, cellPx, sdx, sdy)
+      return nodes, hits
     end
 
     -- ===== ① 整屏底 + 面板 =====（panel 层压住旧盘，card 层承载全部内容）=====
@@ -424,12 +1072,6 @@ M.new = function(spec)
       M.mix(COL.card, accent, 0.06), 'panel', 'panel'))
 
     -- ===== ② 标题 / 副标 =====（居中跨列；放在面板之上由 y 错开）=====
-    local modeLabel
-    if model.kind == 'single' then modeLabel = T.singleMode
-    elseif model.pvp then modeLabel = T.pvpMode
-    elseif model.role == 'action' then modeLabel = T.actionRole
-    elseif model.role == 'rotate' then modeLabel = T.rotateRole
-    else modeLabel = T.fullRole end
     local phaseLabel = (phase == 'teach') and T.teachSuffix or ((phase == 'timeout') and T.timeoutSuffix or T.freeSuffix)
     local titleStr = modeLabel .. ' · ' .. phaseLabel
     local titleFont = fontOf(M.FONT.title)
@@ -447,7 +1089,18 @@ M.new = function(spec)
     end
 
     -- ===== ③ 棋盘（完整 10×20 + 当前块 + 边框）=====
-    local bx, by = LAY.boardX, LAY.boardY
+    local baseBx, baseBy = LAY.boardX, LAY.boardY
+    local pcShakeX, pcShakeY = 0, 0
+    if type(o.viewFx) == 'table' and type(o.effects) == 'table' then
+      for i = 1, #o.effects do
+        local e = o.effects[i]
+        if type(e) == 'table' and e.kind == 'shake' then
+          local dx, dy = o.viewFx.shake { t = tonumber(e.t) or 0, amp = e.amp, dur = e.dur }
+          pcShakeX, pcShakeY = pcShakeX + (tonumber(dx) or 0), pcShakeY + (tonumber(dy) or 0)
+        end
+      end
+    end
+    local bx, by = baseBx + pcShakeX / k, baseBy + pcShakeY / k
     nodes[#nodes + 1] = sh('guideBoardPlate', bx, by, COLS * PITCH + 8, ROWS * PITCH + 8,
       plate, 'rect', M.ROLE.panel, 'boardPlate', true)
     local pieceCells = {}
@@ -517,6 +1170,7 @@ M.new = function(spec)
       skillStr = T.skillNoEnergy
       skillColor = COL.sub
     end
+    if actionOnly then skillStr, skillColor = '由旋转手释放', COL.sub end
     leftText('guideSkillStateT', LAY.skillTextY, skillStr, M.FONT.energy, skillColor, M.ROLE.skillState, 'skillState')
     leftText('guideHoldLabelT', LAY.holdLabelY, T.hold, M.FONT.mini, COL.sub, M.ROLE.hold, 'hold')
     local function drawMini(prefix, dy, cells, n, color, emptyKey)
@@ -662,11 +1316,6 @@ M.new = function(spec)
         cursor = putBlock(cursor, 'guideWaitingT', model.waitingText, M.FONT.info, iw, COL.sub, M.ROLE.info, 'Middle', 6)
       end
       cursor = putBlock(cursor, 'guideSkillLabelT', T.skillLabel, M.FONT.infoLabel, iw, COL.goldDeep, M.ROLE.infoLabel, 'Left', 0)
-      local skillText
-      if model.kind == 'single' then skillText = T.skill.single
-      elseif model.pvp then skillText = T.skill.pvp
-      elseif model.role == 'action' then skillText = T.skill.coopAction
-      else skillText = T.skill.coop end
       cursor = putBlock(cursor, 'guideSkillT', skillText, M.FONT.info, iw, COL.sub, M.ROLE.skill, 'Left', 8)
       cursor = putBlock(cursor, 'guideRulesLabelT', T.rulesLabel, M.FONT.infoLabel, iw, COL.goldDeep, M.ROLE.infoLabel, 'Left', 0)
       local ruleText
@@ -675,14 +1324,6 @@ M.new = function(spec)
       elseif model.pvp then ruleText = T.rules.pvp
       else ruleText = T.rules.coop end
       cursor = putBlock(cursor, 'guideRulesT', ruleText, M.FONT.info, iw, COL.sub, M.ROLE.rules, 'Left', 8)
-      local unlockText
-      if model.unlocked then
-        unlockText = T.unlockUnlocked
-      elseif model.pvp then
-        unlockText = T.unlockShared
-      else
-        unlockText = T.unlockLocked
-      end
       cursor = putBlock(cursor, 'guideUnlockT', unlockText, M.FONT.note, iw, COL.sub, M.ROLE.unlock, 'Left', 6)
     end
 
@@ -755,16 +1396,19 @@ M.new = function(spec)
       addButton('guideBtnPrimary', (model.kind == 'multi') and 'ready' or 'start',
         (model.kind == 'multi') and 'guide.ready' or 'guide.start',
         ix, LAY.btnPrimaryY, LAY.btnPrimaryW, LAY.btnPrimaryH, primaryLabel, primaryEnabled, true)
-      -- row2：teach → 跳过教学（首次禁用「首次不可跳过」）；free → 重新学习
+      -- row2：左=跳过教学/重新学习，右=技能详情（PC 也可点开完整说明）
+      local btn2Dx, btn2W = 100, 150
       if model.phase == 'teach' then
         local canSkip = model.canSkip == true
-        addButton('guideBtnRow2', 'skip', 'guide.skip', ix, LAY.btnRow2Y, LAY.btnRow2W,
+        addButton('guideBtnRow2', 'skip', 'guide.skip', ix - btn2Dx, LAY.btnRow2Y, btn2W,
           LAY.btnRow2H, canSkip and T.skip or T.skipLocked, canSkip, false)
       else
         local canRelearn = model.canRelearn == true
-        addButton('guideBtnRow2', 'relearn', 'guide.relearn', ix, LAY.btnRow2Y, LAY.btnRow2W,
+        addButton('guideBtnRow2', 'relearn', 'guide.relearn', ix - btn2Dx, LAY.btnRow2Y, btn2W,
           LAY.btnRow2H, T.relearn, canRelearn, false)
       end
+      addButton('guideBtnHelp', 'help', 'guide.help', ix + btn2Dx, LAY.btnRow2Y, btn2W,
+        LAY.btnRow2H, '技能详情', model.phase ~= 'timeout', false)
       -- row3：重置练习 + 返回
       addButton('guideBtnReset', 'reset', 'guide.reset', ix - LAY.btnRow3Dx, LAY.btnRow3Y,
         LAY.btnRow3W, LAY.btnRow3H, T.reset, model.phase ~= 'timeout', false)
@@ -772,39 +1416,8 @@ M.new = function(spec)
         LAY.btnRow3W, LAY.btnRow3H, (model.kind == 'multi') and T.backMulti or T.backSingle, true, false)
     end
 
-    -- ===== ⑧ 触屏按钮（移动端 / opts.pad）或 PC 键位提示 =====
-    local padOn = (mobile or o.pad == true) and o.noPad ~= true
-    if padOn then
-      local order = M.PAD.order
-      local totalW = 0
-      for i = 1, #order do totalW = totalW + (M.PAD.w[order[i]] or 104) end
-      totalW = totalW + LAY.padGap * (#order - 1)
-      local cursorX = -totalW / 2
-      local enabledMap = pv.enabled or {}
-      for i = 1, #order do
-        local a = order[i]
-        local bw = M.PAD.w[a] or 104
-        local xc = cursorX + bw / 2
-        cursorX = cursorX + bw + LAY.padGap
-        local enabled = (not isTimeout) and enabledMap[a] == true
-        local st = enabled and hoverOrPress('guide.' .. a, a) or nil
-        local fill
-        if enabled then
-          if st == 'press' then fill = M.mix(M.mix(COL.card, accent, 0.30), COL.ink, 0.14)
-          elseif st == 'hover' then fill = M.mix(COL.card, accent, 0.40)
-          else fill = M.mix(COL.card, accent, 0.26) end
-        else
-          fill = M.mix(COL.card, COL.gray, 0.24)
-        end
-        push(pill('guidePad' .. a, xc, LAY.padY, bw, LAY.padH, fill, M.ROLE.pad, 'pad.' .. a))
-        local f = fontOf(M.FONT.pad)
-        nodes[#nodes + 1] = mkText('guidePad' .. a .. 'T', px(xc), px(LAY.padY), px(bw - 12),
-          T.pad[a] or a, f, enabled and COL.ink or COL.dim, M.ROLE.padText, 'pad.' .. a)
-        if enabled then
-          addHit('guideHitPad' .. a, 'guide.' .. a, a, px(xc), px(LAY.padY), px(bw + 8), px(LAY.padH + 10))
-        end
-      end
-    else
+    -- ===== ⑧ PC 键位提示（移动端已在上方独立分支提前返回）=====
+    do
       local keyStr
       if model.kind == 'single' then keyStr = T.keyHint.full
       elseif model.role == 'action' then keyStr = T.keyHint.action
@@ -818,6 +1431,7 @@ M.new = function(spec)
       nodes[#nodes + 1] = node
     end
 
+    appendFx(px(baseBx), px(baseBy), px(PITCH), px(CELL), pcShakeX, pcShakeY)
     return nodes, hits
   end
 

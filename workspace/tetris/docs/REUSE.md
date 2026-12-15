@@ -9,6 +9,9 @@
 
 | 想做什么 | 第一步 | 结果怎么看 / 从哪提炼 |
 |---|---|---|
+| 首页、最小化、偏好、邀请与个人退房 | `node qxqy/v14-entry.mjs --ux --out=.scratch/<任务>/ux` | [真控件回放](../qxqy/v14-entry.mjs)含迟到成员、观战改参赛、结算收到邀请、悬浮窗及本机禁入。另跑 `--dock` 看基础房间。|
+| 练习与单机手机体验 | 分别运行 `node qxqy/v14-entry.mjs --practice`、`node qxqy/v14-entry.mjs --solo`，按需加不同的 `--out=目录` | 内存构建；查角色可用动作、技能详情、演出和倒计时，单机用例核对练习与正式局。`node qxqy/shot-style.mjs all cur --fresh --out=.scratch/<任务>/style` 不覆盖旧存档和历史图片。|
+| 左墙偏格、最右列丢色、全量时白盘 | `node qxqy/v14-entry.mjs --mirror --out=.scratch/<任务>/mirror`；`node qxqy/run-l0.mjs sync_` | PC 与手机逐格对照右侧锁定、左墙 Z 与竖 I、投影和丢包恢复。[独立位向量](../tests-lua/arena_row_test.lua)防两端同错；[批次回放](../tests-lua/sync_v692_test.lua)验证模型，不能证明真机频率。另跑下方声画用例，不能以减少反馈换取包数。|
 | 哪一秒、哪张图或哪个节点最贵 | `node ../../scripts/py.mjs tools/room_perf.py <冻结目录> --out <输出目录> --replay <事件.json>` | [负载统计](../tools/room_perf.py)和[合成用例](../tools/room_perf_test.py)来自 `v691-logs`。输入校验、场景分账、节点家族、按秒缺值和复测口径见[减负复盘](perf-v691.md)。|
 | 多人画面与单人差异 | `node qxqy/arena-visual.mjs`，再 `node qxqy/arena-visual-wiring.mjs` | [出图](../qxqy/arena-visual.mjs)用[场景](../qxqy/arena-visual-scene.lua)和正式单人局并排；[接线](../qxqy/arena-visual-wiring.mjs)检查主机与镜像的队分和焦点组 HUD。[几何用例](../tests-lua/arena_visual_test.lua)来自 `v691-art`。|
 | 操作无声、消行或落地不动 | `node qxqy/arena-feedback.mjs` | [双端回放](../qxqy/arena-feedback.mjs)和[逻辑用例](../tests-lua/arena_feedback_test.lua)来自 `v691-feedback`。看声音编号、实例出现与过期、抖动位移和出站包。帮手脚本转发，不代表游戏实跑。|
