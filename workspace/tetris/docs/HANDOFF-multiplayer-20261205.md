@@ -1,6 +1,17 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
-## 2026-12-14 v14 最终交付与下一步
+## 2026-12-15 v14 四图部署与下一步
+
+> 状态：已写回地图并完成结构回读；未取得四图版游戏日志或实际展开数
+> 来源：1073741834 的真实 Save/Temp、写前备份、冻结候选及编译图回放；详见 [服务端部署记录](../server-v14/INJECT.md)
+> 最近校验：2026-12-15 16:23:35（UTC+8）
+> 适用范围：UID 110170759，单房单场；本次仅更新服务端，未重新部署客户端
+
+- 旧大厅 1403 个根节点，用户实测展开 3054/3000，CLI 估算 2975 不可靠。16:22:51 写回后，实体 1094713345 挂载结算 1073741825（124 根）、大厅 1073741827（856）、对局 1073741826（440）和时钟 1073741828（510）。A、C 共用 42 个 `tr14_` 整数，只有 C 启动时钟。不要再按双图部署。
+- 已回读两份地图 SHA256 `26285754b6e3b2db8f2b6070f893e0d37147a8934f16dcc25042d68e52be9aeb`。写前 `b290d78b…` 的双原件、玩家资料、75 个外置文件及写后比对记录均在 `.scratch/split3054/live-backup-2026-12-15T08-21-40-220Z/`。原结算图、成就和客户端脚本未变。
+- 下一步：先重载，不要保存旧画面。记录校验器最大展开数；首次在编辑器保存后复查四图、挂载及共享变量。新试玩日志按 f22 首 30 秒核对 room-boot 后约 1Hz、每拍仅一次 room-tick；f23 核实客户端启动。历史 3737 和 3738 不能验证此次写回。
+
+## 历史：2026-12-14 v14 双图版（部署状态已由上节取代）
 
 > 状态：v14 自动验收与服务端地图结构部署完成；真实游戏行为待验收
 > 来源：当前提交、自动回归和 map 1073741834 实际回读。3737 日志属于 v6.88。
@@ -699,31 +710,31 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 
 ```json
 {
-  "stage": "v14 自动客户端与图结构验证完成，A/B 已写回地图 1073741834；真机行为待验收",
-  "round": "2026-12-14 v14 文档与验收收尾",
+  "stage": "地图 1073741834 已写回 A/B/C，原结算图不变，现役结构回读通过；真机行为待验收",
+  "round": "2026-12-15 v14 四图版写回",
   "goal": "单房单场、最多 8 名参赛者；合作最多四组，对抗 1v1–4v4",
   "current_scope": {
     "coop": "合作分工、技能共享规则见 v14；自动客户端覆盖六人及八人合作序列，真机未验证",
     "pvp": "自动客户端覆盖 3v3 和 4v4 控制器流程；真实游戏多人行为待验",
     "capacity": "v14-entry 使用八客户端，四个自动状态阶段；第一阶段六名参赛/两位观战，其后六人合作、八人合作、4v4。测试桥接不执行生产服务端图",
     "identity": "当前修复保证单机预约不抢本局；检查 partMask & soloMask 互斥，观战转参赛清 specMask",
-    "server_graph": "A 1997 IR nodes / 128 vars / 902 flow / 1710 data；B 502 / 37 / 231 / 466；A 编辑器展开计数待读"
+    "server_graph": "A 856 roots / 13 vars / 429 flow / 1115 data；B 440 / 23 / 167 / 451；C 510 / 3 / 229 / 628；结算 124 / 1 / 89 / 89；关卡新增 42 int"
   },
   "artifacts": {
     "design_doc": "docs/multiplayer-rules-v1.md v14 + docs/room-v14-20261214.md",
     "capacity": "docs/multiplayer-capacity-20261214.md",
     "handoff": "docs/HANDOFF-multiplayer-20261205.md 顶部 v14 当前交付",
     "retrospective": "docs/retro-v14-20261214.md",
-    "server_graph": "server-v14/src/graph.ts + src/run.ts；实图逻辑哈希见 HANDOFF 顶部与 server-v14/README.md"
+    "server_graph": "server-v14/src/{graph,run,tick}.ts；部署和回读见 server-v14/INJECT.md"
   },
   "evidence": {
     "l0_headless": "67/67 PASS",
     "room_v14_model": "790/790 PASS",
     "server_model": "85/85 PASS",
-    "server_graph_verify": "130/130 PASS",
+    "server_graph_verify": "173/173 PASS；生产 IR 回放 6/6",
     "auto_client_sequence": "隔离同源码副本单机 13 图、八客户端 17 图；四轮状态序列、每位非主机参赛者发送 kind 30；不执行生产图",
-    "map_readback": "A/B 与所有执行/数据边通过；挂载与脚本回读通过；Save/Temp sha256 7a93e8227d04af1a61f5b4d0166b192f339b0ac7dd44b6d3be5aa261f48d40c9",
-    "backup": ".scratch/v14-release/backup-before-03c71a37/；75 个外置文件哈希与原树一致",
+    "map_readback": "A/B/C 的 825 执行边与 2194 数据边一致；四图挂载与脚本回读通过；Save/Temp sha256 26285754b6e3b2db8f2b6070f893e0d37147a8934f16dcc25042d68e52be9aeb",
+    "backup": ".scratch/split3054/live-backup-2026-12-15T08-21-40-220Z/；75 个外置文件哈希与原树一致",
     "latest_device_log": "3737 / v6.88；SHA256 2df8dc87a45518c039bc3c1a7d96e13abdfe649d9c4effb516043b6666acf7e0；不能验证 v6.89 或 03c71a37",
     "new_build_device_behavior": false
   },
@@ -731,11 +742,11 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
     "新日志：核对 f22 首 30 秒 boot/tick/阶段迁移与 f23 客户端版本",
     "真机复现预约单机、本局先开和下一轮加入；核对 ACTIVITY=0 先于同 matchId JOIN",
     "真机双端及八人多轮操作、教学成就、标记/消息与结算",
-    "编辑器读取 A 图展开节点数"
+    "重载四图版后核对最大展开数；首次编辑器保存后回读新图和变量是否保留"
   ],
   "open": [
-    "尚无 v6.89 / 03c71a37 后的新游戏日志与真实玩法证据",
-    "A 图实际展开节点数未知；当前 IR 节点预算余 3"
+    "部署回读时尚无四图版新日志与真实玩法证据",
+    "旧大厅实测 3054 超限，新版最大根数 856 不等于游戏内展开数"
   ],
   "blockers": []
 }
