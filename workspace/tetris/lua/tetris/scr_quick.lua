@@ -8,6 +8,11 @@ function M.new(env,room,view,social,court,now,pid)
   local held={left=true,right=true,soft=true}
   local bloom=env.load('view_quick_bloom')
   local skillCues=(env.audio or env.load('audio')).skillCues(env.sound)
+  local pulses=env.pulses
+  local function draw(page,nodes)
+    view.draw(page,nodes,true)
+    if pulses then pulses.show(page,nodes.motion) end
+  end
   local function pageStep(delta)
     local size=q.panel=='help' and 3 or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
@@ -30,6 +35,8 @@ function M.new(env,room,view,social,court,now,pid)
     return true
   end
   local function action(k)
+    if pulses then pulses.tap(k) end
+    if k=='hard' and not acceptDrop() then return end
     q.hover=nil
     if env.sound and not controls[k] then env.sound('press') end
     if q.panel then
@@ -54,17 +61,17 @@ function M.new(env,room,view,social,court,now,pid)
     elseif k=='quit' then
       if q.page=='arena' then q.confirmLeave=nil q.exit(false) else q.finish='exit' end
     elseif controls[k] then
-      if k=='hard' and not acceptDrop() then return end
       if q.page=='single' or q.page=='multi' then
         if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
       elseif q.page=='arena' then social.activate('arena.'..k)
       elseif q.page=='soloPlay' then env.play(k,true) end
     end
   end
-  local function press(k,down)
+  local function press(k,down,hold)
     if down then
       q.keyLight=nil
       q.pressed=k
+      if hold and pulses then pulses.tap(k) end
       if k=='soft' and env.sound then env.sound('drop') end
     elseif q.pressed==k then q.keyLight=.12 end
     if held[k] then
@@ -90,6 +97,7 @@ function M.new(env,room,view,social,court,now,pid)
     if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
       local cmd=a=='skill1' and 'skill' or a
       if controls[cmd] and phase~='up' and (p=='arena' or p=='soloPlay') then
+        if pulses then pulses.tap(cmd) end
         if cmd=='hard' and not acceptDrop() then return true end
         if cmd=='soft' and env.sound then env.sound('drop') end
       end
@@ -147,6 +155,7 @@ function M.new(env,room,view,social,court,now,pid)
     return false
   end
   function S.tick(dt,o,mode,running,launch)
+    if pulses then pulses.tick(dt) end
     if q.finish then
       local again=q.finish=='again'
       q.localEnd,q.finish,q.confirmLeave=nil,nil,nil
@@ -162,7 +171,10 @@ function M.new(env,room,view,social,court,now,pid)
       q.keyLight=q.keyLight-dt
       if q.keyLight<=0 then q.keyLight,q.pressed=nil,nil end
     end
-    if env.overlay() then return false end
+    if env.overlay() then
+      if pulses then pulses.show(nil) end
+      return false
+    end
     if q.begin then
       q.localGame(q.begin)
       q.begin=nil
@@ -201,7 +213,7 @@ function M.new(env,room,view,social,court,now,pid)
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)
       if view.page()~=id or q.panelStamp~=state then
         q.panelStamp=state
-        view.draw(id,render(q,o,action,press),true)
+        draw(id,render(q,o,action,press))
       end
       return true
     end
@@ -229,8 +241,7 @@ function M.new(env,room,view,social,court,now,pid)
       if stamp==q.stamp and view.page()==page then return true end
     end
     q.stamp=stamp
-    local nodes=render(q,o,action,press)
-    view.draw(page,nodes,true)
+    draw(page,render(q,o,action,press))
     return p~='soloPlay'
   end
   return S

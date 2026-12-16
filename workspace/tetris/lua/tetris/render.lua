@@ -427,4 +427,88 @@ M.new = function(spec)
   return R
 end
 
+-- Native animation controls are separate from fitted art and hit targets. Keep the
+-- same instances across page changes. A click may finish after its button closes.
+function M.pulses(P,config)
+  local groups,once={},{}
+  local hits,seen,scene={},{},nil
+  local function stop(v)
+    if not v.active then return end
+    P.call(v.ctl,'StopAnimation')
+    P.call(v.ctl,'SetVisible',false)
+    v.active=false
+  end
+  for _,name in ipairs{'ready','click','line'} do
+    local spec=config[name]
+    local pool={cursor=0}
+    groups[name]=pool
+    for i=1,spec.count do
+      local ctl=P.inst('pulse')
+      if not ctl then break end
+      P.call(ctl,'SetVisible',false)
+      P.set(ctl,'name','pulse.'..name..i)
+      -- Some backends auto-play on assignment. Only enable the sound after priming.
+      P.set(ctl,'playSoundEffect',false)
+      if Enum and Enum.UIAnimationLayer then P.set(ctl,'layer',Enum.UIAnimationLayer.AboveAllControls) end
+      P.call(ctl,'SetSizeDelta',100,100)
+      if not P.set(ctl,'animationId',spec.id) then P.destroy(ctl) break end
+      P.call(ctl,'StopAnimation')
+      P.set(ctl,'playSoundEffect',true)
+      pool[i]={ctl=ctl}
+    end
+    if #pool==0 then break end
+  end
+  P.log('pulse pools ready/click/line='..#groups.ready..'/'..#(groups.click or {})..'/'..#(groups.line or {}))
+  local function play(name,at)
+    local pool=groups[name]
+    if not pool or #pool==0 then return end
+    local spec=config[name]
+    pool.cursor=pool.cursor%#pool+1
+    local v=pool[pool.cursor]
+    local scale=at[3]/spec.span
+    if name=='ready' and v.active and v.x==at[1] and v.y==at[2] and v.scale==scale then return end
+    stop(v)
+    P.call(v.ctl,'SetAnchoredPosition',at[1],at[2])
+    P.call(v.ctl,'SetLocalScale',scale,scale,1)
+    P.call(v.ctl,'SetVisible',true)
+    v.x,v.y,v.scale,v.left,v.active=at[1],at[2],scale,spec.life,true
+    local ok=P.call(v.ctl,'PlayAnimation')
+    if not ok then stop(v) end
+    if not once[name] then
+      once[name]=true
+      P.log('pulse play id='..spec.id..' ok='..tostring(ok))
+    end
+  end
+  local function stopGroup(name)
+    for _,v in ipairs(groups[name] or {}) do stop(v) end
+  end
+  local R={}
+  function R.tap(key) if hits[key] then play('click',hits[key]) end end
+  function R.tick(dt)
+    for _,pool in pairs(groups) do
+      for _,v in ipairs(pool) do
+        if v.active and v.left then
+          v.left=v.left-dt
+          if v.left<=0 then stop(v) end
+        end
+      end
+    end
+  end
+  function R.show(page,data)
+    if page~=scene then
+      stopGroup('line')
+      scene,seen=page,{}
+    end
+    hits=data and data.hits or {}
+    if data and data.ready then play('ready',data.ready) else stopGroup('ready') end
+    local lines=data and data.lines or {}
+    for _,at in ipairs(lines) do
+      if not seen[at[4]] then play('line',at) end
+    end
+    seen={}
+    for _,at in ipairs(lines) do seen[at[4]]=true end
+  end
+  return R
+end
+
 return M

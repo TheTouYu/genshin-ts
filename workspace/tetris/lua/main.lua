@@ -7706,6 +7706,7 @@ function OnStart()
   FN.playFx=FN.FXM.arenaFeedback{audio=AUDIO,sfx=sfx,direct=true,log=print}
   FN.session = loadModule('scr_session').new {
     direct=true,
+    pulses=RENDER_M.pulses(PT,CFG.QUICK.motion),
     onReadHelp=function() FN.achPost(FN.achId.HELP,1,true) end,
     localModel=function(dt)
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)

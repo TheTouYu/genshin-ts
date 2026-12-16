@@ -19,7 +19,7 @@
 local M = {}
 
 -- 每个模板需要什么能力才接受（其余探测到即销毁）。缺省 'any'。
-local DEFAULT_ACCEPTS = { cell = 'image', hit = 'cursor', stext = 'text' }
+local DEFAULT_ACCEPTS = { pulse = 'animation', cell = 'image', hit = 'cursor', stext = 'text' }
 
 -- 文字拟合（引擎语义）：requiredHeight = 1.2f×行数 + (0.25f+4)；放不下时 fits=false、
 -- visibleLineCount=0 —— 真机表现是**整条一个字都不画**（本项目踩过：移动端字号未缩放而
@@ -252,6 +252,12 @@ M.new = function(spec)
   local function accept(tplKey, ctl)
     local need = accepts[tplKey] or 'any'
     if need == 'any' then return true end
+    if need == 'animation' then
+      local ok,valid=pcall(function()
+        return type(ctl.PlayAnimation)=='function' and type(ctl.StopAnimation)=='function'
+      end)
+      return ok and valid
+    end
     local image, cursor, text = P.cap(ctl)
     if need == 'image' then return image end
     if need == 'cursor' then return cursor and not image end
@@ -320,6 +326,8 @@ M.new = function(spec)
     -- ⚠ v6.22：上限必须覆盖**真机实际模板区**。原区间只到 1073742180，而实测
     -- 文字模板是 1073742202、容器模板 1073742210（真机日志 rec45/rec44）⇒ 探测失败时
     -- 兜底扫描永远扫不到它们。这类"区间写死"的兜底只能当最后保险，主路径必须靠候选表命中。
+    -- 可选动效不可在模板缺失时整段探测，避免启动时反复创建非动效控件。
+    if tplKey=='pulse' then record('inst:pulse','missing animation template') return nil end
     local ranges = { { 1073741825, 1073741999 }, { 1073742100, 1073742299 } }
     for r = 1, #ranges do
       local rg = ranges[r]

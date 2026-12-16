@@ -2,9 +2,24 @@ import assert from 'node:assert/strict'
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
-  const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
+  const click=(x,id)=>{
+    x.check()
+    const before=new Map(vfx(x,10001050).map(e=>[e.id,e.generation]))
+    x.click('quick.'+id)
+    x.check()
+    const fresh=vfx(x,10001050).filter(e=>before.get(e.id)!==e.generation)
+    assert.equal(fresh.length,1,'expected one click effect for '+id+' player '+x.id)
+    assert(fresh[0].playSoundEffect)
+  }
   const soundCount=(x,id)=>x.c.playGet().audio.recent.filter(e=>Number(e.audioId)===id).length
   const exists=(x,id)=>ctl(x,'quick.'+id)
+  const vfx=(x,id)=>x.c.playGet().effects.filter(e=>e.animationId===id)
+  function checkVfx(x,id,count){
+    const list=vfx(x,id)
+    assert.equal(list.length,count,JSON.stringify([id,list,x.logs().filter(m=>/pulse|platform fail/.test(m))]))
+    for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
+    return list
+  }
   assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
@@ -26,8 +41,18 @@ export function run({client,frame,ctl,has}) {
   if(test==='audio'){
     const x=client(1,pc)
     const sounds=()=>x.c.playGet().audio.recent.map(e=>Number(e.audioId))
+    assert.deepEqual(x.c.playGet().effects,[])
     click(x,'start')
-    x.key(36);x.key(39);x.key(41);x.step(28)
+    console.log('start pulse',checkVfx(x,10001050,1)[0].matrix)
+    x.key(36);x.key(39);x.key(41);x.step(5)
+    const rows=checkVfx(x,10001148,4)
+    console.log('opening rows',rows.map(e=>e.matrix.ty))
+    assert.equal(new Set(rows.map(e=>e.matrix.ty)).size,4)
+    x.step(3)
+    assert.deepEqual(checkVfx(x,10001148,4).map(e=>e.generation),rows.map(e=>e.generation))
+    x.step(20)
+    checkVfx(x,10001148,0)
+    checkVfx(x,10001050,0)
     assert(exists(x,'hold'))
     x.key(12)
     assert.equal(soundCount(x,50931),1,'missing failed cast')
@@ -36,11 +61,17 @@ export function run({client,frame,ctl,has}) {
     x.step();x.c.playKey('KeyboardCharacterSkill4KeyUp',{observe:false})
     x.key(41);x.step(10);x.check()
     const drop=sounds().slice(before)
+    console.log('double rows',checkVfx(x,10001148,2).map(e=>e.matrix.ty))
     console.log('double clear',drop)
     assert.deepEqual(drop.filter(id=>[50941,30119,50938,40001].includes(id)),[50941,30119,50938])
     x.key(27);x.key(27);x.key(27)
     assert.equal(soundCount(x,50416),1,'repeated charge')
+    const ring=checkVfx(x,10001012,1)[0]
+    console.log('charged pulse',ring.matrix)
+    x.step(2)
+    assert.equal(checkVfx(x,10001012,1)[0].generation,ring.generation)
     x.key(12);x.step(4);x.key(38)
+    checkVfx(x,10001012,0)
     assert.equal(soundCount(x,50072),1)
     x.key(27);x.key(27)
     assert.equal(soundCount(x,50416),2,'recharge after cast')
@@ -48,6 +79,8 @@ export function run({client,frame,ctl,has}) {
     x.step(570);x.check()
     console.log('skill cycle',sounds().join(','))
     assert.equal(soundCount(x,50939),1,'one ready sound on cooldown end')
+    assert(checkVfx(x,10001012,1)[0].generation>ring.generation)
+    assert.deepEqual(x.logs().filter(m=>m.includes('platform fail')),[])
     x.c.playStop()
     return
   }
@@ -259,8 +292,11 @@ export function run({client,frame,ctl,has}) {
   if(test==='demo'){
     const x=client(1,mobile)
     const cues=()=>x.c.playGet().audio.recent.map(v=>Number(v.audioId))
-    const events=new Set()
-    const mark=()=>{for(const v of cues())events.add(v)}
+    const events=new Set(),cleared=new Set()
+    const mark=()=>{
+      for(const v of cues())events.add(v)
+      for(const v of vfx(x,10001148))cleared.add(v.matrix.tx)
+    }
     for(let i=0;i<32;i++){
       x.step(4);x.check()
       mark()
@@ -277,8 +313,10 @@ export function run({client,frame,ctl,has}) {
     }
     console.log('exhibition events',Array.from(events).join(','))
     for(const id of [50883,30119,40054,40017,50928,50949,20004])assert(events.has(id),'missing sound '+id)
+    assert.equal(cleared.size,2,'both demo boards should clear')
     const audioBefore=cues()
     click(x,'more')
+    checkVfx(x,10001148,0)
     assert(!ctl(x,'demo1bodya')&&!ctl(x,'demo2bodya'))
     const after=cues()
     x.step(60)
@@ -475,6 +513,8 @@ export function run({client,frame,ctl,has}) {
     click(a,'hard');relay(a,b)
     for(const x of pair)assert(has(x,'默契四消'))
     a.step(4);a.shot('05-joint')
+    b.step(4)
+    for(const x of pair)checkVfx(x,10001148,4)
     for(const x of pair){
       x.step(35);take(x,48)
       for(const id of [50949,50883,40054])assert(soundCount(x,id)>0,'missing shared sound '+id+' on '+x.id)

@@ -73,6 +73,9 @@ export function buildStudio() {
     })) patch({ op: 'set', id, key, value })
   }
 
+  // One reusable native UI animation template. Instances receive their ID in Lua.
+  patch({ op: 'addTemplate', kind: 'animation', name: 'pulse' })
+
   // 2) 服务端资产：清掉默认橱窗，只留容器 n1（脚本宿主 + 所有 UI 控件的父节点）
   patch({ op: 'selectAsset', assetType: 'server-control-template' })
   for (const id of ['n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10', 'n11']) {
@@ -153,8 +156,9 @@ export function buildStudio() {
   const hitGuid = templates.find((t) => t.name === 'hit')?.guid
   const settleGuid = templates.find((t) => t.name === 'settle')?.guid
   const stextGuid = templates.find((t) => t.name === 'stext')?.guid
-  if (!cellGuid || !hitGuid || !settleGuid || !stextGuid) {
-    throw new Error('客户端模板缺少 cell/hit/settle/stext：' + JSON.stringify(templates.map((t) => t.name)))
+  const pulseGuid = templates.find((t) => t.name === 'pulse')?.guid
+  if (!cellGuid || !hitGuid || !settleGuid || !stextGuid || !pulseGuid) {
+    throw new Error('客户端模板缺少 cell/hit/settle/stext/pulse：' + JSON.stringify(templates.map((t) => t.name)))
   }
   patch({ op: 'selectAsset', assetType: 'server-control-template' })
   // ===== v2.7 ⑨ 多 lua 文件：main.lua 挂 n1，其余模块**不挂载（只建映射）** =====
@@ -169,8 +173,9 @@ export function buildStudio() {
     .replaceAll('__GUID_HIT__', String(hitGuid))
     .replaceAll('__GUID_SETTLE__', String(settleGuid))
     .replaceAll('__GUID_STEXT__', String(stextGuid))
+    .replaceAll('__GUID_PULSE__', String(pulseGuid))
   // 🔴 v6.24 构建期闸门（真机文字全灭事故的同族防线）：
-  // 上面四个 replaceAll 只认得这四个占位符。**漏一个**（新增 __GUID_FOO__ 没在这里登记）
+  // 上面的 replaceAll 只认得已登记的占位符。**漏一个**（新增 __GUID_FOO__ 没在这里登记）
   // 就会把字面量 "__GUID_FOO__" 原样写进 Lua，而 P.inst 只接受 number ⇒ 候选被**静默跳过**，
   // 症状与本次事故完全一致（真机无字、模拟器靠兜底扫描恰好能跑）。
   // 所以：任何残留占位符 / "undefined" / "nil" 字符串都必须让构建**当场失败**。

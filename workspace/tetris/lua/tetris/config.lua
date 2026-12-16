@@ -23,6 +23,7 @@ local PITCH         = CELL + GAP
 local TPL_GUIDS = {
   -- 候选表顺序：模拟器导出的 guid（注入）→ 地图 1073741834 实测值 → 历史值。
   -- 真机若又重编号：probeTemplate 会走能力探测 + GUID 兜底扫描（日志 probe cell/hit scan ok guid=…）。
+  pulse = { __GUID_PULSE__, 1073742501 }, -- 1073741834 独立界面动效模板
   cell = { __GUID_CELL__, 1073741849, 1073741854, 1073741883 },
   hit  = { __GUID_HIT__, 1073741884, 1073741865, 1073741866, 1073741867 },
   -- 结算层**容器模板**候选：真机地图里的两个容器组 + 它们的容器节点 + 模拟器模板。
@@ -1279,6 +1280,11 @@ M.READY_KEYS = {
 -- v15. Keep the piece / wire indices intact. The L slot is Anemo.
 M.QUICK = {
   hardGap=.22,
+  motion={
+    ready={id=10001012,count=1,span=100},
+    click={id=10001050,count=5,span=100,life=.733},
+    line={id=10001148,count=8,span=360,life=1.233},
+  },
   stone={0xff94a8e0,0xffd3dfff,0xff374e78,0xffb1c4f0,0xff8394d0,0xff617caf,seal=0xff30486b,rune=0xfff1f7ff},
   keys={left='A',right='D',rot='W',soft='S',hold='F',hard='X',skill='Z'},
   skillRoles={'nahida','keqing','columbina','ganyu'},

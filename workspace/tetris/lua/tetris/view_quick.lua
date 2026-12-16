@@ -26,6 +26,11 @@ function M.new(env)
       return layer
     end
     local out={}
+    local motion={hits={},lines={}}
+    out.motion=motion
+    local function anchor(x,y,span)
+      return {(x-800)*s,(450-y)*s,span*s}
+    end
     local function add(n) out[#out+1]=n end
     local function rect(key,x,y,b,d,color,circle,layer,angle)
       add{key=key,name=key,tpl='cell',layer=layer or 'card',pos={(x-800)*s,(450-y)*s},
@@ -59,6 +64,7 @@ function M.new(env)
       if not on then for i=first,#out do out[i].color=0 end end
     end
     local function hit(k,x,y,b,d,hold)
+      motion.hits[k]=anchor(x,y,math.max(58,math.min(108,d*.9,b*.9)))
       local held=q.pressed==k
       if held or (pc and q.hover==k) then
         local id='react_'..k
@@ -83,7 +89,7 @@ function M.new(env)
               if env.sound and not hold then env.sound('hover') end
             end
           end,
-          CursorDown=function() press(k,true) end,CursorUp=function() press(k,false) end,
+          CursorDown=function() press(k,true,hold) end,CursorUp=function() press(k,false) end,
           CursorExit=function()
             if q.hover==k then q.hover=nil end
             press(k,false)
@@ -268,6 +274,9 @@ function M.new(env)
       rect(k,x,y,d+1,d+1,0x99ffffc0)
     end
     local function sweep(B,k,x,y,w,d,dir,t)
+      local line=anchor(x,y,w)
+      line[4]=k
+      motion.lines[#motion.lines+1]=line
       rect(k,x,y,w-3,d*.89*(1-t)+3,0xfaffffbc)
       B.star(k..'twinkle',x+dir*(t-.5)*(w-25),y,d*1.35,white)
     end
@@ -665,7 +674,10 @@ function M.new(env)
       if actions.skill then
         local v=(g.charge or 0)/math.max(1,g.chargeMax or 40)
         local r=split and 74 or 61
-        if v>=1 and (g.cd or 0)<=0 and not q.bloom then bloom.ready(rect,T,sx,sy,r,o.now or 0) end
+        if v>=1 and (g.cd or 0)<=0 and (g.skillLeft or 0)<=0 and not q.bloom then
+          motion.ready=anchor(sx,sy,2*r)
+          bloom.ready(rect,T,sx,sy,r,o.now or 0)
+        end
         halo('skill',sx,sy,2*r,2*r,q.pressed=='skill')
         T.skill('activeSkill',sx,sy,r,v,art)
         keycap('skill',sx,sy+r+12)
