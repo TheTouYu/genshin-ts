@@ -1,7 +1,166 @@
 {
   "version": 2,
-  "active": "tetris",
+  "active": "tetris-v704",
   "profiles": [
+    {
+      "id": "tetris-v704",
+      "name": "方块大战 · v7.04",
+      "luaName": "SFX",
+      "slots": [
+        {
+          "key": "move",
+          "label": "左右移动",
+          "id": "50949",
+          "note": "切换_轻_取消标记_01",
+          "luaKey": "move",
+          "budget": "move"
+        },
+        {
+          "key": "rotate",
+          "label": "旋转",
+          "id": "50883",
+          "note": "按钮点击_中_通用_01",
+          "luaKey": "rotate",
+          "budget": "move"
+        },
+        {
+          "key": "lock",
+          "label": "落地锁定",
+          "id": "30119",
+          "note": "人物动作_脚步声_金属_C_02",
+          "luaKey": "lock",
+          "budget": "lock"
+        },
+        {
+          "key": "clear1",
+          "label": "消 1 行",
+          "id": "50928",
+          "note": "提示性UI_重_提示_03",
+          "budget": "clear"
+        },
+        {
+          "key": "clear2",
+          "label": "消 2 行",
+          "id": "50938",
+          "note": "切换_重_隐藏",
+          "budget": "clear"
+        },
+        {
+          "key": "clear3",
+          "label": "消 3 行",
+          "id": "40022",
+          "note": "提示性UI_轻_删除",
+          "budget": "clear"
+        },
+        {
+          "key": "clear4",
+          "label": "消 4 行",
+          "id": "40054",
+          "note": "提示性UI_重_结束_01",
+          "budget": "clear"
+        },
+        {
+          "key": "over",
+          "label": "游戏结束",
+          "id": "50929",
+          "note": "提示性UI_重_结束_02",
+          "luaKey": "over",
+          "budget": "over"
+        },
+        {
+          "key": "levelup",
+          "label": "升级",
+          "id": "40001",
+          "note": "提示性UI_重_制作完成",
+          "luaKey": "level",
+          "budget": "clear"
+        },
+        {
+          "key": "drop",
+          "label": "加速与直落",
+          "id": "50941",
+          "note": ""
+        },
+        {
+          "key": "garbageSend",
+          "label": "送行飞星",
+          "id": "40017",
+          "note": ""
+        },
+        {
+          "key": "garbageRecv",
+          "label": "收到障碍行",
+          "id": "20004",
+          "note": ""
+        },
+        {
+          "key": "tspin",
+          "label": "T 旋转消行",
+          "id": "50924",
+          "note": ""
+        },
+        {
+          "key": "hover",
+          "label": "按钮悬停",
+          "id": "50942",
+          "note": "切换_轻_选择_01"
+        },
+        {
+          "key": "press",
+          "label": "按钮按下",
+          "id": "50879",
+          "note": "按钮点击_重_通用_08"
+        },
+        {
+          "key": "chargeFull",
+          "label": "满充能",
+          "id": "50416",
+          "note": "未命名_物件_50416"
+        },
+        {
+          "key": "skillNahida",
+          "label": "技能 · 纳西妲",
+          "id": "50072",
+          "note": "场景物件_常用元素_卡通_18"
+        },
+        {
+          "key": "skillFail",
+          "label": "技能未就绪",
+          "id": "50931",
+          "note": ""
+        },
+        {
+          "key": "skillReady",
+          "label": "技能就绪",
+          "id": "50939",
+          "note": ""
+        },
+        {
+          "key": "achievement",
+          "label": "成就达成",
+          "id": "50298",
+          "note": "未命名_物件_50298"
+        },
+        {
+          "key": "request",
+          "label": "联机请求",
+          "id": "50946",
+          "note": ""
+        },
+        {
+          "key": "consent",
+          "label": "联机同意",
+          "id": "50915",
+          "note": ""
+        },
+        {
+          "key": "notice",
+          "label": "联机通知",
+          "id": "50942",
+          "note": ""
+        }
+      ]
+    },
     {
       "id": "tetris",
       "name": "俄罗斯方块（tetris）",
@@ -127,5 +286,5 @@
       ]
     }
   ],
-  "at": "2026-10-27T05:28:43.970Z"
+  "at": "2026-12-16T19:12:00.784Z"
 }

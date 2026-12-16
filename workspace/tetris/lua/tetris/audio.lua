@@ -11,35 +11,55 @@ tetris/audio.lua —— 音效引擎（id 表 + 同帧帧闸 + 全 pcall）
 
 local M = {}
 
+-- sfx-web • tetris-v704 • 2026-12-17 03:12:02，保留其他角色和搭档消息的原配置。
 local SFX = {
-  request = 50946,  -- 切换_轻_展开_02 (0.412s) · 请求（占位：未试听）
-  consent = 50915,  -- 确认按钮_重 (0.347s) · 赞成（占位：未试听）
-  notice = 50942,   -- 切换_轻_选择_01 (0.404s) · 里程碑（占位：未试听）
-  partner = 50897,  -- 按钮点击_轻_标记_02 (0.432s) · 搭档提醒（占位：未试听）
-  chat = 50902,     -- 按钮点击_中_卡通_03 (0.285s) · 快捷消息（占位：未试听）
-  move   = 50884,   -- 按钮点击_轻_卡通_03 (0.151s)
-  rotate = 50883,   -- 按钮点击_轻_卡通_02 (0.151s)
-  drop   = 50941,   -- 切换_轻_下降_01
-  lock   = 50872,   -- 按钮点击_重_通用_01 (1.024s)
-  over   = 50929,   -- 提示性UI_轻_整理背包 (0.978s)
-  level  = 40001,   -- 战斗_治疗_回复_01 (1.653s) ← 升级音
-  tspin  = 50924,   -- 拍照分享 (1.418s) ← T-spin 专属正反馈（T8）
-  -- T7 垃圾行（裁决⑩：波 3 实施时挑；真机人耳确认归 T9 清单⑥）
-  garbageSend = 40017,   -- 战斗_远程攻击_投掷_飞刀_01 (1.161s) ← 送出（攻方反馈）
-  garbageRecv = 20004,   -- 动物叫声_鬼兜虫_重受击_01 (0.459s) ← 受击（被打方警报）
-  -- v3.1 四：鼠标三态音效（用户「给所有悬停变样区加音效」）——50-150ms UI 短音
-  hover  = 50870,   -- 按钮点击_轻_卡通_01 (0.084s) ← 悬停进入（最短，连扫防噪）
-  -- v5.0 四角色技能（用户 2026-10-29：技能"触发音效/文案/特效一点都没做"）
-  -- 选型依据：game-sfx-kit §3.1「节点性反馈 0.5~2s」预算；id 来自官方库 战斗_法阵_<元素>_单次
-  skill = { nahida = 40441, keqing = 40391, ganyu = 50017, columbina = 40425 },
-  skillFail  = 50931,   -- 提示性UI_轻_失败 (0.285s) ← 技能按不出来（CD/能量/未解锁）的负反馈
-  skillReady = 50939,   -- 切换_重_取消隐藏 (0.459s) ← 占位：未试听（换台前/技能转好）
-  -- v6.66（用户 2026-12-05「加上满充满的提示音效」）：短促 UI 提示，和开引导同一帧播。
-  chargeFull = 50939,   -- 切换_重_取消隐藏 (0.459s)
-  press  = 50884,   -- 按钮点击_轻_卡通_03 (0.151s) ← 按下（同 move 音色族）
+  move        = 50949, -- 切换_轻_取消标记_01 (687ms)
+  rotate      = 50883, -- 按钮点击_轻_卡通_02 (151ms)
+  lock        = 30119, -- 人物动作_脚步声_金属_C_02 (482ms)
+  over        = 50929, -- 提示性UI_轻_整理背包 (978ms)
+  level       = 40001, -- 战斗_治疗_回复_01 (1.653s)
+  drop        = 50941, -- 切换_轻_下降_01 (691ms)
+  garbageSend = 40017, -- 战斗_远程攻击_投掷_飞刀_01 (1.161s)
+  garbageRecv = 20004, -- 动物叫声_鬼兜虫_重受击_01 (459ms)
+  tspin       = 50924, -- 拍照分享 (1.418s)
+  hover       = 50942, -- 切换_轻_选择_01 (404ms)
+  press       = 50879, -- 按钮点击_重_通用_08 (216ms)
+  chargeFull  = 50416, -- 未命名_物件_50416 (1.675s)
+  skillNahida = 50072, -- 场景物件_常用元素_卡通_18 (2.475s)
+  skillFail   = 50931, -- 提示性UI_轻_失败 (285ms)
+  skillReady  = 50939, -- 切换_重_取消隐藏 (459ms)
+  achievement = 50298, -- 未命名_物件_50298 (1.655s)
+  request     = 50946, -- 切换_轻_展开_02 (412ms)
+  consent     = 50915, -- 确认按钮_重 (347ms)
+  notice      = 50942, -- 切换_轻_选择_01 (404ms)
+  partner     = 50897, -- 搭档提醒（占位，未试听）
+  chat        = 50902, -- 快捷消息（占位，未试听）
 }
--- 消行按行数换 id：四档互不相同 ⇒ 1 行与 4 行听得出差别（音高关系未确认）
-local SFX_CLEAR = { 50917, 40001, 40022, 40054 }   -- 0.785 / 1.653 / 1.064 / 2.000s
+SFX.skill = { nahida = SFX.skillNahida, keqing = 40391, ganyu = 50017, columbina = 40425 }
+local SFX_CLEAR = { 50928, 50938, 40022, 40054 } -- 1 至 4 行
+
+-- 只跟踪当前客户端可以操作的技能。首次看到已满的同步快照、观战、换局均不补播。
+function M.skillCues(play)
+  local previous, group
+  return function(model)
+    local g = model and not model.spectator and model.myGroup
+    local enabled = false
+    if g then
+      for _,key in ipairs(model.padActions or {}) do
+        if key == 'skill' then enabled = true break end
+      end
+    end
+    if not enabled then previous, group = nil, nil return end
+    local full = (g.charge or 0) >= (g.chargeMax or 40)
+    local state = not full and 'charging' or ((g.cd or 0)>0 or (g.skillLeft or 0)>0) and 'cooling' or 'ready'
+    if previous and group == g.id and play then
+      if previous == 'charging' and full then play('chargeFull')
+      elseif previous == 'cooling' and state == 'ready' then play('skillReady') end
+    end
+    previous, group = state, g.id
+  end
+end
+
 local SFX_MUTE = false      -- 调试开关：true 全静音
 local sfxFrame = -1         -- 上一次播声的帧号（同一帧最多一条）
 

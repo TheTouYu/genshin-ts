@@ -224,8 +224,8 @@ before = audioLen(mirror); pressAction(mirror, 'skill'); pump(3)
 ok(deltaIds(mirror, before).includes(50931), 'mirror 技能未就绪→本地 skillFail(50931)')
 // 2c) mirror 自己的 move / rotate：host 处理 INPUT 后也出声；mirror 收到状态差分也出声
 before = audioLen(mirror); pressAction(mirror, 'left'); pump(4)
-ok(deltaIds(mirror, before).includes(50884), 'mirror 左移→状态差分 move(50884)', deltaIds(mirror, before).join(','))
-ok(audioIds(host).includes(50884), 'host 处理 mirror 左移→move(50884)')
+ok(deltaIds(mirror, before).includes(50949), 'mirror 左移→状态差分 move(50949)', deltaIds(mirror, before).join(','))
+ok(audioIds(host).includes(50949), 'host 处理 mirror 左移→move(50949)')
 
 // 2d) mirror 本人撞墙（初始 T 未旋转、最小列=1，贴左墙 x=1 可被线包精确表示）：
 //     本地预检在按键当帧给 collide 音+闪白；host 处理被挡 INPUT 也 collide；两端各一次、无额外包。
@@ -306,8 +306,8 @@ for (let i = 0; i < AUTOPLAY.length; i++) {
       noteFx('skill', 'host', hs); noteFx('skill', 'mirror', ms)
     }
     const hD = deltaIds(host, bH); const mD = deltaIds(mirror, bM)
-    ok(hD.includes(40441), 'host 施放技能→40441', hD.join(','))
-    ok(mD.includes(40441), 'mirror 施放技能→40441（转发事件）', mD.join(','))
+    ok(hD.includes(50072), 'host 施放技能→50072', hD.join(','))
+    ok(mD.includes(50072), 'mirror 施放技能→50072（转发事件）', mD.join(','))
   }
 }
 pump(6)
@@ -317,17 +317,17 @@ console.log('\n[键序段音效] host:', JSON.stringify(tally(hAuto)))
 console.log('[键序段音效] mirror:', JSON.stringify(tally(mAuto)))
 ok(tallyKey(tally(hAuto)) === tallyKey(tally(mAuto)), '键序段 host/mirror 音效计数表完全一致（同一键序同一反馈）',
   `host=${tallyKey(tally(hAuto))} mirror=${tallyKey(tally(mAuto))}`)
-eq(countId(hAuto, 50884), nMove, '逐次移动音(50884)')
+eq(countId(hAuto, 50949), nMove, '逐次移动音(50949)')
 eq(countId(hAuto, 50883), nRot, '逐次旋转音(50883)')
-eq(countId(hAuto, 50872), nHard - 1, '每次未消行的硬降各响一次锁音(50872)')
+eq(countId(hAuto, 30119), nHard - 1, '每次未消行的硬降各响一次锁音(30119)')
 eq(countId(hAuto, 40022), 1, 'host clear3 音恰一次(不重复)')
 eq(countId(mAuto, 40022), 1, 'mirror clear3 音恰一次(不重复)')
 eq(countId(hAuto, 40017), 1, 'host garbageSend 恰一次')
 eq(countId(mAuto, 40017), 1, 'mirror garbageSend 恰一次')
 eq(countId(hAuto, 20004), 1, 'host garbageRecv 恰一次')
 eq(countId(mAuto, 20004), 1, 'mirror garbageRecv 恰一次')
-eq(countId(hAuto, 40441), 1, 'host skill 音恰一次')
-eq(countId(mAuto, 40441), 1, 'mirror skill 音恰一次')
+eq(countId(hAuto, 50072), 1, 'host skill 音恰一次')
+eq(countId(mAuto, 50072), 1, 'mirror skill 音恰一次')
 ok(countId(hAuto, 40001) === 0, '未升级时不误播 level 音', String(countId(hAuto, 40001)))
 
 // ===== 4) 碰撞：host 撞墙→collide 音+闪白；mirror 收不到 input 不造 collide =====
@@ -360,7 +360,7 @@ console.log('[hold 段] host:', JSON.stringify(hH.reduce((m, id) => (m[id] = (m[
   'mirror:', JSON.stringify(mH.reduce((m, id) => (m[id] = (m[id] || 0) + 1, m), {})))
 ok(hH.includes(50883), 'host 暂存→hold 音(50883)', hH.join(','))
 ok(mH.includes(50883), 'mirror 暂存→hold 音(50883)', mH.join(','))
-ok(!mH.includes(50872), 'mirror 暂存不误播锁音(50872)', mH.join(','))
+ok(!mH.includes(30119), 'mirror 暂存不误播锁音(30119)', mH.join(','))
 
 // ===== 5) 顶死 → over 音两端各恰一次 =====
 const beforeTop = { host: audioLen(host), mirror: audioLen(mirror) }
@@ -372,10 +372,10 @@ for (let i = 0; i < 32 && overRounds === 0; i++) {
 }
 pump(4)
 const hTop = deltaIds(host, beforeTop.host); const mTop = deltaIds(mirror, beforeTop.mirror)
-const lockH = countId(hTop, 50872); const lockM = countId(mTop, 50872)
+const lockH = countId(hTop, 30119); const lockM = countId(mTop, 30119)
 console.log('[顶死段] host:', JSON.stringify(tally(hTop)), 'mirror:', JSON.stringify(tally(mTop)))
 ok(lockH > 0 && lockH === lockM, '顶死段锁音 host/mirror 次数一致（连续同形静默锁补齐）', `host=${lockH} mirror=${lockM}`)
-ok(mirror.logs().some((l) => /name=lock id=50872 .*type=lock board=1 .*src=mirror-metadata/.test(l)),
+ok(mirror.logs().some((l) => /name=lock id=30119 .*type=lock board=1 .*src=mirror-metadata/.test(l)),
   '镜像静默锁由 ROW 元数据补出（日志 src=mirror-metadata）')
 eq(countId(audioIds(host), 50929), 1, 'host 结束音 over(50929) 恰一次')
 eq(countId(audioIds(mirror), 50929), 1, 'mirror 结束音 over(50929) 恰一次')

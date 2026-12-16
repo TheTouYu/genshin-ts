@@ -327,7 +327,7 @@ M.new = function(spec)
   -- 本模块**不写任何数字 id**，否则就是第五例"同一条规则两份实现"。
   --   clear   → SFX_CLEAR[行数]（1/2/3/4 行四档不同音，听得出四消）
   --   collide → SFX.rotate（50883，0.151s 轻击，即交接里说的"落停"）
-  --   skill   → SFX.skill.nahida（40441，法阵单次）
+  --   skill   → SFX.skill.nahida
   S.sfxFor = function(kind, lines)
     local A = spec.audio
     if type(A) ~= 'table' then return nil end

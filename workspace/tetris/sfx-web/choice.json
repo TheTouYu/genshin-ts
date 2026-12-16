@@ -1,8 +1,106 @@
 {
   "version": 2,
-  "active": "tetris",
-  "at": "2026-10-27T05:28:43.970Z",
+  "active": "tetris-v704",
+  "at": "2026-12-16T19:12:00.784Z",
   "profiles": {
+    "tetris-v704": {
+      "name": "方块大战 · v7.04",
+      "luaName": "SFX",
+      "slots": {
+        "move": {
+          "id": "50949",
+          "note": "切换_轻_取消标记_01"
+        },
+        "rotate": {
+          "id": "50883",
+          "note": "按钮点击_中_通用_01"
+        },
+        "lock": {
+          "id": "30119",
+          "note": "人物动作_脚步声_金属_C_02"
+        },
+        "clear1": {
+          "id": "50928",
+          "note": "提示性UI_重_提示_03"
+        },
+        "clear2": {
+          "id": "50938",
+          "note": "切换_重_隐藏"
+        },
+        "clear3": {
+          "id": "40022",
+          "note": "提示性UI_轻_删除"
+        },
+        "clear4": {
+          "id": "40054",
+          "note": "提示性UI_重_结束_01"
+        },
+        "over": {
+          "id": "50929",
+          "note": "提示性UI_重_结束_02"
+        },
+        "levelup": {
+          "id": "40001",
+          "note": "提示性UI_重_制作完成"
+        },
+        "drop": {
+          "id": "50941",
+          "note": ""
+        },
+        "garbageSend": {
+          "id": "40017",
+          "note": ""
+        },
+        "garbageRecv": {
+          "id": "20004",
+          "note": ""
+        },
+        "tspin": {
+          "id": "50924",
+          "note": ""
+        },
+        "hover": {
+          "id": "50942",
+          "note": "切换_轻_选择_01"
+        },
+        "press": {
+          "id": "50879",
+          "note": "按钮点击_重_通用_08"
+        },
+        "chargeFull": {
+          "id": "50416",
+          "note": "未命名_物件_50416"
+        },
+        "skillNahida": {
+          "id": "50072",
+          "note": "场景物件_常用元素_卡通_18"
+        },
+        "skillFail": {
+          "id": "50931",
+          "note": ""
+        },
+        "skillReady": {
+          "id": "50939",
+          "note": ""
+        },
+        "achievement": {
+          "id": "50298",
+          "note": "未命名_物件_50298"
+        },
+        "request": {
+          "id": "50946",
+          "note": ""
+        },
+        "consent": {
+          "id": "50915",
+          "note": ""
+        },
+        "notice": {
+          "id": "50942",
+          "note": ""
+        }
+      }
+    },
     "tetris": {
       "name": "俄罗斯方块（tetris）",
       "luaName": "SFX",

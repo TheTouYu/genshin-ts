@@ -3,8 +3,9 @@ export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
   const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
+  const soundCount=(x,id)=>x.c.playGet().audio.recent.filter(e=>Number(e.audioId)===id).length
   const exists=(x,id)=>ctl(x,'quick.'+id)
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -22,6 +23,34 @@ export function run({client,frame,ctl,has}) {
       assert.deepEqual(n.map(v=>v.name).sort(),names)
     }
   }
+  if(test==='audio'){
+    const x=client(1,pc)
+    const sounds=()=>x.c.playGet().audio.recent.map(e=>Number(e.audioId))
+    click(x,'start')
+    x.key(36);x.key(39);x.key(41);x.step(28)
+    assert(exists(x,'hold'))
+    x.key(12)
+    assert.equal(soundCount(x,50931),1,'missing failed cast')
+    const before=sounds().length
+    x.c.playKey('KeyboardCharacterSkill4KeyDown',{observe:false})
+    x.step();x.c.playKey('KeyboardCharacterSkill4KeyUp',{observe:false})
+    x.key(41);x.step(10);x.check()
+    const drop=sounds().slice(before)
+    console.log('double clear',drop)
+    assert.deepEqual(drop.filter(id=>[50941,30119,50938,40001].includes(id)),[50941,30119,50938])
+    x.key(27);x.key(27);x.key(27)
+    assert.equal(soundCount(x,50416),1,'repeated charge')
+    x.key(12);x.step(4);x.key(38)
+    assert.equal(soundCount(x,50072),1)
+    x.key(27);x.key(27)
+    assert.equal(soundCount(x,50416),2,'recharge after cast')
+    assert.equal(soundCount(x,50939),0)
+    x.step(570);x.check()
+    console.log('skill cycle',sounds().join(','))
+    assert.equal(soundCount(x,50939),1,'one ready sound on cooldown end')
+    x.c.playStop()
+    return
+  }
   if(test==='rewards'){
     const x=client(1,mobile)
     x.step(124)
@@ -38,16 +67,21 @@ export function run({client,frame,ctl,has}) {
     cleanPad(x)
     // Emulate the targeted server reply, never grant a trophy in production Lua.
     const signal=id=>x.c.playServerSend('tetris_ach_toast',[id])
-    signal(4)
+    signal(4);signal(4)
     x.step(10)
+    assert.equal(soundCount(x,50298),1)
+    assert.equal(soundCount(x,40001),0,'achievement played the level-up sound')
     assert(has(x,'四行归元')&&has(x,'星银'),x.logs().filter(s=>s.includes('toast')))
     x.shot('14-silver')
     signal(5);signal(1)
+    assert.equal(soundCount(x,50298),1,'queued toast played early')
     for(const [name,tag] of [['小草神的援手','bronze'],['提瓦特之巅','gold']]){
       x.step(93);assert(has(x,name))
+      assert.equal(soundCount(x,50298),tag==='bronze'?2:3)
       x.shot('14-'+tag)
     }
     x.step(96)
+    assert.equal(soundCount(x,50298),3)
     assert(!ctl(x,'achName'))
     console.log('stones',stones.length,x.logs().filter(s=>s.includes('toast show')||s.includes('art ready')))
     x.c.playStop()
@@ -80,7 +114,8 @@ export function run({client,frame,ctl,has}) {
     assert(ctl(x,'hardhintRight'),'missing press halo')
     const drops=()=>x.logs().filter(l=>l.includes('harddrop rows=')).length
     const first=drops()
-    assert(first>0 && sound().includes(50941)&&sound().includes(50872))
+    assert(first>0)
+    for(const id of [50942,50879,50949,50883,50941,30119,40054])assert(sound().includes(id),'missing cue '+id+' in '+sound())
     x.key(41)
     assert.equal(drops(),first,'double tap locked next piece')
     x.step(6);x.key(41)
@@ -170,10 +205,14 @@ export function run({client,frame,ctl,has}) {
     x.shot('12-keys')
     checkKeys(x,true)
     x.key(27);x.key(27)
+    assert.equal(soundCount(x,50416),1,'one full charge sound for the player')
+    assert.equal(soundCount(x,50939),0,'full and ready played together')
     x.shot('13-ready')
     assert(!ctl(x,'bloomName')&&ctl(x,'readyLight1'))
     x.key(12)
     x.step(6)
+    assert.equal(soundCount(x,50072),1,'one cast sound')
+    console.log('charge/cast',x.c.playGet().audio.recent.map(e=>e.audioId).join(','))
     x.shot('13-castAI')
     assert(ctl(x,'bloomName'))
     press('MoveLeft')
@@ -237,7 +276,7 @@ export function run({client,frame,ctl,has}) {
       }
     }
     console.log('exhibition events',Array.from(events).join(','))
-    for(const id of [50883,50872,40054,40017,50917,50884,20004])assert(events.has(id),'missing sound '+id)
+    for(const id of [50883,30119,40054,40017,50928,50949,20004])assert(events.has(id),'missing sound '+id)
     const audioBefore=cues()
     click(x,'more')
     assert(!ctl(x,'demo1bodya')&&!ctl(x,'demo2bodya'))
@@ -367,7 +406,9 @@ export function run({client,frame,ctl,has}) {
     x.key(27)
     assert.equal(energy().fillAmount,1)
     assert(ctl(x,'readyLight1')&&!ctl(x,'bloomName'))
+    assert.equal(soundCount(x,50416),1)
     click(x,'skill')
+    assert.equal(soundCount(x,50072),1)
     for(let i=1;i<=8;i++){
       x.step(5)
       assert(ctl(x,'bloomName')&&ctl(x,'vine1_line1'))
@@ -430,10 +471,14 @@ export function run({client,frame,ctl,has}) {
     a.step(34)
     assert(exists(a,'left')&&exists(a,'right')&&exists(a,'hard'))
     a.shot('05-align')
-    click(a,'right');click(a,'hard');relay(a,b)
+    click(a,'right');relay(a,b) // Deliver the move before the final pose to exercise both sounds.
+    click(a,'hard');relay(a,b)
     for(const x of pair)assert(has(x,'默契四消'))
     a.step(4);a.shot('05-joint')
-    for(const x of pair){x.step(35);take(x,48)}
+    for(const x of pair){
+      x.step(35);take(x,48)
+      for(const id of [50949,50883,40054])assert(soundCount(x,id)>0,'missing shared sound '+id+' on '+x.id)
+    }
     frame(pair,{players,stage:3})
     for(const x of pair)x.step(5)
     a.shot('06-action')

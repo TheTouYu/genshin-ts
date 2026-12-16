@@ -213,7 +213,7 @@ ok(FXA.sfxFor('clear', 1) == audio.SFX_CLEAR[1] and FXA.sfxFor('clear', 4) == au
   'A2 消行音按行数换档（1 行与 4 行听得出差别）', tostring(FXA.sfxFor('clear', 1)) .. '/' .. tostring(FXA.sfxFor('clear', 4)))
 ok(FXA.sfxFor('clear', 9) == audio.SFX_CLEAR[4], 'A3 行数越界夹到最后一档（不返回 nil 导致静音）')
 ok(FXA.sfxFor('skill') == audio.SFX.skill.nahida,
-  'A4 技能音 = audio.SFX.skill.nahida（40441 法阵）', tostring(FXA.sfxFor('skill')))
+  'A4 技能音 = audio.SFX.skill.nahida', tostring(FXA.sfxFor('skill')))
 ok(FX.sfxFor('collide') == nil,
   'A5 没注入 audio ⇒ 返回 nil（本模块不许自己抄一份数字 id）')
 

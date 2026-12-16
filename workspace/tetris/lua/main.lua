@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v7.04'
+BUILD_TAG = 'v7.05'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -3634,7 +3634,7 @@ FN.fxInit = function()
     W = function() return CANVAS_W or 1280 end,
     H = function() return CANVAS_H or 720 end,
     trySet = trySet, tryCall = tryCall,
-    sfx = sfx,
+    sfx = sfx, audio = AUDIO,
     colorOf = FN.skillColor,
     -- 图元模板 guid：card = 棋盘格（image，可当色块/圆环载体），text = 文字模板（名卡用）。
     -- 真机导入后 guid 会被重编号 ⇒ 这里传的是**已探测解析过的**运行期值（可能为 nil，fx 内部要能降级）。
@@ -3825,6 +3825,7 @@ end
 -- 满充能提示音：用「满格闩锁」去重——onLock 与 onClear 可能在同一帧各调一次，
 -- 直接播会听成两声；放完技能能量归零后闩锁自动解除，下次充满还会响。
 FN.chargeFullSfx = function(seat)
+  if FN.quickLive() then return false end  -- 直接开局由本端技能快照统一触发
   seat = tonumber(seat) or 1
   local sk = seatSk(seat)
   if not (sk and SKILLS and SKILLS.NUM) then return false end
@@ -4980,16 +4981,14 @@ end
 -- 再播下一张，gap 0.3s 是用户要求的节奏。
 FN.achToastPush = function(id)
   id = tonumber(id) or 0
-  if id <= 0 then return false end
+  if id <= 0 or id == ACHT.cur then return false end
   for i = 1, #ACHT.q do
     if ACHT.q[i] == id then return false end
   end
   if ACHT.phase == 'idle' then
     ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = id, 'in', 0, nil
     print('toast show id=' .. tostring(id))
-    -- 关键帧音效（成就卡下滑的同一帧）。`SFX.level` = 40001「战斗_治疗_回复_01」1.653s，
-    -- 是现成 id 里最像「达成」的一条；force=true 让它不被同帧去重吃掉。
-    if sfx then pcall(sfx, SFX.level, true) end
+    ACHT.soundPending = true
   else
     ACHT.q[#ACHT.q + 1] = id
     print('toast queue id=' .. tostring(id) .. ' n=' .. tostring(#ACHT.q))
@@ -5013,6 +5012,7 @@ FN.achToastTick = function(d)
       table.remove(ACHT.q, 1)
       ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = nxt, 'in', 0, nil
       print('toast show id=' .. tostring(nxt))
+      ACHT.soundPending = true
     else
       ACHT.cur, ACHT.phase, ACHT.t, ACHT.sig = nil, 'idle', 0, nil
       print('toast done')
@@ -5059,6 +5059,10 @@ FN.achToastRender = function()
     compact = FN.session and FN.session.direct(),
   }
   ACHT.R.apply(nodes)
+  if ACHT.soundPending then
+    ACHT.soundPending = false
+    if sfx then pcall(sfx, SFX.achievement, true) end
+  end
   ACHT.live = true
 end
 

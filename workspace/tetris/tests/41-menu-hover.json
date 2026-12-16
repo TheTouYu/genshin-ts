@@ -1,7 +1,7 @@
 {
   "format": "qxqy-autotest",
   "version": 1,
-  "name": "41 标题热区 hover/press 三态+音效（v3.1 四：hover 50870/press 50884）",
+  "name": "41 标题热区 hover/press 三态+音效（v3.1 四：hover 50942/press 50879）",
   "dt": 0.016666666666666666,
   "canvasId": "pc-16-9",
   "events": [
@@ -81,6 +81,6 @@
     }
   ],
   "audioExpect": [
-    50870
+    50942
   ]
 }

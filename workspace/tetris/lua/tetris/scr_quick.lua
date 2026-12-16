@@ -7,6 +7,7 @@ function M.new(env,room,view,social,court,now,pid)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
   local held={left=true,right=true,soft=true}
   local bloom=env.load('view_quick_bloom')
+  local skillCues=(env.audio or env.load('audio')).skillCues(env.sound)
   local function pageStep(delta)
     local size=q.panel=='help' and 3 or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
@@ -204,6 +205,7 @@ function M.new(env,room,view,social,court,now,pid)
       end
       return true
     end
+    skillCues((p=='soloPlay' or p=='arena') and q.arena or nil)
     bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart then

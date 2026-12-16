@@ -1017,9 +1017,10 @@ M.new = function(spec)
   end
 
   -- 音效表（每个 kind 一条；sfx(id, true) 由 main 的 audio 模块执行）
-  S.sfxIds = {
-    flash = 50884, ring = 50884, spark = 50883, shard = 50872, wave = 40017,
-    frost = 40001, vine = 40001, bolt = 50924, petal = 50929,
+  local cues = spec.audio and spec.audio.SFX
+  S.sfxIds = cues and {
+    flash = cues.move, ring = cues.move, spark = cues.rotate, shard = cues.lock, wave = cues.garbageSend,
+    frost = cues.level, vine = cues.level, bolt = cues.tspin, petal = cues.over,
   }
 
   return fx

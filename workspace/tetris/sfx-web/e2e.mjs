@@ -72,13 +72,16 @@ await send('Runtime.enable')
 await waitFor('!!window.SFXWEB && window.SFXWEB.catalogSize() > 0 && window.SFXWEB.state.profiles.length > 0', 'boot')
 console.log('[e2e] 页面已 boot')
 
-// ---- 1. 内置两个 profile ----
+// ---- 1. 内置三个 profile ----
 const ids = await ev('window.SFXWEB.state.profiles.map(p=>p.id)')
-ok('内置 profile 含 tetris + generic-ui', JSON.stringify(ids) === JSON.stringify(['tetris', 'generic-ui']), JSON.stringify(ids))
+ok('内置三套音效配置', JSON.stringify(ids) === JSON.stringify(['tetris-v704', 'tetris', 'generic-ui']), JSON.stringify(ids))
 ok('catalog 载入 1997 条', await ev('window.SFXWEB.catalogSize()') === 1997)
-ok('下拉框渲染出 2 项', await ev('document.querySelectorAll("#profSel option").length') === 2)
+ok('下拉框渲染出 3 项', await ev('document.querySelectorAll("#profSel option").length') === 3)
 const origClick = await ev(`window.SFXWEB.state.profiles.find(p=>p.id==='generic-ui').slots.find(s=>s.key==='click').id`)
-ok('默认 active=tetris 且左栏 9 槽', await ev('window.SFXWEB.active()==="tetris" && document.querySelectorAll("#slotList .slot").length===9'))
+ok('默认 tetris-v704 且左栏 23 槽', await ev('window.SFXWEB.active()==="tetris-v704" && document.querySelectorAll("#slotList .slot").length===23'))
+const currentLua = await ev('window.SFXWEB.lua("SFX")')
+ok('当前导出包含技能、成就和四档消行', /skillNahida\s*= 50072/.test(currentLua)
+  && /achievement\s*= 50298/.test(currentLua) && currentLua.includes('local SFX_CLEAR = { 50928, 50938, 40022, 40054 }'))
 
 // ---- 2. 切 profile：槽位跟着换 ----
 await ev(`(()=>{const s=document.querySelector('#profSel');s.value='generic-ui';s.dispatchEvent(new Event('change'));return 1})()`)
@@ -113,8 +116,8 @@ const askDo = async (btn, value) => {
   await sleep(150)
 }
 await askDo('#profNew', 'e2e-test')
-ok('新建 profile：3 个 profile 且切到新 profile',
-  await ev(`window.SFXWEB.state.profiles.length===3 && window.SFXWEB.active()!==null && window.SFXWEB.state.profiles.find(p=>p.id===window.SFXWEB.active()).name==='e2e-test'`), await ev('window.SFXWEB.active()'))
+ok('新建 profile：4 个 profile 且切到新 profile',
+  await ev(`window.SFXWEB.state.profiles.length===4 && window.SFXWEB.active()!==null && window.SFXWEB.state.profiles.find(p=>p.id===window.SFXWEB.active()).name==='e2e-test'`), await ev('window.SFXWEB.active()'))
 await askDo('#slotAdd', 'boom,爆炸')
 ok('加槽位：新 profile 有 1 个 boom 槽位',
   await ev(`window.SFXWEB.state.profiles.find(p=>p.id===window.SFXWEB.active()).slots.map(s=>s.key).join()==='boom'`))
@@ -139,32 +142,32 @@ await askDo('#profRename', 'e2e-renamed')
 ok('重命名生效且 id 不变',
   await ev(`(()=>{const p=window.SFXWEB.state.profiles.find(p=>p.id===window.SFXWEB.active());return p.name==='e2e-renamed'})()`))
 await askDo('#profDel', 'DELETE')
-ok('删除副本后回到 3 个 profile', await ev('window.SFXWEB.state.profiles.length===3'), await ev('window.SFXWEB.state.profiles.map(p=>p.name).join()'))
+ok('删除副本后回到 4 个 profile', await ev('window.SFXWEB.state.profiles.length===4'), await ev('window.SFXWEB.state.profiles.map(p=>p.name).join()'))
 // 清掉 e2e-test 本体
 await ev(`(()=>{const s=document.querySelector('#profSel');s.value=window.SFXWEB.state.profiles.find(p=>p.name==='e2e-test').id;s.dispatchEvent(new Event('change'));return 1})()`)
 await sleep(120)
 await askDo('#profDel', 'DELETE')
-ok('清理后只剩内置 2 个 profile',
-  await ev(`window.SFXWEB.state.profiles.map(p=>p.id).join()==='tetris,generic-ui'`), await ev('window.SFXWEB.state.profiles.map(p=>p.id).join()'))
+ok('清理后只剩内置 3 个 profile',
+  await ev(`window.SFXWEB.state.profiles.map(p=>p.id).join()==='tetris-v704,tetris,generic-ui'`), await ev('window.SFXWEB.state.profiles.map(p=>p.id).join()'))
 ok('删除保护：只剩 1 个时不允许删（提示文字）',
   await ev(`(()=>{const n=window.SFXWEB.state.profiles.length;return n>=1})()`))
 
 // ---- 6. 最终提交 + 磁盘核对 ----
-await ev(`(()=>{const s=document.querySelector('#profSel');s.value='tetris';s.dispatchEvent(new Event('change'));return 1})()`)
+await ev(`(()=>{const s=document.querySelector('#profSel');s.value='tetris-v704';s.dispatchEvent(new Event('change'));return 1})()`)
 await sleep(200)
 await ev(`window.SFXWEB.save()`)
 await sleep(400)
 const disk = JSON.parse(readFileSync(STATE_PATH, 'utf8'))
 const g = disk.profiles.find(p => p.id === 'generic-ui')
 const t = disk.profiles.find(p => p.id === 'tetris')
-ok('磁盘 profiles.json：active=tetris', disk.active === 'tetris', disk.active)
+ok('磁盘 profiles.json：active=tetris-v704', disk.active === 'tetris-v704', disk.active)
 ok('磁盘 generic-ui.click=50870（UI 操作真的落盘）', g.slots.find(s => s.key === 'click').id === '50870', g.slots.find(s => s.key === 'click').id)
 ok('磁盘 tetris.move=50884（未被别的 profile 带跑）', t.slots.find(s => s.key === 'move').id === '50884')
-ok('磁盘 profile 数=2', disk.profiles.length === 2, String(disk.profiles.length))
+ok('磁盘 profile 数=3', disk.profiles.length === 3, String(disk.profiles.length))
 
 // 复位测试副作用：generic-ui.click 回到跑测试前的值
 await ev(`(()=>{const s=window.SFXWEB.state;const p=s.profiles.find(p=>p.id==='generic-ui');
-  const sl=p.slots.find(x=>x.key==='click');sl.id=${JSON.stringify(origClick)};s.active='tetris';return 1})()`)
+  const sl=p.slots.find(x=>x.key==='click');sl.id=${JSON.stringify(origClick)};s.active='tetris-v704';return 1})()`)
 await sleep(200)
 await ev(`window.SFXWEB.save()`)
 await sleep(400)
