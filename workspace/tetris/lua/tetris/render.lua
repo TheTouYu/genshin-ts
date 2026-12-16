@@ -45,8 +45,38 @@ M.new = function(spec)
 
   local function sorted(list)
     local arr = {}
-    for i = 1, #list do arr[i] = list[i] end
-    for i = 1, #arr do if arr[i].seq == nil then arr[i].seq = i end end
+    local natural = list.motion ~= nil
+    for i = 1, #list do
+      local node = list[i]
+      arr[i] = node
+      if node.seq == nil then node.seq = i end
+      if node.seq ~= i then natural = false end
+    end
+    -- 对局前景通常按插入顺序出图。同层稳定追加，只排序少量层号。
+    -- 有自定义顺序或复用后移位的节点时，仍按原来的 layer / seq / key 比较。
+    if natural then
+      local buckets, layers = {}, {}
+      for i = 1, #arr do
+        local layer = layerOf(arr[i])
+        local bucket = buckets[layer]
+        if not bucket then
+          bucket = {}
+          buckets[layer] = bucket
+          layers[#layers + 1] = layer
+        end
+        bucket[#bucket + 1] = arr[i]
+      end
+      table.sort(layers)
+      local index = 1
+      for i = 1, #layers do
+        local bucket = buckets[layers[i]]
+        for j = 1, #bucket do
+          arr[index] = bucket[j]
+          index = index + 1
+        end
+      end
+      return arr
+    end
     table.sort(arr, function(a, b)
       local la, lb = layerOf(a), layerOf(b)
       if la ~= lb then return la < lb end
