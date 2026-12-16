@@ -5,6 +5,10 @@
 > 最近校验：2026-12-16
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 直接开局与高精度拟合
+
+v7.00 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q15/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q15/crowd`。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。
+
 ## 先按问题找入口
 
 在 Windows 上先设置 `$env:QXQY_SIMULATOR='H:/@home/h/miliastra-beyond-simulator'`（其他机器换成含 `studio/index.js` 的模拟器根目录）。风格出图未设置时会回退到旧的 `/home/h`；验当前源码需加 `--fresh`，避免读到上次导出的存档。每组使用独立输出目录，核对回放和本次交付的模块指纹一致。
