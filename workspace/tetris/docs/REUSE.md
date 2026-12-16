@@ -7,6 +7,8 @@
 
 ## 直接开局与高精度拟合
 
+v7.03 的[预热、直落与共同四消](quick-play.md)用 `--suite=switch` 复查首次进局与返回，`--suite=multi` 和 `--suite=crowd` 分别验证一组和三组共同消行。[声画事件测试](../tests-lua/quick_fx_test.lua)验证落地、原盘消行位置、飞星和镜像端音序。
+
 v7.02 的[技能与操作四屏对照](../qxqy/folio-review.mjs)以[设计板](../art/quick/folio.png)和同一指纹的模拟器截图为输入。[复现命令](quick-play.md)包含 `--suite=folio` 的实点翻页、`--suite=keys` 的单键操作、主回放的连续施放采样和六端联动。[布局回归](../tests-lua/quick_layout_test.lua)覆盖预览卡、键帽、宽盘接管和观战。
 
 v7.01 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q16/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q16/crowd`。首页双 AI 的音效与动画用 `--suite=demo`，同时核对[演示逻辑回归](../tests-lua/exhibition_test.lua)。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。

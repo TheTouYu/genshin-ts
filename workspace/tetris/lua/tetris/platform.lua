@@ -78,6 +78,7 @@ local function mockNode(spec, kind, parent, seq)
   function n.SetAnchorMin(self, x, y) self.anchorMinX, self.anchorMinY = x, y end
   function n.SetAnchorMax(self, x, y) self.anchorMaxX, self.anchorMaxY = x, y end
   function n.SetPivot(self, x, y) self.pivotX, self.pivotY = x, y end
+  function n.SetLocalScale(self, x, y, z) self.localScaleX,self.localScaleY,self.localScaleZ=x,y,z end
   function n.SetVisible(self, v) self.visible = v end
   -- ===== 同级排序（2026-11-02 修：此前这四个是**空函数**）=====
   -- 事故：这两个方法原本写成 `function n.SetAsLastSibling() end`（空函数、无返回值），
@@ -380,10 +381,12 @@ M.new = function(spec)
   end
 
   -- 真机方法签名严格：SetVisible 收 2 个实参会报 bad argument（尾 nil 也算一个）⇒ 按实参个数分发
-  function P.call(ctl, method, a, b)
+  function P.call(ctl, method, a, b, c)
     if not ctl then return false end
     local ok, err
-    if b ~= nil then
+    if c ~= nil then
+      ok, err = pcall(function() ctl[method](ctl, a, b, c) end)
+    elseif b ~= nil then
       ok, err = pcall(function() ctl[method](ctl, a, b) end)
     elseif a ~= nil then
       ok, err = pcall(function() ctl[method](ctl, a) end)

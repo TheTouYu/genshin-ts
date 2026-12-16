@@ -180,7 +180,7 @@ function M.new(env)
   -- v6.91：音效 id 表与反馈调度（复用单机 audio.lua / view_fx 数值；不建控件）
   local arenaAudio = env.audio or load('audio')
   local function feedback()
-    return load('fx').arenaFeedback { audio=arenaAudio, sfx=env.sfx, viewFx=viewFxM, log=log }
+    return load('fx').arenaFeedback { direct=env.direct, audio=arenaAudio, sfx=env.sfx, viewFx=viewFxM, log=log }
   end
   arenaFx = feedback()
   local guideFx = { [online]=feedback(), [solo]=feedback() }
@@ -213,6 +213,12 @@ function M.new(env)
   }
   local quick=env.direct and load("scr_quick").new(env,room,view,social,court,now,pid)
   room.open()
+  function S.warm()
+    if quick then
+      local W,H,mobile=env.canvas()
+      quick.prepare{W=W,H=H,mobile=mobile}
+    end
+  end
   function S.direct() return quick~=nil end
   function S.localEnd(result) if quick then quick.done(result) end end
 

@@ -9,6 +9,75 @@ function M.new(spec)
   local windowX, epoch, background, demoActive
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
+  local sheets,shown,revision={},{}
+  local function fetch(nodes)
+    if revision~=nodes.canvas then
+      for _,sheet in pairs(sheets) do sheet.dispose() end
+      sheets,shown,revision={},{},nodes.canvas
+    end
+    local sheet=sheets[nodes.kind]
+    if not sheet then
+      sheet=spec.artRender.sheet(nodes)
+      sheets[nodes.kind]=sheet
+    end
+    return sheet
+  end
+  local icons={}
+  local plan={'home','scene','opening','more','folio','vote','emblem'}
+  for id=1,8 do plan[#plan+1]='avatar'..id end
+  for id=1,4 do plan[#plan+1]='detail'..id end
+  local stage,index,prepared=1,0,0
+  local sizeKey,queue,total
+  function S.prime(w,h,build)
+    if not spec.artRender or not spec.artRender.sheet then return 1 end
+    local size=w..'/'..h
+    if sizeKey~=size then
+      sizeKey,stage,index,prepared=size,1,0,0
+      background,S.poster,icons=nil,nil,{}
+      queue,total={},0
+      for i,kind in ipairs(plan) do
+        queue[i]=build(kind)
+        total=total+#queue[i]
+      end
+    end
+    if stage>#plan then return 1 end
+    local budget=1200
+    while budget>0 and stage<=#plan do
+      local layer=queue[stage]
+      local count=math.min(budget,#layer-index)
+      local sheet=fetch(layer)
+      local done=sheet.step(count)
+      index,budget,prepared=index+count,budget-count,prepared+count
+      if done then
+        if sheet.release then sheet.release() end
+        stage,index=stage+1,0
+      elseif index>=#layer then
+        error('art preload failed '..layer.kind..' at '..prepared)
+      end
+    end
+    if stage>#plan then
+      S.warmCount=spec.artRender.stats().created
+      spec.log('art ready sheets='..#plan..' cells='..prepared..' canvas='..size)
+      return 1
+    end
+    return math.min(.99,prepared/math.max(1,total))
+  end
+  local function present(nodes)
+    local nextSheets={}
+    for _,layer in ipairs{nodes.background,nodes.poster} do
+      local sheet=fetch(layer)
+      if not sheet.step(#layer) then
+        spec.log('session sheet unavailable '..layer.kind)
+        return false
+      end
+      nextSheets[sheet]=true
+    end
+    for sheet in pairs(shown) do if not nextSheets[sheet] then sheet.show(false) end end
+    for sheet in pairs(nextSheets) do sheet.show(true) end
+    shown=nextSheets
+    return true
+  end
+
   local function bind(node, key)
     local slot = callbacks[key]
     if not slot then
@@ -29,8 +98,11 @@ function M.new(spec)
   function S.draw(name, nodes, full, window)
     -- 周边场景重建后，不能仅凭同名节点 diff 判断邀请仍在最上层。
     local nextEpoch = not full and name and spec.epoch and spec.epoch() or nil
-    if page ~= name or epoch ~= nextEpoch then
+    local switching=page~=name or epoch~=nextEpoch
+    if switching then
       callbacks = {}
+      for sheet in pairs(icons) do sheet.show(false) end
+      icons={}
       r.clear()
       page, epoch = name, nextEpoch
       spec.log('session screen=' .. tostring(name or 'local'))
@@ -53,7 +125,13 @@ function M.new(spec)
       spec.demoRender.clear()
       demoActive=nil
     end
-    if spec.artRender and background~=nodes.background then
+    if spec.artRender and spec.artRender.sheet and (nodes.background or next(shown)) then
+      if background~=nodes.background or S.poster~=nodes.poster then
+        r.clear()
+        assert(present(nodes),'art layer not loaded')
+        background,S.poster=nodes.background,nodes.poster
+      end
+    elseif spec.artRender and background~=nodes.background then
       if background then spec.artRender.clear() end
       r.clear()
       background=nodes.background
@@ -67,8 +145,14 @@ function M.new(spec)
       demoActive=true
     end
     if not name then return end
-    local live = {}
+    local live,active = {},{}
     for _, node in ipairs(nodes) do
+      if node.sprite then
+        local sheet=assert(sheets[node.sprite],node.sprite)
+        assert(not active[sheet],node.sprite)
+        active[sheet]=true
+        node.sheet=sheet
+      end
       if node.tpl == 'hit' then
         local key = node.key or node.name
         live[key] = true
@@ -76,7 +160,12 @@ function M.new(spec)
       end
     end
     for k in pairs(callbacks) do if not live[k] then callbacks[k] = nil end end
+    for sheet in pairs(icons) do if not active[sheet] then sheet.show(false) end end
+    icons=active
     r.apply(nodes)
+    if switching and S.warmCount and stage>#plan then
+      spec.log('art switch '..tostring(name)..' new='..(spec.artRender.stats().created-S.warmCount))
+    end
     -- New demo blocks are created after the button sprites. Bring only the
     -- small foreground back on top in paint order, retaining live input binds.
     if raiseFront then

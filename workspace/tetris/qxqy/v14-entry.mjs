@@ -93,6 +93,10 @@ const client = (id, canvasId) => {
     console.log(out ? file : `${label}-${canvasId}`, clipped, controls().length)
   }
   step(42)
+  if (quick) {
+    for (let i=0;i<90&&!logs().some(l=>l.includes('art ready sheets='));i++) step()
+    assert(logs().some(l=>l.includes('art ready sheets=')),'art preload did not complete')
+  }
   assert(logs().some(l=>l.includes('fp='+fp)), 'Rebuild the simulator save from these sources')
   check()
   return {id,c,step,logs,scene,controls,send,recv,key,click,shot,check}

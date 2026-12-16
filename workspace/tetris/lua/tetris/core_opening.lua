@@ -8,15 +8,21 @@ function M.new(spec)
   local P={grid=B.newBoard(),x=5,vertical=false,age=0,idle=0,role=spec.role or 'solo',
     mate=spec.mate or 0,rev=0,remoteRev=0,match=spec.match or 0,round=spec.round or 0}
   local palette=spec.colors
+  P.paired=P.mate>0 and P.role~='solo'
+  -- Each side owns one axis. Re-send the last state, never a relative command.
+  local repeatAt,retries
   -- Match the four illustrated rows. The empty column is the actual solution.
   local rows={{1,1,3,3,3,0,3,3,7,7},{1,1,2,3,3,0,3,7,7,1},
     {2,2,2,1,1,0,3,3,1,1},{7,7,7,7,3,0,3,3,3,1}}
   for i,row in ipairs(rows) do
     for x,index in ipairs(row) do P.grid[i+8][x]=palette[index] or 0 end
   end
-  local function send()
+  local function send(repeatOnly)
     if P.mate==0 or not spec.send then return end
-    P.rev=P.rev+1
+    if not repeatOnly then
+      P.rev=P.rev+1
+      retries,repeatAt=2,P.age+.22
+    end
     local word=P.x | (P.vertical and 16 or 0) | (P.cleared and 32 or 0) | (P.rev << 6) | ((P.round & 31) << 22)
     spec.send(53,M.TAG,P.match,word,P.mate,P.round)
   end
@@ -25,7 +31,7 @@ function M.new(spec)
   function P.landing() return 3+B.dropRows(P.grid,P.cells(),P.left(),3) end
   function P.can(a)
     if P.cleared then return false end
-    if P.role=='solo' or P.age>=5 then return true end
+    if not P.paired then return true end
     return (a=='rot' and P.role=='rotate') or (a~='rot' and P.role=='action')
   end
   local function drop()
@@ -34,6 +40,7 @@ function M.new(spec)
     B.lock(P.grid,V,P.x,P.landing(),palette[1])
     if B.clearRows(P.grid)==4 then
       P.cleared=P.age
+      P.combo=P.paired and P.remoteRev>0
       if spec.success then spec.success() end
       return true
     end
@@ -59,8 +66,13 @@ function M.new(spec)
     if rev<=P.remoteRev or x<1 or x>10 then return end
     P.remoteRev=rev
     if (w&32)~=0 and x==6 and (w&16)~=0 then P.vertical,P.x=true,x drop() return end
-    if P.role=='action' then P.vertical=(w&16)~=0
-    elseif P.role=='rotate' then P.x=x end
+    if P.role=='action' then
+      if P.vertical~=((w&16)~=0) and spec.sound then spec.sound('rotate') end
+      P.vertical=(w&16)~=0
+    elseif P.role=='rotate' then
+      if P.x~=x and spec.sound then spec.sound('move') end
+      P.x=x
+    end
     P.idle=0
   end
   function P.hint()
@@ -70,8 +82,13 @@ function M.new(spec)
   end
   function P.tick(dt)
     P.age,P.idle=P.age+dt,P.idle+dt
-    if P.cleared then return P.age-P.cleared>=.68 end
-    return P.age>=10
+    if retries and retries>0 and P.age>=repeatAt then
+      send(true)
+      retries,repeatAt=retries-1,P.age+.28
+    end
+    if P.cleared then return P.age-P.cleared>=(P.paired and 1.05 or .68) end
+    -- Never give the partner's controls to the other player after a pause.
+    return P.age>=(P.paired and 15 or 10)
   end
   return P
 end

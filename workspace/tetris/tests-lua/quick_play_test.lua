@@ -44,8 +44,10 @@ b.receive(queue[3])
 b.receive(queue[2])
 check(a.cleared and b.cleared and clears==3)
 local idle=piece(4,7,'rotate')
-check(not idle.tick(5) and idle.can('left'))
-check(idle.tick(5) and not idle.cleared and clears==3)
+check(not idle.tick(5) and not idle.can('left'))
+check(not idle.tick(5) and idle.tick(5) and not idle.cleared and clears==3)
+check(a.combo and b.combo)
+check(not a.tick(.7) and a.tick(.36))
 local t,packets,start=0,{},0
 local ids={1,2,3,4,5,6,7,8}
 local f={members={}}
@@ -106,8 +108,9 @@ m.players={1,5}
 m.stage='PLAY'
 m.ready={}
 m.me={mate=5,role='action'}
+q.seen.action=true
 check(stage(.01)=='multi')
-check(stage(10)=='joining' and not q.piece.cleared)
+check(stage(15)=='joining' and not q.piece.cleared)
 last(48,1)
 m.stage='RUN'
 check(stage(.1)=='arena' and q.piece==nil)

@@ -154,6 +154,12 @@ function M.new(C,rect,pill)
     rect(k..'empty',x,y,diameter,diameter,0xff446156,true)
     local water=rect(k..'water',x,y,diameter,diameter,0xff4d9a0b,true)
     water.fill={mode='v',type=origin,amount=frac}
+    if T.emblem then T.emblem(k,x,y,r)
+    else T.insignia(k,x,y,scale,art) end
+    T.diamond(k..'shoe',x,y+r-1,r*.24,teal)
+    T.star(k..'spark',x+r*.8,y-r*.58,r*.32,white)
+  end
+  function T.insignia(k,x,y,scale,art)
     for i,a in ipairs(art.skill) do
       local color=a[6]
       local lum=(((color>>16)&255)*2+((color>>8)&255)*5+(color&255))//8
@@ -162,8 +168,6 @@ function M.new(C,rect,pill)
       local tint=(alpha<<24)|(color&0xffffff)
       rect(k..'m'..i,x+(a[1]-480)*scale,y+(a[2]-480)*scale,a[3]*scale,a[4]*scale,tint,true,nil,a[5])
     end
-    T.diamond(k..'shoe',x,y+r-1,r*.24,teal)
-    T.star(k..'spark',x+r*.8,y-r*.58,r*.32,white)
   end
   return T
 end

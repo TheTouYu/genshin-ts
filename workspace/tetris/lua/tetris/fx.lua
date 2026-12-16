@@ -1137,11 +1137,39 @@ M.arenaFeedback = function(spec)
     return item
   end
 
+  -- Direct play lasts only a few tenths of a second per cue. Time follows
+  -- the animation clock, never the speed of the simulation or input repeats.
+  local function later(kind, fields, delay, dur, id, name, ev)
+    local item=spawn(kind,fields,dur,ev)
+    item.t=-delay
+    if delay>0 then item.cue,item.cueName=id,name
+    else emitSfx(id,true,name,ev) end
+    return item
+  end
   local function consume(ev)
     if type(ev) ~= 'table' then return end
     local ty = ev.type
     stats.events = stats.events + 1
     stats.byType[ty or '?'] = (stats.byType[ty or '?'] or 0) + 1
+    if spec.direct and ty=='lock' then
+      local cells=copyCells(ev.cells) or {}
+      if ev.hard then emitSfx(SFX.drop,true,'drop',ev) end
+      later('impact',{board=ev.board,cells=cells,name=ev.name,drop=ev.hard and (ev.drop or 5)},
+        ev.hard and .045 or 0,.13,SFX.lock,'lock',ev)
+      return
+    elseif spec.direct and ty=='clear' then
+      if ev.source=='mirror' then
+        local p=ev.landing or {}
+        consume{type='lock',source='mirror',board=ev.board,cells=p.cells,name=p.name,hard=p.hard}
+      end
+      local n=math.max(1,math.min(4,ev.n or 1))
+      later('clear',{board=ev.board,rows=copyRows(ev.rows),n=n},.13,.24,CLEAR[n],'clear'..n,ev)
+      return
+    elseif spec.direct and ty=='garbage' and ev.kind=='send' then
+      later('flight',{board=ev.board},.37,.43,SFX.garbageSend,'garbageSend',ev)
+      later('receive',{board=ev.board,n=ev.n},.8,.14,SFX.garbageRecv,'garbageRecv',ev)
+      return
+    end
     if ty == 'move' then
       emitSfx(SFX.move, false, 'move', ev)
     elseif ty == 'rotate' then
@@ -1251,6 +1279,10 @@ M.arenaFeedback = function(spec)
       while i <= #active do
         local item = active[i]
         item.t = item.t + dt
+        if item.cue and item.t>=0 then
+          emitSfx(item.cue,true,item.cueName,item)
+          item.cue=nil
+        end
         if item.t >= item.dur then table.remove(active, i) else i = i + 1 end
       end
     end
@@ -1266,6 +1298,23 @@ M.arenaFeedback = function(spec)
     return #active
   end
 
+  -- Solo lock cells are linear indices. The board deletes each full row
+  -- immediately, so consecutive clears may all report the same row number.
+  function P.localEvents(events,side,cols)
+    local distance
+    for _,e in ipairs(events) do
+      if e.kind=='harddrop' then distance=e.rows
+      elseif e.kind=='lock' then
+        local cells={}
+        for i,v in ipairs(e.cells) do cells[i]={col=1+(v-1)%cols,row=1+(v-1)//cols} end
+        consume{type='lock',board=side,name=e.name,hard=e.hard,drop=distance,cells=cells}
+      elseif e.kind=='clear' then
+        local rows={}
+        for i,r in ipairs(e.rows) do rows[i]=r-i+1 end
+        consume{type='clear',board=side,n=e.n,rows=rows}
+      end
+    end
+  end
   function P.effects() return active end
   function P.active() return #active end
   function P.time() return time end

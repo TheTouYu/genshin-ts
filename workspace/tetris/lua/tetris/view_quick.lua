@@ -12,11 +12,19 @@ function M.new(env)
   local white=0xffffffff
   local map={}
   for i,k in ipairs{'g','v','b','c','o','y','r'} do map[C.colors[i]]=art.colors[k] end
-  local sceneKey,scenery
-  local function render(q,o,action,press)
+  if cfg.COL_GRAY then map[cfg.COL_GRAY]=C.stone end
+  local scenes,canvas={}
+  local function render(q,o,action,press,warm)
     local page,sel,me,m=q.panel or q.page,q.choice,q.self,q.m
     local w,h=o.W,o.H
     local s=math.min(w/1600,h/900)
+    local signature=w..'/'..h
+    if signature~=canvas then scenes,canvas={},signature end
+    local function sheet(kind)
+      local layer={canvas=canvas,kind=kind,w=w,h=h}
+      scenes[kind]=layer
+      return layer
+    end
     local out={}
     local function add(n) out[#out+1]=n end
     local function rect(key,x,y,b,d,color,circle,layer,angle)
@@ -34,16 +42,53 @@ function M.new(env)
       rect(k..'L',x-a,y,d,d,col,true)
       if a>0 then rect(k..'R',x+a,y,d,d,col,true) end
     end
+    local T=trim.new(C,rect,pill)
+    local pc=o.mobile==false and not o.pad
+    -- Every interaction uses the same states, including cards and portraits.
+    local function halo(k,x,y,b,d,on)
+      local first=#out+1
+      local edge=b/2
+      for j=1,4 do
+        local pad=(5-j)*13
+        if b==d then rect(k..'aura'..j,x,y,b+pad,d+pad,0x50fff071,true)
+        else pill(k..'aura'..j,x,y,b+pad,d+pad,0x28fff071) end
+      end
+      T.star(k..'hintTop',x,y-d/2-17,30,0xfffff6ad)
+      T.star(k..'hintRight',x+edge+6,y-d*.4,34,white)
+      T.star(k..'hintLeft',x-edge-6,y+d*.4,24,white)
+      if not on then for i=first,#out do out[i].color=0 end end
+    end
     local function hit(k,x,y,b,d,hold)
-      local function down(v) press(k,v) end
+      local held=q.pressed==k
+      if held or (pc and q.hover==k) then
+        local id='react_'..k
+        local tint=held and 0x55935615 or 0x44fff398
+        local c=held and 0xffffc143 or 0xffffec91
+        local ww,hh=b-9,d-9
+        if b<=d*1.5 or k=='help' or k=='roster' then
+          rect(id,x,y,ww,hh,tint,math.abs(b-d)<24)
+        end
+        local edge=math.min(ww*.23,40)
+        for j=-1,1,2 do
+          T.star(id..'star'..j,x+j*(ww*.5+(held and -10 or 3)),y,held and 14 or 22,c)
+          rect(id..'light'..j,x+j*edge*.43,y-hh*.45,edge,3,c)
+        end
+      end
       add{key='quick.'..k,name='quick.'..k,tpl='hit',layer='modal',
         pos={(x-800)*s,(450-y)*s},size={b*s,d*s},
         on={CursorClick=not hold and function() action(k) end or nil,
-          CursorDown=function() down(true) end,CursorUp=function() down(false) end,
-          CursorExit=function() down(false) end}}
+          CursorEnter=function()
+            if pc and q.hover~=k then
+              q.hover=k
+              if env.sound and not hold then env.sound('hover') end
+            end
+          end,
+          CursorDown=function() press(k,true) end,CursorUp=function() press(k,false) end,
+          CursorExit=function()
+            if q.hover==k then q.hover=nil end
+            press(k,false)
+          end}}
     end
-    local T=trim.new(C,rect,pill)
-    local pc=o.mobile==false and not o.pad
     local function keycap(k,x,y)
       local label=pc and C.keys[k]
       if not label then return end
@@ -52,7 +97,11 @@ function M.new(env)
       text(id..'Letter',x,y,69,label,30,white)
     end
     local function button(k,x,y,b,d,label,on,font,hold)
-      local accent=on or q.pressed==k
+      local held=q.pressed==k
+      local accent=on or held or (pc and q.hover==k)
+      -- Reserve under the face before first press. A late-created halo would cover the label.
+      halo(k,x,y,b,d,held or (on and (page=='single' or page=='multi')))
+      if held then y=y+3 end
       T.rim(k,x,y,b,d)
       if b>d then
         for i=1,18 do
@@ -60,6 +109,8 @@ function M.new(env)
           local width=b-d+math.sqrt(1-yy*yy*4)*(d-9)
           local color=accent and (0xffff0000+math.floor(253-5*i)*256+math.floor(203-10.5*i))
             or 0xffff0000+(255-i//2)*256+255-i
+          if held then color=0xffe00000+(233-6*i)*256+math.max(0,164-10*i)
+          elseif pc and q.hover==k then color=0xffff0000+(255-4*i)*256+214-9*i end
           rect(k..'shade'..i,x,y+yy*d,width,d*.049+1,color)
         end
         for i=-1,1,2 do T.diamond(k..'tip'..i,x+i*b/2,y,16,accent and white or teal) end
@@ -69,7 +120,7 @@ function M.new(env)
           local yy=(i-6.5)/13
           local tint=0xffff0000+(250-i*6)*256+183-i*14
           rect(k..'tint'..i,x,y+yy*(d-10),math.sqrt(1-4*yy*yy)*(d-14),(d-11)/13+1,tint)
-          out[#out].visible=not not accent
+          if not accent then out[#out].color=0 end
         end
         for i=-1,1,2 do T.diamond(k..'tip'..i,x,y+i*d/2,11,teal) end
       end
@@ -90,7 +141,7 @@ function M.new(env)
         text(k..'Label',tx,y,b-8,label,font or 31,color)
       end
       keycap(k,x,y+d/2+6)
-      hit(k,x,y,b+8,d+8,hold)
+      hit(k,x,y-(held and 3 or 0),b+8,d+8,hold)
     end
     local function paint(k,faces,x,y,scale,limit)
       for i=1,math.min(#faces,limit or #faces) do
@@ -98,30 +149,64 @@ function M.new(env)
         rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],true,nil,a[5])
       end
     end
+    local function sprite(k,kind,x,y,scale)
+      add{key=k,layer='card',sprite=kind,scale=scale,pos={(x-800)*s,(450-y)*s}}
+    end
+    local cached=env.artRender and env.artRender.sheet
+    if cached then
+      T.emblem=function(k,x,y,r) sprite(k..'emblem','emblem',x,y,(r-4)/60) end
+    end
     local function portrait(k,id,x,y,r,limit)
+      if cached then
+        -- Large portrait + selected thumbnail, or cast badge + partner row.
+        local big=k=='hero' or k=='castFace'
+        sprite(k..'Portrait',(big and 'detail' or 'avatar')..id,x,y,r/60)
+        return
+      end
       local face=assert(art.faces[id],'missing portrait '..tostring(id))
       rect(k..'outer',x,y,2*r+6,2*r+6,gold,true)
       rect(k..'inner',x,y,r*2,r*2,paper,true)
       paint(k..'p',face,x-r*1.09,y-r*1.09,r*2.18/960,limit)
     end
+    local function card(kind)
+      if scenes[kind] then return scenes[kind] end
+      local fg=out
+      out=sheet(kind)
+      if kind=='more' then
+        T.frame('more',800,460,948,620,paper,teal,true)
+        T.panel('duel',800,394,850,256,20)
+        paint('challengePic',art.versus,377,269,418/3000)
+      elseif kind=='folio' then
+        T.frame('folio',800,450,1300,770,0xfffffcf5,C.teal,true)
+        paint('profileArt',art.profile,205,183,416/2220)
+      elseif kind=='emblem' then
+        T.insignia(kind,800,450,132/960,art)
+      else
+        local id=tonumber(kind:match('%d+$'))
+        rect(kind..'outer',800,450,126,126,gold,true)
+        rect(kind..'inner',800,450,124,124,paper,true)
+        paint(kind..'p',art.faces[id],800-65.4,450-65.4,130.8/960)
+      end
+      out=fg
+      return scenes[kind]
+    end
     local function landscape()
-      local home=page=='home'
-      local kind=home and 'home' or page=='vote' and 'vote'
+      local home=warm=='home' or not warm and page=='home'
+      local kind=warm or home and 'home' or page=='vote' and 'vote'
         or (page=='single' or page=='multi') and 'opening' or 'scene'
-      local signature=table.concat({kind,w,h},'/')
-      if signature~=sceneKey then
+      if not scenes[kind] then
         local foreground=out
-        out={}
+        out=sheet(kind)
         local B=trim.new(C,rect,pill)
-        rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash')
+        if kind~='vote' then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
         local width=math.max(w/s,h/s*16/9)
-        if not home or width>1602 then
-          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000)
+        if kind~='vote' and (not home or w/s>1601 or h/s>901) then
+          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000,home and 1650 or nil)
           rect('mist',800,450,w/s+8,h/s+8,kind=='scene' and 0x40fcfff6 or 0x0affffff)
         end
         if home then
           paint('cover',art.cover,0,0,.2)
-        elseif page=='vote' then
+        elseif kind=='vote' then
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
             B.frame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
@@ -137,10 +222,11 @@ function M.new(env)
           end
           for i=-1,1,2 do B.flourish('flourish'..i,800+295*i,77,i,1.08) end
         end
-        scenery,sceneKey=out,signature
         out=foreground
       end
-      out.background=scenery
+      if kind=='vote' and not warm then
+        out.background,out.poster=scenes.opening,scenes.vote
+      else out.background=scenes[kind] end
     end
     local function gem(k,x,y,d,col,rich)
       local tone=map[col]
@@ -159,6 +245,9 @@ function M.new(env)
           rect(k..'low'..a,x+d*.405*a,y+d*.385,d*.207,d*.094,tone[3],false,nil,-a*45)
         end
       end
+      if tone==C.stone then
+        T.diamond(k..'seal',x,y,d*.39,0xff4d6c83)
+      end
       if rich then T.star(k..'glint',x-d*.305,y-d*.31,d*.3,white) end
     end
     local function shape(k,name,x,y,d)
@@ -167,6 +256,27 @@ function M.new(env)
       local mx,my=0,0
       for _,a in ipairs(p.cells) do mx=math.max(mx,a[2]) my=math.max(my,a[1]) end
       for i,a in ipairs(p.cells) do gem(k..i,x+(a[2]-(1+mx)/2)*d,y+(a[1]-(1+my)/2)*d,d-2,p.color,true) end
+    end
+    -- The two exhibition boards and all playable boards share these four cues.
+    local function trail(k,x,y,d,steps,color)
+      if steps<=0 then return end
+      rect(k,x,y-.46*d*steps,.83*d,.95*d*steps,(color&0xffffff)|0x4f000000)
+    end
+    local function impact(k,x,y,d)
+      rect(k,x,y,d+1,d+1,0x99ffffc0)
+    end
+    local function sweep(B,k,x,y,w,d,dir,t)
+      rect(k,x,y,w-3,d*.89*(1-t)+3,0xfaffffbc)
+      B.star(k..'twinkle',x+dir*(t-.5)*(w-25),y,d*1.35,white)
+    end
+    local function flight(B,k,x1,y1,x2,y2,t,color)
+      for j=0,3 do
+        local p=math.max(0,t-j*.055)
+        local u=x1+(x2-x1)*p
+        local v=y1+(y2-y1)*p-math.min(362,math.min(y1,y2)-155)*4*p*(1-p)
+        rect(k..j,u,v,42-8*j,42-8*j,color,true)
+        B.star(k..'shine'..j,u,v,36-7*j,white)
+      end
     end
     local function title()
       local demo=q.demo
@@ -196,9 +306,9 @@ function M.new(env)
             for i,a in ipairs(p.cells) do
               local u,v=pos(p.x+a[2]-1,p.y+a[1]-1)
               if game.landed then
-                rect(k..'land'..i,u,v,33,33,0x99ffffc0)
+                impact(k..'land'..i,u,v,32)
               else
-                if game.trail then rect(k..'trail'..i,u,v-15*game.trail,27,game.trail*31,(p.color&0xffffff)|0x4f000000) end
+                if game.trail then trail(k..'trail'..i,u,v,32.55,game.trail,p.color) end
                 gem(k..'active'..i,u,v,32,p.color,true)
               end
             end
@@ -207,8 +317,7 @@ function M.new(env)
             for i,r in ipairs(game.rows) do
               local _,y=pos(1,r)
               local progress=1-math.max(0,game.delay)/.24
-              rect(k..'clear'..i,x,y,340,29*(1-progress)+3,0xfaffffbc)
-              B.star(k..'twinkle'..i,x+dir*(progress-.5)*318,y,44,white)
+              sweep(B,k..'clear'..i,x,y,343,32.55,dir,progress)
             end
           end
           if game.lost then rect(k..'lost',x,504,343,651,0x88ffffff) end
@@ -217,13 +326,9 @@ function M.new(env)
           local f=demo[side].flight
           if f then
             local t=math.min(1,(demo.t-f.start)/.43)
-            for j=0,3 do
-              local p=math.max(0,t-j*.055)
-              local u=800+(side==1 and 1 or -1)*(p-.5)*450
-              local v=658-362*4*p*(1-p)
-              rect('flight'..side..j,u,v,42-8*j,42-8*j,side==1 and 0xff61d876 or 0xffad76ef,true)
-              B.star('shine'..side..j,u,v,36-7*j,white)
-            end
+            local dir=side==1 and 1 or -1
+            flight(B,'flight'..side,800-dir*225,658,800+dir*225,658,t,
+              side==1 and 0xff61d876 or 0xffad76ef)
           end
         end
         controls.demo=out
@@ -235,12 +340,10 @@ function M.new(env)
       if q.count>=2 or m then button('online',1360,789,288,71,'多人游戏',false,30) end
     end
     local function more()
-      T.frame('more',800,460,948,620,paper,teal,true)
+      out.poster=card('more')
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
-      T.panel('duel',800,394,850,256,20)
-      paint('challengePic',art.versus,377,269,418/3000)
       text('challenge',1013,346,345,'挑战 AI',42)
       button('ai',1013,453,278,75,'开始对战',true,29)
       for i,k in ipairs{'roster','help'} do
@@ -344,10 +447,28 @@ function M.new(env)
         for i=1,3 do T.diamond('goal'..i,724+38*i,60,18,i==2 and gold or teal) end
       end
       if p.cleared then
+        local age=p.age-p.cleared
+        if age<.36 then
+          for j=1,4 do
+            local x,y=pos(6,8+j)
+            if age<.12 then
+              trail('firstTrail'..j,x,y,61,5*(1-age/.12),C.colors[1])
+              impact('firstImpact'..j,x,y,60)
+            else sweep(T,'firstSweep'..j,800,y,610,61,1,(age-.12)/.24) end
+          end
+        end
         T.rim('clear',800,456,334,104)
         for i=-1,1,2 do T.star('win'..i,800+i*124,456,45,gold) end
-        text('four',800,456,310,'四消！',59)
+        text('four',800,456,310,p.combo and '默契四消！' or '四消！',p.combo and 40 or 59)
         return
+      end
+      if p.paired then
+        -- A lit crest follows the hand that can finish the next move.
+        local mine=(p.role=='rotate')~=p.vertical
+        local x=mine and 589 or 875
+        T.star('passTurn',x+36,83,29,0xffffbc27)
+        if p.vertical then T.check('turnDone',p.role=='rotate' and 552 or 838,80,30) end
+        if p.x==6 then T.check('alignDone',p.role=='action' and 552 or 838,80,30) end
       end
       local y=p.landing()
       local hint=p.hint()
@@ -368,15 +489,6 @@ function M.new(env)
       end
       if p.can('left') then
         -- Pre-create under both arrows. Late creation would hide their ink.
-        for i,dir in ipairs{'left','right'} do
-          local x=i==1 and 150 or 313
-          local first=#out+1
-          for j=1,4 do rect(dir..'aura'..j,x,752,200-j*16,200-j*16,0x50fff071,true) end
-          T.star(dir..'hintTop',x,665,32,0xfffff6ad)
-          T.star(dir..'hintRight',x+70,692,35,white)
-          T.star(dir..'hintLeft',x-71,807,23,white)
-          for j=first,#out do out[j].visible=hint==dir end
-        end
         button('left',150,752,121,121,'',hint=='left')
         button('right',313,752,121,121,'',hint=='right')
         button('hard',1325,752,305,96,'直落',hint=='hard',40)
@@ -388,10 +500,12 @@ function M.new(env)
       local own=spec and 1 or a.myBoard
       local solo=a.single and not a.boards[2]
       local team=not a.single and m and m.me or {}
+      local fields={}
       local function field(b,cx,top,d)
         local bd=a.boards[b]
         local color=b==own and teal or purple
         local pos=board('b'..b,cx,top,d,20,bd.cols,bd.cells,color,false)
+        fields[b]={pos=pos,x=cx,y=top,d=d,w=d*bd.cols}
         for _,g in ipairs(a.groups) do
           if g.board==b and g.piece and g.piece.cells then
             local mine=g==a.myGroup and not spec
@@ -447,6 +561,42 @@ function M.new(env)
           local ox=split and 1083 or (coop and 1221 or 1117)
           field(3-own,ox,split and 192 or 161,
             math.min(split and 21 or coop and 22 or 26,(split and 296 or 375)/a.boards[3-own].cols))
+        end
+      end
+      for _,e in ipairs(a.effects or {}) do
+        local f=fields[e.board]
+        if f then
+          local d,key=f.d,e.key
+          local t=math.max(0,math.min(1,e.t/e.dur))
+          if e.kind=='impact' or e.kind=='collide' then
+            for j,v in ipairs(e.cells) do
+              if v.row>=1 and v.row<=20 then
+                local x,y=f.pos(v.col,v.row)
+                local shape=cfg.SHAPES[e.name]
+                local row=a.boards[e.board].cells[v.row]
+                local color=shape and shape.color or row and row[v.col]
+                if not color or color==0 then color=teal end
+                if e.drop then
+                  trail('trail'..key..j,x,y,d,math.min(v.row-1,5,e.drop)*(1-t),color)
+                end
+                if e.t>=0 then impact('impact'..key..j,x,y,d) end
+              end
+            end
+          elseif e.t>=0 and e.kind=='clear' then
+            for j,r in ipairs(e.rows) do
+              local _,y=f.pos(1,r)
+              sweep(T,'sweep'..key..j,f.x,y,f.w,d,e.board==1 and 1 or -1,t)
+            end
+          elseif e.t>=0 and e.kind=='flight' then
+            local src=fields[3-e.board]
+            if src then
+              flight(T,'flight'..key,src.x,src.y+src.d*15,f.x,f.y+d*15,t,
+                e.board==2 and 0xff61d876 or 0xffad76ef)
+            end
+          elseif e.t>=0 and e.kind=='receive' then
+            local size=math.min(20,e.n or 1)*d
+            rect('receive'..key,f.x,f.y+d*20-size/2,f.w,size,(math.floor(160*(1-t))<<24)|0xffeda6)
+          end
         end
       end
       local function score(k,x,tag,b)
@@ -512,6 +662,7 @@ function M.new(env)
         local v=(g.charge or 0)/math.max(1,g.chargeMax or 40)
         local r=split and 74 or 61
         if v>=1 and (g.cd or 0)<=0 and not q.bloom then bloom.ready(rect,T,sx,sy,r,o.now or 0) end
+        halo('skill',sx,sy,2*r,2*r,q.pressed=='skill')
         T.skill('activeSkill',sx,sy,r,v,art)
         keycap('skill',sx,sy+r+12)
         hit('skill',sx,sy,2*r+12,2*r+12)
@@ -563,9 +714,25 @@ function M.new(env)
       button('again',800,758,380,102,'再来一局',true,42)
       button('exit',1167,758,204,77,'退出')
     end
+    if warm=='loading' then
+      rect('dawn',800,450,w/s+12,h/s+12,0xffe0f4ee)
+      for i=1,4 do
+        gem('bud'..i,800+(i-2.5)*55,409,50,C.colors[i],true)
+      end
+      text('loadingTitle',800,330,500,'方块大战',54)
+      T.rim('progress',800,495,492,26)
+      local done=math.max(12,479*q.loadRatio)
+      pill('progressFill',800-(479-done)/2,495,done,12,teal)
+      return out
+    end
+    if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='vote' then
+      return card(warm)
+    end
     landscape()
+    if warm then return out.background end
     if page=='home' then title()
     elseif q.panel then
+      if q.panel=='roster' and q.panelIndex==1 then out.poster=card('folio') end
       guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,
         gem=gem,shape=shape,art=art,pc=pc})
     elseif page=='more' then more()

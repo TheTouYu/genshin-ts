@@ -14,14 +14,22 @@ function M.new(env,room,view,social,court,now,pid)
   end
   local function openPanel(k)
     q.panel,q.panelIndex,q.profileDetails=k,1,false
-    q.pressed,q.confirmLeave=nil,nil
+    q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then
       for key in pairs(held) do env.play(key,false) end
     end
   end
   local S={packet=q.packet}
+  -- Share the guard between touch, mouse, controller and both PC bindings.
+  local dropAt=-1
+  local function acceptDrop()
+    if now()<dropAt then return false end
+    dropAt=now()+env.config.QUICK.hardGap
+    return true
+  end
   local function action(k)
-    if env.sound then env.sound('press') end
+    q.hover=nil
+    if env.sound and not controls[k] then env.sound('press') end
     if q.panel then
       if k=='dismiss' then q.panel=nil
       elseif k=='details' then q.profileDetails=not q.profileDetails
@@ -44,13 +52,19 @@ function M.new(env,room,view,social,court,now,pid)
     elseif k=='quit' then
       if q.page=='arena' then q.confirmLeave=nil q.exit(false) else q.finish='exit' end
     elseif controls[k] then
-      if q.page=='single' or q.page=='multi' then q.piece.action(k)
+      if k=='hard' and not acceptDrop() then return end
+      if q.page=='single' or q.page=='multi' then
+        if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
       elseif q.page=='arena' then social.activate('arena.'..k)
       elseif q.page=='soloPlay' then env.play(k,true) end
     end
   end
   local function press(k,down)
-    if down then q.keyLight=nil q.pressed=k elseif q.pressed==k then q.pressed=nil end
+    if down then
+      q.keyLight=nil
+      q.pressed=k
+      if k=='soft' and env.sound then env.sound('drop') end
+    elseif q.pressed==k then q.keyLight=.12 end
     if held[k] then
       if q.page=='arena' then social.press('arena.'..k,down)
       elseif q.page=='soloPlay' then env.play(k,down) end
@@ -58,6 +72,7 @@ function M.new(env,room,view,social,court,now,pid)
   end
   function S.key(a,key,phase)
     if not view.modal() then return false end
+    if view.page()=='direct.loading' then return true end
     local p=q.page
     local ok=a=='confirm' or a=='restart' or a=='hard'
     if q.panel then
@@ -72,6 +87,10 @@ function M.new(env,room,view,social,court,now,pid)
     end
     if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
       local cmd=a=='skill1' and 'skill' or a
+      if controls[cmd] and phase~='up' and (p=='arena' or p=='soloPlay') then
+        if cmd=='hard' and not acceptDrop() then return true end
+        if cmd=='soft' and env.sound then env.sound('drop') end
+      end
       if controls[cmd] then
         if phase~='up' then q.pressed,q.keyLight=cmd,.12
         elseif q.pressed==cmd then q.keyLight=math.min(.08,q.keyLight or 0) end
@@ -118,16 +137,25 @@ function M.new(env,room,view,social,court,now,pid)
     q.begin=mode
   end
   function S.done(result) q.localEnd=result end
+  function S.prepare(o)
+    if not view.prime then return true end
+    q.loadRatio=view.prime(o.W,o.H,function(kind) return render(q,o,nil,nil,kind) end)
+    if q.loadRatio>=1 then return true end
+    view.draw('direct.loading',render(q,o,nil,nil,'loading'),true)
+    return false
+  end
   function S.tick(dt,o,mode,running,launch)
     if q.finish then
       local again=q.finish=='again'
       q.localEnd,q.finish,q.confirmLeave=nil,nil,nil
-      view.draw(nil,{},false)
+      -- Direct screens never relinquish the foreground to the legacy menu.
       env.leaveSolo()
+      q.page,q.pressed,q.hover,q.bloom='home',nil,nil,nil
+      running=false
       if again then q.begin=q.mode end
-      return true
     end
     o.pad=env.isPad and env.isPad()
+    if not S.prepare(o) then return true end
     if q.keyLight then
       q.keyLight=q.keyLight-dt
       if q.keyLight<=0 then q.keyLight,q.pressed=nil,nil end
@@ -140,18 +168,18 @@ function M.new(env,room,view,social,court,now,pid)
     local opening=q.page=='single'
     local p=q.update(dt,room.match(),room.isSpectator(),running or opening or q.localEnd)
     if q.localEnd then p='result'
-    elseif running then p='soloPlay' q.arena=env.localModel()
+    elseif running then p='soloPlay' q.arena=env.localModel(dt)
     elseif opening then
       if not q.piece or q.piece.tick(dt) then
-        view.draw(nil,{},false)
-        q.page,q.piece='soloPlay',nil
+        q.piece=nil
         launch(q.mode)
-        return true
-      end
-      p='single'
+        p='soloPlay'
+        q.arena=env.localModel(dt)
+      else p='single' end
     elseif p=='arena' then
       q.arena=social.model()
       q.arena.colorOf=court.colorOf
+      q.arena.effects=o.effects
       q.lastScore={match=q.m.id,round=q.m.round,scores={q.arena.teams[1].score,q.arena.teams[2].score},
         title='本局结束'}
     elseif p=='result' then
@@ -161,10 +189,16 @@ function M.new(env,room,view,social,court,now,pid)
       local last=q.lastScore
       if not q.result and last and last.match==q.m.id and last.round==q.m.round then q.result=last end
     end
-    if q.page~=p then q.pressed,q.confirmLeave,q.panel=nil,nil,nil end
+    if q.piece and q.piece.cleared and not q.piece.chimed and q.piece.age-q.piece.cleared>=.12 then
+      q.piece.chimed=true
+      if env.sound then env.sound('clear') end
+    end
+    if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel=nil,nil,nil,nil end
     if q.panel then
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
-      if view.page()~=id then
+      local state=id..tostring(q.pressed)..'/'..tostring(q.hover)
+      if view.page()~=id or q.panelStamp~=state then
+        q.panelStamp=state
         view.draw(id,render(q,o,action,press),true)
       end
       return true
@@ -178,13 +212,13 @@ function M.new(env,room,view,social,court,now,pid)
     local page='direct.'..p
     -- The opening success and role expansion change the stacking order and hit set.
     if p=='multi' or p=='single' then
-      page=page..(q.piece.cleared and '.clear' or q.piece.age>=5 and '.all' or '')
+      page=page..(q.piece.cleared and '.clear' or '')
     end
     if p=='vote' then page=page..'.'..(q.signature or '') end
     -- Static pages have no per-frame Lua allocation / sorting cost.
     local stamp
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
-      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
+      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end

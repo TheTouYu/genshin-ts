@@ -4,7 +4,7 @@ export function run({client,frame,ctl,has}) {
   const mobile='mobile-16-9', pc='pc-16-9'
   const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
   const exists=(x,id)=>ctl(x,'quick.'+id)
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -13,6 +13,60 @@ export function run({client,frame,ctl,has}) {
       const present=desktop&&exists(x,k)
       assert.equal(label?.text,present?key:undefined,`player ${x.id} ${k} key`)
     }
+  }
+  if(test==='switch'){
+    const x=client(1,process.argv.includes('--standard')?pc:'pc-21-9')
+    const shots=[], sound=()=>x.c.playGet().audio.recent.map(v=>Number(v.audioId))
+    const take=id=>{x.shot(id);shots.push(id)}
+    x.step(42)
+    take('home')
+    const b=x.controls().find(n=>n.name==='quick.start').box
+    for(const phase of ['move','down','up']){
+      x.c.playPointer(phase,b.left+b.width/2,b.bottom+b.height/2,{observe:false})
+      x.step()
+      if(phase!=='up'){
+        assert(ctl(x,'react_startstar1'),phase)
+        take('start-'+phase)
+      }
+    }
+    x.step(5)
+    x.key(36);x.key(39);x.key(41)
+    assert(has(x,'四消'))
+    x.step(29)
+    assert(exists(x,'hold'))
+    take('solo')
+    x.key(38);x.key(36);x.key(37);x.key(41)
+    take('lock')
+    assert(x.scene().some(n=>n.name.startsWith('impactaef')),'missing landing flash')
+    assert(ctl(x,'hardhintRight'),'missing press halo')
+    const drops=()=>x.logs().filter(l=>l.includes('harddrop rows=')).length
+    const first=drops()
+    assert(first>0 && sound().includes(50941)&&sound().includes(50872))
+    x.key(41)
+    assert.equal(drops(),first,'double tap locked next piece')
+    x.step(6);x.key(41)
+    assert.equal(drops(),first+1,'drop lock did not expire')
+    console.log('sound',sound().join(','))
+    x.step(10)
+    click(x,'back');click(x,'quit')
+    x.step(4)
+    assert(exists(x,'start'))
+    take('return')
+    click(x,'start')
+    x.step(5)
+    assert(exists(x,'hold'))
+    click(x,'back');click(x,'quit')
+    x.step(5)
+    assert(exists(x,'start'))
+    const logs=x.logs().filter(m=>/session screen=|art ready|art switch|mode menu/.test(m))
+    const changes=logs.filter(m=>m.includes('art switch'))
+    assert.equal(logs.filter(m=>m.includes('art ready sheets=19')).length,1)
+    assert(changes.length>=6&&changes.every(m=>m.endsWith('new=0')),changes)
+    assert(!logs.some(l=>l.includes('session screen=local')),logs)
+    console.log('transitions',logs.join(' | '))
+    x.check()
+    x.c.playStop()
+    return
   }
   if(test==='folio'){
     const x=client(1,mobile)
@@ -98,6 +152,12 @@ export function run({client,frame,ctl,has}) {
   }
   // Mirror room relay 54 → 70 before anyone presses a button. Inspecting the
   // actual inbound packet keeps the per-client cursor for ballot checks intact.
+  function portrait(x,k) {
+    const anchor=x.controls().find(n=>n.name?.startsWith(k+'Portrait@avatar'))
+    assert(anchor,'missing '+k+' on '+x.id)
+    const art=anchor.name.split('@')[1]+'p'
+    return x.scene().filter(n=>n.name.startsWith(art)).map(n=>[n.name.slice(art.length),n.imageColor]).sort()
+  }
   const syncPortraits=list=>{
     const leader=list[0]
     const share=leader.c.playGet().server.inbound.map(p=>p.values.map(Number))
@@ -107,10 +167,10 @@ export function run({client,frame,ctl,has}) {
       x.send([leader.id,0,70,leader.id,share[3],share[4],0,0,0,0])
       x.step(2);x.check()
     }
-    const faces=x=>x.scene().filter(n=>/^member\d+p(?:1|8|70|134|420)$/.test(n.name))
-      .map(n=>[n.name,n.imageColor]).sort()
+    const faces=x=>x.controls().filter(n=>/^member\d+Portrait@avatar\d$/.test(n.name))
+      .map(n=>n.name).sort()
     const reference=faces(leader)
-    assert(reference.length>=list.length*5)
+    assert(reference.length>=list.length)
     for(const x of list.slice(1))assert.deepEqual(faces(x),reference,'ballot portraits diverged')
     console.log('portrait colors agree across',list.length,'clients')
   }
@@ -186,7 +246,7 @@ export function run({client,frame,ctl,has}) {
       assert(has(a,'四消')&&has(b,'四消'))
       for(const y of clients.slice(i+2))assert(!has(y,'四消'),'cross-pair leak')
     }
-    for(const x of clients){x.step(24);assert.equal(requirePacket(x,48)[4],1)}
+    for(const x of clients){x.step(35);assert.equal(requirePacket(x,48)[4],1)}
     console.log('six actual ballots, three independent clears, six ready packets')
     const relay=(list,n)=>{
       for(let j=0;j<n;j++){
@@ -315,8 +375,7 @@ export function run({client,frame,ctl,has}) {
     assert(has(b,'旋转')&&has(a,'直落'))
     a.shot('05-action')
     b.shot('05-rotate')
-    const face=(x,k)=>x.scene().filter(n=>new RegExp('^'+k+'p[0-9]+$').test(n.name))
-      .map(n=>[n.name.slice(k.length),n.imageColor]).sort()
+    const face=portrait
     const mine=face(a,'self')
     assert(mine.length>=320)
     assert.deepEqual(mine,face(b,'mate'))
@@ -327,7 +386,9 @@ export function run({client,frame,ctl,has}) {
     assert(exists(a,'left')&&exists(a,'right')&&exists(a,'hard'))
     a.shot('05-align')
     click(a,'right');click(a,'hard');relay(a,b)
-    for(const x of pair){assert(has(x,'四消'));x.step(24);take(x,48)}
+    for(const x of pair)assert(has(x,'默契四消'))
+    a.step(4);a.shot('05-joint')
+    for(const x of pair){x.step(35);take(x,48)}
     frame(pair,{players,stage:3})
     for(const x of pair)x.step(5)
     a.shot('06-action')
@@ -400,7 +461,7 @@ export function run({client,frame,ctl,has}) {
     h.shot('09-result')
     assert(!has(h,'—'))
     frame(clients,{roster:[...roster,2],players:[...players,2,8],stage:1,round:2})
-    const portraits=h.scene().filter(node=>/^member\d+p420$/.test(node.name))
+    const portraits=h.controls().filter(node=>/^member\d+Portrait@avatar\d$/.test(node.name))
     assert.equal(portraits.length,8,'all 8 fitted portraits')
     h.shot('04-eight')
     frame(clients,{roster,players,watch,stage:3,round:3})

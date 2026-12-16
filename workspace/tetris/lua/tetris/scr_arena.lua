@@ -531,7 +531,7 @@ M.new = function(spec)
         end
       end
     elseif ty == 'lock' then
-      pushFb({ type = 'lock', board = ev.board, group = ev.group, cells = fbCells(ev.cells),
+      pushFb({ type = 'lock', board = ev.board, group = ev.group, name = ev.name, cells = fbCells(ev.cells),
         hard = ev.hard and true or false, embedded = ev.embedded and true or false,
         cleared = tonumber(ev.cleared) or 0, source = 'host' })
     elseif ty == 'clear' then
@@ -559,6 +559,7 @@ M.new = function(spec)
   end
 
   -- 镜像：只处理线上既有 EVENT（clear/garbage/skill/skill-end/hold/topout/offline/online）。
+  local mirrorClearPose
   local function feedMirrorEvent(ev)
     if type(ev) ~= 'table' then return end
     local ty = ev.type
@@ -567,7 +568,7 @@ M.new = function(spec)
     if ty == 'clear' then
       local rows = rowsFromMask(ev.rowsMask)
       pushFb({ type = 'clear', board = board, group = gid, n = tonumber(ev.n) or 0,
-        rows = rows, combo = tonumber(ev.combo) or 0, score = tonumber(ev.score) or 0,
+        rows = rows, landing = mirrorClearPose(board,gid), combo = tonumber(ev.combo) or 0, score = tonumber(ev.score) or 0,
         source = 'mirror' })
       S.mfx.pendingClear[board .. ':' .. tostring(gid)] = true
     elseif ty == 'garbage' then
@@ -724,6 +725,19 @@ M.new = function(spec)
   end
 
   -- 镜像：PIECE 差分 → 移动/旋转/锁定。顺序与主机事件流同语义，且每条变化只产出一次反馈。
+  -- A mirror receives a row mask before the next slot snapshot. Recover the
+  -- last piece while it still exists without emitting a second lock event.
+  mirrorClearPose=function(board,gid)
+    local slots=S.m and S.m.pieces and S.m.pieces[board]
+    if not slots or not gid then return end
+    for i=1,4 do
+      local old=slots[i]
+      if old and mirrorSlotGroup(board,i)==gid then
+        local cells=mirrorLandingCells(board,old,slots)
+        if cells then return {name=old.name,cells=cells,hard=cells[1] and old.y and cells[1].row-old.y>4} end
+      end
+    end
+  end
   local function feedMirrorPiece(board, oldSlots, newSlots)
     if not S.mfx then resetMirrorFx() end
     local mfx = S.mfx
@@ -740,15 +754,15 @@ M.new = function(spec)
         if old ~= nil and new == nil then
           local cells = mirrorLockedShapeCells(board, old) or mirrorLandingCells(board, old, oldSlots)
             or fbCells(old.cells)
-          pushFb({ type = 'lock', board = board, group = gid, cells = cells,
-            hard = false, cleared = 0, source = 'mirror' })
+          pushFb({ type = 'lock', board = board, group = gid, name = old.name, cells = cells,
+            hard = cells and cells[1] and old.y and cells[1].row-old.y>4 or false, cleared = 0, source = 'mirror' })
         elseif old ~= nil and new ~= nil then
           if old.name ~= new.name then
             -- 旧块已锁、新块已出（clear/hold/offline 已由 skip 吃掉）
             local cells = mirrorLockedShapeCells(board, old) or mirrorLandingCells(board, old, oldSlots)
               or fbCells(old.cells)
-            pushFb({ type = 'lock', board = board, group = gid, cells = cells,
-              hard = false, cleared = 0, source = 'mirror' })
+            pushFb({ type = 'lock', board = board, group = gid, name = old.name, cells = cells,
+              hard = cells and cells[1] and old.y and cells[1].row-old.y>4 or false, cleared = 0, source = 'mirror' })
           elseif old.rot ~= new.rot then
             pushFb({ type = 'rotate', board = board, group = gid, source = 'mirror' })
           elseif old.x ~= new.x then
@@ -933,8 +947,8 @@ M.new = function(spec)
             if old then
               local cells = mirrorLockedShapeCells(board, old)
                 or mirrorLandingCells(board, old, S.m.pieces[board]) or fbCells(old.cells)
-              pushFb({ type = 'lock', board = board, group = gid, cells = cells,
-                hard = false, cleared = 0, source = 'mirror-metadata' })
+              pushFb({ type = 'lock', board = board, group = gid, name = old.name, cells = cells,
+                hard = cells and cells[1] and old.y and cells[1].row-old.y>4 or false, cleared = 0, source = 'mirror-metadata' })
             end
           end
         end

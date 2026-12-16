@@ -32,7 +32,7 @@ async function fit(name,w,h,count,disc=false){
     const x=(i%w+.5)/w,y=(Math.floor(i/w)+.5)/h
     let weight=80
     if(disc===true)weight=Math.hypot(x-.5,y-.5)<.442?180:0
-    if(disc===2&&y>.19&&y<.58&&(x<.39||x>.61))weight=196
+    if(disc===2&&name!=='cover'&&y>.19&&y<.58&&(x<.39||x>.61))weight=196
     if(name==='profile'&&x>.34&&x<.78&&y>.36&&y<.8)weight=240
     if(name==='cover'){
       if(x>.265&&x<.735&&y>.21&&y<.91)weight=5
@@ -57,7 +57,8 @@ for(const k of ['g','v','b','c','o','y','r','start','key']){
   const row=(x,y)=>rgb(...img.slice((y*64+x)*4,(y*64+x)*4+3))
   colors.push(k+'={'+[row(32,32),row(32,10),row(32,55),row(32,20),row(32,45),row(9,32)].join(',')+'}')
 }
-const cover=await fit('cover',800,450,9600)
+// The cover shares a canvas with the extended landscape on non-16:9 screens.
+const cover=await fit('cover',800,450,10200,2)
 const coop=await fit('coop',300,180,2750,2)
 const versus=await fit('versus',300,180,2750,2)
 const vista=await fit('sumeru',400,225,4400)

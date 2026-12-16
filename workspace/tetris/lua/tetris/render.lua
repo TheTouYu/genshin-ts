@@ -187,7 +187,9 @@ M.new = function(spec)
       local n = arr[i]
       local key = n.key or n.name
       local ent = prev[key]
-      if ent then
+      if n.sheet then
+        n.sheet.place(n)
+      elseif ent then
         local touched = applyFields(ent.ctl, n, ent.applied)
         ent.node = n
         if touched then stats.updated = stats.updated + 1 end
@@ -343,6 +345,85 @@ M.new = function(spec)
     return okAll
   end
 
+  -- Immutable decoration only. One anchor moves the complete drawing off canvas.
+  -- This avoids depending on SetVisible for runtime instances. Hits stay in R.apply.
+  function R.sheet(nodes)
+    local count=#nodes
+    local anchor=P.inst('cell')
+    local offset=math.max(12000,4*math.max(nodes.w,nodes.h))
+    if anchor then
+      P.set(anchor,'name','sheet.'..nodes.kind)
+      P.set(anchor,'imageColor',0)
+      P.call(anchor,'SetSizeDelta',1,1)
+      P.call(anchor,'SetAnchoredPosition',0,-offset)
+    end
+    local items, shown={},false
+    local function park(c,n,on)
+      P.call(c,'SetAnchoredPosition',n.pos[1],n.pos[2]-(on and 0 or offset))
+    end
+    local function step(limit)
+      for i=#items+1,math.min(count,#items+limit) do
+        local n=nodes[i]
+        local c=P.inst('cell',anchor)
+        if not c and anchor and i==1 then
+          -- Some hosts only accept children on the root.
+          P.destroy(anchor)
+          anchor=nil
+          c=P.inst('cell')
+        end
+        if not c then return false end
+        P.set(c,'name',n.name or n.key)
+        applyFields(c,n,{})
+        if not anchor and not shown then park(c,n,false) end
+        items[i]=c
+        stats.created=stats.created+1
+      end
+      return #items==count
+    end
+    local function show(on)
+      if shown==on then return end
+      shown=on
+      if anchor then
+        if not on then P.set(anchor,'name','sheet.'..nodes.kind) end
+        P.call(anchor,'SetAnchoredPosition',0,on and 0 or -offset)
+      else for i,c in ipairs(items) do park(c,nodes[i],on) end end
+    end
+    local lastX,lastY,lastScale,lastKey
+    local function place(n)
+      local x,y,k=n.pos[1],n.pos[2],n.scale
+      local raise=not shown or lastKey~=n.key
+      if not raise and lastX==x and lastY==y and lastScale==k then return end
+      if anchor then
+        if raise then
+          P.set(anchor,'name',n.key..'@'..nodes.kind)
+          P.call(anchor,'SetAsLastSibling')
+        end
+        if k~=lastScale then P.call(anchor,'SetLocalScale',k,k,1) end
+        P.call(anchor,'SetAnchoredPosition',x,y)
+      else
+        for i,c in ipairs(items) do
+          local v=nodes[i]
+          if raise then P.call(c,'SetAsLastSibling') end
+          P.call(c,'SetSizeDelta',v.size[1]*k,v.size[2]*k)
+          P.call(c,'SetAnchoredPosition',x+v.pos[1]*k,y+v.pos[2]*k)
+        end
+      end
+      shown,lastKey,lastX,lastY,lastScale=true,n.key,x,y,k
+    end
+    local function dispose()
+      for _,c in ipairs(items) do P.destroy(c) end
+      stats.destroyed=stats.destroyed+#items
+      if anchor then P.destroy(anchor) end
+    end
+    local function release()
+      -- Anchored sheets need only the live controls, not a second Lua copy of
+      -- every ellipse. Unparented backends still need their local positions.
+      if anchor and #items==count then
+        for i=count,1,-1 do nodes[i]=nil end
+      end
+    end
+    return {step=step,show=show,dispose=dispose,place=place,release=release}
+  end
   return R
 end
 

@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v7.02'
+BUILD_TAG = 'v7.03'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -817,9 +817,9 @@ CORE.onClearEvent = function(e)
   if cleared >= 2 and G[2] then             -- T7 垃圾行：2/3/4 消送对方 1/2/4 行（B2B 再 +1）
     local other = (g == G[1]) and G[2] or G[1]
     raiseGarbage(other, NUM.GARBAGE[cleared] + (b2bApplied and 1 or 0))
-    sfx(SFX.garbageSend, true)
+    if not FN.quickLive() then sfx(SFX.garbageSend, true) end
   end
-  sfx(SFX_CLEAR[cleared], true)             -- 消行音 + 抖屏（AI 自演同样出声、同样抖）
+  if not FN.quickLive() then sfx(SFX_CLEAR[cleared], true) end             -- 消行音 + 抖屏（AI 自演同样出声、同样抖）
   startShake(cleared)
   if g.autoDriving then
     g.AI.fx = 0.5
@@ -865,6 +865,8 @@ end
 -- 先 showGameOver 再重画，否则压暗被重绘复原——D569 的层序教训）。
 CORE.dispatch = function(ev)
   if type(ev) ~= 'table' then return end
+  local direct=FN.playFx and FN.quickLive()
+  if direct then FN.playFx.localEvents(ev,g==G[1] and 1 or 2,COLS) end
   local needRender, hadLock, hadClear = false, false, false
   for i = 1, #ev do
     local e = ev[i]
@@ -926,7 +928,7 @@ CORE.dispatch = function(ev)
   end
   if hadLock then
     -- 落地音：只有"没消行"时才播（消行已经有一条更强的音，同帧不叠两条，见 sfx 的帧闸）
-    if not hadClear then sfx(SFX.lock, true) end
+    if not direct and not hadClear then sfx(SFX.lock, true) end
     -- 首次锁定：只教"堆满一行即消除"这一条（排在消行提示之后，与旧 doLock 同序）
     if not g.taughtLock and not g.autoDriving then
       g.taughtLock = true
@@ -1503,7 +1505,7 @@ MS.fade = function(v, k)
 end
 
 FN.quickLive=function()
-  return FN.session and FN.session.page and FN.session.page()=='direct.soloPlay'
+  return FN.directSwitch or (FN.session and FN.session.page and FN.session.page()=='direct.soloPlay')
 end
 renderAll = function()
   if FN.quickLive() then return end
@@ -1708,6 +1710,7 @@ end
 -- 换出块不消耗 bag 队列（spawn override 路径），入槽记录原袋序（换出日志 bag= 沿用）。
 
 local function newGame()
+  if FN.playFx then FN.playFx.reset() end
   -- v6：玩法状态（棋盘/账本/连击/等级/袋序/Hold/首块/spawn）由 core_state.newGame 原地重置；
   -- 本文件只留表现态（结算层/抖动/最高分闸）。
   g.AI.score, g.AI.lines = 0, 0   -- AI 局账本同样重开归零（demo reset / 玩家 R 都是"新一局"）
@@ -1786,62 +1789,64 @@ local function startIfWaiting()
     local okClr, errClr = pcall(function() g.core.clearBoard(g) end)
     if not okClr then print('casual clearBoard fail :: ' .. tostring(errClr)) end
   end
-  destroyMenuCards()                   -- v2.1 ②：开局销毁菜单卡片（任意键直开时卡片也要撤）
-  MS.teardown()                        -- v2.4 ①：展台退场（墙/框/标题/提示条一次性拆干净）
-  setText(topBanner, '')
-  setText(botBanner, '')
-  if not HUD_INST.hud then
-    for _, t in ipairs(HUD_TEXT) do                    -- 名单单源（textbox 份复位）
-      local c = HUD_TEXT.boxOf(t[1])
-      if c and t[3] then tryCall(c, 'SetVisible', true) end
+  if not FN.directSwitch then
+    destroyMenuCards()                   -- v2.1 ②：开局销毁菜单卡片（任意键直开时卡片也要撤）
+    MS.teardown()                        -- v2.4 ①：展台退场（墙/框/标题/提示条一次性拆干净）
+    setText(topBanner, '')
+    setText(botBanner, '')
+    if not HUD_INST.hud then
+      for _, t in ipairs(HUD_TEXT) do                    -- 名单单源（textbox 份复位）
+        local c = HUD_TEXT.boxOf(t[1])
+        if c and t[3] then tryCall(c, 'SetVisible', true) end
+      end
     end
+    -- v2.9 ②：实例 HUD 同步单屏位（与 layout 的 textbox 位一致，防 dual/单屏切换后叠两行）
+    -- v2.9 ③：进局恢复实例 HUD 显示（标题页藏过的还原；双屏 keyA-C 由 layoutDual 摆位）
+    -- v6.28：HUD 实例的摆位常量是**设计空间**数值（与 ui.planMobile 的 ti.* 同源），
+    -- 手机端放大 S 后必须一起乘，否则 2400 宽上文字层级与实例层级会错位。
+    local function UX(n) return math.floor(n * (VIEW_S or 1) + 0.5) end
+    if HUD_INST.hud then
+      local halfW = (CANVAS_W or 1280) / 2
+      -- v6.11（用户 2026-11-02 图一「这里和文字部分重叠了」）：左上空区同时挂着「角色」导航键
+      -- （view_pad slot('roster')：中心 x=-halfW+18+58、高 56 ⇒ 占 y∈[halfH-74, halfH-18]），
+      -- 而 HUD 两行原在 y=40/-10（1280×720 ⇒ raw 400/350）正好压进按钮的行高里。
+      -- 几何判据（1280×720）：按钮底边 raw y=286；HUD 首行中心 250、次行 202 ⇒ 净空 36px。
+      -- ⚠ 这一对数值与 layoutDual(gutterX/250/202) 是**同一份几何的两处写法**：改一处必须改两处。
+      tryCall(HUD_INST.hud, 'SetAnchoredPosition', -(halfW - UX(230)), UX(250))
+      tryCall(HUD_INST.best, 'SetAnchoredPosition', -(halfW - UX(230)), UX(202))
+      tryCall(HUD_INST.hud, 'SetVisible', true)
+      tryCall(HUD_INST.best, 'SetVisible', true)
+    end
+    if G[2] then
+      tryCall(HUD_INST.keyA, 'SetVisible', true)
+      tryCall(HUD_INST.keyB, 'SetVisible', true)
+      tryCall(HUD_INST.keyC, 'SetVisible', true)
+    end
+    -- v3.5 ④：进局即亮「下一个」实例份（标题页藏过并挪到画布外 ⇒ 位与显一起还原）
+    local hw_, hh_ = (CANVAS_W or 1280) / 2, (CANVAS_H or 720) / 2
+    if HUD_INST.hudNext then
+      tryCall(HUD_INST.hudNext, 'SetAnchoredPosition', RIGHT_CX or (hw_ - UX(230)), UX(255))
+      tryCall(HUD_INST.hudNext, 'SetVisible', true)
+      tryCall(hudNext, 'SetVisible', false)
+    end
+    -- v3.5 ④：标题页一并下架的横幅/提示实例，进局还原「位 + 显」（只还原显 = 文字留在画布外）
+    if HUD_INST.topBanner then
+      tryCall(HUD_INST.topBanner, 'SetAnchoredPosition', 0, hh_ - UX(36))
+      tryCall(HUD_INST.topBanner, 'SetVisible', true)
+    end
+    if HUD_INST.botBanner then
+      tryCall(HUD_INST.botBanner, 'SetAnchoredPosition', 0, -(hh_ - UX(28)))
+      tryCall(HUD_INST.botBanner, 'SetVisible', true)
+    end
+    if HUD_INST.hint then
+      tryCall(HUD_INST.hint, 'SetSizeDelta', UX(420), UX(150))
+      tryCall(HUD_INST.hint, 'SetAnchoredPosition', -(hw_ - UX(230)), -UX(95))
+      tryCall(HUD_INST.hint, 'SetVisible', true)
+    end
+    trySet(topBanner, 'fontSize', 34)
+    trySet(botBanner, 'fontSize', 22)
+    if overlay then tryCall(overlay, 'SetVisible', false) end
   end
-  -- v2.9 ②：实例 HUD 同步单屏位（与 layout 的 textbox 位一致，防 dual/单屏切换后叠两行）
-  -- v2.9 ③：进局恢复实例 HUD 显示（标题页藏过的还原；双屏 keyA-C 由 layoutDual 摆位）
-  -- v6.28：HUD 实例的摆位常量是**设计空间**数值（与 ui.planMobile 的 ti.* 同源），
-  -- 手机端放大 S 后必须一起乘，否则 2400 宽上文字层级与实例层级会错位。
-  local function UX(n) return math.floor(n * (VIEW_S or 1) + 0.5) end
-  if HUD_INST.hud then
-    local halfW = (CANVAS_W or 1280) / 2
-    -- v6.11（用户 2026-11-02 图一「这里和文字部分重叠了」）：左上空区同时挂着「角色」导航键
-    -- （view_pad slot('roster')：中心 x=-halfW+18+58、高 56 ⇒ 占 y∈[halfH-74, halfH-18]），
-    -- 而 HUD 两行原在 y=40/-10（1280×720 ⇒ raw 400/350）正好压进按钮的行高里。
-    -- 几何判据（1280×720）：按钮底边 raw y=286；HUD 首行中心 250、次行 202 ⇒ 净空 36px。
-    -- ⚠ 这一对数值与 layoutDual(gutterX/250/202) 是**同一份几何的两处写法**：改一处必须改两处。
-    tryCall(HUD_INST.hud, 'SetAnchoredPosition', -(halfW - UX(230)), UX(250))
-    tryCall(HUD_INST.best, 'SetAnchoredPosition', -(halfW - UX(230)), UX(202))
-    tryCall(HUD_INST.hud, 'SetVisible', true)
-    tryCall(HUD_INST.best, 'SetVisible', true)
-  end
-  if G[2] then
-    tryCall(HUD_INST.keyA, 'SetVisible', true)
-    tryCall(HUD_INST.keyB, 'SetVisible', true)
-    tryCall(HUD_INST.keyC, 'SetVisible', true)
-  end
-  -- v3.5 ④：进局即亮「下一个」实例份（标题页藏过并挪到画布外 ⇒ 位与显一起还原）
-  local hw_, hh_ = (CANVAS_W or 1280) / 2, (CANVAS_H or 720) / 2
-  if HUD_INST.hudNext then
-    tryCall(HUD_INST.hudNext, 'SetAnchoredPosition', RIGHT_CX or (hw_ - UX(230)), UX(255))
-    tryCall(HUD_INST.hudNext, 'SetVisible', true)
-    tryCall(hudNext, 'SetVisible', false)
-  end
-  -- v3.5 ④：标题页一并下架的横幅/提示实例，进局还原「位 + 显」（只还原显 = 文字留在画布外）
-  if HUD_INST.topBanner then
-    tryCall(HUD_INST.topBanner, 'SetAnchoredPosition', 0, hh_ - UX(36))
-    tryCall(HUD_INST.topBanner, 'SetVisible', true)
-  end
-  if HUD_INST.botBanner then
-    tryCall(HUD_INST.botBanner, 'SetAnchoredPosition', 0, -(hh_ - UX(28)))
-    tryCall(HUD_INST.botBanner, 'SetVisible', true)
-  end
-  if HUD_INST.hint then
-    tryCall(HUD_INST.hint, 'SetSizeDelta', UX(420), UX(150))
-    tryCall(HUD_INST.hint, 'SetAnchoredPosition', -(hw_ - UX(230)), -UX(95))
-    tryCall(HUD_INST.hint, 'SetVisible', true)
-  end
-  trySet(topBanner, 'fontSize', 34)
-  trySet(botBanner, 'fontSize', 22)
-  if overlay then tryCall(overlay, 'SetVisible', false) end
   -- v2.3 ④：进局解除标题页棋盘压暗（casual 接管不 newGame，newGame 的复位段够不着这里）
   if g.dimRatio > 0 then
     g.dimRatio, g.dimApplied = 0, -1
@@ -1851,9 +1856,11 @@ local function startIfWaiting()
   if FN.takeoverReset then FN.takeoverReset() end   -- T6a：进局即玩家态（菜单选模式/任意键开始同路径；v6.38 两席位一起复位）
   -- v6.38：进局收掉上一次留下的二段确认（回主页键名 / 结算确认）
   TMZ.armT, TMZ.homeArmT = 0, 0
-  FN.homeLabel('回主页')
-  -- v2.7 ⑦：进局即套用该模式的主题背景（底色/背板/边框/强调线）；重开走同一条链
-  pcall(function() applyModeTheme(MODE) end)
+  if not FN.directSwitch then
+    FN.homeLabel('回主页')
+    -- v2.7 ⑦：进局即套用该模式的主题背景（底色/背板/边框/强调线）；重开走同一条链
+    pcall(function() applyModeTheme(MODE) end)
+  end
   -- v2.1 ①：双人/对抗模式先入引导态（键位说明+任意键+3-2-1），casual 保持直进（旧用例语义）。
   -- v2.2 ①：键位说明分列两盘正下方（P1 左 keyA / P2 右 keyB，y=-318 棋盘外区域——
   -- 不再横跨棋盘被格子压住；服务端 textbox 层级低于运行时棋盘格，文案必须放棋盘投影区之外）。
@@ -1987,8 +1994,10 @@ local function startIfWaiting()
   g.pieceCount = 0
   g.combo, g.maxCombo, g.b2b = 0, 0, false
   renderHud()
-  setText(hint, '堆满一行即消除')
-  if MODE == 'casual' then showPersistTip() end   -- v2.6 ① casual 常驻提示
+  if not FN.directSwitch then
+    setText(hint, '堆满一行即消除')
+    if MODE == 'casual' then showPersistTip() end   -- v2.6 ① casual 常驻提示
+  end
   -- v3.2 原神文案：开局句（S01）**本轮不接线**——casual 进局后 botBanner 是常驻键位提示的位子，
   -- 用例 29 在 t=1.4s 断言它等于 PERSIST_TIP；开场句要占用这条横幅就得把断言时机往后挪。
   -- 留表待接（config.lua COPY.start.casual），接线方式见 docs/genshin-copy-design.md §3 批 2。
@@ -2301,7 +2310,7 @@ NUM.doHold = function()
     g.st.name, g.st.bag = nil, 0      -- 槽保留原块？不——用户语义「当前块也下落（锁定）」：
     g.st.can = true                    -- 强制锁定已付出代价，闸回位；槽不动
     print('hold forced lock in=' .. cur)
-    sfx(SFX.lock, true)
+    if not FN.quickLive() then sfx(SFX.lock, true) end
     doLock()                           -- 锁定当前块；spawn 的自然新块继续（不取槽）
     return true
   end
@@ -2404,7 +2413,9 @@ raiseGarbage = function(target, n)
     bannerTimer = 1.6
     print('copy garbage recv n=' .. n)
   end
-  sfx(SFX.garbageRecv, true)            -- 受击音（force 防同帧吞）
+  if FN.playFx and FN.quickLive() and G[2] and save~=g then
+    FN.playFx.update(0,{{type='garbage',kind='send',board=g==G[1] and 1 or 2,n=n}})
+  else sfx(SFX.garbageRecv, true) end            -- 受击音（force 防同帧吞）
   startShake(n >= 3 and 3 or 2)         -- 受击抖屏（行数越多越强）
   g = save
 end
@@ -5125,8 +5136,10 @@ FN.enterMode = function()
     newGame()                             -- 建板+状态复位；G[2] 不取块（newGame 内双屏分支）
     g = G[1]
     newGame()                             -- 主盘同起点重开（丢自演半盘）；首块 spawn→push→喂 G[2]
-    local okBuild = buildBoardControls(G[2])
-    if okBuild then FN.layoutDual() else print('p2 build fail') end
+    if not FN.directSwitch then
+      local okBuild = buildBoardControls(G[2])
+      if okBuild then FN.layoutDual() else print('p2 build fail') end
+    end
     print('p2 inst ' .. MODE)             -- 双屏日志 p2 前缀
     g = save
   else
@@ -5154,6 +5167,12 @@ FN.exitToMenu = function()
   MIRRORQ = {}
   MODE = 'casual'
   g = G[1]
+  if FN.directSwitch then
+    guideStage = 0
+    if FN.SHELL then FN.SHELL.homeCleared = false end
+    print('mode menu')
+    return
+  end
   placeBoard(G[1], 0)                     -- 主盘棋盘回画布中心
   -- v6.5：预览列位置唯一真源 = renderNext（下面的 layout 末尾会调它）；
   -- 原来这里手写 400/400/-400 三套坐标（hold 还是 175-(i-9)*22 的斜排），与 renderNext 打架。
@@ -7505,7 +7524,11 @@ function OnStart()
         if SH.pendingMenu then
           SH.pendingMenu = false
           -- 服务端 PLAY 可能早于 boot 完成，已接管的联机局继续留在棋盘。
-          if not (FN.MP and FN.MP.S and FN.MP.S.active()) then pcall(FN.exitToMenu) end
+          if not (FN.MP and FN.MP.S and FN.MP.S.active()) then
+            FN.directSwitch=FN.session and FN.session.direct()
+            pcall(FN.exitToMenu)
+            FN.directSwitch=nil
+          end
         end
         print('shell boot done t=' .. string.format('%.2f', SH.t))
       end
@@ -7675,9 +7698,15 @@ function OnStart()
   if HUD_INST.hideAll then HUD_INST.hideAll() end
   -- Rebuild graphics from the retained local state. Never enter a new game on resume.
   FN.quickView=loadModule('view_quick')
+  FN.playFx=FN.FXM.arenaFeedback{audio=AUDIO,sfx=sfx,direct=true,log=print}
   FN.session = loadModule('scr_session').new {
     direct=true,
-    localModel=function() return FN.quickView.single(G,BOARD,SK,FN.SK) end,
+    localModel=function(dt)
+      local model=FN.quickView.single(G,BOARD,SK,FN.SK)
+      FN.playFx.update(dt)
+      model.effects=FN.playFx.effects()
+      return model
+    end,
     play=function(k,down) return FN.quickInput(k,down) end,
     skillProfile=function(role)
       local sk=SK or {}
@@ -7716,8 +7745,10 @@ function OnStart()
       pendingMode, pendingT = nil, 0
       if guideStage ~= 0 or SETTLEV.live then
         g = G[1]
+        FN.directSwitch=true
         settleDestroy()
         FN.exitToMenu()
+        FN.directSwitch=nil
       end
     end,
     window=function(on, boardX)
@@ -7785,11 +7816,13 @@ function OnStart()
       FN.syncStage()
     end,
     start=function(mode)
+      FN.directSwitch=true
       MODE=mode
       FN.enterMode()
       FN.startingFormal=true
       startIfWaiting()
       FN.startingFormal=false
+      FN.directSwitch=nil
     end,
   }
 
@@ -8581,6 +8614,7 @@ end
 function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
+  if FN.session and not FN.SHELL.bootDone then FN.session.warm() end
   if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then
     for _, player in ipairs(G) do player.softHeld = nil end
     if FN.U and FN.U.rep then FN.U.stopRep() end

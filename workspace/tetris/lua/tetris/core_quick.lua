@@ -81,10 +81,10 @@ function M.new(env,room,now,pid)
     local me=m and m.me or {}
     local role=me.role or 'solo'
     Q.piece=puzzle.new{match=m and m.id,round=m and m.round,mate=me.mate,self=pid(),role=role,
-      board=env.load('core_board'),colors=cfg.QUICK.colors,send=room.send,
+      board=env.load('core_board'),colors=cfg.QUICK.colors,send=room.send,sound=env.sound,
       success=function()
         Q.seen[role]=true
-        if env.sound then env.sound('clear') end
+        if env.sound then env.sound('drop') end
       end}
   end
   function Q.localGame(mode)
@@ -141,7 +141,9 @@ function M.new(env,room,now,pid)
         Q.round,Q.mate,Q.readyAt=key(m),m.me.mate,nil
         Q.opening(m)
       end
-      if Q.piece.tick(dt) or (Q.seen[Q.piece.role] and not Q.piece.cleared) or (m.left or 60)<=3 then
+      -- Both partners enter together. Local completion history must never strand a new mate.
+      if Q.piece.tick(dt) or (not Q.piece.paired and Q.seen[Q.piece.role] and not Q.piece.cleared)
+          or (m.left or 60)<=3 then
         if not m.ready[pid()] and now()>=(Q.readyAt or 0) then
           room.send(48,m.id,1,m.round)
           Q.readyAt=now()+1.6
