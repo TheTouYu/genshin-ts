@@ -7,7 +7,9 @@
 
 ## 直接开局与高精度拟合
 
-v7.08 的[离线拟合器](../tools/fit-primitives.rs)由 [fit-quick](../tools/fit-quick.mjs) 调用，运行 `node tools/fit-quick.mjs --check` 重算全部图元。[预载回归](../tests-lua/quick_art_test.lua)核对三种画布的总量、共用底景和笔画边界。用 [budget-review](../qxqy/budget-review.mjs) 生成滑动对比时会调用[实拍采样](../qxqy/fit-quality.mjs)，逐张匹配八个头像并保存同区域误差。当前命令与计数范围见[五千控件拟合](quick-play.md#五千控件拟合)。
+[三千控件拟合](quick-play.md#三千控件拟合)沿用 v7.08 预载口径，增加低贡献笔触重分配、标题留白、晶石轮廓和两张卡片的人脸对照。
+
+[离线拟合器](../tools/fit-primitives.rs)由 [fit-quick](../tools/fit-quick.mjs) 调用，运行 `node tools/fit-quick.mjs --check` 重算全部图元。[预载回归](../tests-lua/quick_art_test.lua)核对三种画布的总量、共用底景和笔画边界。用 [budget-review](../qxqy/budget-review.mjs) 生成滑动对比时会调用[实拍采样](../qxqy/fit-quality.mjs)，逐张匹配八个头像并保存同区域误差。上轮命令与计数范围见[五千控件拟合](quick-play.md#五千控件拟合)。
 
 用 [横移审计](../qxqy/quick-motion-audit.mjs) 跑 `node qxqy/quick-motion-audit.mjs --detail`。单人触屏回放区分点按、长按起点和连发，列出脚本请求的创建、销毁、位置写入数和两组位移。用来定位可以合并的调用，手机帧率与触摸延迟需另测。
 
