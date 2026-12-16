@@ -106,7 +106,7 @@ local function groupOfPlayer(players, mode, pid)
   local t1g = math.ceil(n1 / 2)
   for g = 1, t1g do
     local i = (g - 1) * 2 + 1
-    if players[i] == pid or players[i + 1] == pid then return g, 1 end
+    if players[i] == pid or (i < n1 and players[i + 1] == pid) then return g, 1 end
   end
   local n2 = n - n1
   for g = 1, math.ceil(n2 / 2) do
@@ -1429,6 +1429,15 @@ M.new = function(spec)
       if S.hostSnap and S.hostSnap.boards and S.hostSnap.boards[board] then cols = S.hostSnap.boards[board].cols or 10
       elseif S.m and S.m.cols[board] then cols = S.m.cols[board] end
       local col = W.toint(c); local row = W.toint(d)
+      -- 同队零列 = 搭档提醒。绝不进入落点缓存，只有实际搭档的当前轮消息交给分工层。
+      if col == 0 and row >= 1 and row <= 7 and W.toint(e) == m.id*32 + m.round then
+        if groupOfPlayer(m.players,m.mode,sender) ~= groupOfPlayer(m.players,m.mode,me) then
+          S.stats.socialDropped = S.stats.socialDropped + 1; return false, 'other-group'
+        end
+        deliverSocialWire(kind, sender, b, c, d, e, f, g)
+        S.stats.socialRecv = S.stats.socialRecv + 1
+        return true
+      end
       if col < 1 or col > cols or row > 20 then S.stats.socialDropped = S.stats.socialDropped + 1; return false, 'bad-coord' end
       local group = W.toint(e); local colorIdx = W.toint(f)
       if group == 0 then local gid = groupOfPlayer(m.players, m.mode, sender); group = gid end

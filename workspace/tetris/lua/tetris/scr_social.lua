@@ -97,11 +97,18 @@ M.LIMIT = {
 -- 松手、观战、结算、死亡、职责切换/技能结束导致失权，当拍立即停发并补 release。
 M.REPEAT = { DELAY = 0.26, RATE = 0.075, ACTIONS = { left = true, right = true, soft = true } }
 
+-- 53 的第 0 列不是棋盘坐标。服务端验证 e=round、仅转同队，d 槽复带场次供接收端拒旧包。
+local pings = { left=1, right=2, soft=3, hard=4, rot=5, hold=6, skill=7 }
+local pingText = { '往左移', '往右移', '加速下落', '直接落下', '转一下', '暂存一下', '放技能' }
+
 -- 语义事件 → 线协议载荷 {kind,a,b,c,d,e,f,g}（sync sendWire / room 均可直接发）
 M.encode = function(evt)
   if type(evt) ~= 'table' then return nil end
   local t = evt.type
-  if t == 'mark' then
+  if t == 'ping' then
+    return {kind=M.WIRE.C2S.MARK, a=evt.board, b=0, c=evt.code,
+      d=evt.matchId*32+evt.round, e=evt.round, f=0, g=0}
+  elseif t == 'mark' then
     -- server 2026-12-14：C2S 53 = {a=board,b=col,c=row,d=group,e=round}（e=当前 match.round；0/缺省会被丢弃）
     return { kind = M.WIRE.C2S.MARK,
       a = math.floor(tonumber(evt.board) or 0),
@@ -130,6 +137,11 @@ M.decode = function(kind, a, b, c, d, e, f, g)
   kind = tonumber(kind)
   if kind == M.WIRE.S2C.MARK then
     -- server 2026-12-14：S2C 69 = {a=from,b=board,c=col,d=row,e=group,f=0}（f 保留；组色按 from 所在组查）
+    if tonumber(c) == 0 then
+      local stamp = tonumber(e) or 0
+      return {type='ping',from=tonumber(a),board=tonumber(b),code=tonumber(d),
+        matchId=math.floor(stamp/32),round=stamp%32}
+    end
     local ci = math.floor(tonumber(f) or 0)
     return { type = 'mark', from = math.floor(tonumber(a) or 0),
       board = math.floor(tonumber(b) or 0), col = math.floor(tonumber(c) or 0),
@@ -188,6 +200,7 @@ M.new = function(spec)
     nextApplied = false, nextPending = false, nextTarget = nil, nextAt = -1e9, nextAcked = false,
     emoteTimes = {}, lastEmoteAt = -1e9, lastMarkAt = -1e9,
     hover = nil, press = nil, focus = nil, pressed = {}, repeatAt = {},
+    springAt = {},
     lastHint = nil, lastHintAt = -1e9, hintCount = 0,
   }
   local canvas = spec.canvas or { W = 1600, H = 900 }
@@ -278,8 +291,8 @@ M.new = function(spec)
     if not sent and spec.sendWire then
       local w = M.encode(evt)
       if w then
-        local ok = pcall(spec.sendWire, w.kind, w.a, w.b, w.c, w.d, w.e, w.f, w.g)
-        sent = ok
+        local ok, res = pcall(spec.sendWire, w.kind, w.a, w.b, w.c, w.d, w.e, w.f, w.g)
+        sent = ok and res ~= false
       end
     end
     if not sent then log('social send NO-TRANSPORT type=' .. tostring(evt.type)) end
@@ -314,6 +327,7 @@ M.new = function(spec)
   end
 
   local function resetSocial()
+    st.pingSent, st.pingReceived = nil, nil
     st.markers, st.toasts = {}, {}
     st.follow = nil
     st.markMode = false
@@ -324,6 +338,7 @@ M.new = function(spec)
     st.lastEmoteAt, st.lastMarkAt = -1e9, -1e9
     S.clearHeld(false) -- 离开旧局不向新局补发上一局的按键
     st.hover = nil
+    st.springAt = {}
     log('social reset (new match/round)')
   end
 
@@ -419,6 +434,13 @@ M.new = function(spec)
   function S.press(id, down)
     local act = (V and V.actionOf) and V.actionOf(id) or nil
     if not act then return false end
+    if not down and (st.press == id or st.pressed[id]) then
+      local t = now()
+      for k, at in pairs(st.springAt) do
+        if t - at >= 0.48 then st.springAt[k] = nil end
+      end
+      st.springAt[id] = t
+    end
     if act.type == 'input' then
       if down then
         if st.press == id then return true end
@@ -623,6 +645,26 @@ M.new = function(spec)
     return true
   end
 
+  local function showPing(evt, mine)
+    local t = now()
+    st.toasts[#st.toasts+1] = {from=evt.from, at=t, kind='ping',
+      text=(mine and '已提醒搭档' or '请') .. pingText[evt.code]}
+    trimToasts()
+    if spec.cue then spec.cue(mine and 'chat' or 'partner', 0.8) end
+  end
+
+  local function pingPartner(action)
+    local m, t, code = model(), now(), pings[action]
+    if not code or not m or not m.partner or actionAllowed(m,action) then return false end
+    if t - (st.pingSent or -1e9) < 1.2 then return false end
+    local evt = {type='ping', from=m.selfNo, board=m.myBoard, code=code,
+      matchId=matchIdOf(), round=roundOf()}
+    if not dispatchSend(evt) then return false end
+    st.pingSent = t
+    showPing(evt,true)
+    return true
+  end
+
   -- ===== 入站语义事件 =====
 
   function S.ingest(evt)
@@ -638,7 +680,18 @@ M.new = function(spec)
       local rd = math.floor(tonumber(evt.round) or 0)
       if rd ~= 0 and roundOf() ~= 0 and rd ~= roundOf() then return false end
     end
-    if ty == 'mark' then
+    if ty == 'ping' then
+      local m = model()
+      if not m or not m.partner or evt.from ~= m.partner or evt.board ~= m.myBoard
+        or evt.round ~= roundOf() or evt.matchId ~= matchIdOf() or not pingText[evt.code]
+        or t - (st.pingReceived or -1e9) < 0.8 then return false end
+      local allowed = false
+      for _, a in ipairs(m.padActions) do if pings[a] == evt.code then allowed = true end end
+      if not allowed then return false end
+      st.pingReceived = t
+      showPing(evt,false)
+      return true
+    elseif ty == 'mark' then
       local m = model()
       if not m or m.spectator then return false end -- 观战者不看/不收战术标记
       local from = math.floor(tonumber(evt.from) or 0)
@@ -679,6 +732,7 @@ M.new = function(spec)
       addMarker({ from = from, board = board, col = col, row = row,
         group = tonumber(evt.group) or (sg and sg.id),
         colorIdx = tonumber(evt.colorIdx) or (sg and sg.colorIdx), at = t })
+      if spec.cue and from ~= m.selfNo then spec.cue('chat',1) end
       log('social ingest mark from=' .. tostring(from) .. ' board=' .. tostring(board) .. ' col=' .. tostring(col))
       return true
     elseif ty == 'emote' then
@@ -708,6 +762,7 @@ M.new = function(spec)
         kind = evt.kind or (msg and msg.kind) or M.KIND_BY_CODE[kindCode],
         kindCode = kindCode, at = t }
       trimToasts()
+      if spec.cue and from ~= mysno then spec.cue('chat',1) end
       log('social ingest emote from=' .. tostring(from) .. ' msg=' .. tostring(msgId))
       return true
     elseif ty == 'nextRoundAck' then
@@ -735,6 +790,7 @@ M.new = function(spec)
     local act = (V and V.actionOf) and V.actionOf(id) or nil
     if not act then return false end
     log('social act id=' .. tostring(id))
+    if act.type == 'ping' then return pingPartner(act.action) end
     if act.type == 'input' then
       local m = model()
       if not actionAllowed(m, act.action) then
@@ -854,6 +910,9 @@ M.new = function(spec)
       local tt = st.toasts[i]
       if t - (tonumber(tt.at) or 0) >= LIM.emoteLife then table.remove(st.toasts, i); changed = true end
     end
+    for id, at in pairs(st.springAt) do
+      if t - at >= 0.48 then st.springAt[id] = nil else changed = true end
+    end
     if st.nextPending and (t - st.nextAt) >= LIM.nextPendingTimeout then
       st.nextPending = false
       st.nextTarget = nil
@@ -878,6 +937,8 @@ M.new = function(spec)
     opts.hover = (o.hover ~= nil) and o.hover or st.hover
     opts.press = (o.press ~= nil) and o.press or st.press
     opts.focus = (o.focus ~= nil) and o.focus or st.focus
+    opts.motion = st.springAt
+    opts.motionNow = now()
     if not opts.onHover then opts.onHover = function(id, on) S.hover(id, on) end end
     if not opts.onPress then opts.onPress = function(id, down) S.press(id, down) end end
     if not opts.onActivate then opts.onActivate = function(id) S.activate(id) end end
@@ -913,6 +974,16 @@ M.new = function(spec)
     local t = now()
     parts[#parts + 1] = ((t - st.lastEmoteAt) >= LIM.emoteGap) and 'E1' or 'E0'
     parts[#parts + 1] = ((t - st.lastMarkAt) >= LIM.markGap) and 'K1' or 'K0'
+    local motionKeys = {}
+    for id, at in pairs(st.springAt) do
+      motionKeys[#motionKeys + 1] = id
+    end
+    table.sort(motionKeys)
+    for i = 1, #motionKeys do
+      local id, at = motionKeys[i], st.springAt[motionKeys[i]]
+      local age = t - at
+      if age >= 0 and age < 0.48 then parts[#parts + 1] = id .. '@' .. string.format('%.2f', age) end
+    end
     return table.concat(parts, '|')
   end
 

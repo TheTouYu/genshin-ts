@@ -625,10 +625,10 @@ do
     string.format('④8 两条墨色亮度差 %.1f ≥ 15（人眼可辨）', math.abs(luma(used.fcolor) - luma(ready.fcolor))))
 end
 
--- ④9 MS.fade 的逐值手算校验（两侧独立实现都必须等于主程序里的这个数）
-ok(signed(fade(cfg.COL_CYAN, 0.5)) == signed(C(255, 158, 238, 248)),
-  '④9 fade(COL_CYAN,0.5) = 0xFF9EEEF8（手算值）', hex(fade(cfg.COL_CYAN, 0.5)))
-ok(signed(vpreview.fade(cfg.COL_CYAN, 0.5)) == signed(C(255, 158, 238, 248)),
+-- ④9 MS.fade 的逐值手算校验（v6.94 青色提亮为 58,210,226；两侧独立实现都必须等于手算值）
+ok(signed(fade(cfg.COL_CYAN, 0.5)) == signed(C(255, 157, 233, 241)),
+  '④9 fade(COL_CYAN,0.5) = 0xFF9DE9F1（手算值）', hex(fade(cfg.COL_CYAN, 0.5)))
+ok(signed(vpreview.fade(cfg.COL_CYAN, 0.5)) == signed(C(255, 157, 233, 241)),
   '④10 模块 fade 与手算值一致（真机 MS.fade 同算法）', hex(vpreview.fade(cfg.COL_CYAN, 0.5)))
 
 -- ======================================================================

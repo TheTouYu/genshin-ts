@@ -730,6 +730,28 @@ M.new = function(spec)
     if not p then return end
     for i = 1, #p.parts do trySet(p.parts[i], 'imageColor', color) end
   end
+  -- 按下收肩、松手过冲再回稳。只动既有胶囊三件，不新增控件，文字和命中区不跟着变形。
+  local function posePill(p, x, y, sx, sy)
+    if not p then return end
+    local h = p.h * (sy or 1)
+    local iw = math.max(2, p.w * (sx or 1) - h)
+    tryCall(p.parts[1], 'SetSizeDelta', iw, h)
+    tryCall(p.parts[1], 'SetAnchoredPosition', x, y)
+    if p.parts[2] then
+      tryCall(p.parts[2], 'SetSizeDelta', h, h)
+      tryCall(p.parts[2], 'SetAnchoredPosition', x - iw / 2, y)
+    end
+    if p.parts[3] then
+      tryCall(p.parts[3], 'SetSizeDelta', h, h)
+      tryCall(p.parts[3], 'SetAnchoredPosition', x + iw / 2, y)
+    end
+  end
+  local function springPose(b, q)
+    local dy = -(KIT.PRESS_DY or 4) * q
+    posePill(b.bg, b.x, b.y + dy, 1 - 0.035 * q, 1 - 0.085 * q)
+    if b.txt then tryCall(b.txt, 'SetAnchoredPosition', b.x, b.y + dy) end
+    if b.icon then tryCall(b.icon, 'SetAnchoredPosition', b.x, b.y + dy) end
+  end
 
   -- ⚠ 前向声明：placeBtnNow/park/placeBtn 在 makeBtn 之后才定义，而 makeBtn 体内要调用它们。
   -- Lua 的 `local function` 只在其后可见 ⇒ 直接写函数体会解析成全局 nil（本文件已踩过两次）。
@@ -829,11 +851,20 @@ M.new = function(spec)
     -- v6.28：三态色改由框架派生（见文件头的 HOVER/PRESS）；config 的旧色仅作兜底
     if st == 'hover' then col = HOVER elseif st == 'down' or st == 'pressed' then col = PRESS end
     setPillColor(b.bg, col)
-    local dy = (st == 'down') and -(KIT.PRESS_DY or 4) or 0
     if b.x then
-      placePill(b.bg, b.x, b.y + dy)
-      if b.txt then tryCall(b.txt, 'SetAnchoredPosition', b.x, b.y + dy) end
-      if b.icon then tryCall(b.icon, 'SetAnchoredPosition', b.x, b.y + dy) end
+      local pressed = (st == 'down' or st == 'pressed')
+      if pressed then
+        b.spring = { phase = 'hold', t = 0 }
+        springPose(b, 1)
+      elseif b.spring and b.spring.phase == 'hold' then
+        b.spring = { phase = 'release', t = 0 }
+        springPose(b, 1)
+      else
+        b.spring = nil
+        posePill(b.bg, b.x, b.y, 1, 1)
+        if b.txt then tryCall(b.txt, 'SetAnchoredPosition', b.x, b.y) end
+        if b.icon then tryCall(b.icon, 'SetAnchoredPosition', b.x, b.y) end
+      end
     end
   end
 
@@ -920,8 +951,9 @@ M.new = function(spec)
     local x = b.gx or 0
     local y = hidden and PARK_Y or (b.gy or 0)
     local w, h = b.gw or 120, b.gh or 56
+    b.spring = nil
     placePill(b.edge, x, y)
-    placePill(b.bg, x, y)
+    posePill(b.bg, x, y, 1, 1)
     if b.txt then
       -- 🔴 v6.50（用户 2026-11-29 试玩反馈⑤「这个按钮变长了」）：
       -- 以前文字框按**计划矩形**（可能已被 phone 的 S 放大）SetSizeDelta，而胶囊是创建时的
@@ -1279,6 +1311,20 @@ M.new = function(spec)
         r.n = (r.n or 0) + 1
         if r.n == 1 then print('phone rep start id=' .. r.b.id) end
         if U.dispatch then U.dispatch(r.b.act, r.b.id, true) end
+      end
+    end
+    for _, b in ipairs(U.allBtns or {}) do
+      local sp = b.spring
+      if sp and sp.phase == 'release' then
+        sp.t = sp.t + (dt or 0)
+        if sp.t >= 0.34 then
+          b.spring = nil
+          posePill(b.bg, b.x, b.y, 1, 1)
+          if b.txt then tryCall(b.txt, 'SetAnchoredPosition', b.x, b.y) end
+          if b.icon then tryCall(b.icon, 'SetAnchoredPosition', b.x, b.y) end
+        elseif b.x and not b.hidden then
+          springPose(b, math.exp(-8 * sp.t) * math.cos(20 * sp.t))
+        end
       end
     end
   end

@@ -11,7 +11,7 @@
      或贴底时跳过）；活动块 groups[].piece.cells 绝对格逐格叠画（多活动块）。
    · 预览/暂存走注入的 view_preview（下一个×1~2 横排 + 暂存；取焦点组；观战跟随关注组）；
      技能区走注入的 view_skill（纳西妲头像/等级/充能水位/圆钮，平移后 hitId 重绑 arena.skill；
-     actor/观战/离线只读无热区）；HUD 走注入的 view_hud（单人同款「得分 N　消行 N　等级 N　已填 N」）；
+     双人行动手灰键只喊搭档，观战/离线只读无热区）；HUD 走注入的 view_hud（单人同款「得分 N　消行 N　等级 N　已填 N」）；
      动态反馈走注入的 view_fx（o.effects：clear/collide/aura 1-based + shake/boardShake 盘组抖动）。
    · 两侧分组卡（观战分组姓名/技能/关注）：组色条 + 第N组·P标签 + 玩家姓名（▲行动手/★旋转手/◎全控）
      + 技能状态与进度条（充能/可释放/释放中/冷却/离线/等待出块/全控/接管）+ 分数/消行；
@@ -455,10 +455,11 @@ M.new = function(spec)
   end
   S.btnColor = function(st, accent)
     accent = accent or COL.gold
-    if st == M.STATE.PRESS then return M.mix(KITV.bg, accent, 0.58) end
-    if st == M.STATE.HOVER then return M.mix(KITV.bg, accent, 0.42) end
-    if st == M.STATE.FOCUS then return M.mix(KITV.bg, accent, 0.36) end
-    return M.mix(KITV.bg, accent, 0.24)
+    -- 实战仍沿用奶白/叶色体系，但把按键从近白抬成可辨认的果皮色；按下更深以承接 Q 弹。
+    if st == M.STATE.PRESS then return M.mix(KITV.bg, accent, 0.70) end
+    if st == M.STATE.HOVER then return M.mix(KITV.bg, accent, 0.52) end
+    if st == M.STATE.FOCUS then return M.mix(KITV.bg, accent, 0.44) end
+    return M.mix(KITV.bg, accent, 0.34)
   end
 
   -- 颜色归一：arena cells 是 ARGB（0=空）；兼容 1..7 索引与 I/O/T/S/Z/J/L 字母
@@ -768,6 +769,13 @@ M.new = function(spec)
         for i = 1, #M.PAD_ALL do padActions[i] = M.PAD_ALL[i] end
       end
     end
+    local partner
+    if stage == 'RUN' and not over and not spectator and myGroup and not myGroup.isAI
+      and myGroup.role == 'double' and not myGroup.takeover and not myGroup.fullControl
+      and not myGroup.offline and not myGroup.topout and myGroup.active ~= false then
+      if myRole == 'actor' then partner = myGroup.rotationPlayer
+      elseif myRole == 'rotator' then partner = myGroup.actionPlayer end
+    end
     local myBoard = myGroup and myGroup.board or 1
     if myBoard ~= 1 and myBoard ~= 2 then myBoard = 1 end
     local canMark = (not spectator) and stage ~= M.STAGE.SETTLE and (not over) and (myGroup == nil or not myGroup.isAI)
@@ -865,7 +873,7 @@ M.new = function(spec)
         local nm = M.shortName(nameOf(from), 4)
         local fmt = S.copy(M.COPY_KEY.teamScoreFmt) -- placeholder not used
         local text
-        if nm ~= '' then
+        if nm ~= '' and nm ~= 'P' .. tostring(from) then
           text = string.format('P%d %s：%s', from or 0, nm, msgText)
         else
           text = string.format('P%d：%s', from or 0, msgText)
@@ -940,7 +948,7 @@ M.new = function(spec)
       players = players, names = names, selfNo = selfNo, spectator = spectator,
       boards = boards, groups = groups, teams = teams, clock = clock, result = result, over = over, back = back,
       left = clock.left, follow = follow, myGroupId = myGroup and myGroup.id or nil,
-      myGroup = myGroup, myRole = myRole, myBoard = myBoard, canMark = canMark,
+      myGroup = myGroup, myRole = myRole, myBoard = myBoard, canMark = canMark, partner = partner,
       padActions = padActions, markers = markerList, toasts = toastList,
       focusGroup = focusGroup, focusGroupId = focusGroup and focusGroup.id or nil,
       focusSource = focusSource, focusBoard = focusBoard, focusFilled = focusFilled,
@@ -1049,6 +1057,10 @@ M.new = function(spec)
     local e = s:match('^arena%.emote%.(.+)$')
     if e then return { type = 'emote', msgId = e } end
     if s == 'arena.nextRound' then return { type = 'nextRound' } end
+    local ping = s:match('^arena%.ping%.([%w]+)$')
+    if ping and M.PAD_ACTION[ping] then
+      return { type = 'ping', action = M.PAD_ACTION[ping].action or ping }
+    end
     local a = s:match('^arena%.([%w]+)$')
     if a and M.PAD_ACTION[a] then
       local d = M.PAD_ACTION[a]
@@ -1156,6 +1168,8 @@ M.new = function(spec)
     local bgColor = modeTheme.bg or TH.bg or C(255, 244, 250, 253)
     local plateColor = modeTheme.plate or TH.plate or C(255, 226, 240, 248)
     local emptyColor = COL.empty
+    -- 对局也换成暖雾底：保留双模式辨识（合作青芽/对抗樱粉），不再像旧版高饱和冷色直播盘。
+    bgColor = M.mix(bgColor, COL.card, 0.28)
     out[#out + 1] = shape('arenaBg', 0, 0, W, H, bgColor, 'rect', M.LAYER.bg, M.ROLE.bg, 'bg', true)
     -- 单人背景构图（cfg.MODE_BG，coop=冰蓝雪山 / pvp=樱粉）：cover 缩放 bs=max(W/1280,H/720)，
     -- 与 ui.lua 的 bgApply 同一口径；容器节点只作底图，不参与重叠审计。
@@ -1165,7 +1179,8 @@ M.new = function(spec)
       if type(specs) == 'table' then
         for i = 1, #specs do
           local sp = specs[i]
-          if type(sp) == 'table' and sp.c ~= nil then
+          -- 四角旧装饰与下缘云带让位给回弹/灰键提醒；右下云、双光环、上缘云带和底色保留，净省 5 节点。
+          if type(sp) == 'table' and sp.c ~= nil and i <= 6 then
             out[#out + 1] = {
               key = 'arenaBgArt' .. i, name = 'arenaBgArt' .. i, role = 'bgArt',
               layer = 'bg', tpl = 'cell', container = true, layout = 'bg',
@@ -1408,7 +1423,7 @@ M.new = function(spec)
       local hid, st = cardState(g)
       local clickable = m.spectator and (not g.isAI)
       local follow = clickable and m.follow == gId
-      local bg = M.mix(COL.card, gcolor, 0.12)
+      local bg = M.mix(COL.card, gcolor, 0.19)
       if follow then bg = M.mix(COL.card, COL.gold, 0.30) end
       if clickable and st ~= M.STATE.NORMAL then bg = M.mix(bg, COL.gold, 0.16) end
       local base = 'arenaCard' .. gId
@@ -1523,24 +1538,27 @@ M.new = function(spec)
     -- ⑤ 单人预览/暂存 + 技能区（view_preview / view_skill 复用）+ pad（按职责裁剪）+ 标记
     local allowed = {}
     for _, a in ipairs(m.padActions or {}) do allowed[a] = true end
-    local padNodes, padHitList = {}, {}
+    local padNodes, padHitList, padIds = {}, {}, {}
     local myG = m.myGroup
     local myAccent = (myG and not myG.isAI) and S.pairColor(myG.colorIdx or 1)
       or ((m.mode == 1) and S.teamColor(m.myBoard) or (modeTheme.accent or COL.gold))
     local function addPad(def, x, y, enabled, layoutKey, slot)
       enabled = enabled ~= false
-      local hid = M.HIT.ACTION_PREFIX .. def.id
+      local ping = not enabled and m.partner ~= nil
+      local hid = (ping and 'arena.ping.' or M.HIT.ACTION_PREFIX) .. def.id
+      padIds['arenaPad_' .. def.id] = hid
       local st = stateOf(hid)
       local accent = (def.side == 'left') and myAccent or COL.gold
       local base
       if enabled then base = S.btnColor(st, accent)
       else base = M.mix(COL.card, COL.gray, 0.42) end
-      local dy = (enabled and st == M.STATE.PRESS) and -KITV.pressDy * k or 0
+      local dy = ((enabled or ping) and st == M.STATE.PRESS) and -KITV.pressDy * k or 0
       local w, h = slot and slot.w or M.PAD.w * k, slot and slot.h or M.PAD.h * k
       local key = 'arenaPad_' .. def.id
       layoutKey = layoutKey or ('pad.' .. def.id)
       push(padNodes, pill(key, x, y + dy, w, h, base, M.LAYER.button, M.ROLE.pad, layoutKey))
-      local ink = enabled and COL.ink or COL.dim
+      -- 灰键无操作权只降亮，不伪装成可点动作；可喊搭档的键保留较清楚的字。
+      local ink = enabled and COL.ink or (ping and COL.sub or COL.dim)
       if slot and slot.icon then
         local arrow = shape(key .. 'Icon', x, y + dy, slot.iw, slot.ih, ink,
           'triangle', M.LAYER.button, M.ROLE.pad, layoutKey)
@@ -1552,12 +1570,13 @@ M.new = function(spec)
           slot and slot.fs or S.fontOf(device == 'mobile' and M.FONT.pad or M.FONT.padPc, k, device),
           ink, M.LAYER.button, M.ROLE.pad, layoutKey)
       end
-      if not enabled then return end
+      if not enabled and not ping then return end
+      local hit = (ping and 'arenaPingHit_' or 'arenaPadHit_') .. def.id
       local node = bindHit({
-        key = 'arenaPadHit_' .. def.id, name = 'arenaPadHit_' .. def.id, role = M.ROLE.padHit,
+        key = hit, name = hit, role = ping and 'pingHit' or M.ROLE.padHit,
         layer = M.LAYER.hit, tpl = 'hit', pos = { x, y }, size = { w, h },
-      }, hid, { click = not def.hold, hold = def.hold })
-      node.__meta = { action = def.action or def.id, release = def.release, hold = def.hold == true }
+      }, hid, { click = ping or not def.hold, hold = enabled and def.hold })
+      node.__meta = ping and {action='ping'} or { action = def.action or def.id, release = def.release, hold = def.hold == true }
       padHitList[#padHitList + 1] = node
     end
     local leftN = 0
@@ -1565,27 +1584,27 @@ M.new = function(spec)
     if device ~= 'mobile' then
       -- PC：保留旧侧栏按钮（鼠标仍可点、键位提示含方向键/字母；键鼠主路径不依赖屏幕键）。
       for _, id in ipairs(M.PAD_LEFT) do
-        if allowed[id] then
+        if allowed[id] or m.partner then
           local off = M.SIDE.leftPad[leftN + 1] or { 0, M.SIDE.markY }
-          addPad(M.PAD_ACTION[id], -lay.panelX + off[1] * k, off[2] * k, true, 'pad')
+          addPad(M.PAD_ACTION[id], -lay.panelX + off[1] * k, off[2] * k, allowed[id] == true, 'pad')
           leftN = leftN + 1
         end
       end
       local rightSlots = {}
       for _, id in ipairs(M.PAD_RIGHT) do
-        if allowed[id] and not (id == 'skill' and zoneSkill) then rightSlots[#rightSlots + 1] = id end
+        if (allowed[id] or m.partner) and not (id == 'skill' and zoneSkill) then rightSlots[#rightSlots + 1] = id end
       end
       for i = 1, #rightSlots do
         local offX = (#rightSlots == 1) and 0 or ((i == 1) and -50 or 50)
         if rightSlots[i] == 'skill' then
-          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + 50 * k, -100 * k, true, 'pad')
+          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + 50 * k, -100 * k, allowed.skill == true, 'pad')
         else
-          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + offX * k, M.SIDE.rightRowY * k, true, 'pad')
+          addPad(M.PAD_ACTION[rightSlots[i]], lay.panelX + offX * k, M.SIDE.rightRowY * k, allowed[rightSlots[i]] == true, 'pad')
         end
       end
     else
       -- v6.92 手机：迁移单机 8 键拇指簇（同坐标/尺寸/文字，左右各一套旋转/存取）。
-      -- 固定位置全部绘制；仅本角色可操作的键高亮并创建热区。观战/结算 padActions 为空 ⇒ 全灰、无热区。
+      -- 灰键仅同组有搭档时生成独立消息热区，绝不绑定长按或输入。观战/结算只读。
       local slots = cfg.mobileThumbSlots(W, H)
       for i = 1, #slots do
         local s = slots[i]
@@ -1604,6 +1623,22 @@ M.new = function(spec)
         local skY = lay.side.skillBtnY
         addPad(skDef, skX, skY, on, 'pad.' .. skDef.id)
         if on then leftN = leftN + 1 end
+      end
+    end
+    -- 松手由社交层保留一个短暂的视觉时钟；只做控件形变，不改热区、按住连发或权限。
+    if type(o.motion) == 'table' and o.motionNow then
+      for i = 1, #padNodes do
+        local n = padNodes[i]
+        -- 圆角按钮由 B/L/R 三块组成，标签是 T、方向图元是 Icon；形状随整枚按钮同步缩放。
+        local baseKey = ''
+        if n.key then baseKey = n.key:match('^(arenaPad_[%w]+)[BLRT]$') or n.key:gsub('Icon$', '') end
+        local hid = padIds[baseKey]
+        local at = hid and o.motion[hid]
+        local age = at and (o.motionNow - at) or -1
+        if age >= 0 and age < 0.48 and n.pos and n.size then
+          local sc = 1 - 0.085 * math.exp(-7 * age) * math.cos(24 * age)
+          n.size[1], n.size[2] = n.size[1] * sc, n.size[2] * sc
+        end
       end
     end
     -- 标记按钮（参与者；标记态下文案变「发送落点」）
@@ -1684,6 +1719,8 @@ M.new = function(spec)
       local offline = (fg.offline == true) or (fg.state == 'offline') or (fg.topout == true)
       local canPress = (allowed.skill == true) and (not offline) and (not m.over)
         and (m.stage ~= M.STAGE.SETTLE)
+      local ping = not canPress and m.partner ~= nil and not offline
+      if ping then skillHitId = 'arena.ping.skill' end
       if offline then
         local txt = fg.topout and (S.copy(M.COPY_KEY.skillTopout) or '已顶死')
           or (S.copy(M.COPY_KEY.skillOffline) or '离线')
@@ -1715,7 +1752,7 @@ M.new = function(spec)
           takeTotal = takeTotal, pair = true, tierName = nil,
           lv = math.floor(tonumber(fg.skillLevel) or 1),
           -- 手机没有 Z 键：键帽写「点」（轻点图标释放）；PC 写 Z（与 main 的 Z→skill 一致）。
-          ui = zui, on = zon, keyLabel = not canPress and '看' or ((device == 'mobile') and '点' or 'Z'),
+          ui = zui, on = zon, keyLabel = ping and '喊' or (not canPress and '看' or ((device == 'mobile') and '点' or 'Z')),
           energy = charge, energyMax = cmax, charge = true, full = full,
           flash = 0, pulse = 0,
         }
@@ -1733,29 +1770,31 @@ M.new = function(spec)
             n.pos = { (tonumber(n.pos[1]) or 0) + ddx, (tonumber(n.pos[2]) or 0) + ddy }
           end
           if n.tpl == 'hit' then
-            if canPress then
+            if canPress or ping then
               n.hitId = skillHitId
               n.hitEnabled = true
-              n.name = 'skBtnHit'
-              n.role = M.ROLE.padHit
+              n.key = ping and 'arenaPingHit_skill' or n.key
+              n.name = ping and 'arenaPingHit_skill' or 'skBtnHit'
+              n.role = ping and 'pingHit' or M.ROLE.padHit
               n.layer = M.LAYER.hit
               n.container = true
               n.layout = 'hit.' .. skillHitId
               n.cursor = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
               n.on = zon
-              n.__meta = { action = 'skill' }
+              n.__meta = { action = ping and 'ping' or 'skill' }
               local needW, needH = KITV.minW * k, KITV.minH * k
               n.size = { math.max(n.size[1] or 0, needW), math.max(n.size[2] or 0, needH) }
               skillNodes[#skillNodes + 1] = n
             end
           else
             n.role = (n.tpl == 'stext' or n.text ~= nil) and 'skillText' or 'skillShape'
+            n.layout = n.layout or 'skillSkin'
             -- 共享能量仍可读；无操作权时不能亮着绿色按钮并提示「点 / 可放」。
             if not canPress then
               if n.key == 'skStatus' and stt == 'ready' then n.text = m.spectator and '已就绪' or '队友可放' end
               if n.role == 'skillShape' and type(n.color) == 'number' then
                 local alpha = M.parts(n.color)
-                n.color = alpha * 16777216 + M.mix(n.color, COL.gray, 0.64) % 16777216
+                n.color = alpha * 16777216 + M.mix(n.color, COL.gray, 0.46) % 16777216
               end
             end
             skillNodes[#skillNodes + 1] = n
@@ -1918,7 +1957,9 @@ M.new = function(spec)
         emoteReady = m.social.emoteReady, markReady = m.social.markReady,
         markMode = m.social.markMode, aimCol = m.social.aimCol,
         next = m.spectator and { applied = m.social.nextApplied, pending = m.social.nextPending, rect = lay.nextRect } or nil,
-        hint = o.socialHint,
+        hint = o.socialHint or (m.partner and not m.social.markMode and
+          (device == 'mobile' and '点灰键提醒搭档 · 点棋盘标记落点 · 按住加速连续下落'
+            or '点灰键提醒搭档 · 点棋盘标记落点 · 按住 ↓ 加速 · 数字 1–6 发消息') or nil),
         hover = hover, press = press, focus = focus,
         onHover = onHover, onPress = onPress, onActivate = onActivate,
       }

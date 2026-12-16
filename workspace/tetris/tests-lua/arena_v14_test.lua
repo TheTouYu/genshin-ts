@@ -156,6 +156,25 @@ local function firstEvent(events, typ)
   return nil
 end
 
+-- v6.94：合作 AI 按真实 60Hz 逐动作推进（思考期自然下落 → 逐步旋转/横移 → 对齐后合法硬降）。
+-- 测试给足 1/60s 时步直到出现 ai 事件（或超出帧预算），返回这期间收集的事件（含 ai 与同帧 lock/clear）。
+-- 不再用一次大步 step(0.1) 假装“瞬间完成”——那条旧断言钉的正是已被修掉的瞬移行为。
+local AI_DT = 1 / 60
+local function finishAI(A, maxSteps)
+  local all = {}
+  for _ = 1, maxSteps or 90 do
+    A:step(AI_DT)
+    local sawAI = false
+    -- 同帧后续事件（lock/clear/garbage/spawn）也要收齐，不能见到 ai 就提前返回丢掉本帧剩余事件
+    for _, e in ipairs(A:drainEvents()) do
+      all[#all + 1] = e
+      if e.type == 'ai' then sawAI = true end
+    end
+    if sawAI then return all end
+  end
+  return all
+end
+
 local function seedForFirst(want, offset)
   offset = offset or 0
   for s = 1, 60000 do
@@ -1441,8 +1460,7 @@ do
   local grid = blankGrid(10, ROWS)
   fillRowsExcept(grid, { 19, 20 }, { [5] = true }, COLOR1)
   A:setBoardCells(2, grid)
-  A:step(0.1)
-  local ev = A:drainEvents()
+  local ev = finishAI(A)
   local ai = firstEvent(ev, 'ai')
   ok(ai ~= nil, '4g-3 内置 AI 行动产生 ai 事件')
   eq(ai.x, 3, '4g-4 内置 AI 选竖 I x=3（占 col5）')
@@ -1476,8 +1494,7 @@ do
     return { x = 2, rot = 0 }
   end } })
   local s0 = start(A, baseMatch({ mode = 0, host = 1, players = { 1, 2 }, matchSeconds = 60 }))
-  A:step(0.1)
-  local ev = A:drainEvents()
+  local ev = finishAI(A)
   ok(seen ~= nil, '4g-22 注入 planner 被调用')
   eq(seen.board, 2, '4g-23 ctx.board=2')
   eq(seen.cols, 10, '4g-24 ctx.cols=10')
@@ -1495,8 +1512,7 @@ do
   -- planner 返回 nil → 兜底当前列硬降
   local A = makeArena({ seed = 2, aiDelay = 0.1, ai = { plan = function() return nil end } })
   start(A, baseMatch({ mode = 0, host = 1, players = { 1, 2 }, matchSeconds = 60 }))
-  A:step(0.1)
-  local ev = A:drainEvents()
+  local ev = finishAI(A)
   local ai = firstEvent(ev, 'ai')
   ok(ai ~= nil, '4g-32 planner 返回 nil 仍有兜底行动')
   eq(ai.x, 4, '4g-33 兜底在当前列 x=4 硬降')
@@ -1527,8 +1543,7 @@ do
   local grid = blankGrid(10, ROWS)
   grid[cell.row][cell.col] = COLOR1
   A:setBoardCells(2, grid)
-  A:step(0.1)
-  local ev = A:drainEvents()
+  local ev = finishAI(A)
   local snap = A:snapshot()
   ok(firstEvent(ev, 'spawn-fail') ~= nil, '4g-38 次块出生位被堆叠占→spawn-fail')
   eq(snap.boards[2].over, true, '4g-39 AI 盘 over=true')
@@ -2246,18 +2261,39 @@ do
   eq(snap.groups[1].nextName, second, '8-10 兜底 7-bag 次块与 core_rng 同序')
   A:finish()
 end
--- 8-3 match.aiDelay 覆盖 spec.aiDelay（0.1s 后 AI 行动）
+-- 8-3 match.aiDelay 覆盖 spec.aiDelay（0.1s 节奏：先思考，再逐格横移 4→3→2，对齐后合法硬降）
 do
   local A = makeArena({ seed = 6, aiDelay = 999, ai = { plan = function(ctx) return { x = 2, rot = 0 } end } })
   local m = baseMatch({ mode = 0, host = 1, players = { 1, 2 }, matchSeconds = 60 })
   m.aiDelay = 0.1
   start(A, m)
-  A:step(0.05)
-  eq(A:snapshot().groups[2].piece.y, 1, '8-11 match.aiDelay=0.1：0.05s 时 AI 尚未行动')
-  A:step(0.05)
-  local ev = A:drainEvents()
-  ok(firstEvent(ev, 'ai') ~= nil, '8-12 match.aiDelay=0.1：0.1s 时 AI 行动')
-  eq(A:snapshot().teams[2].score, 36, '8-13 AI 已硬降得分')
+  -- 前两帧 t=1/30s 仍在思考（自然重力间隔 0.5s，尚未下落）：I 停在出生位 x=4,y=1
+  A:step(AI_DT); A:step(AI_DT)
+  local early = A:drainEvents()
+  eq(firstEvent(early, 'ai'), nil, '8-11 match.aiDelay=0.1：思考前半段尚未决定/行动')
+  eq(A:snapshot().groups[2].piece.x, 4, '8-11a 思考期不横移（x=4）')
+  ok(firstEvent(early, 'lock') == nil, '8-11b 思考期不锁定')
+  local xs, aiEv, lockEv = {}, nil, nil
+  for _ = 1, 60 do
+    A:step(AI_DT)
+    for _, e in ipairs(A:drainEvents()) do
+      if e.type == 'ai' then aiEv = e
+      elseif e.type == 'lock' and e.board == 2 then lockEv = e end
+    end
+    local p = A:snapshot().groups[2].piece
+    if p and p.name == 'I' and not aiEv then
+      if xs[#xs] ~= p.x then xs[#xs + 1] = p.x end
+    end
+    if aiEv then break end
+  end
+  ok(aiEv ~= nil, '8-12 match.aiDelay=0.1(覆盖999)：AI 在 1s 内完成动作产生 ai 事件')
+  ok(#xs >= 3 and xs[1] == 4 and xs[2] == 3 and xs[3] == 2,
+    '8-12a 逐格可见横移 4→3→2（每帧最多一格）', table.concat(xs, '→'))
+  eq(aiEv and aiEv.x, 2, '8-12b 落点 x=2')
+  eq(aiEv and aiEv.moves, 2, '8-12c 恰执行 2 次合法横移')
+  eq(aiEv and aiEv.rotations, 0, '8-12d 无需旋转')
+  eq(lockEv ~= nil and lockEv.hard == true, true, '8-12e 对齐后合法硬降锁定')
+  eq(A:snapshot().teams[2].score, 36, '8-13 AI 真实硬降得分 36（18 格×2）')
   A:finish()
 end
 

@@ -5,8 +5,11 @@
  症状（修复前）：tickGravity 首轮条件带 `not g.isAI` ⇒ AI 块出生后悬停在 y=1，
  思考计时（tier2 ≈2.0s、tier3 ≈1.3s）内一动不动，直到到点硬降才瞬移到底 ——
  玩家体感「对手 AI 思考时方块不动」。
- 修订：AI 块也走自然重力（思考期逐格下落）；锁定仍由 tickAI 到点后的硬降负责，
- AI 不参与下方锁定延迟（不会在堆高时被重力锁在出生列）。
+ 修订（v6.93）：AI 块也走自然重力（思考期逐格下落）；AI 不参与下方锁定延迟
+ （不会在堆高时被重力锁在出生列）。
+ v6.94：思考期只占前 45%（tier2 首块 ≈0.9s），随后进入行动期——重力暂停、按可见间隔
+ 逐步合法旋转/横移，对齐后再合法硬降。首块思考期自然下落 1 格（y 1→2），其余 17 格
+ 由最后的合法硬降完成并计 17×2 分；行动期不再自然下落（y 恒为 2）。
  判据：exit 0。修复前本文件应红在「思考期 y 下落」与首块落点读数上。
 =========================================================================]]
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
@@ -56,7 +59,7 @@ do
   local dt = 1 / 60
   local t, tFirstAI, evFirst = 0, nil, nil
   local ys, yAt = {}, {}
-  local sawLockBeforeAI, gravityLocks, aiCount = 0, 0, 0
+  local sawLockBeforeAI, gravityLocks, aiCount, aiHardLocks = 0, 0, 0, 0
   local firstPieceName = nil
   while t < 30 do
     A:step(dt); t = t + dt
@@ -67,7 +70,8 @@ do
         if not tFirstAI then tFirstAI, evFirst = t, ev end
       elseif ev.type == 'lock' and ev.board == 2 then
         if not tFirstAI then sawLockBeforeAI = sawLockBeforeAI + 1 end
-        if not ev.hard then gravityLocks = gravityLocks + 1 end
+        if ev.ai and ev.hard then aiHardLocks = aiHardLocks + 1
+        else gravityLocks = gravityLocks + 1 end
       end
     end
     local p = aiPiece(A)
@@ -82,22 +86,26 @@ do
     if tFirstAI and aiCount >= 10 then break end
   end
   ok(firstPieceName == 'T', 'tier2: 首块名为 T（seed 20261214 确定）', firstPieceName)
-  ok(#ys >= 4, 'tier2: 思考期内观察到的 y 取值 >= 4 个（逐格下落，不是悬停）', table.concat(ys, ','))
+  ok(#ys >= 2, 'tier2: 思考/行动期观察到的 y 取值 >= 2 个（首块至少自然下落 1 格，不是悬停）', table.concat(ys, ','))
   ok(ys[1] == 1, 'tier2: 出生 y=1', ys[1])
-  ok(yAt[1.0] ~= nil and yAt[1.0] >= 2, 'tier2: t≈1.0s 时 AI 块已从出生行下落', yAt[1.0])
-  ok(yAt[1.5] ~= nil and yAt[1.5] >= 3, 'tier2: t≈1.5s 时 AI 块已落到 y>=3', yAt[1.5])
-  ok(ys[#ys] ~= ys[1], 'tier2: 首块落点前的 y 已推进（v6.91 前恒为 1）', table.concat(ys, '→'))
+  ok(yAt[1.0] ~= nil and yAt[1.0] == 2, 'tier2: t≈1.0s 思考末/行动初已自然落到 y=2（v6.93 自然重力保留）', yAt[1.0])
+  ok(yAt[1.5] ~= nil and yAt[1.5] == 2, 'tier2: t≈1.5s 行动期移动时不叠加下落（y 保持 2）', yAt[1.5])
+  ok(ys[#ys] == 2, 'tier2: 首块到锁定前只经自然重力下落 1 格（0.5s/格，0.9s 思考期）', table.concat(ys, '→'))
   ok(sawLockBeforeAI == 0, 'tier2: 第一个 AI 计划执行前没有锁定', sawLockBeforeAI)
   ok(tFirstAI ~= nil and tFirstAI >= 1.9 and tFirstAI <= 2.1, 'tier2: 首块仍按 ~2.02s 节奏决策', tFirstAI)
   ok(evFirst ~= nil and evFirst.name == 'T' and evFirst.x == 1 and evFirst.rot == 0,
     'tier2: 首块落点/朝向不变（T x=1 rot=0）', evFirst and (evFirst.name .. ' x=' .. tostring(evFirst.x) .. ' rot=' .. tostring(evFirst.rot)))
-  ok(evFirst ~= nil and evFirst.dropped == 15, 'tier2: 首块硬降距离 15 格（原先 18 格中有 3 格由重力完成）',
+  ok(evFirst ~= nil and evFirst.dropped == 17, 'tier2: 首块合法硬降 17 格（18 格中有 1 格由思考期自然重力完成）',
     evFirst and evFirst.dropped)
-  ok(gravityLocks == 0, 'tier2: 30s 内 AI 从未被重力锁定', gravityLocks)
+  ok(evFirst ~= nil and evFirst.hard == true and evFirst.moves == 3 and evFirst.rotations == 0,
+    'tier2: 首块 T 以 3 次逐格横移 + 合法硬降完成（x=4→1）',
+    evFirst and (tostring(evFirst.moves) .. ' moves / ' .. tostring(evFirst.rotations) .. ' rots / hard=' .. tostring(evFirst.hard)))
+  ok(gravityLocks == 0 and aiHardLocks == aiCount, 'tier2: 30s 内 AI 从未被重力锁定；每次锁定都是 AI 自己的合法硬降', gravityLocks .. '/' .. aiHardLocks .. '/' .. aiCount)
   ok(aiCount >= 10, 'tier2: 30s 内 AI 正常决策 >=10 次', aiCount)
-  print(string.format('[ai gravity] tier2 first=%s firstAI=%.2fs x=%s rot=%s dropped=%s yPath=1..%s aiPlans=%d gravityLocks=%d',
+  print(string.format('[ai gravity] tier2 first=%s firstAI=%.2fs x=%s rot=%s dropped=%s yPath=%s aiPlans=%d aiHardLocks=%d gravityLocks=%d moves=%s rots=%s interval=%.3fs',
     tostring(evFirst and evFirst.name), tFirstAI or -1, tostring(evFirst and evFirst.x), tostring(evFirst and evFirst.rot),
-    tostring(evFirst and evFirst.dropped), tostring(ys[#ys]), aiCount, gravityLocks))
+    tostring(evFirst and evFirst.dropped), table.concat(ys, '..'), aiCount, aiHardLocks, gravityLocks,
+    tostring(evFirst and evFirst.moves), tostring(evFirst and evFirst.rotations), (evFirst and evFirst.interval) or -1))
   A:finish()
 end
 

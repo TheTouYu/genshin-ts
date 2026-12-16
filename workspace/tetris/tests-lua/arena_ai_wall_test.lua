@@ -4,6 +4,10 @@
 -- v6.93：AI 思考期间也走自然重力（此前 AI 块悬停在出生行不动，玩家反馈「对手 AI 思考时方块不动」）。
 --   落块节奏/决策/消行数不变；原由硬降包办的若干格改由重力下移，硬降只计剩余格 ⇒ 分数少约 800
 --   （硬降分 2 分/格）。tier2 四个种子消行 34/32/34/34 完全一致，仅分数基线更新为 11538/10386/11440/12208。
+-- v6.94：合作 AI 不再到点单帧瞬移到落点：思考期自然下落 → 逐步合法旋转/横移 → 对齐后合法硬降。
+--   总耗时期望仍等于 NUM.aiPace（tier2 = 2.0s）；硬降从思考结束时的实际高度起算，距离较长故
+--   分数比 v6.93 高（真实计分）。实测 tier2 四种子消行 34/32/34/34，分数 12076/10906/11972/12742；
+--   tier3 种子 1..3 消行 59/56/58；tier1 种子 20261214/1 消行 21/19。所有 AI 锁定均为 ai+hard 合法硬降。
 -- Run: E:/tools/lua53/lua53.exe tests-lua/arena_ai_wall_test.lua
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
 local function load(path) return assert(loadfile(ROOT .. '/' .. path))() end
@@ -31,6 +35,7 @@ local function bench(seed, tier, cap)
   assert(okb, why)
   local dt = 1 / 60; local t = 0; local stopAt = nil
   local gaps = {}; local lastAt = nil; local sentGarbage = 0; local maxH = 0; local gravLocks = 0
+  local aiHardLocks, nonAiLocks = 0, 0
   local blank = {}; for r = 1, 20 do blank[r] = {}; for c = 1, 10 do blank[r][c] = 0 end end
   while t < cap do
     local stA = A._active
@@ -41,8 +46,12 @@ local function bench(seed, tier, cap)
       if ev.type == 'ai' then
         if lastAt then gaps[#gaps + 1] = t - lastAt end
         lastAt = t
-      elseif ev.type == 'lock' and ev.board == 2 and not ev.hard then
-        gravLocks = gravLocks + 1   -- AI 盘出现非硬降锁 = 被重力锁死（v6.93 不应再发生）
+      elseif ev.type == 'lock' and ev.board == 2 then
+        if ev.ai and ev.hard then aiHardLocks = aiHardLocks + 1
+        else
+          nonAiLocks = nonAiLocks + 1
+          gravLocks = gravLocks + 1   -- AI 盘出现非硬降锁/非 AI 自己落下的锁 = 被重力锁死（不应发生）
+        end
       elseif ev.type == 'garbage' and ev.board == 1 and ev.kind == 'send' then
         sentGarbage = sentGarbage + (ev.n or 0)
       end
@@ -61,7 +70,8 @@ local function bench(seed, tier, cap)
   local gb = 0; for i = 1, #gaps do gb = gb + gaps[i] end
   local avgGap = (#gaps > 0) and (gb / #gaps) or 0
   local res = { topout = topoutAt, endReason = reason, lines = g2.lines, score = g2.score, level = g2.level, pieces = #gaps + 1,
-    avgGap = avgGap, garbageSent = sentGarbage, maxH = maxH, gravLocks = gravLocks, result = snap.result }
+    avgGap = avgGap, garbageSent = sentGarbage, maxH = maxH, gravLocks = gravLocks, result = snap.result,
+    aiHardLocks = aiHardLocks, nonAiLocks = nonAiLocks }
   A:finish()
   return res
 end
@@ -86,8 +96,8 @@ end
 
 -- ===== tier2（默认档）：4 个固定种子在 180s 时限内全部存活且稳定消行 =====
 -- 覆盖 x<=0 的候选后，四个种子的消行分别由 33/30/32/32 提高至 34/32/34/34。
--- v6.93 分数基线（AI 自然重力后；消行数与 v6.92 相同）。
-local tier2 = { { 20261214, 34, 11538 }, { 1, 32, 10386 }, { 2, 34, 11440 }, { 3, 34, 12208 } }
+-- v6.94 确定性基线（真实 60Hz；逐步动作 + 对齐后合法硬降，消行数与 v6.93 相同）。
+local tier2 = { { 20261214, 34, 12076 }, { 1, 32, 10906 }, { 2, 34, 11972 }, { 3, 34, 12742 } }
 for _, row in ipairs(tier2) do
   local seed, expLines, expScore = row[1], row[2], row[3]
   local r = bench(seed, 2, 180)
@@ -95,11 +105,12 @@ for _, row in ipairs(tier2) do
   ok(r.topout == nil, tag .. ' survives full 180s (no topout)', r.result and r.result.reason or 'ok')
   ok(r.lines >= 25, tag .. ' clears >=25 lines', r.lines)
   ok(r.score >= 10000, tag .. ' scores >=10000', r.score)
-  ok(math.abs(r.avgGap - 2.02) <= 0.08, tag .. ' average drop gap ~2.02s (real dt)', string.format('%.3f', r.avgGap))
-  ok(math.abs(r.score - expScore) <= 1 and r.lines == expLines, tag .. ' deterministic baseline unchanged', r.lines .. '/' .. r.score)
-  ok(r.gravLocks == 0, tag .. ' AI never gravity-locked in 180s', r.gravLocks)
-  print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d pieces=%d avgGap=%.2fs garbageSent=%d',
-    tag, r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.pieces, r.avgGap, r.garbageSent))
+  ok(math.abs(r.avgGap - 2.0) <= 0.06, tag .. ' average drop gap ~2.00s (real dt, pace retained)', string.format('%.3f', r.avgGap))
+  ok(math.abs(r.score - expScore) <= 1 and r.lines == expLines, tag .. ' deterministic v6.94 baseline', r.lines .. '/' .. r.score)
+  ok(r.gravLocks == 0 and r.aiHardLocks == r.pieces,
+    tag .. ' every AI lock is its own legal hard drop (no gravity lock)', r.gravLocks .. '/' .. r.aiHardLocks .. '/' .. r.pieces)
+  print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d pieces=%d avgGap=%.3fs garbageSent=%d hardAILocks=%d',
+    tag, r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.pieces, r.avgGap, r.garbageSent, r.aiHardLocks))
 end
 
 -- ===== tier3（高难档）：另测 3 个种子，消行更多 =====
@@ -109,9 +120,22 @@ for _, seed in ipairs({ 1, 2, 3 }) do
   ok(r.topout == nil, tag .. ' survives full 180s', r.result and r.result.reason or 'ok')
   ok(r.lines >= 40, tag .. ' clears >=40 lines', r.lines)
   ok(r.avgGap <= 1.4, tag .. ' faster pace than tier2', string.format('%.3f', r.avgGap))
-  ok(r.gravLocks == 0, tag .. ' AI never gravity-locked in 180s', r.gravLocks)
+  ok(r.gravLocks == 0 and r.aiHardLocks == r.pieces, tag .. ' AI never gravity-locked in 180s; all locks legal AI hard drops', r.gravLocks)
   print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d avgGap=%.2fs', tag,
     r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.avgGap))
+end
+
+-- ===== tier1（休闲档）：更慢但同样必须完整存活、节奏仍按 NUM.aiPace =====
+for _, row in ipairs({ { 20261214, 21, 5880 }, { 1, 19, 5078 } }) do
+  local seed, expLines, expScore = row[1], row[2], row[3]
+  local r = bench(seed, 1, 180)
+  local tag = 'tier1 seed=' .. seed
+  ok(r.topout == nil, tag .. ' survives full 180s', r.result and r.result.reason or 'ok')
+  ok(r.lines == expLines and math.abs(r.score - expScore) <= 1, tag .. ' deterministic v6.94 baseline', r.lines .. '/' .. r.score)
+  ok(math.abs(r.avgGap - 2.8) <= 0.06, tag .. ' average drop gap ~2.80s (easy pace retained)', string.format('%.3f', r.avgGap))
+  ok(r.gravLocks == 0 and r.aiHardLocks == r.pieces, tag .. ' all locks legal AI hard drops', r.gravLocks)
+  print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d pieces=%d avgGap=%.3fs garbageSent=%d',
+    tag, r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.pieces, r.avgGap, r.garbageSent))
 end
 
 -- ===== 节奏真源：tier2 首块 2.0s 左右（旧 0.65s 硬降的回归钉）=====

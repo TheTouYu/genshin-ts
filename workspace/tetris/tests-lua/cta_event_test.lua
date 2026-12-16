@@ -988,6 +988,32 @@ end
     end
   end
 
+-- 快照投票不是弹窗本地计数：保留发起者，防重复、撤回、旧轮与非参赛误投。
+do
+  local room, people = newRoom(), {1,2,3,4}
+  local function voteFrame(v,restart,back,round,ids)
+    feed(room,v,4,ids or people,{restartMask=restart,backMask=back,round=round or 1})
+    return room.voteRequest()
+  end
+  local r = voteFrame(1,8,0)
+  ok(r and r.from==4 and r.count==1 and r.need==4, '重开请求具名，需全员赞成')
+  ok(voteFrame(2,10,0)==r and r.from==4 and r.count==2, '低编号玩家追加票不抢署名')
+  local t = voteFrame(3,2,0)
+  ok(t and t.from==2 and not room.answerVote(r,true), '撤票后旧热区不能投')
+  ok(room.answerVote(t,false) and not voteFrame(4,2,0), '稍后不因下一拍快照重新出现')
+  ok(not voteFrame(5,0,0), '无人赞成时收回')
+  local change = voteFrame(6,1,2)
+  ok(change and change.field=='back' and change.switch and change.need==3, '已投重开时回厅应标改投，需过半')
+  change.name='超级长的玩家昵称'
+  local ribbon=VIEW_ROOM.voteRequest(change,{W=1280,H=720,device='mobile'},function() end)
+  ok(byKey(ribbon,'voteSender').text=='P2 超级长的… 请求', '截长名不吞掉请求类型')
+  ok(room.answerVote(change,true) and not room.answerVote(change,true), '连续确认只投一次')
+  ok(not voteFrame(7,0,3), '已投同意不显示请求')
+  local renewed = voteFrame(8,2,0,2)
+  ok(renewed and renewed~=t and not room.answerVote(t,true), '换轮同号重新提示，旧轮点击作废')
+  ok(not voteFrame(9,2,0,2,{2,3,4}), '非参赛者不收表决请求')
+end
+
 -- 收尾：必须给出总结读数并以 fail==0 作为退出码
 print(string.format('cta_event_test: %d passed, %d failed', pass, fail))
 assert(fail == 0, 'cta_event_test failed: ' .. tostring(fail))

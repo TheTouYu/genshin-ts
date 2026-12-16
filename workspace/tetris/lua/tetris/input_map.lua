@@ -118,6 +118,7 @@ function M.isOverlayClose(keyName) return keyName ~= nil and M.OVERLAY_CLOSE[key
 
 -- ===== ② 松开事件（DAS 清方向 / 刻晴长按测量）=====
 M.UPKEYS = {
+  soft  = { 'KeyboardCraftspersonKey37Up', 'KeyboardMoveBackwardKeyUp' },
   left  = { 'KeyboardCraftspersonKey38Up', 'KeyboardMoveLeftKeyUp' },
   right = { 'KeyboardCraftspersonKey39Up', 'KeyboardMoveRightKeyUp' },
   skill1 = { 'KeyboardCraftspersonKey12Up' },   -- 刻晴「长按·跨地形」= 松手施放

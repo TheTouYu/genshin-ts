@@ -75,7 +75,7 @@ for i = 1, 4 do
   check(env.pendingMode == nil and env.MODE == nil, 'mode card ' .. i .. ' keeps title state')
   env.UI4.noteClose()
 end
-local dispatch = run(fragment('  local function dispatch(action, keyName, phase)', '    -- v6.65：引导是模态')
+local dispatch = run(fragment('  local function dispatch(action, keyName, phase, touch)', '    -- v6.65：引导是模态')
   .. ' return false end return dispatch', env)
 for i = 1, 4 do
   check(dispatch('mode' .. i, 'key', 'down'), 'room digit ' .. i .. ' is consumed before lobby routing')
@@ -316,7 +316,7 @@ inputEnv.FN.MP.S.onAction = function(action, phase)
 end
 local routeCode = fragment('  local function isP2(keyName)', '  local function coopAllowed(keyName, action)')
 inputEnv.routePlayer = run(routeCode .. ' return routePlayer', inputEnv)
-local dispatchCode = fragment('  local function dispatch(action, keyName, phase)', '    -- 手柄：')
+local dispatchCode = fragment('  local function dispatch(action, keyName, phase, touch)', '    -- 手柄：')
 local releaseDispatch = run(dispatchCode .. ' return false end return dispatch', inputEnv)
 for _, phase in ipairs({ 'gate', 'host', 'mirror' }) do
   localPhase = phase

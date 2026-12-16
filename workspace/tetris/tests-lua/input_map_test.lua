@@ -75,7 +75,7 @@ local st = imap.stats()
 -- v6.38：+1 个动作 skillP2（/ 键 = 工匠槽 35），+3 个键（35 / 40 右Ctrl / 41 右Shift）⇒ 23 动作 / 50 键 / 兜底池 24
 ok(st.actions == 27, 'A2 动作数 = 27（v6.38 起含 skillP2 与 debugTime；v6.49 加 debugToast；'
   .. 'v6.50 加 debugEnergy/debugDumpUI；' .. st.actions .. '）')
-ok(st.keys == 54, 'A3 动作表认领的键数 = 49 down + 5 up = 54（v6.50 加 F9 debugEnergy、F8 debugDumpUI；'
+ok(st.keys == 56, 'A3 动作表认领的键数 = 49 down + 7 up = 56（v6.94 加 ↓ 与 S 松开；'
   .. st.keys .. '）')
 
 -- v6.38（用户 2026-11-28 试玩反馈⑤）：P2 的键必须全在键盘**右半边**。
@@ -348,9 +348,9 @@ for _, m in ipairs(cfg.NUM.KEYMAP or {}) do
   keymapDown = keymapDown + 1
   if m.up then keymapUp = keymapUp + 1 end
 end
-ok(newRegs == 84, 'B16 收表后注册 84 次（48 动作键 + 26 兜底 + 10 探针；v6.49 加 debugToast 后两项互换，总数不变）', newRegs)
-ok(#imap.RETIRED == 6 and (newRegs + 6) == 90,
-  'B17 90 - 84 = 6 = RETIRED 条数（重复注册正好被吃掉）', newRegs + #imap.RETIRED)
+ok(newRegs == 86, 'B16 收表后注册 86 次（56 动作键 + 20 兜底 + 10 探针）', newRegs)
+ok(#imap.RETIRED == 6 and (newRegs - #imap.UPKEYS.soft + 6) == 90,
+  'B17 扣除后加的两个松开键，收表时消除了六个重复注册', newRegs)
 if hasMapped and keymapDown == 10 then
   local oldRegs = #full + keymapDown + keymapUp + 4 + 24 + #mainFallback
   ok(oldRegs == 90 or oldRegs == 84,
@@ -596,11 +596,15 @@ local function record(action, key, phase) calls[#calls + 1] = action .. '|' .. k
 local I = imap.new { platform = P, log = function() end }
 I:bindAll(record)
 
-ok(#I:boundKeys() == 84, 'D1 bindAll 注册 84 个键（= st.keys 47 + 兜底 27 + 探针 10）', #I:boundKeys())
+ok(#I:boundKeys() == 86, 'D1 bindAll 注册 86 个键', #I:boundKeys())
 ok(#I:dupes() == 0, 'D2 零重复注册（同一个键只挂一条回调）', #I:dupes())
 local nHandlers = 0
 for _ in pairs(P.keys()) do nHandlers = nHandlers + 1 end
-ok(nHandlers == 84, 'D3 mock 引擎侧也只收到 84 条 AddKeyEventListener（平台表可数）', nHandlers)
+ok(nHandlers == 86, 'D3 mock 引擎侧也只收到 86 条 AddKeyEventListener（平台表可数）', nHandlers)
+for _, k in ipairs({'KeyboardMoveBackwardKeyUp','KeyboardCraftspersonKey37Up'}) do
+  calls = {}; I:pressKey(k)
+  ok(#calls==1 and calls[1]=='soft|'..k..'|up','D3a 加速松手只派发一次 '..k)
+end
 
 calls = {}
 I:press('left')

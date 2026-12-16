@@ -18,7 +18,8 @@ const practice = process.argv.includes('--practice')
 const freshSolo = process.argv.includes('--solo')
 const mirror = process.argv.includes('--mirror')
 const endless = process.argv.includes('--endless')
-const scenarios = [testDock,multi,ux,practice,freshSolo,mirror,endless]
+const signals = process.argv.includes('--signals')
+const scenarios = [testDock,multi,ux,practice,freshSolo,mirror,endless,signals]
 assert(scenarios.filter(Boolean).length <= 1, 'Use one scenario at a time')
 let save
 if (scenarios.some(Boolean)) {
@@ -27,7 +28,7 @@ if (scenarios.some(Boolean)) {
   save = JSON.parse(Buffer.from(buildStudio().studio.exportData('save').data,'base64').toString('utf8'))
 } else save = JSON.parse(readFileSync(resolve(root, 'tetris.save.json'),'utf8'))
 const dir = process.argv.find(arg=>arg.startsWith('--out='))?.slice(6)
-const out = dir ? resolve(dir) : testDock || ux || practice || freshSolo || mirror || endless ? null : resolve(root, 'docs/v14-run')
+const out = dir ? resolve(dir) : testDock || ux || practice || freshSolo || mirror || endless || signals ? null : resolve(root, 'docs/v14-run')
 if (out) mkdirSync(out, {recursive:true})
 const pictures = []
 const {fp} = moduleFingerprint(root)
@@ -98,14 +99,14 @@ const client = (id, canvasId) => {
 const keys=[41,38,39,36,37,41,14,12]
 const actions=['hard','left','right','rot','soft','hard','hold','skill1']
 let version=0
-function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready=0,mask=0,timeout=0}) {
+function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready=0,mask=0,timeout=0,restart=0,back=0}) {
   const pack = (arr,bits) => arr.reduce((w,p,i)=> w | (p << (i*bits)),0)
   const members = clients.map(({id})=>id | ((players.includes(id)?2:watch.includes(id)?3:0)<<5))
   const meta=(players.length?1:0) | round<<5 | stage<<10 | mode<<13 | (players[0]||0)<<14 | left<<19 | timeout<<25
   const counts=players.length<<8 | watch.length<<12 | members.length<<17
   version++
   for (const x of clients) {
-    x.send([0,0,60,version,meta,counts,ready,0,0,0])
+    x.send([0,0,60,version,meta,counts,ready,restart,back,0])
     x.send([0,0,61,version,pack(players.slice(0,6),5), pack(players.slice(6),5),0,0,0,0])
     x.send([0,0,62,version,pack(members.slice(0,4),7),pack(members.slice(4,8),7),0,0,0,0])
     x.send([0,0,63,version,0,0,0,mask,0,0])
@@ -126,7 +127,89 @@ function checkArrow(x,name) {
   })
   assert(Math.max(...positions)-Math.min(...positions)>=1,`${name} stalled: ${positions}`)
 }
-if (endless) {
+if (signals) {
+  const a=client(1,'mobile-16-9'), b=client(5,'pc-16-9'), pair=[a,b]
+  const sounds=(x,id)=>x.c.playGet().audio.recent.filter(v=>Number(v.audioId)===id).length
+  const sendFrame=(stage,opts={})=>frame(pair,{players:[1,5],stage,...opts})
+  const votes=x=>x.recv().filter(v=>v[2]===50||v[2]===51).map(v=>v.slice(2,6))
+  const sync=()=>{
+    for(let i=0;i<90;i++) {
+      for(const v of b.recv()) if([30,31].includes(v[2])) a.send(v)
+      const packets=a.recv().filter(v=>[32,33].includes(v[2]))
+      for(const v of packets) b.send(v)
+      for(const x of pair) x.step()
+      if(packets.some(v=>v[2]===32 && (v[5]&15)===6)) return
+    }
+    assert.fail('initial sync not committed')
+  }
+  frame(pair,{})
+  for(const x of pair){
+    const bud=[0,10,10].map(n=>{x.step(n); return x.controls().find(v=>v.name==='menuDeco3')?.box?.bottom})
+    assert(Math.max(...bud)-Math.min(...bud)>=1,`seedling stopped: ${bud}`)
+  }
+  a.click('menuZone2'); frame(pair,{players:[1],stage:1})
+  b.click('menuOnlineZone'); b.click('roomHit.roomCtxJoinHit'); sendFrame(1)
+  a.click('roomHit.roomCtxStartHit'); sendFrame(2); sendFrame(3); sync()
+  const ping=(x,y,hit,code,text)=>{
+    x.recv(); x.click('arenaPingHit_'+hit)
+    const sent=x.recv().filter(v=>[30,53,54].includes(v[2]))
+    assert.deepEqual(sent.map(v=>v.slice(2,8)),[[53,1,0,code,33,1]],x.logs().slice(-12).join(' / '))
+    const v=sent[0], n=sounds(y,50897)
+    const relay=stamp=>{y.send([0,v[1],69,x.id,1,0,code,stamp,0,0]); y.step(2)}
+    relay(34); assert(!has(y,text),'stale round')
+    relay(33); assert(has(y,text),y.logs().slice(-16).join(' / '))
+    assert.equal(sounds(y,50897),n+1)
+    relay(33); assert.equal(sounds(y,50897),n+1)
+    x.click('arenaPingHit_'+hit); assert(!x.recv().some(p=>p[2]===53),'repeat ping')
+    y.shot('partner-'+hit)
+  }
+  ping(a,b,'skill',7,'请放技能'); ping(b,a,'left',1,'请往左移')
+  b.click('arenaLeaveHit'); assert.deepEqual(votes(b),[[51,1,1,1]])
+  sendFrame(3,{back:16}); a.shot('return-request')
+  assert(has(a,'P5') && has(a,'一起回大厅') && ctl(a,'voteAcceptHit') && !ctl(b,'voteAcceptHit'))
+  assert.equal(sounds(a,50946),1); a.step(65); sendFrame(3,{back:16}); assert.equal(sounds(a,50946),1)
+  a.click('voteLaterHit'); sendFrame(3,{back:16}); assert.deepEqual(votes(a),[]); assert(!ctl(a,'voteAcceptHit'))
+  sendFrame(3); sendFrame(3,{back:16}); a.click('voteAcceptHit'); assert.deepEqual(votes(a),[[51,1,1,1]])
+  assert.equal(sounds(a,50915),1)
+  sendFrame(4); assert(!ctl(a,'voteAcceptHit')); a.click('roomHit.roomVoteBtn1Hit')
+  assert.deepEqual(votes(a),[[50,1,1,1]])
+  sendFrame(4,{restart:1}); b.shot('restart-request')
+  assert(has(b,'再来一局') && ctl(b,'voteAcceptHit') && !ctl(a,'voteAcceptHit'))
+  b.click('voteAcceptHit'); assert.deepEqual(votes(b),[[50,1,1,1]])
+  sendFrame(3,{round:2}); assert(!ctl(b,'voteAcceptHit'))
+  // Fresh two-team match: the mirror has full control and emits one packet per soft step.
+  frame(pair,{}); sendFrame(1,{mode:1}); sendFrame(2,{mode:1}); sendFrame(3,{mode:1}); sync()
+  const soft=()=>b.recv().filter(v=>v[2]===30 && v[5]===3).length
+  for(const keyboard of [false,true]) {
+    soft()
+    if(keyboard) {
+      b.c.playKey('KeyboardCraftspersonKey37Down',{observe:false});b.step(23)
+      b.c.playKey('KeyboardCraftspersonKey37Up',{observe:false});b.step(2)
+    } else b.click('arenaPadHit_soft',()=>b.step(22))
+    const count=soft(); assert(count>=6 && count<=9,`soft ${keyboard}: ${count}`)
+    b.step(12); assert.equal(soft(),0,'release stops repeat')
+    console.log(keyboard?'keyboard':'pointer','soft:',count)
+  }
+  // A legal host trajectory is not enough: the guest also has to see the intermediate poses.
+  frame(pair,{}); sendFrame(1); sendFrame(2); sendFrame(3); sync()
+  const tracks=[[],[]]
+  for(let i=0;i<120;i++) {
+    for(const v of b.recv()) if([30,31].includes(v[2])) a.send(v)
+    for(const v of a.recv()) if([32,33].includes(v[2])) b.send(v)
+    for(const [j,x] of pair.entries()) {
+      x.step()
+      if(i%2) continue
+      const cells=x.scene().map(n=>n.name.match(/^arenaB2b(\d+)_(\d+)$/)).filter(m=>m && +m[1]<14)
+      if(cells.length!==4) continue
+      const pose=cells.map(m=>+m[2]).sort((u,v)=>u-v).join(',')
+      if(tracks[j].at(-1)?.pose!==pose) tracks[j].push({i,pose})
+    }
+  }
+  console.log('visible AI poses', JSON.stringify(tracks))
+  for(const track of tracks) assert(track.length>=4,'missing intermediate AI poses')
+  assert(tracks[1].every(p=>tracks[0].some(h=>p.pose===h.pose)), 'guest invented an AI pose')
+  for(const x of pair){x.check();x.c.playStop()}
+} else if (endless) {
   for (const mode of [0,1]) {
     const h=client(1,'pc-16-9'), r=client(5,'mobile-16-9'), pair=[h,r]
     const match={players:[1,5],mode,stage:1}
@@ -667,6 +750,6 @@ if (multi) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
-if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
+if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
 console.log('v14 client checks passed',fp,pictures.length)

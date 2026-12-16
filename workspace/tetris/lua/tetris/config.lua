@@ -191,15 +191,15 @@ end
 local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
 -- v3.0 浅底：空格=近白纸面（棋盘缝隙由「背板色」露出来当网格线），预览槽底=浅雾蓝，垃圾行=石板灰
 local COL_EMPTY  = C(255, 252, 253, 255)
-local COL_CYAN   = C(255, 60, 220, 240)
-local COL_YELLOW = C(255, 245, 210, 60)
-local COL_PURPLE = C(255, 170, 80, 240)
-local COL_GREEN  = C(255, 90, 220, 110)
-local COL_RED    = C(255, 240, 80, 90)
-local COL_BLUE   = C(255, 70, 130, 240)
-local COL_ORANGE = C(255, 245, 160, 60)
+local COL_CYAN   = C(255, 58, 210, 226)
+local COL_YELLOW = C(255, 250, 200, 86)
+local COL_PURPLE = C(255, 143, 111, 210)
+local COL_GREEN  = C(255, 78, 205, 126)
+local COL_RED    = C(255, 225, 112, 125)
+local COL_BLUE   = C(255, 75, 127, 191)
+local COL_ORANGE = C(255, 237, 148, 66)
 local COL_BG     = C(255, 232, 241, 250)
-local COL_GRAY   = C(255, 146, 158, 178)  -- T7 垃圾行方块色（石板灰，浅底上仍可辨）
+local COL_GRAY   = C(255, 130, 153, 160)  -- T7 垃圾行方块色（灰青石，浅底上仍可辨）
 
 -- 七种方块：n = 包围盒边长，cells = 盒内 1-based {row, col}
 local SHAPES = {
@@ -457,45 +457,63 @@ local STYLE_C = {
 }
 
 -- ── 变体 D（定稿）：融合 · 四角色四模式（全局清透天空 + 每模式角色意象色）──────────────────
-local D_LEAF = C(255, 127, 207, 106)          -- 纳西妲 草绿
-local D_BOLT = C(255, 179, 155, 234)          -- 刻晴 雷紫
-local D_PETAL = C(255, 255, 168, 200)         -- 少女 樱粉
-local D_ICE = C(255, 143, 216, 240)           -- 甘雨 冰蓝
+local D_LEAF = C(255, 92, 171, 122)           -- 萌芽绿
+local D_BOLT = C(255, 136, 116, 203)          -- 藤紫
+local D_PETAL = C(255, 216, 127, 164)         -- 樱粉
+local D_ICE = C(255, 78, 169, 190)            -- 露蓝
+-- 两颗看向棋盘的种子精灵：两片叶、种壳、眼睛和一颗星。只占卡片之间的留白。
+local function seedling(dir, shell, sparkle)
+  local x, eye = 414 * dir, C(255, 41, 86, 71)
+  return {
+    {s='circle', x=x-11*dir, y=20, w=34, h=16, c=D_LEAF, rot=32*dir},
+    {s='circle', x=x+11*dir, y=25, w=30, h=15, c=C(255, 132, 201, 111), rot=-44*dir},
+    Dot(x, -8, 54, shell),
+    {s='circle',x=x-13*dir,y=-6,w=5,h=10,c=eye},
+    {s='circle',x=x+3*dir,y=-6,w=5,h=10,c=eye},
+    Star(x-47*dir, 10, 18, sparkle),
+  }
+end
 local STYLE_D = {
-  name = '四元素天空',
+  name = '萌芽秘境',
   chrome = {
-    wall = C(255, 247, 252, 255), wallAlt = C(255, 236, 247, 254),
-    sky = C(255, 242, 249, 255), cloud = C(140, 255, 255, 255),
-    petal = C(150, 255, 186, 216), mote = C(130, 255, 240, 186),
-    panel = C(255, 255, 253, 248), card = C(255, 255, 255, 255), cardEdge = C(255, 231, 213, 174),
-    textMain = C(255, 62, 74, 99), textSub = C(255, 74, 84, 100), textDim = C(255, 86, 95, 108),
-    gold = C(255, 232, 200, 138), goldDeep = C(255, 185, 138, 60),
-    bezel = C(255, 226, 213, 184), tick = C(210, 215, 190, 130),
-    btnBg = C(230, 234, 245, 252), scrim = C(234, 246, 251, 255), helpBg = C(255, 249, 253, 255),
-    shadow = C(26, 110, 140, 176), hint = C(255, 70, 94, 126),
+    -- 每株六个图元共用一条起伏曲线。末端星光反向漂，眼睛朝悬停卡片看。
+    budPose = function(i, t, hover)
+      local side = i <= 6 and 0 or 1
+      local part = (i-1)%6 + 1
+      local wave = math.sin(t*2.8 + side*2.2)
+      local dy = math.floor(4*wave + 0.5)
+      if part == 6 then return 0, -dy end
+      if part <= 2 then dy = dy + math.floor(1.8*math.sin(t*2.8 + side*2.2 - 1) + 0.5) end
+      if (part == 4 or part == 5) and hover then
+        return hover <= 2 and -3 or 3, dy + (hover%2 == 1 and 4 or -4)
+      end
+      return 0, dy
+    end,
+    wall = C(255, 245, 250, 242), wallAlt = C(255, 229, 243, 228),
+    sky = C(255, 236, 247, 237), cloud = C(165, 255, 255, 245),
+    petal = C(160, 224, 184, 158), mote = C(150, 250, 221, 143),
+    panel = C(255, 255, 254, 248), card = C(255, 255, 255, 255), cardEdge = C(255, 203, 222, 202),
+    textMain = C(255, 39, 62, 57), textSub = C(255, 61, 83, 76), textDim = C(255, 79, 101, 93),
+    gold = C(255, 213, 174, 110), goldDeep = C(255, 153, 105, 45),
+    bezel = C(255, 218, 224, 193), tick = C(210, 165, 187, 146),
+    btnBg = C(235, 231, 243, 233), scrim = C(244, 250, 242, 255), helpBg = C(255, 249, 252, 244),
+    shadow = C(26, 47, 78, 63), hint = C(255, 65, 93, 81),
   },
   modes = {
-    { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = D_LEAF, colorDeep = C(255, 63, 139, 60) },
-    { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = D_BOLT, colorDeep = C(255, 95, 76, 168) },
-    { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = D_PETAL, colorDeep = C(255, 192, 78, 124) },
-    { key = '4', name = '双人合作', desc = '行动手/旋转手分工 · 共盘抗 AI', color = D_ICE, colorDeep = C(255, 47, 126, 158) },
+    { key = '1', name = '休 闲', desc = 'AI 代打陪练 · 随时接管', color = D_LEAF, colorDeep = C(255, 43, 121, 86) },
+    { key = '2', name = 'AI 对抗', desc = '与 hard 档 AI 决战', color = D_BOLT, colorDeep = C(255, 83, 67, 151) },
+    { key = '3', name = '双人对战', desc = '同屏 PK · 互送垃圾行', color = D_PETAL, colorDeep = C(255, 157, 72, 107) },
+    { key = '4', name = '双人合作', desc = '行动手/旋转手分工 · 共盘抗 AI', color = D_ICE, colorDeep = C(255, 38, 117, 136) },
   },
   modeTheme = {
-    casual = { bg = C(255, 242, 250, 238), plate = C(255, 224, 241, 214), frame = C(255, 95, 168, 79), accent = D_LEAF },
-    ['ai-battle'] = { bg = C(255, 245, 242, 255), plate = C(255, 232, 226, 251), frame = C(255, 124, 99, 201), accent = D_BOLT },
-    pvp = { bg = C(255, 255, 244, 249), plate = C(255, 252, 228, 238), frame = C(255, 222, 115, 151), accent = D_PETAL },
-    coop = { bg = C(255, 238, 249, 255), plate = C(255, 223, 241, 252), frame = C(255, 78, 157, 190), accent = D_ICE },
+    casual = { bg = C(255, 238, 248, 234), plate = C(255, 218, 238, 209), frame = C(255, 73, 151, 104), accent = D_LEAF },
+    ['ai-battle'] = { bg = C(255, 242, 240, 252), plate = C(255, 226, 223, 247), frame = C(255, 108, 93, 170), accent = D_BOLT },
+    pvp = { bg = C(255, 253, 239, 243), plate = C(255, 248, 224, 232), frame = C(255, 193, 104, 137), accent = D_PETAL },
+    coop = { bg = C(255, 234, 247, 250), plate = C(255, 213, 236, 242), frame = C(255, 51, 137, 155), accent = D_ICE },
   },
   deco = mkDeco({
-    -- 云只放四角（卡片区 y∈[-154,154] 必须留空，否则花瓣/星芒会压到字上）
-    cloud(-540, 268, 300, C(170, 255, 255, 255)),
-    cloud(540, -268, 300, C(170, 255, 255, 255)),
-    Star(-470, 0, 48, A(150, D_LEAF)),            -- 两列卡片之间的空带上点缀
-    Star(470, 0, 40, A(140, D_PETAL)),
-    R(-424, 66, 30, 15, A(150, D_PETAL), 24),     -- 花瓣
-    R(424, 74, 26, 13, A(140, D_PETAL), -30),
-    Dot(-516, -186, 14, A(150, D_ICE)),
-    Dot(516, 186, 12, A(130, D_LEAF)),
+    seedling(-1, C(255, 197, 232, 152), D_PETAL),
+    seedling(1, C(255, 255, 220, 150), D_ICE),
   }),
 }
 -- 注意 deco 里 `put({}, cloud(...))` 返回 3 条云图元（列表展开在 deco 里是多条 spec）。
@@ -519,10 +537,10 @@ STYLE_C.bg = {
   coop = bgC(STYLE_C.modeTheme.coop.bg, C(255, 150, 168, 236), C_GOLD),
 }
 STYLE_D.bg = {
-  casual = bgD(STYLE_D.modeTheme.casual.bg, D_LEAF, C(255, 63, 139, 60), 'leaf'),
-  ['ai-battle'] = bgD(STYLE_D.modeTheme['ai-battle'].bg, D_BOLT, C(255, 95, 76, 168), 'bolt'),
-  pvp = bgD(STYLE_D.modeTheme.pvp.bg, D_PETAL, C(255, 192, 78, 124), 'petal'),
-  coop = bgD(STYLE_D.modeTheme.coop.bg, D_ICE, C(255, 47, 126, 158), 'snow'),
+  casual = bgD(STYLE_D.modeTheme.casual.bg, D_LEAF, C(255, 43, 121, 86), 'leaf'),
+  ['ai-battle'] = bgD(STYLE_D.modeTheme['ai-battle'].bg, D_BOLT, C(255, 83, 67, 151), 'bolt'),
+  pvp = bgD(STYLE_D.modeTheme.pvp.bg, D_PETAL, C(255, 157, 72, 107), 'petal'),
+  coop = bgD(STYLE_D.modeTheme.coop.bg, D_ICE, C(255, 38, 117, 136), 'snow'),
 }
 
 local STYLES = { A = STYLE_A, B = STYLE_B, C = STYLE_C, D = STYLE_D }

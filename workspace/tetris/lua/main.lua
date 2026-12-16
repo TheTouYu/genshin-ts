@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.93'
+BUILD_TAG = 'v6.94'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -2750,6 +2750,7 @@ TITLEV.apply = function()
     end
   end
   R.apply(nodes)                        -- 同 key 集 ⇒ 只写变化字段（不销毁重建）
+  TITLEV.budFrame = nil
   TITLEV.nodes, TITLEV.n = nodes, #nodes
   local zones = {}
   for i = 1, #MODE_INFO do
@@ -2912,6 +2913,19 @@ TITLEV.tick = function()
   local R = TITLEV.R
   if not (R and TITLEV.live) then return end
   local t = introT
+  -- 只让展台小精灵呼吸；量化到像素，未变化时不跨引擎边界，热区不动。
+  if THEME.budPose then
+    local state, vs = TITLEV.budFrame or {}, VIEW_S or 1
+    for i, d in ipairs(THEME.deco) do
+      local dx, dy = THEME.budPose(i, t, TITLEV.hover)
+      local pose = dx * 32 + dy
+      if state[i] ~= pose then
+        R.writePos('menuDeco' .. i, (d.x + dx)*vs, (d.y + dy)*vs)
+        state[i] = pose
+      end
+    end
+    TITLEV.budFrame = state
+  end
   local breathe = 0.5 + 0.5 * math.sin(t * 2.2)
   local size = 26 + math.floor(2 * breathe + 0.5)
   local alpha = math.floor(190 + 60 * breathe)
@@ -7852,7 +7866,7 @@ function OnStart()
   end
 
   -- 动作执行体（KEYMAP 与 P2 补充键共用；g 已由 act 路由到位）
-  local function doPlay(action, keyName)
+  local function doPlay(action, keyName, touch)
     if not coopAllowed(keyName, action) then return end   -- coop 越权键无效（裁决①）
     if MODE == 'coop' then print('coop act=' .. action .. ' p=' .. (isP2(keyName) and 2 or 1)) end
     if MODE == 'pvp' and G[2] and g == G[2] then print('p2 act=' .. action) end  -- 双屏日志 p2 前缀
@@ -7868,6 +7882,10 @@ function OnStart()
       g.pieceRotated = true
       rotate()
     elseif action == 'soft' then
+      -- 触屏已有 U.rep，不能再启动第二个时钟；键盘丢失 Up 也只影响当前这一块。
+      if not touch and keyName:match('^Keyboard') then
+        g.softHeld = { piece=g.piece, key=keyName, wait=NUM.UI_KIT.HOLD_DELAY }
+      end
       stepDown(true)
     elseif action == 'hold' then
       NUM.doHold()
@@ -8229,10 +8247,14 @@ function OnStart()
 
   -- ===== v6.1 输入单源：动作表在 input_map.lua，这里只留一张「动作 → 现有执行体」派发表 =====
   -- 收表前：90 次 AddKeyEventListener / 84 个键 / 其中 6 个键注册两次（谁先注册谁先派发，
-  -- 输入类 bug 因此不可复现）。收表后：84 次 / 84 个键 / 0 重复；改键位只动 input_map.lua。
+  -- 输入类 bug 因此不可复现）。收表后 84 键；v6.94 补两个软降抬键，86 个键 / 0 重复。
   -- 返回值 true = 已消费（栈式分发约定）；INPUT:dispatch 还会先问栈顶（说明页/结算等场景可压栈）。
   local INPUT
-  local function dispatch(action, keyName, phase)
+  local function dispatch(action, keyName, phase, touch)
+    if action == 'soft' and phase == 'up' and not touch then
+      local who = routePlayer(keyName:gsub('Up$', 'Down'))
+      if who and who.softHeld and who.softHeld.key == keyName:gsub('Up$', 'Down') then who.softHeld=nil end
+    end
     if FN.session and FN.session.key(action, keyName, phase) then return true end
     -- 松开先清本地输入，避免联机控制器和模态层消费 Up 后遗留 DAS。
     if phase == 'up' and (action == 'left' or action == 'right') then
@@ -8296,7 +8318,7 @@ function OnStart()
       if phase == 'up' then
         return true
       end
-      act(keyName, function() doPlay(action, keyName) end)()
+      act(keyName, function() doPlay(action, keyName, touch) end)()
       return true
     end
     local modeN = tonumber(action:match('^mode(%d)$') or '')
@@ -8372,7 +8394,7 @@ function OnStart()
   UI4.runAct = function(action)
     local key = INPUT_M.PHONE[action]
     if not key then return end
-    return dispatch(action, key, 'down')
+    return dispatch(action, key, 'down', true)
   end
 
   -- 触屏键「抬起」入口（v6.12）：手机胶囊的 Up/CursorExit 走这里补派发一次 phase='up'，
@@ -8380,7 +8402,7 @@ function OnStart()
   UI4.release = function(action)
     local key = (INPUT_M and INPUT_M.PHONE and INPUT_M.PHONE[action]) or nil
     if not key then return end
-    dispatch(action, key, 'up')
+    dispatch(action, key, 'up', true)
   end
 
   if INPUT_M and PT then
@@ -8440,6 +8462,17 @@ FN.tickInstance = function(d)
   -- T8 锁定延迟推进（玩家局）：重力触底后 0.5s 缓冲，期间移动/旋转已重置计时（见 moveBy/rotate）
   -- v6：锁定延迟推进在 core_state.tickLockDelay（与下面的重力分开，保住"LD → DAS → 重力"的帧内顺序）
   CORE.dispatch(g.core.tickLockDelay(g, d))
+  local held = g.softHeld
+  if held then
+    if held.piece ~= g.piece or g.gameOver or guideStage ~= 1 then g.softHeld = nil
+    else
+      held.wait = held.wait - d
+      if held.wait <= 0 then
+        held.wait = math.max(0, held.wait + NUM.UI_KIT.HOLD_RATE)
+        stepDown(true)
+      end
+    end
+  end
   -- T8 DAS/ARR（玩家局，只对按住的方向键生效；AI/手机热区不走这里）
   -- v2.6 根治「按一下走到底」：网页旧构建 keyup 转发丢失（或焦点转移吞 keyup）会让 dir 永不清零，
   -- 点按也触发完整 DAS+ARR 连走。时间上限（DAS_HOLD）取代 v2.1 的步数上限：ARR 激活累计 hold，
@@ -8498,6 +8531,8 @@ function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
   if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then
+    for _, player in ipairs(G) do player.softHeld = nil end
+    if FN.U and FN.U.rep then FN.U.stopRep() end
     if FN.session.windowed() then
       g = G[1]
       autoTick(d)
@@ -8524,6 +8559,9 @@ function OnUpdate(dt)
   end
   -- v4.0：触屏连发与手柄摇杆必须在"帮助页时停"早退**之前**推进——否则帮助页开着时
   -- 移动端「合上」按钮和手柄的返回键都按不动（旧代码在 helpOpen 时整帧 return，正是这个坑）。
+  if FN.U and FN.U.rep and (helpOpen or (ROSTER and ROSTER.on) or UI4.noteOn or (CHGV and CHGV.open)) then
+    FN.U.stopRep()
+  end
   if UI4.tick then UI4.tick(d) end
   if UI4.padTick then UI4.padTick(d) end
   if UI4.syncVisible then UI4.syncVisible(MODE_OVER or ((G[1] and G[1].gameOver) and true or false)) end
@@ -8611,6 +8649,9 @@ function OnUpdate(dt)
   -- v1.1 联机对局 tick（准备闸重绘 / 主机差分发包 / 镜像重同步心跳）
   if FN.MP and FN.MP.S then pcall(FN.MP.S.tick, d) end
   local paused = helpOpen or (ROSTER and ROSTER.on) or (UI4 and UI4.noteOn) or (CHGV and CHGV.open)
+  if paused then
+    for _, player in ipairs(G) do player.softHeld = nil end
+  end
   if paused and guideStage == 1 and not g.gameOver and not MODE_OVER then return end
   frameSeq = frameSeq + 1          -- 帧号：按键回调与本次 OnUpdate 同帧 ⇒ sfx 帧闸生效
   g = G[1]                         -- 主流程段（横幅/演出/自演）作用于主盘（v1 语义）
@@ -8808,6 +8849,7 @@ function OnUpdate(dt)
     -- v6.38：按席位判（席位 i 的盘 = G[i]；只有双人对战才有席位 2）
     local takeover = ((ACTIVE[i] == 1) and TAKE_FRAME[1])
       or ((ACTIVE[i] == 2) and TAKE_FRAME[2] and MODE == 'pvp')
+    if takeover then g.softHeld = nil end
     -- v1.1 联机：准备闸/镜像客户端不跑本地模拟（只有主机跑；镜像按增量包渲染）
     -- v1.2 1v1：自己的盘 G[1] 照常本地模拟；对手盘 G[2] 只按魔法包渲染，绝不 tick（否则会自己掉块）
     local remote = i == 2 and FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo()

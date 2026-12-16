@@ -122,6 +122,30 @@ M.new = function(spec)
   local names = {}
   local frame = nil
   local match = nil
+  -- 从已集齐的四包推导，不另发请求包。票数增长只更新进度，不重新抢注意力。
+  local requests = {}
+  local function syncRequests(prior, now)
+    if not match or not match.isPlayer or not prior or prior.id ~= match.id
+      or prior.round ~= match.round or prior.stage ~= match.stage then requests = {} end
+    if not match or not match.isPlayer then return end
+    for _, field in ipairs({'restart', 'back'}) do
+      local info, old = match[field], requests[field]
+      local eligible = match.stage == 'SETTLE' or (field == 'back' and
+        (match.stage == 'PLAY' or match.stage == 'RUN'))
+      if not eligible or info.mine or info.passed or info.count == 0 then
+        requests[field] = nil
+      else
+        -- 同拍出现多人只署一位实际赞成者，不推断真实点击顺序。
+        if not old or not info.agree[old.from] then
+          old = { field=field, from=info.list[1], at=now }
+          requests[field] = old
+        end
+        old.name = match.names[old.from]
+        old.count, old.need = info.count, info.need
+        old.switch = (field == 'back' and match.restart.mine) or (field == 'restart' and match.back.mine)
+      end
+    end
+  end
   local members = {}          -- sorted [{id, activity}]
   local memberById = {}
   local partsByVer = {}
@@ -377,6 +401,7 @@ M.new = function(spec)
         publishPace(now)
       end
     end
+    syncRequests(prior, now)
     -- members 排序
     members = {}
     memberById = {}
@@ -1454,6 +1479,26 @@ M.new = function(spec)
       copyOr('room.hint.voteBackOff', '已取消回厅同意'), { ST.PLAY, ST.RUN, ST.SETTLE })
   end
 
+  function S.voteRequest()
+    if transition or not live then return nil end
+    for _, field in ipairs({'restart','back'}) do
+      local r = requests[field]
+      if r and not r.dismissed then return r end
+    end
+  end
+
+  function S.answerVote(r, yes)
+    -- 防止撤票/换轮的旧热区、双击把同意翻成取消；稍后不发送任何投票。
+    if not r or S.voteRequest() ~= r then return false end
+    if yes then
+      local ok
+      if r.field == 'restart' then ok = S.voteRestart() else ok = S.voteBack() end
+      if not ok then return false end
+    end
+    r.dismissed = true
+    return true
+  end
+
   function S.voteCancel()
     if not match or not inMatchAsPlayer() then
       hint(reasonText(C.REJECT.BAD_STAGE))
@@ -1821,10 +1866,14 @@ M.new = function(spec)
   -- ===== 点击入口 =====
   function S.setHover(id, on)
     if on then hoverId = id elseif hoverId == id then hoverId = nil end
+    if not on and pressId == id then S.setPress(id, false) end
     emitChange()
   end
   function S.setPress(id, on)
-    if on then pressId = id elseif pressId == id then pressId = nil end
+    if on then pressId, S.rebound = id, nil
+    elseif pressId == id then
+      pressId, S.rebound = nil, {id=id, at=nowFn(), page=S.screenName()}
+    end
     emitChange()
   end
   function S.hoverId() return hoverId end
@@ -1918,6 +1967,12 @@ M.new = function(spec)
     if o.hover == nil then o.hover = hoverId end
     if o.press == nil then o.press = pressId end
     local screen = S.screenName()
+    if S.rebound then
+      local age = nowFn() - S.rebound.at
+      if age >= 0 and age < 0.32 and screen == S.rebound.page then
+        o.rebound, o.reboundAge = S.rebound.id, age
+      else S.rebound = nil end
+    end
     if screen == 'none' then
       local inv = S.soloInvite()
       if solo and inv then
@@ -2099,6 +2154,7 @@ M.new = function(spec)
   end
 
   function S.reset()
+    requests = {}
     live = false
     seq = 0
     selfPid = 0

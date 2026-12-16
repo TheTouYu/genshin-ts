@@ -22,7 +22,8 @@
    holeRng       {rand=fn}（缺省内部整数 LCG；正式接线传 main 的 aiRand 包装）
    matchSeconds  缺省 180（RUN 时钟；<=0 关闭时钟胜负；match.matchSeconds 优先）
    aiLevel       缺省 2（1..3）；aiDelay 未指定则使用 NUM.aiPace(本局档位, 当前等级)
-   ai            可选 {plan=function(ctx)->{x=,rot=}}；缺省内置 1-ply 启发式 AI（硬降）
+  ai            可选 {plan=function(ctx)->{x=,rot=}}；缺省内置 1-ply 启发式 AI
+                （v6.94 起：思考期自然下落 → 逐步合法旋转/横移 → 对齐后合法硬降）
    seed          缺省 20261214；match.seed 可覆盖
 
  match 对象（统一上层对象；本模块读取字段）：
@@ -353,6 +354,17 @@ end
 -- 前向声明（互递归：锁定 ↔ 垃圾行 ↔ 出块/结算）
 local lockGroup, raiseGarbage, trySpawnBoard, settle, settleTopout, settleByTime, checkBoardEmpty
 
+-- v6.94 合作 AI 代打状态机（详见“合作 AI”节）：think=观察/思考（自然重力）；
+-- act=选择已定，按动作间隔逐格旋转/横移，对齐后合法硬降。无 piece 时状态清空。
+local function resetAIState(g)
+  g.aiPhase = 'think'
+  g.aiT = 0
+  g.aiActT = 0
+  g.aiInterval = nil
+  g.aiWork = nil
+  g.aiStats = nil
+end
+
 settle = function(self, res)
   local st = self._active
   if not st or st.result then return end
@@ -446,7 +458,7 @@ trySpawnBoard = function(self, bi)
           g.pieceBag = spawnBag
           g.waitingSpawn = false
           g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
-          g.aiT = 0
+          if g.isAI then resetAIState(g) else g.aiT = 0 end
           if override then
             if override.dropOne and AB.canMove(board, gid, 0, 1) then
               g.piece.y = g.piece.y + 1
@@ -506,6 +518,9 @@ local function lockGroupInner(self, gid, opts)
   local res = AB.settleLock(board, gid)
   if not res then return end
   g.piece = nil
+  if g.isAI then
+    g.aiPhase, g.aiWork, g.aiStats, g.aiActT, g.aiInterval = nil, nil, nil, 0, nil
+  end
   g.waitingSpawn = false
   g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
   g.canHold = true
@@ -540,7 +555,8 @@ local function lockGroupInner(self, gid, opts)
   if g.isAI then extra = 0 end
   emit(self, { type = 'lock', board = g.board, group = gid, name = res.piece and res.piece.name,
     cells = (res.piece and AB.pieceCells(res.piece)) or {}, cleared = cleared,
-    hard = (opts and opts.hard) and true or false, embedded = (opts and opts.embedded) and true or false })
+    hard = (opts and opts.hard) and true or false, embedded = (opts and opts.embedded) and true or false,
+    ai = (opts and opts.ai) and true or false })
   if cleared > 0 then
     emit(self, { type = 'clear', board = g.board, group = gid, n = cleared, rows = res.rows,
       score = gain, lines = g.lines, level = g.level, combo = g.combo,
@@ -784,12 +800,12 @@ local function tickGravity(self, dt)
   local AB = self._board
   if not st or st.result then return end
   local NUM = self._num
-  -- v6.93：AI 块也走自然重力——此前条件带 not g.isAI，AI 在思考计时内悬停在出生行，
-  -- 玩家看到“对手 AI 思考时方块不动”。锁定仍由 tickAI 到点后硬降负责（AI 不参与下方
-  -- 锁定延迟），既保证 AI 正常操作，也避免高堆叠时在出生列被重力提前锁死。
+  -- v6.93：AI 块思考期也走自然重力（不在出生行悬停），AI 不参与下方锁定延迟。
+  -- v6.94：AI 进入行动期（g.aiPhase == 'act'）后暂停重力——旋转/横移期间只做自己的
+  -- 合法动作，不叠加自然下落；落底由行动期最后的合法硬降完成。
   for _, g in ipairs(st.groups) do
     if st.result then return end
-    if g.active and not g.offline and g.piece then
+    if g.active and not g.offline and g.piece and not (g.isAI and g.aiPhase == 'act') then
       local board = st.boards[g.board]
       local speed = (NUM.SPEED and NUM.SPEED[g.level]) or 30
       local interval = speed / 60
@@ -828,16 +844,30 @@ local function tickGravity(self, dt)
 end
 
 ----------------------------------------------------------------------------
--- 合作 AI（默认内置 BCTS 1-ply 评估；可注入 spec.ai.plan；思考期走自然重力，到点评估后硬降落地，不参与重力锁定）
+-- 合作 AI（默认内置 BCTS 1-ply 评估；可注入 spec.ai.plan；思考期走自然重力；不参与重力锁定）
 -- v6.91：旧内置启发式（高度/洞/相邻差）只看当前盘面，实测 seed 20261214 无操作
 -- 29.25s 顶死只消 4 行，且不会补最左空列。现改为：
 --   ① 精确可达枚举：出生位逐次顺时针旋转 → 在出生行逐格横移 → 直落，碰撞口径与
---      executeAIPlan 走同一 AB.collidesStack，避免"算得出但走不到"的候选；
+--      实际逐步执行走同一 AB.collidesStack / AB.rotate / AB.move，避免"算得出但走不到"的候选；
 --   ② BCTS 8 特征评估（权重真源 NUM.BW / 简易档 NUM.BW_SIMPLE，经 spec.num 注入；
 --      缺省用同值兜底）：landing height、eroded piece cells×消行、row/col transitions、
 --      holes、hole depth、rows with holes、cumulative wells；
 --   ③ 档位只改评估与节奏：1 档=简化评估（弱），2/3 档=BCTS；节奏由 tickAI 用
 --      NUM.aiPace(档位, g.level) 现算（显式 aiDelay 优先，测试/回放可锁死）。
+-- v6.94（修“合作 AI 瞬移作弊”）：v6.93 及以前到点后在单帧内循环旋转+横移到底再硬降，
+-- 玩家只看到方块在出生行停约 2 秒然后一帧瞬移到落点。现在分成三段，全部使用玩家同款
+-- 合法原子动作：
+--   ① 思考（aiPhase='think'）：g.aiT 累加，方块照 v6.93 自然下落（tickGravity 生效），
+--      在人看到起手和下落之后（约 45% aiDelay）才做决定；
+--   ② 行动（aiPhase='act'）：决策后进入行动期，重力暂停（不叠加下落，不穿越）。每个
+--      动作间隔只执行一个合法动作：顺时针旋转一次，或左/右横移一格；碰撞走 AB.rotate
+--      / AB.move。动作间隔 = 剩余节奏预算 / 剩余动作数（至少 1 帧），所以旋转/走格肉
+--      眼可见，整块仍约在原 aiDelay 到点收束，思考不会无限悬空；
+--   ③ 落点：旋转与横移都对齐计划后，再停顿一个动作间隔，执行一次合法硬降 AB.hardDrop
+--      （与玩家 hardDrop 同规则），按真实计分加 dropped*HARD 并锁定。不再逐格软降——
+--      软降每下一格都会改 PIECE 差分、增加发包，硬降只产生一次最终位移。
+-- 鲁棒性：行动中某一步若被盘面阻挡（如垃圾行上抬/注入的 plan 不可达），重新规划；连续
+-- 受阻超过 AI_REPLAN_LIMIT 次则兜底“原地对齐后硬降”（仍逐步执行，不瞬移）。
 ----------------------------------------------------------------------------
 
 local AI_BW_FALLBACK = { LH = -12.63, ER = 6.60, RT = -9.22, CT = -19.77,
@@ -994,44 +1024,96 @@ local function planAI(self, g, board)
   return self._ai.plan(ctx)
 end
 
-local function executeAIPlan(self, g, plan)
+local AI_THINK_SHARE = 0.45   -- 思考期占 aiDelay 比例；其余 55% 留给可见的逐步动作与落点停顿
+local AI_MIN_STEP = 1 / 60    -- 动作间隔下限：一个模拟时步最多前进一步（60Hz 下肉眼可分辨）
+local AI_REPLAN_LIMIT = 2     -- 连续受阻重规划上限；超过后兜底原地硬降
+
+local function aiDelayFor(self, g)
+  local st = self._active
+  local delay = g.aiDelay
+  if delay == nil then
+    -- 未显式给 aiDelay → 按 NUM.aiPace(档位, 当前等级) 现算（与单机 AI 同一节奏真源）
+    local pace = self._num and self._num.aiPace
+    if type(pace) == 'function' then delay = pace(st.aiLevel or self._aiLevel, g.level or 1) end
+    if delay == nil then delay = AI_DELAY_BY_LEVEL[st.aiLevel] or self._aiDelay end
+  end
+  return delay or 0
+end
+
+-- 决策：只定目标（不动方块）。目标表 {x=锚点列, rot=顺时针步数}；nil/越界/不可达由执行面兜底。
+local function aiBeginPlan(self, g, board, forceFallback)
+  local p = g.piece
+  local plan = nil
+  if not forceFallback then plan = planAI(self, g, board) end
+  local fallback = forceFallback or type(plan) ~= 'table'
+  local tx = type(plan) == 'table' and tonumber(plan.x) or nil
+  if tx == nil then tx = p.x; fallback = true end
+  tx = math.floor(tx)
+  if tx < -3 or tx > board.cols + 3 then tx = p.x; fallback = true end
+  local rot = 0
+  if not fallback then rot = math.floor(numOr(plan.rot, 0)) % 4 end
+  g.aiWork = { x = tx, rot = rot }
+  local stt = g.aiStats
+  if not stt then
+    stt = { rot = 0, move = 0, hardDropped = 0, plans = 0, replans = 0,
+      think = g.aiT or 0, interval = 0 }
+    g.aiStats = stt
+  end
+  stt.plans = stt.plans + 1
+  if fallback then stt.fallback = true end
+  -- 剩余动作数：旋转步数 + 横移格数 + 最后硬降（对齐后还要等一个间隔=落点停顿）
+  local n = rot + math.abs(tx - p.x) + 1
+  if n < 1 then n = 1 end
+  local remain = aiDelayFor(self, g) - (g.aiT or 0)
+  local iv = remain / n
+  if iv < AI_MIN_STEP then iv = AI_MIN_STEP end
+  g.aiInterval = iv
+  stt.interval = iv
+  stt.think = stt.think or (g.aiT or 0)
+  if g.aiPhase ~= 'act' then
+    stt.think = g.aiT or 0
+    g.aiPhase = 'act'
+    g.aiActT = 0
+  end
+end
+
+-- 执行一个合法原子动作。返回 'moved' | 'replan' | 'locked' | 'wait'。
+local function aiDoAction(self, g)
   local st = self._active
   local AB = self._board
-  if not st or st.result then return end
   local board = st.boards[g.board]
-  if not g.piece then return end
-  if type(plan) ~= 'table' then
-    local dropped = AB.hardDrop(board, g.id)
-    if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
-    emit(self, { type = 'ai', board = g.board, group = g.id, name = g.piece.name,
-      x = g.piece.x, rot = g.piece.rot, dropped = dropped, plan = 'fallback' })
-    if AB.canLock(board, g.id) then lockGroup(self, g.id, { ai = true, hard = true }) end
-    return
+  local p = g.piece
+  local w = g.aiWork
+  local stt = g.aiStats
+  if w.rot > 0 then
+    if not AB.rotate(board, g.id, 1) then return 'replan' end
+    w.rot = w.rot - 1
+    stt.rot = stt.rot + 1
+    return 'moved'
   end
-  local rot = math.floor(numOr(plan.rot, 0)) % 4
-  for _ = 1, rot do
-    if not g.piece then break end
-    if not AB.rotate(board, g.id, 1) then break end
+  if p.x ~= w.x then
+    local dx = w.x > p.x and 1 or -1
+    if not AB.move(board, g.id, dx) then return 'replan' end
+    stt.move = stt.move + 1
+    return 'moved'
   end
-  local tx = tonumber(plan.x)
-  if tx and g.piece then
-    tx = math.floor(tx)
-    local guard = 0
-    while g.piece and g.piece.x ~= tx and guard < board.cols + 4 do
-      local dx = tx > g.piece.x and 1 or -1
-      if not AB.move(board, g.id, dx) then break end
-      guard = guard + 1
-    end
+  -- 已对齐：一次合法硬降（玩家同规则），按真实硬降距离计分
+  local dropped = AB.hardDrop(board, g.id)
+  if dropped > 0 then
+    stt.hardDropped = stt.hardDropped + dropped
+    g.score = (g.score or 0) + dropped * (self._num.HARD or 2)
   end
-  if g.piece then
-    local dropped = AB.hardDrop(board, g.id)
-    if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
-    emit(self, { type = 'ai', board = g.board, group = g.id, name = g.piece.name,
-      x = g.piece.x, rot = g.piece.rot, dropped = dropped })
-    if AB.canLock(board, g.id) then
-      lockGroup(self, g.id, { ai = true, hard = true })
-    end
+  if AB.canLock(board, g.id) then
+    emit(self, { type = 'ai', board = g.board, group = g.id, name = p.name,
+      x = p.x, rot = p.rot, y = p.y, dropped = stt.hardDropped, hard = true,
+      rotations = stt.rot, moves = stt.move, replans = stt.replans, plans = stt.plans,
+      think = stt.think, interval = stt.interval,
+      plan = stt.fallback and 'fallback' or 'step' })
+    lockGroup(self, g.id, { ai = true, hard = true })
+    return 'locked'
   end
+  -- 被其他活动块托住：等支撑移开的那次动作再硬降/锁定（不重复计分）
+  return 'wait'
 end
 
 local function tickAI(self, dt)
@@ -1041,18 +1123,27 @@ local function tickAI(self, dt)
     if st.result then return end
     if g.isAI and g.active and g.piece then
       g.aiT = (g.aiT or 0) + dt
-      local delay = g.aiDelay
-      if delay == nil then
-        -- 未显式给 aiDelay → 按 NUM.aiPace(档位, 当前等级) 现算（与单机 AI 同一节奏真源）
-        local pace = self._num and self._num.aiPace
-        if type(pace) == 'function' then delay = pace(st.aiLevel or self._aiLevel, g.level or 1) end
-        if delay == nil then delay = AI_DELAY_BY_LEVEL[st.aiLevel] or self._aiDelay end
-      end
-      if g.aiT >= delay then
-        g.aiT = 0
-        local board = st.boards[g.board]
-        local plan = planAI(self, g, board)
-        executeAIPlan(self, g, plan)
+      local delay = aiDelayFor(self, g)
+      if g.aiPhase ~= 'act' then
+        -- 思考期：只观察与累积（重力由 tickGravity 自然施加），到点才做决定
+        if g.aiT >= delay * AI_THINK_SHARE then
+          g.aiPhase = 'act'
+          g.aiActT = 0
+          aiBeginPlan(self, g, st.boards[g.board], false)
+        end
+      else
+        g.aiActT = (g.aiActT or 0) + dt
+        -- 一个时步至多执行一个原子动作：即使 dt 偶发偏大也不允许同帧连走多步/瞬移。
+        if g.aiPhase == 'act' and g.piece and g.aiWork and g.aiStats
+          and g.aiActT >= g.aiInterval and not st.result then
+          g.aiActT = g.aiActT - g.aiInterval
+          local r = aiDoAction(self, g)
+          if r == 'replan' then
+            local stt = g.aiStats
+            stt.replans = stt.replans + 1
+            aiBeginPlan(self, g, st.boards[g.board], stt.replans > AI_REPLAN_LIMIT)
+          end
+        end
       end
     end
   end

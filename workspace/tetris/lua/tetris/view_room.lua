@@ -632,7 +632,12 @@ M.new = function(spec)
       if not enabled then bg = COL.softGray fg = COL.dim end
       local dy = ctx.dyOf(id, enabled)
       local lay = o2.layout or ('btn.' .. tostring(id))
-      ctx.pill(key, x, y + dy, w, h, bg, M.LAYER.card, o2.role or 'button', lay)
+      local squeeze = st == M.STATE.PRESS and 1 or 0
+      if enabled and id and o.rebound == id and o.reboundAge then
+        local t = o.reboundAge
+        squeeze = math.exp(-13*t)*math.cos(32*t)
+      end
+      ctx.pill(key, x, y + dy, w*(1-0.035*squeeze), h*(1-0.085*squeeze), bg, M.LAYER.card, o2.role or 'button', lay)
       ctx.label(key .. 'T', x, y + dy, w - 12, text, o2.font or M.FONT.btn, fg,
         o2.role or 'button', lay)
       local arrow = o2.arrow
@@ -663,7 +668,7 @@ M.new = function(spec)
         end
       end
       if o2.role ~= 'ignoreHit' then
-        ctx.addHit(key .. 'Hit', id, x, y + dy, w, h, enabled, accent,
+        ctx.addHit(key .. 'Hit', id, x, y, w, h, enabled, accent,
           o2.padX or M.HIT.PAD_X, o2.padY or M.HIT.PAD_Y)
       end
       return ctx.out[#ctx.out]
@@ -705,7 +710,16 @@ M.new = function(spec)
         color = COL.card, image = { s = 'rect' }, container = true, role = 'card', layout = 'card',
       })
       -- 顶部描金条 + 标题 + 眉标 + 分隔线
-      ctx.pill('roomTopBar', 0, hh - 10, 880, 8, COL.gold, M.LAYER.card, 'bar', 'title')
+      ctx.pill('roomTopBar', 0, hh - 10, 820, 5, COL.gold, M.LAYER.card, 'bar', 'title')
+      for i, side in ipairs({-1, 1}) do
+        local drift = 2 * math.sin((tonumber(ctx.o.now) or 0)*2.8 + i)
+        ctx.push(shape('roomStar'..i, ctx.px(side*429), ctx.px(hh-13+drift), ctx.px(17), ctx.px(17),
+          COL.gold, 'fourstar', M.LAYER.card, 'bar', 'title'))
+        local leaf = shape('roomLeaf'..i, ctx.px(side*447), ctx.px(hh-18), ctx.px(22), ctx.px(10),
+          M.mix(COL.green,COL.ink,0.25), 'circle', M.LAYER.card, 'bar', 'title')
+        leaf.rot = -side*31
+        ctx.push(leaf)
+      end
       local LAY = M.LAY
       ctx.label('roomTitle', 0, LAY.titleY, LAY.titleW, title, M.FONT.title, COL.ink, 'title', 'title')
       ctx.label('roomEyebrow', 0, LAY.eyebrowY, 940, eyebrow, M.FONT.eyebrow, COL.dim,
@@ -1633,6 +1647,48 @@ M.new = function(spec)
     out[#out + 1] = label('roomEventTxt', (tx0 + tx1) / 2, y, math.max(10, tw + slack),
       notice.text, f, COL.white, M.LAYER.toast, 'eventText', 'eventToast', 'Left')
     return out, {}
+  end
+
+  -- 独立于页内按钮的请求条。占左上模式名槽，不压盘面、倒计时或右上退出键。
+  S.voteRequest = function(r, o, answer)
+    local k = math.min(o.W / 1280, o.H / 720)
+    local x, y = -o.W / 2 + 12*k, o.H / 2 - 39*k
+    local nodes = {}
+    local function bar(key, cx, w, h, col)
+      for _, n in ipairs(pill(key, x+cx*k, y, w*k, h*k, col, M.LAYER.toast, 'vote', key)) do
+        nodes[#nodes+1] = n
+      end
+    end
+    local function text(key, cx, dy, w, value, size, color)
+      nodes[#nodes+1] = label(key,x+cx*k,y+dy*k,w*k,value,S.fontOf(size,k,o.device),color,
+        M.LAYER.toast,'vote',key)
+    end
+    local who = 'P' .. tostring(r.from)
+    if r.name and r.name ~= '' and r.name ~= who then
+      local name = r.name:gsub('[%c]', ' ')
+      -- 与战术消息一致，给「请求」和 P 号留足空间；不依赖沙箱 utf8 库。
+      local cut = 1
+      for _ = 1, 4 do
+        local b = name:byte(cut)
+        if not b then break end
+        cut = cut + (b >= 240 and 4 or b >= 224 and 3 or b >= 192 and 2 or 1)
+      end
+      who = who .. ' ' .. name:sub(1, cut-1) .. (cut <= #name and '…' or '')
+    end
+    local again = r.field == 'restart'
+    bar('voteRibbon', 198, 396, 60, COL.ink)
+    text('voteSender',116,11,202,who .. ' 请求',15,COL.white)
+    text('voteSubject',116,-11,202,(again and '再来一局' or '一起回大厅') .. '  ' .. r.count .. '/' .. r.need,16,COL.gold)
+    local function option(key, cx, width, caption, yes)
+      bar(key,cx,width,42,yes and COL.softGreen or COL.softGray)
+      text(key .. 'Txt',cx,0,width-4,caption,15,COL.ink)
+      nodes[#nodes+1] = { key=key..'Hit', name=key..'Hit', layer=M.LAYER.hit, tpl='hit',
+        role='hit', hitId=key, hitEnabled=true, container=true, pos={x+cx*k,y}, size={width*k,50*k},
+        cursor={'CursorClick'}, on={CursorClick=function() answer(r,yes) end} }
+    end
+    option('voteAccept',260,84,r.switch and '改投同意' or '同意',true)
+    option('voteLater',346,70,'稍后',false)
+    return nodes
   end
 
   -- ===== ⑧ 单机小通知（非阻挡；main 叠在单机画面顶部）=====

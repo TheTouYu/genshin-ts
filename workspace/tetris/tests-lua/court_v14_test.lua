@@ -1415,7 +1415,7 @@ do
     return textOf(nn, 'socHintT'), nn
   end
   local hPc = hintOf(1)
-  ok(hPc == '落点：点自己盘面一列，或按 H 后 ←→ 选列、再按 H/R 发送 · 快捷消息：数字键 1-6', '⑬-17 PC 参与者提示=真实键位 H/R/1-6', tostring(hPc))
+  ok(hPc == '点灰键提醒搭档 · 点棋盘标记落点 · 按住 ↓ 加速 · 数字 1–6 发消息', '⑬-17 PC 参与者提示=真实键位与搭档提醒', tostring(hPc))
   ok(not hPc:find('按 M', 1, true) and not hPc:find('Enter', 1, true) and not hPc:find('Esc', 1, true), '⑬-18 PC 参与者提示不含未接线键 M/Enter/Esc', hPc)
   local hMark, nMark = hintOf(1, { social = { now = 0, markMode = true, aimCol = 4 } })
   ok(hMark == '标记模式：← → 选列（第 4 列）· 按 H 或 R 发送（也可点「标记」按钮）', '⑬-19 PC 标记态提示=H/R 发送 + 当前列', tostring(hMark))
@@ -1424,13 +1424,13 @@ do
   ok(hSpec == '观战中 · 点卡片或 ←→ 切关注 · 数字键 1-6 发快捷消息 · Q 申请下一局', '⑬-21 PC 观战提示=Q 申请下一局（非 N）', tostring(hSpec))
   ok(not hSpec:find(' N ', 1, true) and not hSpec:find('按 M', 1, true), '⑬-22 PC 观战提示不含 N/M', hSpec)
   local hMb = hintOf(1, nil, { 1280, 720 }, 'mobile')
-  ok(hMb == '点自己盘面一列或点「标记」选列后再点一次发送 · 点下方快捷消息鼓励队友', '⑬-23 手机参与者提示（点列/点标记/快捷消息）', tostring(hMb))
+  ok(hMb == '点灰键提醒搭档 · 点棋盘标记落点 · 按住加速连续下落', '⑬-23 手机参与者提示（提醒搭档/标记落点/加速）', tostring(hMb))
   local hMbMark = hintOf(1, { social = { now = 0, markMode = true, aimCol = 5 } }, { 1280, 720 }, 'mobile')
   ok(hMbMark == '标记模式：用左/右按钮选列（第 5 列）· 再点一次「标记」发送', '⑬-24 手机标记态提示（左/右按钮 + 再点标记）', tostring(hMbMark))
   local hMbSpec = hintOf(9, { spectator = true }, { 1280, 720 }, 'mobile')
   ok(hMbSpec == '观战中 · 点分组卡片关注 · 点快捷消息鼓励 · 点「申请下一局」', '⑬-25 手机观战提示', tostring(hMbSpec))
   -- 3v3/4v4/coop8 各场景提示一致且 lint 0（PC+手机）
-  local hintBad = 0
+  local hintBad, hintWhy = 0, ''
   for _, sc in ipairs({
     { mode = 1, players = { 1, 2, 3, 4, 5, 6 }, selfId = 1, spec = false },
     { mode = 1, players = { 1, 2, 3, 4, 5, 6, 7, 8 }, selfId = 7, spec = false },
@@ -1443,12 +1443,13 @@ do
       local oo = { canvas = { cv[1], cv[2] }, device = cv[3], selfId = sc.selfId, spectator = sc.spec, social = { now = 0 } }
       local nn, hh = A.nodes(A.model(mm, ss, oo), oo)
       local hx = textOf(nn, 'socHintT') or ''
-      if #A.lint(nn, oo) > 0 or hx == '' then hintBad = hintBad + 1 end
+      local issues = A.lint(nn, oo)
+      if #issues > 0 or hx == '' then hintBad = hintBad + 1; hintWhy = hintWhy .. tostring(sc.mode) .. '/' .. cv[3] .. '/' .. tostring(sc.selfId) .. ':' .. tostring(issues[1]) .. ':' .. hx .. '; ' end
       if sc.spec and not hx:find('观战中', 1, true) then hintBad = hintBad + 1 end
-      if (not sc.spec) and not hx:find('快捷消息', 1, true) then hintBad = hintBad + 1 end
+      if (not sc.spec) and not hx:find('提醒搭档', 1, true) then hintBad = hintBad + 1 end
     end
   end
-  ok(hintBad == 0, '⑬-26 3v3/4v4/coop8 × PC/手机 提示行完整且 lint 0', hintBad)
+  ok(hintBad == 0, '⑬-26 3v3/4v4/coop8 × PC/手机 提示行完整且 lint 0', tostring(hintBad) .. ' ' .. hintWhy)
   -- D. 标记覆盖：层序/边界/队友盘/全场多枚/满列与顶行
   -- 层序：标记轮廓+签在 toast(80)，方块 board(30)，卡片 card(60)，按钮 touch(70)；标记必压在盘面上
   local oMk = { canvas = { 1600, 900 }, selfId = 5,
@@ -1580,6 +1581,38 @@ do
   ok(#inputs==8 and inputs[7]=='hold' and inputs[8]=='rot', '⑭-7 两个镜像键各派发一次规范动作')
   s.setMatch(match,snap,{selfId=1,spectator=false}); h.on.CursorDown(); s.resetSocial(); t=t+1; s.tick()
   ok(#inputs==9 and not next(s.state().pressed), '⑭-8 离开旧局不向新局补发按键')
+end
+
+-- 同队多组也只能搭档互喊。7 个码逐项从真实手机热区出发，不能混入游戏输入或标记。
+do
+  local t, inputs, sent, cues = 0, 0, {}, 0
+  local o = {mode=0, players={1,2,3,4}}
+  local m,snap=makeMatch(o),makeSnap(o)
+  local function client(pid)
+    local s = SSM.new{view=A, now=function() return t end,
+      onInput=function() inputs=inputs+1 end,
+      cue=function(id) if id=='partner' then cues=cues+1 end end,
+      sendWire=function(...) sent[#sent+1]={...} return true end}
+    s.setDevice('mobile'); s.setCanvas(1280,720)
+    s.setMatch(m,snap,{selfId=pid,spectator=pid==9})
+    return s
+  end
+  local a,b,c,watch=client(1),client(2),client(3),client(9)
+  for code, key in ipairs({'left','right','soft','hard','rot','hold','skill'}) do
+    local from,to = code<5 and b or a,code<5 and a or b
+    local id = from.selfNo()
+    local hit=nodeByKey(from.nodes(),'arenaPingHit_'..key)
+    assert(hit and hit.on.CursorClick,key)
+    hit.on.CursorClick(); hit.on.CursorClick()
+    local p=sent[code]
+    ok(inputs==0 and #sent==code and p[1]==53 and p[2]==1 and p[3]==0 and p[4]==code and p[5]==34 and p[6]==2, key..' 仅一条零列消息')
+    ok(not c.ingestWire(69,id,1,0,code,34) and not watch.ingestWire(69,id,1,0,code,34),key..' 别组和观战者不收')
+    ok(not to.ingestWire(69,id,1,0,code,33) and not to.ingestWire(69,id,1,0,code,66),key..' 拒绝旧轮和其他场次')
+    ok(to.ingestWire(69,id,1,0,code,34) and not to.ingestWire(69,id,1,0,code,34)
+      and cues==code and #to.model().markers==0,key..' 搭档响一次，不留落点')
+    t=t+1.3
+  end
+  ok(not a.activate('arena.ping.left') and not watch.activate('arena.ping.skill'), '本人有权限或观战不代传')
 end
 
 print(string.format('\ncourt_v14: %d passed, %d failed', pass, fail))

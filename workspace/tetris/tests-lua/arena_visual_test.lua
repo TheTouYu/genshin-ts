@@ -422,8 +422,9 @@ do
   -- 行动手：有技能区展示（共享技能）但无技能热区
   local _, nAct, hAct = skillCase(1, function(g) g.charge = 40; g.skillState = 'ready' end)
   ok(nodeByKey(nAct, 'skName') ~= nil and hitMap(hAct)['arena.skill'] == nil, '④-11 行动手看得到共享技能区，但无 arena.skill 热区（职责门）')
-  ok(textOf(nAct, 'skLvKT') == '看' and textOf(nAct, 'skStatus') == '队友可放'
-    and nodeByKey(nAct, 'skDisc').color ~= nodeByKey(nRot, 'skDisc').color, '④-11b 只读技能不提示施放且降亮')
+  ok(textOf(nAct, 'skLvKT') == '喊' and textOf(nAct, 'skStatus') == '队友可放'
+    and nodeByKey(nAct, 'skDisc').color ~= nodeByKey(nRot, 'skDisc').color,
+    '④-11b 只读技能不提示施放、降亮，圆钮只作喊搭档入口')
   -- 观战：只读，无技能热区
   local _, nSpec, hSpec = skillCase(9, function(g) g.charge = 40; g.skillState = 'ready' end,
     { spectator = true, social = { now = 0, follow = 1 } })
@@ -519,13 +520,14 @@ do
     return #art, x0, x1, y0, y1, #(CFG.MODE_BG[key] or {}), nodeByKey(nodes, 'arenaBg')
   end
   local nC = bgCover(0, 1600, 900)
-  ok(nC == #(CFG.MODE_BG.coop), '⑥-1 coop 背景节点数=MODE_BG.coop 条目数（每模式各自构图）', nC .. '/' .. #CFG.MODE_BG.coop)
+  local kitBgCount = math.min(6, #CFG.MODE_BG.coop)
+  ok(nC == kitBgCount, '⑥-1 coop 背景留云与光环，装饰边带让位给交互反馈（<=480 节点）', nC .. '/' .. kitBgCount)
   local matchC, snapC = build { mode = 0, players = { 1, 2 } }
   local _, nCnodes = render(matchC, snapC, { selfId = 1 })
-  ok(nodeByKey(nCnodes, 'arenaBg').color == CFG.MODE_THEME.coop.bg, '⑥-2 coop 底色 == MODE_THEME.coop.bg', nodeByKey(nCnodes, 'arenaBg').color)
+  ok(nodeByKey(nCnodes, 'arenaBg').color == VA.mix(CFG.MODE_THEME.coop.bg, CFG.THEME.card, 0.28), '⑥-2 coop 底色为合作主题向奶白柔化', nodeByKey(nCnodes, 'arenaBg').color)
   local matchP, snapP = build { mode = 1, players = { 1, 2 } }
   local _, nPnodes = render(matchP, snapP, { selfId = 1 })
-  ok(nodeByKey(nPnodes, 'arenaBg').color == CFG.MODE_THEME.pvp.bg, '⑥-3 pvp 底色 == MODE_THEME.pvp.bg', nodeByKey(nPnodes, 'arenaBg').color)
+  ok(nodeByKey(nPnodes, 'arenaBg').color == VA.mix(CFG.MODE_THEME.pvp.bg, CFG.THEME.card, 0.28), '⑥-3 pvp 底色为对抗主题向奶白柔化', nodeByKey(nPnodes, 'arenaBg').color)
   local pvpArt1 = nodeByKey(nPnodes, 'arenaBgArt1')
   local coopArt1 = nodeByKey(nCnodes, 'arenaBgArt1')
   ok(pvpArt1 and coopArt1 and pvpArt1.color ~= coopArt1.color, '⑥-4 coop/pvp 背景构图文案不同（各自单人主题）')
@@ -533,7 +535,7 @@ do
   local gap = 0
   for _, dm in ipairs(dims) do
     local n, x0, x1, y0, y1, total = bgCover(1, dm[1], dm[2])
-    if n ~= total or x0 > -dm[1] / 2 or x1 < dm[1] / 2 or y0 > -dm[2] / 2 or y1 < dm[2] / 2 then gap = gap + 1 end
+    if n ~= math.min(6, total) or x0 > -dm[1] / 2 or x1 < dm[1] / 2 or y0 > -dm[2] / 2 or y1 < dm[2] / 2 then gap = gap + 1 end
   end
   ok(gap == 0, '⑥-5 背景构图 cover：1600/1280/2100/2400/3080×900/1280×960 都铺满四边', gap)
   local bg = nodeByKey(nCnodes, 'arenaBg')

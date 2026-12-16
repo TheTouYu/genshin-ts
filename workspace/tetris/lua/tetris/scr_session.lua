@@ -13,6 +13,13 @@ function M.new(env)
   local room, net, social, online, solo
   local arenaKey, arenaFx
   local function now() return clock end
+  local lastCue = {}
+  local function cue(kind, gap)
+    if type(env.sound) == 'function' and clock - (lastCue[kind] or -1e9) >= (gap or 0.45) then
+      lastCue[kind] = clock
+      env.sound(kind)
+    end
+  end
   local function pid() return env.selfNo() or 0 end
   local function send(pkt)
     return env.send(pkt.seq, pkt.kind, pkt.a, pkt.b, pkt.c, pkt.d, pkt.e, pkt.f, pkt.g)
@@ -189,7 +196,7 @@ function M.new(env)
     audio=arenaAudio, hud=load('view_hud') }
   social = load('scr_social').new { view=court, now=now, log=log, selfId=pid,
     repeatDelay=cfg.NUM.UI_KIT.HOLD_DELAY, repeatRate=cfg.NUM.UI_KIT.HOLD_RATE,
-    sendWire=room.send, sendNextRound=room.setNextRound, onHint=S.prompt,
+    sendWire=room.send, sendNextRound=room.setNextRound, onHint=S.prompt, cue=cue,
     onInput=function(action) return net:input(action) end,
     onLeave=function(kind)
       if kind == 'exitSpectate' then room.exitSpectate() else room.leaveMatch() end
@@ -336,6 +343,8 @@ function M.new(env)
       minimized, visible = false, true
     end
     if activeRound and (not run or id ~= activeRound) then
+      -- 对局里的投票提示不能留在结算页，否则会与新票数相矛盾。
+      message = nil
       -- 离场前把尚未取走的反馈（如终局同批消行/垃圾行）消费掉再释放队列，避免静默丢失
       if net and type(net.takeFeedback) == 'function' then
         local rest = net:takeFeedback()
@@ -368,6 +377,7 @@ function M.new(env)
       online.syncMatch(m,pid())
     elseif run then
       if activeRound ~= id then
+        message = nil
         activeRound, visible = id, true
         if playing and id == currentRound then online.onFormalStart() end
       end
@@ -398,6 +408,9 @@ function M.new(env)
     if page == 'arena' then return false end
     return page:match('^room%.') ~= nil or page == 'single' or page == 'multi' or page == 'invite'
   end
+  local function answerVote(r, yes)
+    if room.answerVote(r, yes) and yes then cue('consent') end
+  end
   local function drawNotice(o)
     local page = view.page()
     local hint = room.pendingText() or message
@@ -409,8 +422,13 @@ function M.new(env)
       end
       if eventNotice then eventNotice.text = eventText(eventNotice.code, eventNotice.raw) end
     end
-    if (not page or page == 'single') and not room.busy() and room.soloInvite() then
+    local request = page and room.voteRequest and room.voteRequest()
+    if request then
+      if not request.shown then cue('request', 2); request.shown = true end
+      toast.draw('vote.' .. request.field .. '.' .. request.from,roomView.voteRequest(request,o,answerVote),false)
+    elseif (not page or page == 'single') and not room.busy() and room.soloInvite() then
       local notice = room.soloNoticeModel()
+      if eventNotice and eventNotice.code == 'invite' then cue('notice') end
       o.onActivate = function(id)
         if room.activate(id) and id:match('^room%.invite%.accept%.') then minimized=false end
       end
@@ -426,6 +444,7 @@ function M.new(env)
       if page == 'single' or page == 'multi' then
         o.toastSlot, o.toastKeepOut = 'topLeft', guideTitleNode
       end
+      if not eventNotice.shown then cue('notice'); eventNotice.shown = true end
       toast.draw('event', roomView.eventToast(eventNotice, o), false)
     elseif hint and not (page and page:match('^room%.')) then
       toast.draw('hint', roomView.hint(hint,o),false)
@@ -508,6 +527,15 @@ function M.new(env)
   function S.key(action, key, phase)
     if not view.modal() then return false end
     local page = view.page()
+    if action == 'soft' and tostring(key):match('^Keyboard') then
+      -- 键鼠与触屏共用重复时钟；教学中未开放操作时保留原来的翻页/关闭说明行为。
+      local down = phase ~= 'up'
+      if page == 'arena' then social.press('arena.soft', down); return true end
+      if page == 'single' or page == 'multi' then
+        local ctl = page == 'single' and solo or online
+        if ctl.onPadPress('soft',down) then return true end
+      end
+    end
     if phase == 'up' then
       if page == 'arena' and (action == 'left' or action == 'right') then
         net:input(action .. 'Up')

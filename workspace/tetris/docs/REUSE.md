@@ -11,6 +11,8 @@
 
 | 想做什么 | 第一步 | 结果怎么看 / 从哪提炼 |
 |---|---|---|
+| 分工传话、投票确认、软降与 AI 镜像 | `node qxqy/v14-entry.mjs --signals --out=.scratch/<任务>/signals` | [双端实点](../qxqy/v14-entry.mjs)查两端首页精灵位移、灰键屏幕操作、请求与稍后、声音事件、抬键停发、两块屏幕上的 AI 中间列。模拟服务端转发，不证明真机听感。[七键和跨组反例](../tests-lua/court_v14_test.lua)、[投票改投与撤回](../tests-lua/cta_event_test.lua)。|
+| AI 动作合法性与手感 | `node qxqy/run-l0.mjs arena_ai`，再跑 `solo_soft_hold` / `ui_spring` | [AI 轨迹](../tests-lua/arena_ai_steps_test.lua)对照每拍旋转、单格移动、碰撞与硬降分；[单人按住](../tests-lua/solo_soft_hold_test.lua)含切屏漏松手；[胶囊回弹](../tests-lua/ui_spring_test.lua)验证底形回稳、热区恒定。|
 | 首页、最小化、偏好、邀请与个人退房 | `node qxqy/v14-entry.mjs --ux --out=.scratch/<任务>/ux` | [真控件回放](../qxqy/v14-entry.mjs)含迟到成员、观战改参赛、结算收到邀请、悬浮窗及本机禁入。另跑 `--dock` 看基础房间。|
 | 联机限时/无尽切换 | `node qxqy/run-l0.mjs endless`、`node qxqy/v14-entry.mjs --endless --out=.scratch/<任务>/endless` | [时钟与长局](../tests-lua/endless_test.lua)减慢重力及 AI 隔离 180 秒边界，检查 360 秒后顶死与长局字段；[双端实点](../qxqy/v14-entry.mjs)测预览乱序、丢包、重开与新房重置。服务端按模型转发。|
 | 组队、我准备好了、邀请提示 | `node qxqy/run-l0.mjs cta_event`，再分别跑 `--endless`、`--practice`、`--dock`、`--ux` | [箭头与顶栏](../tests-lua/cta_event_test.lua)查几何、层序和热区。模拟器跨帧测实际控件横移，核邀请弹出与过期、准备期时长及开赛收回。|
