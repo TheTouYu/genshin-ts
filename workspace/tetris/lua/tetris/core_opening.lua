@@ -8,10 +8,11 @@ function M.new(spec)
   local P={grid=B.newBoard(),x=5,vertical=false,age=0,idle=0,role=spec.role or 'solo',
     mate=spec.mate or 0,rev=0,remoteRev=0,match=spec.match or 0,round=spec.round or 0}
   local palette=spec.colors
-  for y=9,12 do
-    for x=1,10 do
-      if x~=6 then P.grid[y][x]=palette[((x//2+y*3)%7)+1] end
-    end
+  -- Match the four illustrated rows. The empty column is the actual solution.
+  local rows={{1,1,3,3,3,0,3,3,7,7},{1,1,2,3,3,0,3,7,7,1},
+    {2,2,2,1,1,0,3,3,1,1},{7,7,7,7,3,0,3,3,3,1}}
+  for i,row in ipairs(rows) do
+    for x,index in ipairs(row) do P.grid[i+8][x]=palette[index] or 0 end
   end
   local function send()
     if P.mate==0 or not spec.send then return end

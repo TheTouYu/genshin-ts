@@ -4,6 +4,7 @@ local M={}
 function M.new(env)
   local cfg,kit=env.config,env.kit
   local C=cfg.QUICK
+  local trim=env.load('view_quick_trim')
   local art=env.load('view_quick_art')
   local ink,paper,gold,teal,purple=C.ink,C.paper,C.gold,C.teal,C.violet
   local white=0xffffffff
@@ -19,6 +20,7 @@ function M.new(env)
     local function rect(key,x,y,b,d,color,circle,layer,angle)
       add{key=key,name=key,tpl='cell',layer=layer or 'card',pos={(x-800)*s,(450-y)*s},
         size={b*s,d*s},color=color,image={s=circle and 'circle' or 'rect'},rot=angle}
+      return out[#out]
     end
     local function text(k,x,y,b,str,font,col,layer)
       add(kit.text{key=k,x=(x-800)*s,y=(450-y)*s,w=b*s,text=tostring(str),
@@ -38,28 +40,45 @@ function M.new(env)
           CursorDown=function() down(true) end,CursorUp=function() down(false) end,
           CursorExit=function() down(false) end}}
     end
+    local T=trim.new(C,rect,pill)
     local function button(k,x,y,b,d,label,on,font,hold)
       local accent=on or q.pressed==k
-      local fill=accent and art.colors.start[1] or art.colors.key[1]
-      pill(k..'rim',x,y,b+8,d+8,accent and 0xffd3831a or gold)
-      pill(k..'light',x,y,b+3,d+3,white)
-      pill(k..'key',x,y,b-4,d-4,q.pressed==k and 0xffffb540 or fill)
-      -- A newly created gradient would cover the existing caption on highlight.
+      T.rim(k,x,y,b,d)
       if b>d then
         for i=1,18 do
           local yy=(i-9.5)*.049
           local width=b-d+math.sqrt(1-yy*yy*4)*(d-9)
-          rect(k..'shade'..i,x,y+yy*d,width,d*.049+1,0xffff0000+math.floor(253-5*i)*256+math.floor(203-10.5*i))
-          out[#out].visible=accent and true or false
+          local color=accent and (0xffff0000+math.floor(253-5*i)*256+math.floor(203-10.5*i))
+            or 0xffff0000+(255-i//2)*256+255-i
+          rect(k..'shade'..i,x,y+yy*d,width,d*.049+1,color)
         end
-      end
-      if b>d then
-        for i=-1,1,2 do
-          rect(k..'tip'..i,x+i*b/2,y,14,14,gold,false,nil,45)
-          rect(k..'jade'..i,x+i*b/2,y,8,8,accent and white or teal,false,nil,45)
+        for i=-1,1,2 do T.diamond(k..'tip'..i,x+i*b/2,y,16,accent and white or teal) end
+      else
+        rect(k..'circle',x,y,b-7,d-7,accent and 0xffffd86a or 0xfffffbef,true)
+        for i=1,12 do
+          local yy=(i-6.5)/13
+          local tint=0xffff0000+(250-i*6)*256+183-i*14
+          rect(k..'tint'..i,x,y+yy*(d-10),math.sqrt(1-4*yy*yy)*(d-14),(d-11)/13+1,tint)
+          out[#out].visible=not not accent
         end
+        for i=-1,1,2 do T.diamond(k..'tip'..i,x,y+i*d/2,11,teal) end
       end
-      text(k..'Label',x,y,b-8,label,font or 31,accent and 0xff78440b or ink)
+      local color=accent and 0xff74400b or ink
+      local tx=x
+      if k=='left' or k=='right' then
+        T.arrow(k..'arrow',x,y,k=='left' and -1 or 1,d*.38,color)
+      elseif k=='back' then
+        for i=-1,1 do rect(k..'dot'..i,x+i*13,y,8,8,ink,true) end
+      else
+        if k=='watch' then T.eye('eye',x-62,y,45) tx=x+29 end
+        if k=='hard' and (page=='single' or page=='multi') then
+          tx=x+28
+          for i=1,2 do for j=-1,1,2 do
+            rect(k..i..j,x-72+10*j,y+(i-1.5)*14,29,7,color,false,nil,j*45)
+          end end
+        end
+        text(k..'Label',tx,y,b-8,label,font or 31,color)
+      end
       hit(k,x,y,b+8,d+8,hold)
     end
     local function paint(k,faces,x,y,scale,limit)
@@ -69,50 +88,43 @@ function M.new(env)
       end
     end
     local function portrait(k,id,x,y,r,limit)
-      local face=art.faces[id]
+      local face=assert(art.faces[id],'missing portrait '..tostring(id))
       rect(k..'outer',x,y,2*r+6,2*r+6,gold,true)
       rect(k..'inner',x,y,r*2,r*2,paper,true)
-      if face then
-        paint(k..'p',face,x-r*1.09,y-r*1.09,r*2.18/960,limit)
-      else
-        local tone=map[C.colors[id]] or art.colors.y
-        rect(k..'disk',x,y,r*1.88,r*1.88,tone[3],true)
-        rect(k..'center',x,y,r*1.18,r*1.18,tone[1],false,nil,45)
-        text(k..'sigil',x,y,1.7*r,C.symbols[id],r,white)
-      end
-    end
-    local function frame(k,x,y,b,d,fill,edge)
-      rect(k..'outer',x,y,b+14,d+14,gold)
-      rect(k..'ivory',x,y,b+9,d+9,paper)
-      rect(k..'edge',x,y,b+4,d+4,edge or teal)
-      rect(k..'base',x,y,b,d,fill)
-      for i=-1,1,2 do for j=-1,1,2 do
-        local id=k..i..':'..j
-        local u,v=x+i*b/2,y+j*d/2
-        rect(id..'gold',u,v,17,17,gold,false,nil,45)
-        rect(id..'gem',u,v,10,10,edge or teal,false,nil,45)
-      end end
+      paint(k..'p',face,x-r*1.09,y-r*1.09,r*2.18/960,limit)
     end
     local function landscape()
       local home=page=='home'
-      local signature=table.concat({home and 'home' or page=='vote' and 'vote' or 'scene',w,h},'/')
+      local kind=home and 'home' or page=='vote' and 'vote'
+        or (page=='single' or page=='multi') and 'opening' or 'scene'
+      local signature=table.concat({kind,w,h},'/')
       if signature~=sceneKey then
         local foreground=out
         out={}
+        local B=trim.new(C,rect,pill)
         rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash')
+        local width=math.max(w/s,h/s*16/9)
+        if not home or width>1602 then
+          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000)
+          rect('mist',800,450,w/s+8,h/s+8,kind=='scene' and 0x40fcfff6 or 0x0affffff)
+        end
         if home then
           paint('cover',art.cover,0,0,.2)
-        else
-          local width=math.max(w/s,h/s*16/9)
-          paint('vista',art.vista,800-width/2,450-width*9/32,width/4000)
-          rect('mist',800,450,w/s+8,h/s+8,0x48fcfff6)
-        end
-        if page=='vote' then
+        elseif page=='vote' then
           for i,k in ipairs{'coop','versus'} do
-            local x=i==1 and 492 or 1108
-            frame(k..'art',x,360,565,406,paper,i==1 and teal or purple)
-            paint(k..'photo',art[k],x-278,161,556/3000)
+            local x=i==1 and 507 or 1093
+            B.frame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
+            paint(k..'photo',art[k],x-266,151,532/3000)
           end
+          -- Ink from the design. One white outline pass, then the fill.
+          for pass=1,2 do
+            for i,v in ipairs(art.heading) do
+              local a=pass==1 and 6 or .4
+              rect('title'..pass..'_'..i,(v[1]+v[3]*.5)/.7,(v[2]+v[4]*.5)/.7,
+                v[3]/.7+a,v[4]/.7+a,pass==1 and white or 0xff173f41)
+            end
+          end
+          for i=-1,1,2 do B.flourish('flourish'..i,800+295*i,77,i,1.08) end
         end
         scenery,sceneKey=out,signature
         out=foreground
@@ -122,16 +134,21 @@ function M.new(env)
     local function gem(k,x,y,d,col,rich)
       local tone=map[col]
       if not tone then rect(k,x,y,d,d,col) return end
-      -- Cut stone: base, lit bevel, center, shade, and specular edge.
+      -- Facets use the same sampled colors for falling, stored and locked pieces.
       rect(k,x,y,d,d,tone[3])
-      rect(k..'top',x,y-d*.085,d*.97,d*.81,tone[6])
-      rect(k..'cut',x+d*.08,y-d*.07,d*.78,d*.78,tone[4])
-      rect(k..'f',x,y+d*.045,d*.65,d*.56,tone[1])
-      rect(k..'h',x,y-d*.39,d*.88,d*.103,tone[2])
-      if rich then
-        rect(k..'foot',x,y+d*.26,d*.62,d*.10,tone[5])
-        rect(k..'glint',x-d*.315,y-d*.36,d*.08,d*.26,white)
+      rect(k..'top',x,y-d*.07,d*.97,d*.83,tone[6])
+      rect(k..'facet',x,y-d*.29,d*.94,d*.35,tone[2])
+      rect(k..'cut',x,y-d*.04,d*.72,d*.68,tone[4])
+      rect(k..'f',x,y+d*.045,d*.69,d*.53,tone[1])
+      rect(k..'foot',x,y+d*.275,d*.65,d*.10,tone[5])
+      rect(k..'h',x,y-d*.424,d*.84,d*.056,white)
+      if d>=21 then
+        for a=-1,1,2 do
+          rect(k..'bevel'..a,x+d*.39*a,y-d*.365,d*.23,d*.06,0xcbffffff,false,nil,a*45)
+          rect(k..'low'..a,x+d*.405*a,y+d*.385,d*.207,d*.094,tone[3],false,nil,-a*45)
+        end
       end
+      if rich then T.star(k..'glint',x-d*.305,y-d*.31,d*.3,white) end
     end
     local function shape(k,name,x,y,d)
       local p=cfg.SHAPES[name]
@@ -141,89 +158,159 @@ function M.new(env)
       for i,a in ipairs(p.cells) do gem(k..i,x+(a[2]-(1+mx)/2)*d,y+(a[1]-(1+my)/2)*d,d-2,p.color,true) end
     end
     local function title()
-      -- Original cover carries the lettering. The playfield and both targets stay live.
-      for side=1,2 do
-        local x=side==1 and 600 or 1000
-        local colors=side==1 and {3,3,6,6,6,1,7,7,1,1} or {2,2,6,6,3,3,7,7,1,1}
-        local height=side==1 and {4,3,5,6,6,1,4,5,3,2} or {3,3,4,4,3,4,4,5,4,5}
-        local k='home'..side
-        frame(k,x,504,333,642,C.board,side==1 and teal or purple)
-        for i=1,9 do rect(k..'v'..i,x-166.5+i*33.3,504,1.8,642,C.grid) end
-        for i=1,19 do rect(k..'h'..i,x,183+i*32.1,333,1.8,C.grid) end
-        for i=1,10 do
-          for j=1,height[i] do
-            gem(k..'s'..i..'_'..j,x+(i-5.5)*33.3,825-(j-.5)*32.1,31.7,C.colors[j<2 and 2 or colors[i]],false)
+      local demo=q.demo
+      if demo then
+        local controls=out
+        out={}
+        local B=trim.new(C,rect,pill)
+        for side=1,2 do
+          local game=demo[side]
+          local k='demo'..side
+          local x=side==1 and 596 or 1004
+          local dir=side==1 and 1 or -1
+          B.frame(k,x,504,343,651,C.board,side==1 and teal or purple)
+          for i=1,9 do rect(k..'v'..i,x-171.5+i*34.3,504,1.8,651,C.grid) end
+          for i=1,19 do rect(k..'h'..i,x,178.5+i*32.55,343,1.8,C.grid) end
+          local function pos(c,r) return x+(c-5.5)*34.3,504+(r-10.5)*32.55 end
+          for r,row in ipairs(game.cells) do
+            for c,col in ipairs(row) do
+              if col~=0 then
+                local u,v=pos(c,r)
+                gem(k..'s'..c..'_'..r,u,v,32.5,col,false)
+              end
+            end
+          end
+          local p=game.piece or game.landed
+          if p then
+            for i,a in ipairs(p.cells) do
+              local u,v=pos(p.x+a[2]-1,p.y+a[1]-1)
+              if game.landed then
+                rect(k..'land'..i,u,v,33,33,0x99ffffc0)
+              else
+                if game.trail then rect(k..'trail'..i,u,v-15*game.trail,27,game.trail*31,(p.color&0xffffff)|0x4f000000) end
+                gem(k..'active'..i,u,v,32,p.color,true)
+              end
+            end
+          end
+          if game.stage=='flash' then
+            for i,r in ipairs(game.rows) do
+              local _,y=pos(1,r)
+              local progress=1-math.max(0,game.delay)/.24
+              rect(k..'clear'..i,x,y,340,29*(1-progress)+3,0xfaffffbc)
+              B.star(k..'twinkle'..i,x+dir*(progress-.5)*318,y,44,white)
+            end
+          end
+          if game.lost then rect(k..'lost',x,504,343,651,0x88ffffff) end
+        end
+        for side=1,2 do
+          local f=demo[side].flight
+          if f then
+            local t=math.min(1,(demo.t-f.start)/.43)
+            for j=0,3 do
+              local p=math.max(0,t-j*.055)
+              local u=800+(side==1 and 1 or -1)*(p-.5)*450
+              local v=658-362*4*p*(1-p)
+              rect('flight'..side..j,u,v,42-8*j,42-8*j,side==1 and 0xff61d876 or 0xffad76ef,true)
+              B.star('shine'..side..j,u,v,36-7*j,white)
+            end
           end
         end
-        if side==1 then
-          for j=1,4 do gem('bar'..j,617,327+33*j,32,C.colors[1],true) end
-        else shape('tee','T',1017,405,33) end
+        controls.demo=out
+        out=controls
       end
       if q.depart then pill('leaving',800,620,331,85,paper) text('departing',800,620,301,'正在退出',36) return end
       button('start',800,620,433,110,'开始游戏',true,47)
       button('more',800,756,239,70,'更多',false,32)
-      if not q.depart and (q.count>=2 or m) then button('online',1360,789,288,71,'多人游戏',false,30) end
+      if q.count>=2 or m then button('online',1360,789,288,71,'多人游戏',false,30) end
     end
     local function more()
-      frame('more',800,450,955,628,paper)
-      text('moreTitle',800,204,444,'更多',46)
-      button('close',1200,209,70,70,'×')
-      portrait('dream',1,485,402,116,410)
-      portrait('storm',2,762,402,116,410)
-      text('vs',624,398,82,'VS',44,ink)
-      text('challenge',1060,347,345,'挑战 AI',42)
-      button('ai',1060,452,244,78,'开始对战',true)
-      button('roster',578,641,354,92,'角色技能')
-      button('help',1023,641,354,92,'玩法说明')
+      T.frame('more',800,460,948,620,paper,teal,true)
+      for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
+      text('moreTitle',800,204,240,'更多',46)
+      button('close',1213,198,52,52,'×',false,34)
+      T.panel('duel',800,394,850,256,20)
+      paint('challengePic',art.versus,377,269,418/3000)
+      text('challenge',1013,346,345,'挑战 AI',42)
+      button('ai',1013,453,278,75,'开始对战',true,29)
+      for i,k in ipairs{'roster','help'} do
+        local x=i==1 and 576 or 1024
+        T.panel(k,x,642,400,134,19)
+        if i==1 then T.skill('symbol',x-125,642,41,1,art) else T.book('book',x-132,642) end
+        text(k..'Label',x+26,642,240,i==1 and '角色技能' or '玩法说明',29)
+        T.arrow(k..'Tip',x+161,642,1,24,gold)
+        hit(k,x,642,402,138)
+      end
     end
     local function vote()
       local n=math.min(8,#q.members)
-      local watch=sel==2
       if q.waiting then button('exit',130,75,172,64,'退出',false,26) end
-      pill('top',800,74,515,94,paper)
-      text('question',800,74,480,'这局怎么玩？',52)
-      pill('timer',1443,78,222,64,paper)
-      text('timerText',1443,78,215,q.waiting and '等人加入' or q.left>0 and (q.left..' 秒') or '投票中',28)
+      T.rim('timer',1290,81,154,53)
+      T.timer('timeIcon',1253,81,15)
+      for i=-1,1,2 do T.diamond('timerCap'..i,1290+i*78,81,14,teal) end
+      text('timerText',1310,81,107,q.waiting and '等人加入' or q.left>0 and (q.left..' 秒') or '投票中',q.waiting and 23 or 28)
       for i=0,1 do
         local k=i==0 and 'coop' or 'versus'
-        local x=i==0 and 492 or 1108
-        local col=i==0 and teal or purple
-        if sel==i then
-          for j=-1,1,2 do
-            rect(k..'lit'..j,x+284*j,360,9,410,0xffffbf32)
-            rect(k..'edge'..j,x,360+203*j,575,9,0xffffbf32)
-          end
-        end
+        local x=i==0 and 507 or 1093
         local votes=m and (i==0 and m.votes.coop or m.votes.pvp) or 0
-        pill(k..'band',x,514,547,91,sel==i and art.colors.start[1] or paper)
-        text(k..'label',x,514,538,(sel==i and '已选  ' or '')..(i==0 and '合作打 AI' or '分队对抗')..'    '..votes..' 票',34,col)
-        hit(k,x,360,565,406)
+        T.panel(k..'band',x,514,532,82,31,sel==i and 0xffffedb5 or paper)
+        rect(k..'line',x+74,514,2,40,gold)
+        text(k..'label',x-71,514,276,i==0 and '合作打 AI' or '分队对抗',41,ink)
+        text(k..'votes',x+148,514,124,votes..' 票',30,ink)
+        for j=-1,1,2 do
+          T.flourish(k..'tendril'..j,x+j*237,540,j,.56)
+          if sel==i then rect(k..'lit'..j,x+269*j,352,6,370,0xffffc144) end
+        end
+        if sel==i then T.check(k..'chosen',x-216,512,42) end
+        T.diamond(k..'tip',x,557,23,teal)
+        hit(k,x,355,540,414)
       end
-      button('watch',800,640,284,69,watch and '已选观战' or '仅观战',watch)
+      button('watch',800,632,274,62,'仅观战',sel==2,31)
       for i=1,n do
         local v=q.members[i]
-        local x=800+(i-(n+1)/2)*(n>6 and 176 or 196)
+        local x=800+(i-(n+1)/2)*(n>6 and 174 or 188)
         local k='member'..v.id
-        if v.id==me then rect(k..'me',x,765,134,134,teal,true) end
-        portrait(k,q.faces[v.id],x,765,58,176)
-        if v.activity>=2 then
-          rect(k..'badge',x+44,807,40,40,v.activity==3 and purple or teal,true)
-          text(k..'state',x+44,807,40,v.activity==3 and '观' or '战',23,white)
-        end
-        text(k..'name',x,862,168,q.name(v.id),30)
+        rect(k..'ring',x,754,137,137,white,true)
+        if v.id==me then rect(k..'me',x,754,134,134,teal,true) end
+        portrait(k,q.faces[v.id] or 8,x,754,60)
+        if v.activity==3 then
+          rect(k..'badge',x+47,795,43,43,paper,true)
+          T.eye(k..'spectator',x+47,795,31)
+        elseif v.activity>=2 then T.check(k..'ready',x+47,795,44) end
+        text(k..'name',x,854,168,q.name(v.id),30)
       end
     end
-    local function pair(mate,role,x,y)
+    local function pair(mate,role,x,y,large)
       if not mate or mate==0 then return end
-      pill('pair',x,y,355,77,paper)
-      portrait('self',q.faces[me] or 1,x-136,y,30,130)
-      text('mine',x-68,y,79,role=='rotate' and '我 转' or '我 移',25)
-      portrait('mate',q.faces[mate] or 2,x-3,y,30,130)
-      text('other',x+97,y,133,q.name(mate)..(role=='rotate' and ' 移' or ' 转'),23,purple)
+      local z=large and 1 or .54
+      T.rim('pair',x,y,585*z,large and 67 or 64)
+      for i=-1,1,2 do
+        if large then T.flourish('pairEnd'..i,x+280*i,y,i,.84) end
+        local u=x+8*i*z
+        pill('chain'..i,u,y,25*z,16*z,gold)
+        pill('hole'..i,u,y,18*z,9*z,paper)
+      end
+      rect('link',x,y,16*z,4*z,gold)
+      local function hand(k,u,rot)
+        if rot then T.turn(k,u,y,32*z+3,purple)
+        else T.arrow(k,u,y,1,37*z+2,teal,true) end
+      end
+      local r=large and 43 or 27
+      portrait('self',q.faces[me] or 1,x-211*z,y,r,325)
+      text('mine',x-125*z,y,65*z,'我',large and 29 or 20)
+      hand('selfRole',x-62*z,role=='rotate')
+      portrait('mate',q.faces[mate] or 2,x+75*z,y,r,325)
+      local nick=q.name(mate)
+      text('other',x+166*z,y,97*z,nick,math.min(large and 29 or 20,math.floor(96*z/math.max(1,(select(2,nick:gsub('[^\128-\191]','')))))))
+      hand('mateRole',x+242*z,role~='rotate')
+    end
+    local function amount(v)
+      if not v then return '—' end
+      local digits=tostring(math.floor(v)):reverse():gsub('(%d%d%d)','%1,')
+      return (digits:reverse():gsub('^,',''))
     end
     local function board(k,cx,top,pitch,rows,cols,cells,edge,rich)
       local width,height=pitch*cols,pitch*rows
-      frame(k,cx,top+height/2,width,height,C.board,edge)
+      T.frame(k,cx,top+height/2,width,height,C.board,edge,rich)
       local x0=cx-width/2
       for x=1,cols-1 do rect(k..'v'..x,x0+x*pitch,top+height/2,1.55,height,C.grid) end
       for y=1,rows-1 do rect(k..'h'..y,cx,top+y*pitch,width,1.55,C.grid) end
@@ -240,34 +327,50 @@ function M.new(env)
     end
     local function opening()
       local p=q.piece
-      local pos=board('first',800,124,60,12,10,p.grid,teal,true)
-      pair(p.mate,p.role,800,58)
+      local pos=board('first',800,119,61,12,10,p.grid,teal,true)
+      pair(p.mate,p.role,800,55,true)
       if not p.mate or p.mate==0 then
-        for i=1,3 do rect('goal'..i,724+38*i,63,19,19,i==2 and gold or teal,false,nil,45) end
+        for i=1,3 do T.diamond('goal'..i,724+38*i,60,18,i==2 and gold or teal) end
       end
       if p.cleared then
-        pill('clear',800,456,334,104,art.colors.start[1])
+        T.rim('clear',800,456,334,104)
+        for i=-1,1,2 do T.star('win'..i,800+i*124,456,45,gold) end
         text('four',800,456,310,'四消！',59)
         return
       end
       local y=p.landing()
-      for i,a in ipairs(p.cells()) do
-        local x,v=pos(p.left()+a[2]-1,a[1]+2)
-        local _,gy=pos(p.left()+a[2]-1,y+a[1]-1)
-        rect('shadow'..i,x,gy,55,55,0x6c73eea4)
-        gem('moving'..i,x,p.miss and p.age<p.miss and gy or v,58,C.colors[1],true)
-      end
       local hint=p.hint()
-      for i=1,4 do
-        local x,v=pos(6,i+8)
-        rect('gap'..i,x,v,54,54,0x4fffcc37)
+      local u,b=pos(6,9)
+      local mid=b+91.5
+      rect('gap',u,mid,57,242,0x4fffcc37)
+      for i=-1,1,2 do
+        for j=1,14 do rect('side'..i..'_'..j,u+29*i,mid+(j-7.5)*17,3,11,0xffffbc27) end
+        for j=-1,1 do rect('end'..i..'_'..j,u+j*18,mid+120*i,12,3,0xffffbc27) end
+      end
+      T.star('guideLight',u,mid,49,white)
+      T.star('guideStar',u,mid,37,0xffffbf22)
+      for i,a in ipairs(p.cells()) do
+        local col=p.left()+a[2]-1
+        local x,v=pos(col,a[1]+2)
+        local _,gy=pos(col,y+a[1]-1)
+        gem('moving'..i,x,p.miss and p.age<p.miss and gy or v,59,C.colors[1],true)
       end
       if p.can('left') then
-        button('left',131,745,138,138,'←',hint=='left',58)
-        button('right',315,745,138,138,'→',hint=='right',58)
-        button('hard',1364,745,282,106,'直落',hint=='hard',38)
+        -- Pre-create under both arrows. Late creation would hide their ink.
+        for i,dir in ipairs{'left','right'} do
+          local x=i==1 and 150 or 313
+          local first=#out+1
+          for j=1,4 do rect(dir..'aura'..j,x,752,200-j*16,200-j*16,0x50fff071,true) end
+          T.star(dir..'hintTop',x,665,32,0xfffff6ad)
+          T.star(dir..'hintRight',x+70,692,35,white)
+          T.star(dir..'hintLeft',x-71,807,23,white)
+          for j=first,#out do out[j].visible=hint==dir end
+        end
+        button('left',150,752,121,121,'',hint=='left')
+        button('right',313,752,121,121,'',hint=='right')
+        button('hard',1325,752,305,96,'直落',hint=='hard',40)
       end
-      if p.can('rot') then button('rot',1364,p.can('hard') and 586 or 745,282,106,'旋转',hint=='rot',38) end
+      if p.can('rot') then button('rot',1325,p.can('hard') and 586 or 752,305,96,'旋转',hint=='rot',40) end
     end
     local function arena(a)
       local spec=a.spectator
@@ -287,7 +390,7 @@ function M.new(env)
                 local r=c.row or c[2]
                 if r>=1 and r<=20 then
                   local x,y=pos(c.col or c[1],r)
-                  rect(k..'ghost'..i,x,y,d-4,d-4,0x6333d492)
+                  T.projection(k..'ghost'..i,x,y,d-1)
                 end
               end
             end
@@ -302,81 +405,86 @@ function M.new(env)
               end
             end
             if mine and not a.single and x1>=0 then
-              text('myPiece',(x0+x1)/2,y0-d/2-20,62,'我',24,white,'toast')
-              out[#out].bg=teal
+              local u,v=(x0+x1)/2,y0-d/2-23
+              T.marker(u,v)
+              text('myPiece',u,v,55,'我',23,white,'toast')
             end
           end
         end
       end
-      if solo then field(1,800,62,39)
+      local coop=a.mode==0
+      if solo then field(1,800,79,38)
       elseif spec then
-        field(1,463,160,math.min(34,492/a.boards[1].cols))
-        field(2,1137,160,math.min(34,492/a.boards[2].cols))
+        field(1,473,154,math.min(34.5,492/a.boards[1].cols))
+        field(2,1127,154,math.min(34.5,492/a.boards[2].cols))
       else
-        local other=3-own
-        local coop=a.mode==0
-        local pitch=math.min(35,527/a.boards[own].cols)
-        field(own,coop and 697 or 672,148,pitch)
-        field(other,coop and 1195 or 1155,156,math.min(coop and 22 or 26,375/a.boards[other].cols))
+        field(own,coop and 715 or 626,145,math.min(35,527/a.boards[own].cols))
+        field(3-own,coop and 1221 or 1117,161,math.min(coop and 22 or 26,375/a.boards[3-own].cols))
       end
       local function score(k,x,tag,b)
-        pill(k,x,65,266,62,paper)
-        text(k..'score',x,65,252,tag..'   '..(a.teams[b].score or 0),28,b==own and ink or purple)
+        local col=b==own and ink or purple
+        local value=amount(a.teams[b].score or 0)
+        if solo then
+          T.panel(k,207,176,249,128,20)
+          text(k..'tag',207,142,210,tag,23)
+          text(k..'score',207,199,240,value,math.min(54,385/#value))
+        else
+          T.panel(k,x,65,264,54,16)
+          text(k..'tag',x-79,65,87,tag,26,col)
+          text(k..'score',x+50,65,152,value,math.min(30,239/#value),col)
+        end
       end
-      score('us',spec and 460 or 223,solo and '得分' or spec and '青队' or '我方',own)
-      if not solo then score('them',spec and 1140 or 1295,a.mode==0 and 'AI' or spec and '紫队' or '对方',3-own) end
+      score('us',spec and 457 or 264,solo and '得分' or spec and '青队' or '我方',own)
+      if not solo then score('them',spec and 1140 or 1295,coop and 'AI' or spec and '紫队' or '对方',3-own) end
       if not a.single then
         local t=math.max(0,math.ceil(a.clock and a.clock.left or 0))
-        pill('clock',800,65,171,62,paper)
-        text('remaining',800,65,164,string.format('%d:%02d',t//60,t%60),31)
+        T.rim('clock',800,65,183,58)
+        text('remaining',800,65,164,string.format('%d:%02d',t//60,t%60),33)
       end
       if spec then
-        pill('view',149,65,180,59,paper)
-        text('watching',149,65,177,'观战中',27)
-        button('exit',1440,65,212,61,'退出观战',false,24)
+        T.rim('view',149,65,187,58)
+        T.eye('watchIcon',102,65,34)
+        text('watching',175,65,127,'观战中',25)
+        button('exit',1440,65,212,61,'退出观战',false,25)
         local counts={0,0}
         for _,id in ipairs(m.players) do
           local t=m.assignments[id].team
           counts[t]=counts[t]+1
-          local x,y=t==1 and 116 or 1484,m.mode==0 and 104+counts[t]*88 or 179+counts[t]*124
-          portrait('viewer'..id,q.faces[id] or 8,x,y,m.mode==0 and 28 or 35,138)
-          text('pname'..id,x,y+(m.mode==0 and 43 or 57),157,q.name(id),23)
+          local x,y=t==1 and 142 or 1458,coop and 99+counts[t]*87 or 205+counts[t]*120
+          portrait('viewer'..id,q.faces[id] or 8,x,y,coop and 28 or 35,332)
+          text('pname'..id,x,y+(coop and 43 or 57),157,q.name(id),22)
         end
-        text('vs',800,452,134,'VS',54,ink)
-        button('next',800,782,145,62,q.next and '已预约' or '下局加入',q.next,23)
+        text('vs',800,438,131,'VS',61,0xffb77914)
+        button('next',800,773,151,58,q.next and '已预约' or '下局加入',q.next,23)
         return
       end
-      button('back',1505,65,114,62,'退出',false,25)
-      pair(team.mate,team.role,205,196)
+      button('back',1520,65,62,62,'')
+      local left=coop and 241 or 191
+      pair(team.mate,team.role,left,247)
       local g=a.myGroup or {}
       local actions={}
       for _,k in ipairs(a.padActions or {}) do actions[k]=true end
       local function preview(k,x,y,label,name)
-        frame(k,x,y,153,112,paper)
-        text(k..'tag',x,y-32,149,label,21)
-        shape(k..'tet',name,x,y+16,23)
+        T.panel(k,x,y,153,112,17)
+        text(k..'tag',x,y-33,149,label,21)
+        shape(k..'tet',name,x,y+16,24)
       end
-      if actions.hold then preview('save',solo and 457 or 192,solo and 152 or 330,'存取',g.holdName) end
-      preview('preview',solo and 1143 or 192,solo and 152 or actions.hold and 468 or 350,'下一块',g.nextName)
+      if actions.hold then preview('save',solo and 455 or left,solo and 168 or 392,'存取',g.holdName) end
+      preview('preview',solo and 1145 or left,solo and 168 or actions.hold and 531 or 392,'下一块',g.nextName)
       local all=actions.rot and actions.left
-      if actions.left then button('left',111,771,125,125,'←',false,56,true) end
-      if actions.right then button('right',274,771,125,125,'→',false,56,true) end
-      if actions.hold then button('hold',192,all and 607 or 772,206,92,'存取') end
-      if actions.rot then button('rot',1417,all and 607 or 772,218,92,'旋转') end
-      if actions.soft then button('soft',1251,772,157,96,'加速',false,30,true) end
-      if actions.hard then button('hard',1452,772,157,96,'直落') end
+      if actions.left then button('left',118,765,118,118,'',false,nil,true) end
+      if actions.right then button('right',275,765,118,118,'',false,nil,true) end
+      if actions.hold then button('hold',194,all and 610 or 765,206,92,'存取') end
+      if actions.rot then button('rot',1401,all and 610 or 765,218,92,'旋转') end
+      if actions.soft then button('soft',1251,765,157,96,'加速',false,30,true) end
+      if actions.hard then button('hard',1452,765,157,96,'直落') end
       if actions.skill then
-        local y=all and 431 or 566
-        local v=math.floor(math.min(100,(g.charge or 0)*100/math.max(1,g.chargeMax or 40)))
-        local label=(g.skillLeft or 0)>0 and tostring(math.ceil(g.skillLeft)) or (g.cd or 0)>0 and tostring(math.ceil(g.cd)) or v>=100 and '技能' or v..'%'
-        rect('skillRim',1480,y,126,126,gold,true)
-        rect('skillWhite',1480,y,121,121,paper,true)
-        paint('skillDrop',art.skill,1414,y-66,132/960,130)
-        pill('energy',1480,y+64,92,35,v>=100 and gold or teal)
-        text('energyValue',1480,y+64,90,label,22,white)
-        hit('skill',1480,y,135,146)
+        local y=all and 440 or 572
+        local v=(g.charge or 0)/math.max(1,g.chargeMax or 40)
+        T.skill('activeSkill',1496,y,61,v,art)
+        hit('skill',1496,y,136,136)
       end
-      if q.confirmLeave then button('quit',1487,160,187,64,'确认退出',true,24) end
+      if q.confirmLeave then button('quit',1477,160,187,64,'确认退出',true,24) end
     end
     local function result()
       local localEnd=q.localEnd
@@ -386,11 +494,18 @@ function M.new(env)
       local title=res.title or res.draw and '平局' or (not res.winner and '本局结束' or res.winner==0 and '平局'
         or q.spectator and (res.winner==1 and '青队获胜' or '紫队获胜')
         or res.winner==mine and '我们赢了！' or '对方获胜')
-      frame('prize',800,391,1010,514,paper)
-      text('outcome',800,220,922,title,61)
-      rect('sep',800,294,730,2,gold)
+      T.frame('prize',800,409,990,504,paper,teal,true)
+      for i=-1,1,2 do
+        T.flourish('outcomeTip'..i,800+i*236,235,i,1)
+        for j,v in ipairs{{469,86,27},{425,129,16},{366,111,17},{291,99,29},{567,196,23}} do
+          T.star('confetti'..i..'_'..j,800+i*v[1],v[2],v[3],0xfffff7ac)
+        end
+      end
+      text('outcome',800,235,429,title,61,teal)
+      rect('sep',800,307,730,2,gold)
+      T.diamond('separator',800,307,14,teal)
       if localEnd then
-        text('points',800,408,564,scores[1],81)
+        text('points',800,408,564,amount(scores[1]),81)
         text('lines',800,525,544,'消除 '..res.lines..' 行',33)
       else
         for i=1,2 do
@@ -398,15 +513,15 @@ function M.new(env)
           local x=i==1 and 570 or 1030
           local list={}
           for _,id in ipairs(m.players) do if m.assignments[id].team==t then list[#list+1]=id end end
-          text('team'..i,x,346,290,(m.mode==0 and t==2) and 'AI' or q.spectator and (i==1 and '青队' or '紫队') or (i==1 and '我方' or '对方'),26)
-          text('total'..i,x,418,362,scores[t] or '—',63,i==1 and ink or purple)
+          text('team'..i,x,361,290,(m.mode==0 and t==2) and 'AI' or q.spectator and (i==1 and '青队' or '紫队') or (i==1 and '我方' or '对方'),26)
+          text('total'..i,x,433,362,amount(scores[t]),63,i==1 and ink or purple)
           for j,id in ipairs(list) do
             local u=(#list>4 and 800 or x)+(j-(#list+1)/2)*107
-            portrait('result'..id,q.faces[id] or 8,u,529,39,160)
-            text('resultName'..id,u,596,106,q.name(id),21)
+            portrait('result'..id,q.faces[id] or 8,u,549,39,352)
+            text('resultName'..id,u,615,106,q.name(id),21)
           end
         end
-        text('vs',800,419,96,'VS',42,gold)
+        text('vs',800,433,96,'VS',42,gold)
       end
       button('again',800,758,380,102,'再来一局',true,42)
       button('exit',1167,758,204,77,'退出')

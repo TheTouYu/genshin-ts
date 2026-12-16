@@ -124,6 +124,10 @@ function M.new(env,room,view,social,court,now,pid)
     end
     if q.page~=p then q.pressed,q.confirmLeave=nil,nil end
     q.page=p
+    if p=='home' and not q.depart then
+      q.demo=q.demo or env.load('core_exhibition').new(env.load,env.config,env.demoSound)
+      q.demo.tick(dt)
+    else q.demo=nil end
     local page='direct.'..p
     -- The opening success and role expansion change the stacking order and hit set.
     if p=='multi' or p=='single' then
@@ -133,7 +137,7 @@ function M.new(env,room,view,social,court,now,pid)
     -- Static pages have no per-frame Lua allocation / sorting cost.
     local stamp
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
-      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.choice),q.left or 0,tostring(q.depart),
+      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end

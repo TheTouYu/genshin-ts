@@ -6,7 +6,7 @@ local M = {}
 function M.new(spec)
   local r, page, modal = spec.render, nil, false
   local callbacks, S = {}, {}
-  local windowX, epoch, background
+  local windowX, epoch, background, demoActive
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
   local function bind(node, key)
@@ -49,11 +49,22 @@ function M.new(spec)
     end
     -- Keep the scenic layer resident across gameplay frames. Recreate it before
     -- foreground controls whenever the canvas or the illustration changes.
+    if demoActive and (not nodes.demo or background~=nodes.background) then
+      spec.demoRender.clear()
+      demoActive=nil
+    end
     if spec.artRender and background~=nodes.background then
       if background then spec.artRender.clear() end
       r.clear()
       background=nodes.background
       if background then spec.artRender.apply(background) end
+    end
+    local raiseFront=false
+    if nodes.demo and spec.demoRender then
+      local created=spec.demoRender.stats().created
+      spec.demoRender.apply(nodes.demo)
+      raiseFront=demoActive and spec.demoRender.stats().created>created
+      demoActive=true
     end
     if not name then return end
     local live = {}
@@ -66,6 +77,13 @@ function M.new(spec)
     end
     for k in pairs(callbacks) do if not live[k] then callbacks[k] = nil end end
     r.apply(nodes)
+    -- New demo blocks are created after the button sprites. Bring only the
+    -- small foreground back on top in paint order, retaining live input binds.
+    if raiseFront then
+      local order={}
+      for _,node in ipairs(nodes) do order[#order+1]=node.key end
+      r.raiseAll(order)
+    end
   end
 
   function S.modal() return modal end
