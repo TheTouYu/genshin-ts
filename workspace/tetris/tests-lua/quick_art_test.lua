@@ -23,7 +23,10 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
       samples=samples+1
     end
   end
-  assert(total==4994 and total<=5000,'preload cost '..total)
+  assert(total==3000,'preload cost '..total)
+  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3==228,'visible solo artwork')
+  assert(#sheets.home==#art.cover and #sheets.duelArt==#art.versus)
+  assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
   local home=view(q,o)
   assert(home.underlay==sheets.scene and home.background==sheets.opening and home.poster==sheets.home)
   q.page='more'
@@ -31,7 +34,7 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   assert(more.underlay==home.underlay and more.background==sheets.mist and more.poster==sheets.more)
   assert(#sheets.scene==#art.soft+1 and #sheets.opening==#art.vista+1 and #sheets.mist==1)
   for i=1,8 do
-    assert(#art.faces[i]==78 and #sheets['avatar'..i]==#art.faces[i]+2)
+    assert(#art.faces[i]==46 and #sheets['avatar'..i]==#art.faces[i]+2)
     if i<=4 then assert(#sheets['detail'..i]==#sheets['avatar'..i]) end
   end
 end
@@ -48,6 +51,32 @@ local function bounded(list,w,h)
   end
 end
 bounded(art.heading,329,66)
+-- A short stroke in the wrong column can fuse the voting title into a blob.
+local glyphs={0,0,0,0,0,0}
+for _,v in ipairs(art.heading) do
+  local angle=math.rad(v[5])
+  local x=v[1]/10
+  local a,b=math.abs(v[3]*math.cos(angle))/20,math.abs(v[4]*math.sin(angle))/20
+  local dx=v[7] and a+b or math.sqrt(a*a+b*b)
+  local glyph=1
+  for _,gap in ipairs{59,118,176,230,294} do
+    assert(math.abs(x-gap)>dx,'vote lettering crosses a gutter')
+    if x>gap then glyph=glyph+1 end
+  end
+  glyphs[glyph]=glyphs[glyph]+1
+end
+for _,n in ipairs(glyphs) do assert(n>=6,'missing voting title stroke group') end
+local function gems(list,n)
+  for j=0,n-1 do
+    local i=#list-4*j
+    local edge,shade,tone,shine=list[i-3],list[i-2],list[i-1],list[i]
+    assert(edge[7] and edge[3]==edge[4] and shade[3]==shade[4] and edge[3]>shade[3])
+    assert(edge[5]==tone[5] and tone[5]==shine[5] and tone[4]>shine[4])
+  end
+end
+gems(art.cover,8)
+gems(art.coop,4)
+gems(art.versus,8)
 bounded(art.cover,800,450)
 bounded(art.coop,300,180)
 bounded(art.versus,300,180)

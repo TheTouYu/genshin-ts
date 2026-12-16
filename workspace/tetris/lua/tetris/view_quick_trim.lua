@@ -43,6 +43,28 @@ function M.new(C,rect,pill)
     line(k..'vein',x,y,75*l,2,sun)
     T.star(k..'p',x+dir*32*l,y,14*l,gold)
   end
+  -- Large stationary cards sit behind their contents. Five nested fills
+  -- preserve the original border widths. The corner leaves meet at the tip.
+  function T.cardFrame(k,x,y,w,h,fill,edge,hasTip)
+    local colors={gold,sun,white,edge,fill}
+    for n,pad in ipairs{16,13,9,5,0} do
+      rect(k..'band'..n,x,y,w+pad,h+pad,colors[n])
+    end
+    for i=-1,1,2 do for j=-1,1,2 do
+      local id=k..i..':'..j
+      local u,v=x+i*w/2,y+j*h/2
+      for a=0,1 do
+        local cx,cy=u-i*(5+18*a),v-j*(23-18*a)
+        local rot=-i*j*(65-40*a)
+        rect(id..'leafG'..a,cx,cy,39,14,gold,true,nil,rot)
+        rect(id..'leaf'..a,cx,cy,32,8,edge,true,nil,rot)
+      end
+      line(id..'jewel',u,v,17,17,gold,45)
+    end end
+    if hasTip then return end -- the ballot already puts its jewel here
+    line(k..'base',x,y+h/2+4,20,20,gold,45)
+    line(k..'inset',x,y+h/2+4,12,12,edge,45)
+  end
   function T.frame(k,x,y,w,h,fill,edge,ornate)
     local r=ornate and 34 or 16
     T.round(k..'out',x,y,w+16,h+16,r+6,gold)

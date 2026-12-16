@@ -57,8 +57,8 @@ function audit() {
   const inactive = count(outside.filter(o => !o.active && !o.visible))
   console.log({fp, live:controls.length, sheets:sheets.length, fitted:count(sheets), parked:count(outside), inactive})
   assert.equal(sheets.length,21)
-  assert.equal(count(sheets),4994)
-  assert.equal(count(sheets)-inactive,387) // shared scene, veil, emblem and their anchors
+  assert.equal(count(sheets),3000)
+  assert.equal(count(sheets)-inactive,228) // shared scene, veil, emblem and their anchors
   assert(inactive === count(outside))
   assert(sheets.filter(o => !outside.includes(o)).every(o => o.active && o.visible))
   const parents = new Map()

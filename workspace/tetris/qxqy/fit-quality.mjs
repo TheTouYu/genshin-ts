@@ -34,9 +34,11 @@ export async function assess(dir,art,prefix=''){
   scores.sides=rmse(side(home),side(source))
   const s=poll.width/1600
   for(const [k,x,l] of [['coop',.148,241],['versus',.513,827]]){
-    const region=(x,y)=>x>10&&x<290&&y>12&&y<158
-    scores[k]=rmse(sample(vote,300,180,[vote.width*x,vote.height*.169,vote.width*.334,vote.height*.362],region),
+    const compare=region=>rmse(sample(vote,300,180,[vote.width*x,vote.height*.169,vote.width*.334,vote.height*.362],region),
       sample(poll,300,180,[l*s,151*s,532*s,319.2*s],region))
+    scores[k]=compare((x,y)=>x>10&&x<290&&y>12&&y<158)
+    // Compare eyes and expressions independently of the background and gems.
+    scores[k+'Faces']=compare((x,y)=>y>48&&y<108&&((x>54&&x<114)||(x>205&&x<265)))
   }
   const inside=(x,y)=>Math.hypot(x-23.5,y-23.5)<20&&!(x>30&&y>30)
   const originals=await Promise.all(Array.from({length:8},async(_,id)=>sample(await read('avatar-'+(id+1)),48,48,undefined,inside)))

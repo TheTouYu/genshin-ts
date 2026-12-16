@@ -186,13 +186,13 @@ function M.new(env)
       local fg=out
       out=sheet(kind)
       if kind=='more' then
-        T.frame('more',800,460,948,620,paper,teal,true)
+        T.cardFrame('more',800,460,948,620,paper,teal)
         T.panel('duel',800,394,850,256,20)
         if not cached then paint('challengePic',art.versus,377,269,418/3000) end
       elseif kind=='duelArt' then
         paint('versusphoto',art.versus,534,290.4,532/3000)
       elseif kind=='folio' then
-        T.frame('folio',800,450,1300,770,0xfffffcf5,C.teal,true)
+        T.cardFrame('folio',800,450,1300,770,0xfffffcf5,C.teal)
         paint('profileArt',art.profile,205,183,416/2220)
       elseif kind=='emblem' then
         T.insignia(kind,800,450,132/960,art)
@@ -233,12 +233,12 @@ function M.new(env)
         elseif kind=='vote' then
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
-            B.frame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
+            B.cardFrame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
             if i==1 or not cached then paint(k..'photo',art[k],x-266,151,532/3000) end
           end
           -- Ink from the design. Share a single ivory ground under the fitted strokes.
           pill('parchment',800,75,510,92,0xfffffbf2)
-          paint('title2_',art.heading,398/.7,14/.7,1/7)
+          paint('title2_',art.heading,398/.7,20/.7,1/7)
           for i=-1,1,2 do B.flourish('flourish'..i,800+295*i,77,i,1.08) end
         end
         out=foreground

@@ -36,7 +36,7 @@ const cur=shots(out,false),old=shots(before,true)
 const log=read(resolve(out,'switch.log'))
 const [,groups,cells]=log.match(/art ready sheets=(\d+) cells=(\d+)/)
 const total=+groups + +cells
-assert(total<=5000 && !/art switch \S+ new=[1-9]/.test(log))
+assert(total<=3000 && !/art switch \S+ new=[1-9]/.test(log))
 assert(read(resolve(out,'rewards.log')).includes('art ready sheets='+groups+' cells='+cells))
 const pairs=[
   ['solo/01-home','单人入口'],['six/04-eight','八人投票'],['solo/02-solo','单人对局'],
@@ -73,10 +73,10 @@ const faces=labels.map((v,i)=>{
   const src=png(resolve(root,'art/quick/avatar-'+(i+1)+'.png'))
   return `<figure><figcaption>${v}</figcaption><a href="${src}" target="_blank"><img src="${src}" alt="${v}原稿"></a>${crops(old,previous,i)}${crops(cur,current,i)}</figure>`
 }).join('')
-const measures={title:'封面标题',left:'左侧脸部',right:'右侧脸部',sides:'封面两侧整体',coop:'合作插画',versus:'对抗插画',faces:'八人头像'}
+const measures={title:'封面标题',left:'左侧脸部',right:'右侧脸部',sides:'封面两侧整体',coop:'合作插画',coopFaces:'合作卡脸部',versus:'对抗插画',versusFaces:'对抗卡脸部',faces:'八人头像'}
 const metrics=Object.entries(measures).map(([key,label])=>{
   const a=previous.scores[key],b=current.scores[key]
-  return `<tr><td>${label}</td><td>${a.toFixed(2)}</td><td>${b.toFixed(2)}</td><td class="${b<a?'better':'worse'}">${b>a?'+':''}${(b-a).toFixed(2)}</td></tr>`
+  return `<tr><td>${label}</td><td>${a.toFixed(2)}</td><td>${b.toFixed(2)}</td><td class="${b<=a?'better':'worse'}">${b>a?'+':''}${(b-a).toFixed(2)}</td></tr>`
 }).join('')
 writeFileSync(resolve(out,'quality.json'),JSON.stringify({fp,total,previous,current},null,2)+'\n')
 const audit=existsSync(resolve(before,'switch.log'))?read(resolve(before,'switch.log')).match(/art ready sheets=(\d+) cells=(\d+)/):null
@@ -109,7 +109,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <hr><p>默认显示新版。按住图片左右滑动，左侧为旧版，右侧为新版。点击控件数查看原尺寸。</p>
 ${panels[0]}${panels[2]}${panels[1]}
 <section id="portraits"><h2>八人投票 · 头像细节</h2><p>每列从上到下依次为素材原图、旧版、新版。按截图中的实际配色匹配头像，避开右下角的状态徽章。</p><div class="faces">${faces}</div></section>
-<section id="measure"><h2>和设计原图的差距</h2><p>两版使用相同采样位置。RGB 均方根误差越低，像素颜色越接近原图。脸部包含在两侧整体内，不能把各行相加。这个数值只能辅助看图。</p>
+<section id="measure"><h2>和设计原图的差距</h2><p>两版使用相同采样位置。RGB 均方根误差越低，像素颜色越接近原图。脸部也计入对应的整幅区域，不能把各行相加。这个数值只能辅助看图。</p>
 <table><thead><tr><th>区域</th><th>旧版</th><th>新版</th><th>变化</th></tr></thead><tbody>${metrics}</tbody></table></section>
 ${panels.slice(3).join('')}
 <section id="rewards"><header><h2>成就与石块</h2><a href="${png(resolve(root,'art/quick/rewards.png'))}" target="_blank">图片模型设计稿 ↗</a></header>

@@ -341,9 +341,16 @@ impl Canvas {
     // Store only the pixels touched by each brush. During a back-to-front
     // walk, restore the original underpaint, then fold the new layer into
     // the foreground. Refit positions, shapes, colors and opacity together.
-    fn relax(&mut self, brushes: &mut [Brush], bg: &[Rgb], rng: &mut Rng, steps: usize) {
+    fn relax(
+        &mut self,
+        brushes: &mut [Brush],
+        bg: &[Rgb],
+        rng: &mut Rng,
+        steps: usize,
+    ) -> Vec<f32> {
         self.reset(bg);
         let mut history = Vec::new();
+        let mut gains = vec![0.; brushes.len()];
         for &b in brushes.iter() {
             let mut old = Vec::new();
             for i in self.indices(b) {
@@ -354,12 +361,13 @@ impl Canvas {
             }
             history.push(old);
         }
-        for brush in brushes.iter_mut().rev() {
+        for (index, brush) in brushes.iter_mut().enumerate().rev() {
             for (i, v) in history.pop().unwrap() {
                 self.pixels[i].below = v;
                 self.refresh(i);
             }
             let best = self.refine(rng, self.eval(brush.s), steps);
+            gains[index] = best.0;
             *brush = if best.0 > 0.05 {
                 best.1
             } else {
@@ -377,6 +385,47 @@ impl Canvas {
         self.reset(bg);
         for &b in brushes.iter() {
             self.draw(b)
+        }
+        gains
+    }
+    // Reassign the weakest strokes after the other layers have settled.
+    // Removing adjacent strokes together can uncover an unexpected color.
+    // Accept a replacement group only after scoring the complete composition.
+    fn redistribute(
+        &mut self,
+        brushes: &mut Vec<Brush>,
+        bg: &[Rgb],
+        rng: &mut Rng,
+        quality: usize,
+    ) {
+        let n = brushes.len();
+        let error = |canvas: &Canvas| canvas.pixels.iter().map(|p| p.err() as f64).sum::<f64>();
+        for divisor in [12, 20, 32] {
+            let gains = self.relax(brushes, bg, rng, 72);
+            let baseline = error(self);
+            let mut order: Vec<_> = (0..n).collect();
+            order.sort_by(|&i, &j| gains[i].total_cmp(&gains[j]));
+            let mut trial = brushes.clone();
+            for &i in order.iter().take((n / divisor).max(1)) {
+                trial[i] = Brush::default();
+            }
+            trial.retain(|b| b.alpha > 0.);
+            self.relax(&mut trial, bg, rng, 80);
+            let missing = n - trial.len();
+            for _ in 0..missing * 2 {
+                if trial.len() == n {
+                    break;
+                }
+                let b = self.propose(rng, trial.len(), quality * 2);
+                if b.alpha > 0. {
+                    self.draw(b);
+                    trial.push(b);
+                }
+            }
+            self.relax(&mut trial, bg, rng, 96);
+            if trial.len() == n && error(self) < baseline {
+                *brushes = trial;
+            }
         }
     }
 }
@@ -473,6 +522,8 @@ fn main() {
         for _ in 0..passes {
             p.relax(&mut brushes, &bg, &mut rng, 64);
         }
+        p.redistribute(&mut brushes, &bg, &mut rng, quality);
+        p.relax(&mut brushes, &bg, &mut rng, 96);
         brushes.retain(|b| b.alpha > 0.);
         while brushes.len() < limit && total < limit * 2 {
             let b = p.propose(&mut rng, brushes.len(), quality);

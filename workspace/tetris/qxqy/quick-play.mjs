@@ -171,7 +171,7 @@ export function run({client,frame,ctl,has}) {
     assert.equal(ready.length,1)
     const [,sheets,cells]=ready[0].match(/sheets=(\d+) cells=(\d+)/)
     assert.equal(Number(sheets),21)
-    assert(Number(cells)+Number(sheets)<=5000,ready[0])
+    assert(Number(cells)+Number(sheets)<=3000,ready[0])
     assert(changes.length>=6&&changes.every(m=>m.endsWith('new=0')),changes)
     assert(!logs.some(l=>l.includes('session screen=local')),logs)
     console.log('transitions',logs.join(' | '))

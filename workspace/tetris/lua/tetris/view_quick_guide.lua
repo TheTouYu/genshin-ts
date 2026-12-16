@@ -6,7 +6,7 @@ function M.draw(q,env,v)
   local gold,ink,paper=C.gold,C.ink,C.paper
   local roster=q.panel=='roster'
   local index=q.panelIndex
-  if not roster or index~=1 then T.frame('folio',800,450,1300,770,0xfffffcf5,C.teal,true) end
+  if not roster or index~=1 then T.cardFrame('folio',800,450,1300,770,0xfffffcf5,C.teal) end
   for i=-1,1,2 do T.flourish('heading'..i,800+206*i,132,i,1.28) end
   text('folioTitle',800,129,320,roster and '角色技能' or '玩法说明',52)
   v.button('dismiss',1360,137,62,62,'×',false,40)

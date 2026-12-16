@@ -40,7 +40,7 @@ function M.new(spec)
         total=total+#queue[i]
       end
       -- Include one native anchor per sheet, even when only its children draw.
-      assert(total+#plan<=5000,'art budget exceeded: '..(total+#plan))
+      assert(total+#plan<=3000,'art budget exceeded: '..(total+#plan))
     end
     if stage>#plan then return 1 end
     local budget=1200
