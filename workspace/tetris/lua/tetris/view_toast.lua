@@ -1,5 +1,5 @@
 --[[==========================================================================
-  tetris/view_toast.lua —— 成就通知卡（顶部居中横幅）的**纯描述**（v6.49）
+  tetris/view_toast.lua —— 成就通知卡（顶部居中横幅）的**纯描述**（v7.04）
   ----------------------------------------------------------------------------
   为什么要它：成就现在由服务端记账（`changeAchievementProgressTally`），玩家在局内
   完全看不到任何反馈——点开说明页、消掉 10 行、让纳西妲接管，屏幕上什么都不发生。
@@ -12,11 +12,11 @@
     · 文案（名称/描述/稀有度）在 copy.lua 的 M.ACH 里，信号只带 id（不从服务器搬字符串）。
 
   两条真机限制（照抄 view_skill 的教训，别再踩）：
-    ① 引擎的 imageColor A 通道不可靠 ⇒ 卡面/强调条一律**不透明预混色**，不叠半透明；
+    ① 引擎的 imageColor A 通道不可靠 ⇒ 卡面/徽章一律**不透明预混色**，不叠半透明；
     ② textbox 高度低于 K.textMinH(font, lines) 会 fits=false 整条不画 ⇒ 高度走 K.textMinH。
 
   动效：下滑 0.25s（三次缓出）→ 停 2.2s → 上滑 0.35s → 间隔 0.3s 再播下一张。
-  帧驱动（不依赖 Tween）：每帧只改 y，节点数恒定（7 个）⇒ render.apply 走增量不重建。
+  帧驱动（不依赖 Tween）：每帧只改 y，节点数恒定⇒ render.apply 走增量不重建。
 
   契约：Lua 5.3；不 require 任何 tetris 模块；不 print；不调引擎；文案只从 opts / 注入的 copy 读。
   验证：node scripts/py.mjs tests-lua/run_l0_win.py --only view_toast
@@ -24,7 +24,7 @@
 
 local M = {}
 
-M.VERSION = 'v6.49-toast'
+M.VERSION = 'v7.04-toast'
 
 M.LAYER = { card = 'toast' }         -- 语义层号来自 view_layers（toast=80，压在 touch 之上）
 
@@ -32,14 +32,11 @@ local function C(a, r, g, b) return a * 16777216 + r * 65536 + g * 256 + b end
 M.C = C
 
 -- 稀有度三档：编辑器里普通成就的 f7 字段（**缺省 = 耀金**、1 = 星银、2 = 辉铜）。
--- 卡面用不透明预混色（白底向强调色混 8%），强调条用纯强调色。
+-- 勋章与金边共用同一套底色，稀有度只给右侧字与星上色。
 M.RARITY = {
-  gold = { key = 'gold', label = '耀金', accent = C(255, 214, 168, 74),
-    fill = C(255, 255, 250, 240), ink = C(255, 92, 66, 30), sub = C(255, 150, 118, 62) },
-  silver = { key = 'silver', label = '星银', accent = C(255, 150, 166, 186),
-    fill = C(255, 250, 252, 253), ink = C(255, 58, 74, 90), sub = C(255, 120, 136, 152) },
-  bronze = { key = 'bronze', label = '辉铜', accent = C(255, 178, 124, 86),
-    fill = C(255, 253, 247, 240), ink = C(255, 100, 64, 40), sub = C(255, 154, 116, 84) },
+  gold   = { key = 'gold',   label = '耀金', accent = 0xffa16908, trim = 0xffe1a329 },
+  silver = { key = 'silver', label = '星银', accent = 0xff536988, trim = 0xff9daeca },
+  bronze = { key = 'bronze', label = '辉铜', accent = 0xff9d4d26, trim = 0xffc97d46 },
 }
 
 -- 编辑器稀有度码 → 调色板（2 = 辉铜、1 = 星银、其它 = 耀金；缺省即耀金是官方口径）
@@ -50,12 +47,8 @@ function M.rarityOf(code)
   return M.RARITY.gold
 end
 
--- 几何（设计单位；手机上整体乘 k = cfg.viewScale）
--- 几何（设计单位；手机上整体乘 k = cfg.viewScale）。
--- edge=26：卡顶离画布上缘要留得能"看出来"——14 在出图上跟画布边糊成一片（v6.49 实测）；
--- topClear=60：顶栏「结算」键占 16..50（高 34），卡顶必须在 56 以外，否则窄画布上盖住它。
-M.GEO = { w = 560, h = 92, edge = 26, topClear = 60, padX = 28, accentW = 6, accentGap = 22,
-  titleDy = 22, nameDy = -14, rarInset = 34, radius = 18 }
+-- Match art/quick/rewards.png. The compact banner stays inside the top rail.
+M.GEO = { w = 560, h = 110, edge = 8 }
 
 -- 动效时长（秒）；gap 是两张卡之间的空档
 M.TIME = { inT = 0.25, holdT = 2.2, outT = 0.35, gapT = 0.3 }
@@ -110,14 +103,13 @@ M.new = function(spec)
   local S = {}
 
   -- 布局：卡片宽 = min(560, 画布宽 × 76%)（手机上 76% 是用户定的：别贴边、也给两侧留视线）
-  -- 顶距 = `M.GEO.edge`，但**必须让开顶栏那颗「结算」键**（它占 16..50，键高 34）——
-  -- 手机 4:3 上卡片原本压在结算键上（v6.49 出图实锤：卡片右端盖住「结算 · 剩 0:28」）。
-  S.layout = function(W, H, scale, device)
+  -- 直接开局用棋盘上方的空白，旧布局仍给结算键留出 60。
+  S.layout = function(W, H, scale, device, compact)
     W, H = tonumber(W) or 1600, tonumber(H) or 900
     local k = (device == 'mobile') and (tonumber(scale) or 1) or 1
-    local w = math.min(M.GEO.w, (W * 0.76) / k) * k
-    local h = M.GEO.h * k
-    local edge = math.max(M.GEO.edge, M.GEO.topClear) * k
+    if compact then k = .60 * math.min(W/1600, H/900) end
+    k = math.min(k, W * .76 / M.GEO.w)
+    local w, h, edge = M.GEO.w*k, M.GEO.h*k, (compact and M.GEO.edge or 60)*k
     local y = H / 2 - edge - h / 2
     local function f(d)
       local r = math.floor(d * k + 0.5)
@@ -140,11 +132,11 @@ M.new = function(spec)
   end
 
   -- 主入口：opts = { canvas={W,H}, device, scale, id, phase, t, queue }
-  --   返回恒定 7 个节点（胶囊 3 + 强调条 1 + 三行字 3），行内容随条目变、位置随 phase 变。
+  --   返回恒定节点数，避免动效中重建，行内容随条目变、位置随 phase 变。
   S.toast = function(o)
     o = o or {}
     local W, H = (o.canvas or { 1600, 900 })[1] or 1600, (o.canvas or { 1600, 900 })[2] or 900
-    local LY = S.layout(W, H, o.scale, o.device)
+    local LY = S.layout(W, H, o.scale, o.device, o.compact)
     local k = LY.k
     local it = S.item(o.id)
     local R = it.rarity
@@ -152,57 +144,67 @@ M.new = function(spec)
     local dy = M.slide(phase, o.t, LY.h)
     local x, y = LY.x, LY.y + dy
     local out = {}
-    local function push(list) for i = 1, #list do out[#out + 1] = list[i] end end
+    local gold, light, paper, ink = 0xffce8c15, 0xffffe891, 0xfffffbef, 0xff075952
+    local function mark(key, u, v, w, h, color, shape, rot)
+      out[#out+1] = {key=key,name=key,tpl='cell',layer=M.LAYER.card,
+        pos={x+u*k,y+v*k},size={w*k,h*k},image={s=shape or 'rect'},rot=rot,color=color}
+    end
+    local function pill(key, h, color)
+      mark(key..'B',0,0,451,h,color)
+      for side=-1,1,2 do mark(key..side,225*side,0,h,h,color,'circle') end
+    end
+    local function jewel(key, u, v, size, center)
+      mark(key,u,v,size,size,gold,'rect',45)
+      mark(key..'rim',u,v,size*.81,size*.81,paper,'rect',45)
+      mark(key..'core',u,v,size*.55,size*.55,center,'rect',45)
+    end
+    pill('achCard',110,gold)
+    pill('achRim',105,0xffffffff)
+    pill('achThread',100,0xffedc362)
+    pill('achIvory',97,paper)
+    for side=-1,1,2 do
+      local tag='achLeaf'..side
+      mark(tag,293*side,4,31,11,0xff269863,'circle',side*46)
+      mark(tag..'bud',296*side,-4,33,11,0xff95c647,'circle',side*14)
+      jewel(tag..'gem',271*side,0,23,0xff029171)
+      mark(tag..'spark',282*side,-22,11,15,light,'fourstar')
+      for j=1,3 do
+        mark(tag..j,-182+side*(66-6*j),16-15*j,24,10,gold,'circle',side*(80-j*21))
+        mark(tag..'lit'..j,-182+side*(66-6*j),18-15*j,21,7,0xffffdb68,'circle',side*(80-j*21))
+      end
+    end
+    for j,c in ipairs{gold,light,0xff046449,0xff028755,0xff15b964} do
+      local d=({97,92,85,77,67})[j]
+      mark('achMedal'..j,-182,math.max(0,j-3)*2,d,d,c,'circle')
+    end
+    mark('achStar',-182,0,66,71,light,'fourstar')
+    mark('achShine',-182,2,53,59,0xfffffff9,'fourstar')
+    for side=-1,1,2 do jewel('achPin'..side,-182,side*45,15,0xffffbc29) end
+    mark('achTwinkle',-141,37,22,26,0xffffffff,'fourstar')
 
-    -- 卡面（圆角矩形：中段横条 + 左右竖条 + 四角圆，共 7 节点）。
-    -- 早先用 K.pill（两端半圆）⇒ 卡是"药丸"形；用户反馈「圆角好看一点」后改成 rrect，
-    -- 圆角半径 18（缩放后 18k），视觉上是卡片而不是胶囊。
-    push(K.rrect { key = 'achCard', x = x, y = y, w = LY.w, h = LY.h, r = M.GEO.radius * k,
-      color = R.fill, layer = M.LAYER.card })
-
-    -- 左强调条（稀有度色；纯色不透明）。两条踩过的坑都记在这：
-    --   ① 别带 image 字段 —— 纯色块只写 tpl='cell' + color（同 `view_board.lua:61-64`），
-    --      多写 image={s='rect'} 渲染器不认；
-    --   ② **pos 必须是数组** `{x, y}` —— 写成 `{x=…, y=…}` 渲染器读 pos[1]/pos[2] 得到 nil→0，
-    --      条子会跑到屏幕正中（v6.49 第一版出图就有一条 6×66 的竖线落在棋盘中间）。
-    local aw = M.GEO.accentW * k
-    out[#out + 1] = { key = 'achAccent', name = 'achAccent', layer = M.LAYER.card, tpl = 'cell',
-      pos = { x - LY.w / 2 + M.GEO.accentGap * k, y },
-      size = { aw, LY.h - 26 * k }, color = R.accent }
-
-    -- 第一行：标题（普通 = 「成就达成」，极致 = 「极致成就达成」）
-    -- 注意 K.text 的 pos 是**框中心**（`align` 只决定框内文字怎么对齐），所以左对齐的框要
-    -- 用「左缘 + 框宽/2」算中心 —— 直接把左缘当中心传，文字会跑到卡片外面去（v6.49 首图踩过）。
+    local function label(key,u,v,width,str,size,color,align)
+      out[#out+1]=K.text{key=key,x=x+u*k,y=y+v*k,w=width*k,text=str,
+        font=LY.f(size),color=color,align=align or 'Middle',layer=M.LAYER.card}
+    end
     local title = it.extreme and (TXT.extreme or '极致成就达成') or (TXT.title or '成就达成')
-    local padL = x - LY.w / 2 + M.GEO.padX * k + 12 * k      -- 内容左缘
-    local tw = LY.w - 150 * k
-    out[#out + 1] = K.text { key = 'achTitle', x = padL + tw / 2, y = y + M.GEO.titleDy * k,
-      w = tw, text = title, font = LY.f(14), color = R.accent,
-      align = 'Left', layer = M.LAYER.card }
-
-    -- 第二行：成就名（主信息，最大字号）
-    local nw = LY.w - 160 * k
-    out[#out + 1] = K.text { key = 'achName', x = padL + nw / 2, y = y + M.GEO.nameDy * k,
-      w = nw, text = it.name, font = LY.f(23), color = R.ink,
-      align = 'Left', layer = M.LAYER.card }
-
-    -- 右端：稀有度标签（＋排队数，多于一张时提示「还有 N 个」）
+    local start = it.extreme and 56 or 3
+    mark('achLine',(start+126)/2,26,126-start,2,0xffe9bc58)
+    mark('achPoint',start,26,13,16,0xffecb236,'fourstar')
+    label('achTitle',-30,25,184,title,22,0xff9a6506,'Left')
+    label('achName',10,-15,264,it.name,37,ink,'Left')
     local qn = tonumber(o.queue) or 0
-    local rar = R.label
-    if qn > 0 then rar = rar .. ' +' .. tostring(qn) end
-    local rw = 150 * k
-    local rarRight = x + LY.w / 2 - M.GEO.rarInset * k
-    out[#out + 1] = K.text { key = 'achRar', x = rarRight - rw / 2,
-      y = y, w = rw, text = rar, font = LY.f(13), color = R.accent,
-      align = 'Right', layer = M.LAYER.card }
-
+    local rar = R.label .. (qn > 0 and ' +' .. tostring(qn) or '')
+    for side=-1,1,2 do
+      mark('achRank'..side,193+side*(qn>0 and 60 or 38),0,13,16,R.trim,'fourstar')
+    end
+    label('achRar',193,0,120,rar,22,R.accent)
     return out
   end
 
   -- 卡片外接矩形（给审计/单测；dy 由 phase 决定）
   S.bounds = function(o)
     local W, H = (o.canvas or { 1600, 900 })[1] or 1600, (o.canvas or { 1600, 900 })[2] or 900
-    local LY = S.layout(W, H, o.scale, o.device)
+    local LY = S.layout(W, H, o.scale, o.device, o.compact)
     local y = LY.y + M.slide(o.phase, o.t, LY.h)
     return { x1 = LY.x - LY.w / 2, x2 = LY.x + LY.w / 2,
       y1 = y - LY.h / 2, y2 = y + LY.h / 2, w = LY.w, h = LY.h }

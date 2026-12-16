@@ -45,9 +45,13 @@ b.receive(queue[2])
 check(a.cleared and b.cleared and clears==3)
 local idle=piece(4,7,'rotate')
 check(not idle.tick(5) and not idle.can('left'))
-check(not idle.tick(5) and idle.tick(5) and not idle.cleared and clears==3)
+check(not idle.tick(24.99) and idle.tick(.01) and not idle.cleared and clears==3)
 check(a.combo and b.combo)
 check(not a.tick(.7) and a.tick(.36))
+local late=piece(1,5,'action')
+check(not late.tick(29.9))
+late.cleared=late.age
+check(late.tick(.1),'celebration cannot extend the 30s deadline')
 local t,packets,start=0,{},0
 local ids={1,2,3,4,5,6,7,8}
 local f={members={}}
@@ -110,7 +114,8 @@ m.ready={}
 m.me={mate=5,role='action'}
 q.seen.action=true
 check(stage(.01)=='multi')
-check(stage(15)=='joining' and not q.piece.cleared)
+check(stage(29)=='multi')
+check(stage(1)=='joining' and not q.piece.cleared)
 last(48,1)
 m.stage='RUN'
 check(stage(.1)=='arena' and q.piece==nil)
@@ -125,6 +130,9 @@ last(43,1)
 check(stage(.1,true)=='arena')
 local z=client(7)
 z.page=z.update(0,nil,false,false)
-t=t+16
-check(z.update(16,nil,false,false)=='vote' and z.choice==2 and z.waiting)
+check(z.left==30)
+t=t+29
+check(z.update(29,nil,false,false)=='vote' and z.left==1 and z.choice==nil)
+t=t+1
+check(z.update(1,nil,false,false)=='vote' and z.choice==2 and z.waiting)
 print('quick play: '..count..' passed')

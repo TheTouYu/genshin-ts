@@ -13,6 +13,7 @@ function M.new(env,room,view,social,court,now,pid)
     q.profileDetails=false
   end
   local function openPanel(k)
+    if k=='help' and env.onReadHelp then env.onReadHelp() end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then

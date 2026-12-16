@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v7.03'
+BUILD_TAG = 'v7.04'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -5048,7 +5048,7 @@ FN.achToastRender = function()
   local mobile = IS_MOBILE and true or false
   -- 签名里必须带小数级的 t：动效每帧都在动，只比「阶段名」会卡在第一帧
   local sig = table.concat({ tostring(W) .. 'x' .. tostring(H), tostring(mobile),
-    tostring(ACHT.cur), tostring(ACHT.phase), string.format('%.3f', ACHT.t),
+    tostring(ACHT.cur), tostring(ACHT.phase), ACHT.phase=='hold' and 'still' or string.format('%.3f', ACHT.t),
     tostring(#ACHT.q) }, '|')
   if sig == ACHT.sig then return end
   ACHT.sig = sig
@@ -5056,6 +5056,7 @@ FN.achToastRender = function()
     canvas = { W, H }, device = mobile and 'mobile' or 'pc',
     scale = (mobile and CFG.viewScale and CFG.viewScale(W, H, true)) or 1,
     id = ACHT.cur, phase = ACHT.phase, t = ACHT.t, queue = #ACHT.q,
+    compact = FN.session and FN.session.direct(),
   }
   ACHT.R.apply(nodes)
   ACHT.live = true
@@ -6454,7 +6455,7 @@ function OnStart()
     ACHT.KIT = SETTLEV.KIT
     ACHT.S = ACHT.M.new({ kit = ACHT.KIT, layers = VIEW_LAYERS_M, copy = FN.COPY })
     ACHT.R = RENDER_M.new({ platform = PT, layers = VIEW_LAYERS_M, log = function(m) print(m) end })
-    print('v6.49 ach toast assembled')
+    print(ACHT.M.VERSION..' assembled')
   else
     print('v6.49 ach toast MISSING（成就通知不出）')
   end
@@ -7701,6 +7702,7 @@ function OnStart()
   FN.playFx=FN.FXM.arenaFeedback{audio=AUDIO,sfx=sfx,direct=true,log=print}
   FN.session = loadModule('scr_session').new {
     direct=true,
+    onReadHelp=function() FN.achPost(FN.achId.HELP,1,true) end,
     localModel=function(dt)
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)
       FN.playFx.update(dt)
@@ -8207,7 +8209,8 @@ function OnStart()
     if guideStage == 0 then menuSelectMode(i) return end
     if UI4.menuMode() and SETTLE_ACT.restart then SETTLE_ACT.restart() end
   end
-  pcall(UI4.build, isMobile)         -- 移动端 6 键 + 说明键（客户端实例层）
+  -- The legacy pad builds on frame six, after the direct screen parked old controls.
+  if not (FN.session and FN.session.direct()) then pcall(UI4.build, isMobile) end
   -- 手柄 24 条 Controller 事件（14 映射 + 10 探针）已并入 INPUT:bindAll（见文件末尾派发段）
   print('v4 device mobile=' .. tostring(isMobile) .. ' pad=' .. tostring(UI4.isPad)
     .. ' phone=' .. #(UI4.btns or {}))

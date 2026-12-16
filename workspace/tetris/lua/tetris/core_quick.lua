@@ -157,7 +157,7 @@ function M.new(env,room,now,pid)
     local state=m and (m.isPlayer and 'player' or watch and 'watch' or 'join') or 'idle'
     if state~=Q.ack then Q.ack,Q.last,Q.sent=state,nil,nil end
     if m then Q.id=key(m) end
-    Q.deadline=Q.deadline or now()+15
+    Q.deadline=Q.deadline or now()+30
     Q.left=math.max(0,math.ceil(Q.deadline-now()))
     local n=m and #m.players or 0
     if Q.choice==nil and Q.left==0 then Q.choice=2 end

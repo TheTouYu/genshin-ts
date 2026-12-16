@@ -4,7 +4,7 @@ export function run({client,frame,ctl,has}) {
   const mobile='mobile-16-9', pc='pc-16-9'
   const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
   const exists=(x,id)=>ctl(x,'quick.'+id)
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -13,6 +13,45 @@ export function run({client,frame,ctl,has}) {
       const present=desktop&&exists(x,k)
       assert.equal(label?.text,present?key:undefined,`player ${x.id} ${k} key`)
     }
+  }
+  const cleanPad=x=>{
+    const visible=x.scene().filter(n=>['角色','回主页','◀','▶'].includes(n.text))
+    assert.deepEqual(visible.map(n=>n.name),[],'legacy pad visible')
+    for(const [label,names] of [['存取',['holdLabel','savetag']],['旋转',['rotLabel']],['直落',['hardLabel']]]) {
+      const n=x.scene().filter(v=>v.text===label)
+      assert.deepEqual(n.map(v=>v.name).sort(),names)
+    }
+  }
+  if(test==='rewards'){
+    const x=client(1,mobile)
+    x.step(124)
+    const stones=x.scene().filter(n=>/^demo[12]s\d+_\d+rune$/.test(n.name))
+    assert(stones.length>=9,'missing stone row: '+stones.length)
+    x.shot('14-stone')
+    click(x,'more')
+    click(x,'help')
+    assert(x.logs().some(m=>m.includes('ach sent id=6 ')),'help achievement not sent')
+    click(x,'dismiss');click(x,'close')
+    click(x,'start');click(x,'rot');click(x,'right');click(x,'hard')
+    x.step(30)
+    assert(exists(x,'hold'))
+    cleanPad(x)
+    // Emulate the targeted server reply, never grant a trophy in production Lua.
+    const signal=id=>x.c.playServerSend('tetris_ach_toast',[id])
+    signal(4)
+    x.step(10)
+    assert(has(x,'四行归元')&&has(x,'星银'),x.logs().filter(s=>s.includes('toast')))
+    x.shot('14-silver')
+    signal(5);signal(1)
+    for(const [name,tag] of [['小草神的援手','bronze'],['提瓦特之巅','gold']]){
+      x.step(93);assert(has(x,name))
+      x.shot('14-'+tag)
+    }
+    x.step(96)
+    assert(!ctl(x,'achName'))
+    console.log('stones',stones.length,x.logs().filter(s=>s.includes('toast show')||s.includes('art ready')))
+    x.c.playStop()
+    return
   }
   if(test==='switch'){
     const x=client(1,process.argv.includes('--standard')?pc:'pc-21-9')
@@ -60,7 +99,11 @@ export function run({client,frame,ctl,has}) {
     assert(exists(x,'start'))
     const logs=x.logs().filter(m=>/session screen=|art ready|art switch|mode menu/.test(m))
     const changes=logs.filter(m=>m.includes('art switch'))
-    assert.equal(logs.filter(m=>m.includes('art ready sheets=19')).length,1)
+    const ready=logs.filter(m=>m.includes('art ready sheets='))
+    assert.equal(ready.length,1)
+    const [,sheets,cells]=ready[0].match(/sheets=(\d+) cells=(\d+)/)
+    assert.equal(Number(sheets),20)
+    assert(Number(cells)+Number(sheets)<=10000,ready[0])
     assert(changes.length>=6&&changes.every(m=>m.endsWith('new=0')),changes)
     assert(!logs.some(l=>l.includes('session screen=local')),logs)
     console.log('transitions',logs.join(' | '))
@@ -300,6 +343,7 @@ export function run({client,frame,ctl,has}) {
     assert(has(x,'四消'))
     x.shot('05-clear')
     x.step(26)
+    cleanPad(x)
     x.shot('02-solo')
     assert(!ctl(x,'savetet1'),'slot starts empty')
     click(x,'hold')
@@ -341,6 +385,7 @@ export function run({client,frame,ctl,has}) {
     click(x,'more'); click(x,'ai')
     x.step(6)
     assert(exists(x,'hard')&&has(x,'AI'))
+    cleanPad(x)
     x.shot('03-ai')
     click(x,'back');click(x,'quit')
     assert(exists(x,'start'))
@@ -377,7 +422,7 @@ export function run({client,frame,ctl,has}) {
     b.shot('05-rotate')
     const face=portrait
     const mine=face(a,'self')
-    assert(mine.length>=320)
+    assert.equal(mine.length,130)
     assert.deepEqual(mine,face(b,'mate'))
     assert.deepEqual(face(a,'mate'),face(b,'self'))
     assert(!exists(a,'rot')&&!exists(b,'left'))

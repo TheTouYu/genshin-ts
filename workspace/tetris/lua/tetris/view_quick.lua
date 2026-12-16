@@ -175,7 +175,9 @@ function M.new(env)
       if kind=='more' then
         T.frame('more',800,460,948,620,paper,teal,true)
         T.panel('duel',800,394,850,256,20)
-        paint('challengePic',art.versus,377,269,418/3000)
+        if not cached then paint('challengePic',art.versus,377,269,418/3000) end
+      elseif kind=='duelArt' then
+        paint('versusphoto',art.versus,534,290.4,532/3000)
       elseif kind=='folio' then
         T.frame('folio',800,450,1300,770,0xfffffcf5,C.teal,true)
         paint('profileArt',art.profile,205,183,416/2220)
@@ -198,10 +200,10 @@ function M.new(env)
         local foreground=out
         out=sheet(kind)
         local B=trim.new(C,rect,pill)
-        if kind~='vote' then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
+        if not home and kind~='vote' then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
         local width=math.max(w/s,h/s*16/9)
-        if kind~='vote' and (not home or w/s>1601 or h/s>901) then
-          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000,home and 1650 or nil)
+        if kind=='scene' or kind=='opening' then
+          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000)
           rect('mist',800,450,w/s+8,h/s+8,kind=='scene' and 0x40fcfff6 or 0x0affffff)
         end
         if home then
@@ -210,22 +212,20 @@ function M.new(env)
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
             B.frame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
-            paint(k..'photo',art[k],x-266,151,532/3000)
+            if i==1 or not cached then paint(k..'photo',art[k],x-266,151,532/3000) end
           end
-          -- Ink from the design. One white outline pass, then the fill.
-          for pass=1,2 do
-            for i,v in ipairs(art.heading) do
-              local a=pass==1 and 6 or .4
-              rect('title'..pass..'_'..i,(v[1]+v[3]*.5)/.7,(v[2]+v[4]*.5)/.7,
-                v[3]/.7+a,v[4]/.7+a,pass==1 and white or 0xff173f41)
-            end
+          -- Ink from the design. Share a single ivory ground under the fitted strokes.
+          pill('parchment',800,75,510,92,0xfffffbf2)
+          for i,v in ipairs(art.heading) do
+            rect('title2_'..i,(v[1]+v[3]*.5)/.7,(v[2]+v[4]*.5)/.7,
+              v[3]/.7+.4,v[4]/.7+.4,0xff173f41)
           end
           for i=-1,1,2 do B.flourish('flourish'..i,800+295*i,77,i,1.08) end
         end
         out=foreground
       end
-      if kind=='vote' and not warm then
-        out.background,out.poster=scenes.opening,scenes.vote
+      if (kind=='vote' or home) and not warm and scenes.opening then
+        out.background,out.poster=scenes.opening,scenes[kind]
       else out.background=scenes[kind] end
     end
     local function gem(k,x,y,d,col,rich)
@@ -246,7 +246,9 @@ function M.new(env)
         end
       end
       if tone==C.stone then
-        T.diamond(k..'seal',x,y,d*.39,0xff4d6c83)
+        rect(k..'seal',x,y,d*.455,d*.455,tone.seal,false,nil,45)
+        T.star(k..'rune',x,y,d*.42,tone.rune)
+        if not rich and d>=21 then T.star(k..'glint',x-d*.32,y-d*.335,d*.24,white) end
       end
       if rich then T.star(k..'glint',x-d*.305,y-d*.31,d*.3,white) end
     end
@@ -341,6 +343,7 @@ function M.new(env)
     end
     local function more()
       out.poster=card('more')
+      if cached then sprite('challengePic','duelArt',586,394.4,418/532) end
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
@@ -356,6 +359,7 @@ function M.new(env)
       end
     end
     local function vote()
+      if cached then sprite('versusPic','duelArt',1093,310.6,1) end
       local n=math.min(8,#q.members)
       if q.waiting then button('exit',130,75,172,64,'退出',false,26) end
       T.rim('timer',1290,81,154,53)

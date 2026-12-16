@@ -46,7 +46,7 @@ for _, dev in ipairs({ 'pc', 'mobile' }) do
     end
   end
   ok(bad == nil, 'A1 ' .. dev .. ' 三阶段 × 七条目之间节点数恒定（' .. tostring(n0) .. ' 个）', bad)
-  ok(n0 == 11, 'A2 ' .. dev .. ' 节点数 = 11（圆角卡 7 + 强调条 1 + 三行字 3）', tostring(n0))
+  ok(n0 == 57, 'A2 ' .. dev .. ' 节点数 = 57（金边、勋章、叶饰与三段动态文字）', tostring(n0))
   ok(lintBad == nil, 'A3 ' .. dev .. ' lint 0 issue', lintBad)
 end
 
@@ -99,6 +99,10 @@ for _, cvs in ipairs({ { 1600, 900 }, { 1280, 720 }, { 2400, 1080 }, { 1280, 960
     and L.y + L.h / 2 <= cvs[2] / 2 + 0.5,
     'D4 ' .. cvs[1] .. '×' .. cvs[2] .. ' 卡片整块在画布内（含顶端贴边 14）',
     tostring(L.x) .. ',' .. tostring(L.y) .. ' ' .. tostring(L.w) .. 'x' .. tostring(L.h))
+end
+for _,cvs in ipairs{{1280,720},{1600,900},{2100,900}} do
+  local box=S.bounds{canvas=cvs,compact=true}
+  ok(cvs[2]/2-box.y1 < cvs[2]*.08,'D6 成就停靠在棋盘上方 '..cvs[1])
 end
 local pu = build('pc', { 1600, 900 }, 1, { phase = 'in', t = 0 })
 ok(get(pu, 'achCardB').pos[2] > S.layout(1600, 900, 1, 'pc').y, 'D5 入场第一帧卡片位置高于停靠位（正在压下来）')

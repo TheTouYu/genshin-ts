@@ -1279,7 +1279,7 @@ M.READY_KEYS = {
 -- v15. Keep the piece / wire indices intact. The L slot is Anemo.
 M.QUICK = {
   hardGap=.22,
-  stone={0xff708fa6,0xffe6f7fc,0xff456379,0xff9bb8c7,0xff849fb8,0xffbfd6de},
+  stone={0xff94a8e0,0xffd3dfff,0xff374e78,0xffb1c4f0,0xff8394d0,0xff617caf,seal=0xff30486b,rune=0xfff1f7ff},
   keys={left='A',right='D',rot='W',soft='S',hold='F',hard='X',skill='Z'},
   skillRoles={'nahida','keqing','columbina','ganyu'},
   colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},

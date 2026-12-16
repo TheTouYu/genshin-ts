@@ -86,9 +86,10 @@ function M.new(spec)
       send(true)
       retries,repeatAt=retries-1,P.age+.28
     end
+    -- A late joint clear still cannot extend the shared deadline.
+    if P.paired and P.age>=30 then return true end
     if P.cleared then return P.age-P.cleared>=(P.paired and 1.05 or .68) end
-    -- Never give the partner's controls to the other player after a pause.
-    return P.age>=(P.paired and 15 or 10)
+    return not P.paired and P.age>=10
   end
   return P
 end

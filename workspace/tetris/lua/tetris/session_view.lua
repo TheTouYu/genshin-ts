@@ -23,7 +23,7 @@ function M.new(spec)
     return sheet
   end
   local icons={}
-  local plan={'home','scene','opening','more','folio','vote','emblem'}
+  local plan={'opening','home','scene','more','folio','vote','duelArt','emblem'}
   for id=1,8 do plan[#plan+1]='avatar'..id end
   for id=1,4 do plan[#plan+1]='detail'..id end
   local stage,index,prepared=1,0,0
@@ -39,6 +39,8 @@ function M.new(spec)
         queue[i]=build(kind)
         total=total+#queue[i]
       end
+      -- Include one native anchor per sheet, even when only its children draw.
+      assert(total+#plan<=10000,'art budget exceeded: '..(total+#plan))
     end
     if stage>#plan then return 1 end
     local budget=1200

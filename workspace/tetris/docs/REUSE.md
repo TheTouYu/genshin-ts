@@ -7,6 +7,8 @@
 
 ## 直接开局与高精度拟合
 
+v7.04 的[常驻美术对照页](../qxqy/budget-review.mjs)读取旧版与当前版的回放目录，校验指纹、控件总量和裁字记录。[复跑命令](quick-play.md)包含 `--suite=rewards`，比照[成就与石块原稿](../art/quick/rewards.png)检查三档稀有度和障碍行。[本地音效服务](../sfx-web/serve.py)允许多条试听连接同时打开，保存操作串行执行。
+
 v7.03 的[预热、直落与共同四消](quick-play.md)用 `--suite=switch` 复查首次进局与返回，`--suite=multi` 和 `--suite=crowd` 分别验证一组和三组共同消行。[声画事件测试](../tests-lua/quick_fx_test.lua)验证落地、原盘消行位置、飞星和镜像端音序。
 
 v7.02 的[技能与操作四屏对照](../qxqy/folio-review.mjs)以[设计板](../art/quick/folio.png)和同一指纹的模拟器截图为输入。[复现命令](quick-play.md)包含 `--suite=folio` 的实点翻页、`--suite=keys` 的单键操作、主回放的连续施放采样和六端联动。[布局回归](../tests-lua/quick_layout_test.lua)覆盖预览卡、键帽、宽盘接管和观战。
