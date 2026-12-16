@@ -182,17 +182,17 @@ local wait4 = g.softHeld and g.softHeld.wait
 ok(g.piece.y == 2 and stepCalls == 1 and type(held4) == 'table' and near(held4.wait, KIT.HOLD_DELAY - 10 * DT), 'S4 开浮层前只降了初降一格',
   tostring(wait4))
 key('CraftspersonKey16')
-ok(ROSTER.on == true, 'S4 真实角色页已打开')
+ok(FN.session.page():match('^direct%.roster%.') ~= nil, 'S4 真实角色页已打开')
 ok(g.piece.y == 2 and stepCalls == 1 and g.softHeld == nil,
   'S4 角色页打开即清 held，打开当帧不额外软降', 'y=' .. tostring(g.piece.y) .. ' calls=' .. tostring(stepCalls) .. ' held=' .. tostring(g.softHeld))
 step(30)
-ok(ROSTER.on == true and g.piece == p4 and g.piece.y == 2 and stepCalls == 1, 'S4 角色页停 30 帧不自动降')
+ok(FN.session.page():match('^direct%.roster%.') ~= nil and g.piece == p4 and g.piece.y == 2 and stepCalls == 1, 'S4 角色页停 30 帧不自动降')
 ok(g.softHeld == nil, 'S4 暂停期间 held 保持已清', tostring(g.softHeld))
 e:key(UP)
 ok(g.softHeld == nil, 'S4 角色页开着时收到 Up 无害')
 step(5)
 key('CraftspersonKey16')
-ok(ROSTER.on == false, 'S4 真实角色页已关闭')
+ok(FN.session.page() == 'direct.soloPlay', 'S4 真实角色页已关闭')
 step(45)
 ok(g.piece == p4 and g.piece.y == 2 and g.score == SOFT and stepCalls == 1, 'S4 关闭角色页后无旧按住自动续降',
   g.piece.y .. '/' .. g.score .. '/' .. stepCalls)
@@ -202,13 +202,13 @@ reset()
 local p5 = g.piece
 e:key(DOWN); step(10)
 key('CraftspersonKey16')
-ok(ROSTER.on == true, 'S5 真实角色页已打开')
+ok(FN.session.page():match('^direct%.roster%.') ~= nil, 'S5 真实角色页已打开')
 ok(g.softHeld == nil, 'S5 进入角色页即应清 softHeld（不把旧按住带过屏）', g.softHeld and 'softHeld still references old piece')
 step(30)
 local yPaused, callsPaused = g.piece.y, stepCalls
 ok(yPaused == 2 and callsPaused == 1, 'S5 页面暂停的 30 帧没有任何软降', yPaused .. '/' .. callsPaused)
 key('CraftspersonKey16')
-ok(ROSTER.on == false, 'S5 真实角色页已关闭')
+ok(FN.session.page() == 'direct.soloPlay', 'S5 真实角色页已关闭')
 step(45)
 ok(g.softHeld == nil and g.piece == p5 and g.piece.y == yPaused and stepCalls == callsPaused,
   'S5 无新按键关闭角色页后不自动续降', 'y=' .. g.piece.y .. ' calls=' .. stepCalls .. ' held=' .. tostring(g.softHeld))
@@ -217,20 +217,15 @@ ok(g.softHeld == nil and g.piece == p5 and g.piece.y == yPaused and stepCalls ==
 reset()
 local p6 = g.piece
 e:key(DOWN); step(10)
-local logBase = #e.log_texts
 key('CraftspersonKey15')
-local opened = false
-for i = math.max(1, logBase), #e.log_texts do if e.log_texts[i]:match('help pause') then opened = true end end
-ok(opened, 'S6 真实说明页已打开（help pause 日志锚）')
+ok(FN.session.page():match('^direct%.help%.') ~= nil, 'S6 真实说明页已打开')
 ok(g.softHeld == nil, 'S6 进入说明页即应清 softHeld', g.softHeld and 'softHeld still references old piece')
 local yHeld, scoreHeld, callsHeld = g.piece.y, g.score, stepCalls
 step(30)
 ok(g.piece == p6 and g.piece.y == yHeld and g.score == scoreHeld and stepCalls == callsHeld,
   'S6 说明页暂停 30 帧不自动降', g.piece.y .. '/' .. stepCalls)
 key('CraftspersonKey15')
-local closed = false
-for i = math.max(1, logBase), #e.log_texts do if e.log_texts[i]:match('guide help closed') then closed = true end end
-ok(closed, 'S6 真实说明页已关闭（guide help closed 日志锚）')
+ok(FN.session.page() == 'direct.soloPlay', 'S6 真实说明页已关闭')
 step(45)
 ok(g.softHeld == nil and g.piece == p6 and g.piece.y == yHeld and g.score == scoreHeld and stepCalls == callsHeld,
   'S6 无新按键关闭说明页后不自动续降', 'y=' .. g.piece.y .. ' calls=' .. stepCalls .. ' held=' .. tostring(g.softHeld))

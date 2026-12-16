@@ -6,14 +6,34 @@ function M.new(env,room,view,social,court,now,pid)
   local render=env.load('view_quick').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
   local held={left=true,right=true,soft=true}
+  local bloom=env.load('view_quick_bloom')
+  local function pageStep(delta)
+    local size=q.panel=='help' and 3 or #env.config.QUICK.skillRoles
+    q.panelIndex=(q.panelIndex-1+delta)%size+1
+    q.profileDetails=false
+  end
+  local function openPanel(k)
+    q.panel,q.panelIndex,q.profileDetails=k,1,false
+    q.pressed,q.confirmLeave=nil,nil
+    if q.page=='soloPlay' then
+      for key in pairs(held) do env.play(key,false) end
+    end
+  end
   local S={packet=q.packet}
   local function action(k)
     if env.sound then env.sound('press') end
+    if q.panel then
+      if k=='dismiss' then q.panel=nil
+      elseif k=='details' then q.profileDetails=not q.profileDetails
+      elseif k=='previous' or k=='forward' then pageStep(k=='previous' and -1 or 1)
+      elseif k:match('^pick%d$') then q.panelIndex=tonumber(k:sub(-1)) q.profileDetails=false end
+      return
+    end
     if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='more' then q.page='more'
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
-    elseif k=='help' or k=='roster' then q.panel=k
+    elseif k=='help' or k=='roster' then openPanel(k)
     elseif k=='coop' or k=='versus' or k=='watch' then
       q.select(k=='coop' and 0 or k=='versus' and 1 or 2)
     elseif k=='next' then
@@ -30,7 +50,7 @@ function M.new(env,room,view,social,court,now,pid)
     end
   end
   local function press(k,down)
-    if down then q.pressed=k elseif q.pressed==k then q.pressed=nil end
+    if down then q.keyLight=nil q.pressed=k elseif q.pressed==k then q.pressed=nil end
     if held[k] then
       if q.page=='arena' then social.press('arena.'..k,down)
       elseif q.page=='soloPlay' then env.play(k,down) end
@@ -40,8 +60,28 @@ function M.new(env,room,view,social,court,now,pid)
     if not view.modal() then return false end
     local p=q.page
     local ok=a=='confirm' or a=='restart' or a=='hard'
+    if q.panel then
+      if phase~='up' then
+        if a=='back' or a==q.panel then action(q.profileDetails and 'details' or 'dismiss')
+        elseif a=='left' or a=='right' then action(a=='left' and 'previous' or 'forward')
+        elseif a=='help' or a=='roster' then openPanel(a)
+        elseif ok and q.panel=='roster' then action('details')
+        elseif ok then action('forward') end
+      end
+      return true
+    end
+    if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
+      local cmd=a=='skill1' and 'skill' or a
+      if controls[cmd] then
+        if phase~='up' then q.pressed,q.keyLight=cmd,.12
+        elseif q.pressed==cmd then q.keyLight=math.min(.08,q.keyLight or 0) end
+      end
+    end
     if p=='soloPlay' then
-      if a=='help' or a=='roster' then return false end
+      if a=='help' or a=='roster' then
+        if phase~='up' then action(a) end
+        return true
+      end
       if a=='back' and phase~='up' then action(q.confirmLeave and 'quit' or 'back') end
       return not (controls[a] or a=='skill1' or a=='skill2' or a=='skillSwitch' or a=='debugEnergy' or a=='debugFill')
     end
@@ -59,7 +99,7 @@ function M.new(env,room,view,social,court,now,pid)
     if phase=='up' then return true end
     if p=='home' then
       if q.depart then return true end
-      if ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') end
+      if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') end
     elseif p=='more' then
       if a=='back' then action('close')
       elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai') end
@@ -87,11 +127,10 @@ function M.new(env,room,view,social,court,now,pid)
       if again then q.begin=q.mode end
       return true
     end
-    if q.panel then
-      view.draw(nil,{},false)
-      env.panel(q.panel)
-      q.panel=nil
-      return true
+    o.pad=env.isPad and env.isPad()
+    if q.keyLight then
+      q.keyLight=q.keyLight-dt
+      if q.keyLight<=0 then q.keyLight,q.pressed=nil,nil end
     end
     if env.overlay() then return false end
     if q.begin then
@@ -122,7 +161,15 @@ function M.new(env,room,view,social,court,now,pid)
       local last=q.lastScore
       if not q.result and last and last.match==q.m.id and last.round==q.m.round then q.result=last end
     end
-    if q.page~=p then q.pressed,q.confirmLeave=nil,nil end
+    if q.page~=p then q.pressed,q.confirmLeave,q.panel=nil,nil,nil end
+    if q.panel then
+      local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
+      if view.page()~=id then
+        view.draw(id,render(q,o,action,press),true)
+      end
+      return true
+    end
+    bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart then
       q.demo=q.demo or env.load('core_exhibition').new(env.load,env.config,env.demoSound)

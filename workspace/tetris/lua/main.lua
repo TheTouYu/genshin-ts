@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v7.01'
+BUILD_TAG = 'v7.02'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -3799,6 +3799,8 @@ FN.energyGainFx = function(seat, got)
   if type(got) == 'table' and got.full then
     print('energy full seat=' .. tostring(seat) .. ' role=' ..
       tostring((seatSk(seat) and skRole(seatSk(seat))) or '?'))
+    -- The direct HUD draws its own ready pulse around the actual skill button.
+    if FN.quickLive() then return end
     local FXU = FN.fxInit()
     if FXU and FXU.burst then
       local sk = seatSk(seat)
@@ -4262,13 +4264,13 @@ FN.skillCastOn = function(slot, seat)
     fb.cdTotal = fb.take.cdTotal
     print('skill ai start tier=' .. tostring(tier) .. ' lvidx=' .. tostring(lvIdx)
       .. ' dur=' .. tostring(dur) .. ' mode=' .. tostring(MODE) .. ' seat=' .. tostring(seat))
-    if not (FN.MP.S and FN.MP.S.isGate()) then FN.takeTint(seat, true) end
+    if not FN.quickLive() and not (FN.MP.S and FN.MP.S.isGate()) then FN.takeTint(seat, true) end
     -- v6.50（用户 2026-11-29 反馈⑥ 图⑧「释放整个过程中用这个特效包裹玩家操作的屏幕边框」）：
     -- 原来只有 1 秒的施放瞬间闪光（skillFeedback 里），代打 6 秒的后半段什么都没有；
     -- 这里按代打时长再点一次结界框，让整段都被草神的绿框裹住（+0.35 留淡出余量）。
     -- v6.51 重做（用户 2026-11-30：「就一个普通的绿色边框，仔细看原始的六个素材」）：改用
     -- fx.bedGlow —— 四角花 + 每边「点→点→细线」的古典结界框，按素材 r8 的形状，而不是 4 条粗边。
-    do
+    if not FN.quickLive() then
       local FXU2 = FN.fxInit()
       if FXU2 and FXU2.bedGlow then pcall(FXU2.bedGlow, role, dur + 0.35)
       elseif FXU2 and FXU2.edgeGlow then pcall(FXU2.edgeGlow, role, dur + 0.35, 2) end
@@ -7677,9 +7679,15 @@ function OnStart()
     direct=true,
     localModel=function() return FN.quickView.single(G,BOARD,SK,FN.SK) end,
     play=function(k,down) return FN.quickInput(k,down) end,
-    panel=function(k)
-      if k=='roster' then FN.rosterToggle() else toggleHelp() end
+    skillProfile=function(role)
+      local sk=SK or {}
+      local lv=sk.lv and sk.lv[role] or 1
+      local pr=SKILLS.params(sk,role)
+      return {lv=lv,dur=pr.aiDur,cd=SKILLS.cdOf(role,lv),cnt=sk.cnt or {},
+        open=sk.unlocked and sk.unlocked[role],soon=SKILLS.isComingSoon(role),
+        inParty=sk.party and (sk.party[1]==role or sk.party[2]==role)}
     end,
+    isPad=function() return UI4.isPad end,
     load=loadModule, config=CFG, layers=VIEW_LAYERS_M, kit=SETTLEV.KIT, copy=CFG.COPY,
     soloSkill=SKILLS and SKILLS.NUM,
     render=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },

@@ -2,10 +2,12 @@
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
 > 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
-> 最近校验：2026-12-16
+> 最近校验：2026-12-17
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
 ## 直接开局与高精度拟合
+
+v7.02 的[技能与操作四屏对照](../qxqy/folio-review.mjs)以[设计板](../art/quick/folio.png)和同一指纹的模拟器截图为输入。[复现命令](quick-play.md)包含 `--suite=folio` 的实点翻页、`--suite=keys` 的单键操作、主回放的连续施放采样和六端联动。[布局回归](../tests-lua/quick_layout_test.lua)覆盖预览卡、键帽、宽盘接管和观战。
 
 v7.01 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q16/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q16/crowd`。首页双 AI 的音效与动画用 `--suite=demo`，同时核对[演示逻辑回归](../tests-lua/exhibition_test.lua)。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。
 

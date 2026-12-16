@@ -5,6 +5,8 @@ function M.new(env)
   local cfg,kit=env.config,env.kit
   local C=cfg.QUICK
   local trim=env.load('view_quick_trim')
+  local guide=env.load('view_quick_guide')
+  local bloom=env.load('view_quick_bloom')
   local art=env.load('view_quick_art')
   local ink,paper,gold,teal,purple=C.ink,C.paper,C.gold,C.teal,C.violet
   local white=0xffffffff
@@ -12,7 +14,7 @@ function M.new(env)
   for i,k in ipairs{'g','v','b','c','o','y','r'} do map[C.colors[i]]=art.colors[k] end
   local sceneKey,scenery
   local function render(q,o,action,press)
-    local page,sel,me,m=q.page,q.choice,q.self,q.m
+    local page,sel,me,m=q.panel or q.page,q.choice,q.self,q.m
     local w,h=o.W,o.H
     local s=math.min(w/1600,h/900)
     local out={}
@@ -41,6 +43,14 @@ function M.new(env)
           CursorExit=function() down(false) end}}
     end
     local T=trim.new(C,rect,pill)
+    local pc=o.mobile==false and not o.pad
+    local function keycap(k,x,y)
+      local label=pc and C.keys[k]
+      if not label then return end
+      local id='key_'..k
+      T.panel(id,x,y,77,41,12,q.pressed==k and 0xff318864 or 0xff09574c)
+      text(id..'Letter',x,y,69,label,30,white)
+    end
     local function button(k,x,y,b,d,label,on,font,hold)
       local accent=on or q.pressed==k
       T.rim(k,x,y,b,d)
@@ -65,8 +75,8 @@ function M.new(env)
       end
       local color=accent and 0xff74400b or ink
       local tx=x
-      if k=='left' or k=='right' then
-        T.arrow(k..'arrow',x,y,k=='left' and -1 or 1,d*.38,color)
+      if k=='left' or k=='right' or k=='previous' or k=='forward' then
+        T.arrow(k..'arrow',x,y,(k=='left' or k=='previous') and -1 or 1,d*.38,color)
       elseif k=='back' then
         for i=-1,1 do rect(k..'dot'..i,x+i*13,y,8,8,ink,true) end
       else
@@ -79,6 +89,7 @@ function M.new(env)
         end
         text(k..'Label',tx,y,b-8,label,font or 31,color)
       end
+      keycap(k,x,y+d/2+6)
       hit(k,x,y,b+8,d+8,hold)
     end
     local function paint(k,faces,x,y,scale,limit)
@@ -413,13 +424,30 @@ function M.new(env)
         end
       end
       local coop=a.mode==0
-      if solo then field(1,800,79,38)
-      elseif spec then
+      local g=a.myGroup or {}
+      local actions={}
+      for _,k in ipairs(a.padActions or {}) do actions[k]=true end
+      local all=actions.rot and actions.left
+      local split=not solo and all
+      local cx,top,d=800,79,38
+      if not solo and not spec then
+        cx=split and 607 or (coop and 715 or 626)
+        top=145
+        local cols=a.boards[own].cols
+        d=math.min(35,(split and 510 or 527)/cols)
+        -- Reserve the entire left control column even for 16-column takeover.
+        if split then cx=math.max(cx,391+d*cols/2) end
+      end
+      if spec then
         field(1,473,154,math.min(34.5,492/a.boards[1].cols))
         field(2,1127,154,math.min(34.5,492/a.boards[2].cols))
       else
-        field(own,coop and 715 or 626,145,math.min(35,527/a.boards[own].cols))
-        field(3-own,coop and 1221 or 1117,161,math.min(coop and 22 or 26,375/a.boards[3-own].cols))
+        field(own,cx,top,d)
+        if not solo then
+          local ox=split and 1083 or (coop and 1221 or 1117)
+          field(3-own,ox,split and 192 or 161,
+            math.min(split and 21 or coop and 22 or 26,(split and 296 or 375)/a.boards[3-own].cols))
+        end
       end
       local function score(k,x,tag,b)
         local col=b==own and ink or purple
@@ -459,30 +487,39 @@ function M.new(env)
         return
       end
       button('back',1520,65,62,62,'')
-      local left=coop and 241 or 191
-      pair(team.mate,team.role,left,247)
-      local g=a.myGroup or {}
-      local actions={}
-      for _,k in ipairs(a.padActions or {}) do actions[k]=true end
+      local left=split and 207 or (coop and 241 or 191)
+      pair(team.mate,team.role,left,split and 145 or 247)
       local function preview(k,x,y,label,name)
-        T.panel(k,x,y,153,112,17)
+        T.panel(k,x,y,split and 206 or 153,112,17)
         text(k..'tag',x,y-33,149,label,21)
         shape(k..'tet',name,x,y+16,24)
       end
-      if actions.hold then preview('save',solo and 455 or left,solo and 168 or 392,'存取',g.holdName) end
-      preview('preview',solo and 1145 or left,solo and 168 or actions.hold and 531 or 392,'下一块',g.nextName)
-      local all=actions.rot and actions.left
-      if actions.left then button('left',118,765,118,118,'',false,nil,true) end
-      if actions.right then button('right',275,765,118,118,'',false,nil,true) end
-      if actions.hold then button('hold',194,all and 610 or 765,206,92,'存取') end
-      if actions.rot then button('rot',1401,all and 610 or 765,218,92,'旋转') end
-      if actions.soft then button('soft',1251,765,157,96,'加速',false,30,true) end
-      if actions.hard then button('hard',1452,765,157,96,'直落') end
+      -- Full control gets two previews ABOVE the two rows of input. A pair's
+      -- role strip and one-row controls can use the taller gap between them.
+      if actions.hold then preview('save',solo and 455 or left,solo and 168 or split and 260 or 392,'存取',g.holdName) end
+      preview('preview',solo and 1145 or left,solo and 168 or split and 401 or actions.hold and 531 or 392,'下一块',g.nextName)
+      local row=pc and 751 or 765
+      local upper=split and 553 or pc and 576 or 610
+      if actions.left then button('left',118,row,118,118,'',false,nil,true) end
+      if actions.right then button('right',275,row,118,118,'',false,nil,true) end
+      if actions.hold then button('hold',split and left or 194,all and upper or row,206,92,'存取') end
+      if actions.rot then button('rot',split and 1366 or 1401,all and upper or row,218,92,'旋转') end
+      if actions.soft then button('soft',1251,row,157,96,'加速',false,30,true) end
+      if actions.hard then button('hard',1452,row,157,96,'直落') end
+      local sx=split and 1366 or 1496
+      local sy=split and 311 or all and (pc and 383 or 440) or 563
       if actions.skill then
-        local y=all and 440 or 572
         local v=(g.charge or 0)/math.max(1,g.chargeMax or 40)
-        T.skill('activeSkill',1496,y,61,v,art)
-        hit('skill',1496,y,136,136)
+        local r=split and 74 or 61
+        if v>=1 and (g.cd or 0)<=0 and not q.bloom then bloom.ready(rect,T,sx,sy,r,o.now or 0) end
+        T.skill('activeSkill',sx,sy,r,v,art)
+        keycap('skill',sx,sy+r+12)
+        hit('skill',sx,sy,2*r+12,2*r+12)
+      end
+      if q.bloom then
+        bloom.draw(q.bloom,{rect=rect,text=text,pill=pill,T=T,portrait=portrait},
+          {x=cx,top=top,width=d*a.boards[own].cols,height=20*d,sx=sx,sy=sy,
+            button=actions.skill,solo=solo,split=split})
       end
       if q.confirmLeave then button('quit',1477,160,187,64,'确认退出',true,24) end
     end
@@ -528,6 +565,9 @@ function M.new(env)
     end
     landscape()
     if page=='home' then title()
+    elseif q.panel then
+      guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,
+        gem=gem,shape=shape,art=art,pc=pc})
     elseif page=='more' then more()
     elseif page=='vote' then vote()
     elseif page=='single' or page=='multi' then opening()
@@ -569,6 +609,7 @@ function M.single(games,board,skill,fb)
   g.charge=skill and skill.energy and skill.energy[role] or 0
   g.cd=skill and skill.cd and skill.cd[role] or 0
   g.skillLeft=fb and fb.take and fb.take.t or 0
+  g.skillDuration=fb and fb.take and fb.take.total or 0
   return a
 end
 return M

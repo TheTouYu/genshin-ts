@@ -4,7 +4,98 @@ export function run({client,frame,ctl,has}) {
   const mobile='mobile-16-9', pc='pc-16-9'
   const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
   const exists=(x,id)=>ctl(x,'quick.'+id)
-  assert(!test||['solo','multi','six','crowd','demo'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys'].includes(test),'unknown quick-play suite')
+  const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
+  function checkKeys(x,desktop){
+    const scene=x.scene()
+    for(const [k,key] of Object.entries(keys)){
+      const label=scene.find(n=>n.name==='key_'+k+'Letter')
+      const present=desktop&&exists(x,k)
+      assert.equal(label?.text,present?key:undefined,`player ${x.id} ${k} key`)
+    }
+  }
+  if(test==='folio'){
+    const x=client(1,mobile)
+    click(x,'more')
+    click(x,'roster')
+    x.shot('10-roster')
+    assert(has(x,'所闻遍计')&&has(x,'接管 10 秒')&&has(x,'冷却 18 秒'))
+    click(x,'details')
+    x.shot('10-detail')
+    for(const [i,name] of ['刻晴','少女','甘雨'].entries()){
+      click(x,'pick'+(i+2))
+      assert(has(x,name)&&has(x,'敬请期待'))
+      x.shot('10-role-'+(i+2))
+    }
+    click(x,'dismiss')
+    assert(exists(x,'help'))
+    click(x,'help')
+    for(let i=1;i<=3;i++){
+      x.shot('11-guide-'+i)
+      assert(has(x,['消行','存取','配合'][i-1]))
+      click(x,'forward')
+    }
+    click(x,'previous')
+    assert(has(x,'配合'))
+    click(x,'pick1')
+    assert(has(x,'消行'))
+    click(x,'dismiss')
+    click(x,'ai')
+    x.step(34)
+    click(x,'rot');click(x,'right');click(x,'hard')
+    x.step(31)
+    click(x,'hold')
+    x.shot('12-ai')
+    checkKeys(x,false)
+    x.c.playStop()
+    return
+  }
+  if(test==='keys'){
+    const x=client(1,pc)
+    const press=action=>{
+      for(const phase of ['Down','Up']){
+        x.c.playKey('Keyboard'+action+'Key'+phase,{observe:false})
+        x.step(2)
+        x.check()
+      }
+    }
+    click(x,'more');click(x,'ai')
+    x.step(35)
+    x.shot('12-first')
+    checkKeys(x,true)
+    press('MoveForward');press('MoveRight');press('Drop')
+    assert(has(x,'四消'))
+    x.step(27)
+    press('Interact')
+    assert(ctl(x,'savetet4'))
+    for(const action of ['MoveLeft','Drop','MoveRight','MoveBackward','Drop','MoveLeft','Drop'])press(action)
+    x.step(8)
+    x.shot('12-keys')
+    checkKeys(x,true)
+    x.key(27);x.key(27)
+    x.shot('13-ready')
+    assert(!ctl(x,'bloomName')&&ctl(x,'readyLight1'))
+    x.key(12)
+    x.step(6)
+    x.shot('13-castAI')
+    assert(ctl(x,'bloomName'))
+    press('MoveLeft')
+    assert(!ctl(x,'bloomName')&&!ctl(x,'vine1_line1'))
+    click(x,'back');click(x,'quit')
+    click(x,'start')
+    x.step(10)
+    x.shot('12-solo')
+    x.key(15)
+    assert(has(x,'玩法说明'))
+    x.key(15)
+    assert(exists(x,'hold'))
+    x.key(16)
+    assert(has(x,'角色技能'))
+    x.key(16)
+    assert(exists(x,'hold'))
+    x.c.playStop()
+    return
+  }
   // Mirror room relay 54 → 70 before anyone presses a button. Inspecting the
   // actual inbound packet keeps the per-client cursor for ballot checks intact.
   const syncPortraits=list=>{
@@ -113,7 +204,7 @@ export function run({client,frame,ctl,has}) {
       for(const i of [0,2,4])click(clients[i],'hard')
       relay(clients,14)
     }
-    for(const x of clients){x.check();assert(has(x,'我'))}
+    clients.forEach((x,i)=>{x.check();assert(has(x,'我'));checkKeys(x,i%2===1)})
     h.shot('six-coop')
     let round=1
     for(const size of [4,5,6]){
@@ -128,6 +219,7 @@ export function run({client,frame,ctl,has}) {
       for(let i=0;i<size;++i){const x=group[i];click(x,split[i][0]?'hard':'rot');x.check()}
       relay(group,19)
       console.log('pvp',size,'solo',singles,'clients',group.map(x=>x.id))
+      group.forEach((x,i)=>checkKeys(x,i%2===1))
       group[size-1].shot('versus-'+size)
     }
     for(const x of clients){x.check();x.c.playStop()}
@@ -170,9 +262,19 @@ export function run({client,frame,ctl,has}) {
     x.shot('02-charge')
     x.key(27)
     assert.equal(energy().fillAmount,1)
+    assert(ctl(x,'readyLight1')&&!ctl(x,'bloomName'))
     click(x,'skill')
-    x.step(6)
+    for(let i=1;i<=8;i++){
+      x.step(5)
+      assert(ctl(x,'bloomName')&&ctl(x,'vine1_line1'))
+      x.shot('13-cast-'+i)
+    }
     assert(x.logs().some(t=>t.includes('skill cast slot=1')&&t.includes('ok=true')))
+    x.step(18)
+    assert(ctl(x,'vine1_line1')&&!ctl(x,'bloomName'))
+    x.shot('13-sustain')
+    click(x,'left')
+    assert(!ctl(x,'vine1_line1')&&x.logs().some(t=>t.includes('skill giveback')))
     click(x,'back')
     click(x,'quit')
     assert(exists(x,'start'))
@@ -271,6 +373,7 @@ export function run({client,frame,ctl,has}) {
     assert(exists(h,'left')&&!exists(h,'rot'))
     assert(exists(r,'rot')&&!exists(r,'left'))
     assert(exists(w,'next')&&!exists(w,'left')&&!exists(w,'rot'))
+    checkKeys(w,false);checkKeys(r,true);checkKeys(h,false)
     click(r,'hold')
     tick(12)
     assert(ctl(r,'savetet1')&&ctl(r,'savetet4'),'replicated storage')

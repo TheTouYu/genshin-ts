@@ -1278,6 +1278,8 @@ M.READY_KEYS = {
 
 -- v15. Keep the piece / wire indices intact. The L slot is Anemo.
 M.QUICK = {
+  keys={left='A',right='D',rot='W',soft='S',hold='F',hard='X',skill='Z'},
+  skillRoles={'nahida','keqing','columbina','ganyu'},
   colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},
   symbols={'草','雷','水','冰','风','岩','火','星'},
   alias={'青芽','紫电','清泉','初雪','微风','琥珀','火花','旅人'},
