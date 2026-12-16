@@ -351,6 +351,7 @@ M.ID = {
   PICK_TEAM = function(n) return 'room.pick.team.' .. tostring(n) end,
   PICK_ROLE = function(n) return 'room.pick.role.' .. tostring(n) end,
   START = 'room.start',
+  PACE = 'room.pace',
   LEAVE = 'room.leave',
   READY_TOGGLE = 'room.ready.toggle',
   VOTE_RESTART = 'room.vote.restart',
@@ -397,6 +398,7 @@ M.parseId = function(id)
   if tn then return 'pickTeam', tonumber(tn) end
   local rn = rest:match('^pick%.role%.(%d+)$')
   if rn then return 'pickRole', tonumber(rn) end
+  if rest == 'pace' then return 'pace', nil end
   if rest == 'start' then return 'start', nil end
   if rest == 'leave' then return 'leave', nil end
   if rest == 'ready.toggle' then return 'readyToggle', nil end
@@ -520,6 +522,50 @@ M.new = function(spec)
     return { body, first, last }
   end
 
+  -- ===== 主动作按钮的内嵌小箭头 =====
+  -- 只给常见正向动作（发起组队、加入对局、邀请、开始准备、准备确认）画小箭头；页签、关闭、
+  -- 退出、偏好、重置不画。由 o.now 驱动：1.3s 一次「轻轻前移再回位」的脉冲，按压缩回起点。
+  -- 箭头是纯装饰：不建热区、不参与命中，底胶囊与文字位置完全不变；留白不够时宁可不画。
+  local CTA_PERIOD = 1.3
+  local CTA_IDS = {}
+  for _, id in ipairs({ M.ID.OPEN_COOP, M.ID.OPEN_PVP, M.ID.MATCH_JOIN, M.ID.MATCH_ENTER,
+    M.ID.INVITE_ALL, M.ID.INVITE_LAST, M.ID.INVITE_SPEC, M.ID.START, M.ID.READY_TOGGLE }) do
+    CTA_IDS[id] = true
+  end
+  local function isCtaId(id)
+    id = tostring(id or '')
+    if CTA_IDS[id] then return true end
+    return id:match('^room%.member%.invite%.%d+$') ~= nil
+      or id:match('^room%.invite%.accept%.%d+$') ~= nil
+  end
+  local function ctaPhase(now)
+    local t = tonumber(now)
+    if not t or t ~= t or t == math.huge or t == -math.huge then return 0 end
+    return 0.5 + 0.5 * math.sin((t / CTA_PERIOD) * 2 * math.pi - math.pi / 2)
+  end
+  -- 视图层不依赖引擎字宽：保守估算（全角 1.0f、大写 0.70f、小写 0.56f、数字 0.58f），
+  -- 只用于判断箭头与文字之间有没有足够留白，宁宽勿窄。
+  local function estTextW(str, f)
+    local w, i, n = 0, 1, #tostring(str or '')
+    local s = tostring(str or '')
+    while i <= n do
+      local b = s:byte(i)
+      local len = 1
+      if b >= 0xF0 then len = 4 elseif b >= 0xE0 then len = 3 elseif b >= 0xC0 then len = 2 end
+      local cp = s:sub(i, i + len - 1)
+      if len == 1 then
+        if b == 32 then w = w + f * 0.34
+        elseif (b >= 48 and b <= 57) or b == 43 or b == 45 or b == 46 then w = w + f * 0.58
+        elseif b >= 65 and b <= 90 then w = w + f * 0.70
+        elseif b >= 97 and b <= 122 then w = w + f * 0.56
+        else w = w + f * 0.40 end
+      elseif cp == '·' then w = w + f * 0.55
+      else w = w + f * 1.0 end
+      i = i + len
+    end
+    return w
+  end
+
   -- ===== 屏幕构建公共上下文 =====
   local function makeCtx(model, o)
     o = o or {}
@@ -589,6 +635,33 @@ M.new = function(spec)
       ctx.pill(key, x, y + dy, w, h, bg, M.LAYER.card, o2.role or 'button', lay)
       ctx.label(key .. 'T', x, y + dy, w - 12, text, o2.font or M.FONT.btn, fg,
         o2.role or 'button', lay)
+      local arrow = o2.arrow
+      if arrow == nil then arrow = isCtaId(id) end
+      if arrow and enabled and o2.role ~= 'ignoreHit' then
+        local f = S.fontOf(o2.font or M.FONT.btn, k, device)
+        local p = ctaPhase(o2.now or ctx.o.now)
+        if st == M.STATE.PRESS then p = 0 end
+        local aw = math.floor(f * 0.52 + 0.5)
+        if aw < 5 then aw = 5 end
+        local ah = math.floor(aw * 1.15 + 0.5)
+        local rr = math.floor(f * 0.45 + 0.5)
+        if rr < 7 then rr = 7 end
+        local arrowRight = ctx.px(x) + ctx.px(w) / 2 - rr
+        local arrowLeft = arrowRight - aw
+        local textRight = ctx.px(x) + estTextW(text, f) / 2
+        local gapMin = math.max(4, math.floor(f * 0.28 + 0.5))
+        local innerL = ctx.px(x) - ctx.px(w) / 2
+        if arrowLeft >= textRight + gapMin and arrowLeft >= innerL + 4 then
+          local slide = math.max(2, aw * 0.45)
+          local acol = o2.primary and M.mix(COL.white, COL.gold, 0.10 + 0.45 * p)
+            or M.mix(COL.goldDeep, COL.ink, 0.15 + 0.25 * p)
+          local n = shape(key .. 'Arrow', arrowLeft + aw / 2 + p * slide, ctx.px(y) + dy, aw, ah,
+            acol, 'triangle', M.LAYER.card, 'btnArrow', lay)
+          n.rot = -90
+          n.motion = 'ctaArrow'
+          ctx.out[#ctx.out + 1] = n
+        end
+      end
       if o2.role ~= 'ignoreHit' then
         ctx.addHit(key .. 'Hit', id, x, y + dy, w, h, enabled, accent,
           o2.padX or M.HIT.PAD_X, o2.padY or M.HIT.PAD_Y)
@@ -1138,7 +1211,7 @@ M.new = function(spec)
         M.FONT.mini, COL.sub, 'preview', 'preview' .. gi)
     end
     -- 邀请、分工和开局放在同一屏，不让队员误以为需要自己启动。
-    local cx = { -240, 0, 240 }
+    local cx = { -330, -114, 112, 330 }
     local isHost = (m.self == match.host)
     local canInvite = false
     for _, mem in ipairs(m.members or {}) do
@@ -1150,7 +1223,12 @@ M.new = function(spec)
       canInvite and (m.invitedAll and '已邀请 · 等待回应' or '邀请其他队友')
         or (#match.players < 2 and '等待队友加入' or '队友已在场'),
       { base = COL.softGold, primary = #match.players < 2, enabled = canInvite and not m.invitedAll })
-    ctx.btn('roomCtxStart', M.ID.START, cx[3], LAY.ctxY, 190, 42,
+    local endless = match.matchSeconds == 0
+    local pace = endless and '无尽' or '限时 3 分钟'
+    ctx.btn('roomCtxPace', M.ID.PACE, cx[3], LAY.ctxY, 202, 42,
+      isHost and (pace .. ' · 切换') or ('房主选定 · ' .. pace),
+      { base = endless and COL.softGreen or COL.paper, accent = COL.green, enabled = isHost, font = M.FONT.row })
+    ctx.btn('roomCtxStart', M.ID.START, cx[4], LAY.ctxY, 190, 42,
       isHost and S.copy('room.team.hostBtn') or S.copy('room.team.notHost'),
       { primary = true, enabled = isHost and #match.players >= 2 })
     local notice = m.notice and m.notice.text or ''
@@ -1241,7 +1319,7 @@ M.new = function(spec)
       ctx.btn('roomCtxReady', M.ID.READY_TOGGLE, cx[3], LAY.ctxY, 190, 42, label,
         { primary = not ready, base = ready and COL.softGreen or COL.paper,
           accent = ready and COL.green or COL.goldDeep, enabled = not pending,
-          font = M.FONT.pill })
+          font = M.FONT.pill, arrow = not ready })
       ctx.btn('roomCtxLeave', M.ID.LEAVE, cx[1], LAY.ctxY, 190, 42,
         S.copy('room.ready.leaveVote') or '回大厅投票', { base = COL.softGray, accent = COL.gray })
     else
@@ -1463,6 +1541,98 @@ M.new = function(spec)
     out[#out+1] = label('sessionHint',0,y,width-28*k,text,S.fontOf(16,k,o.device),
       COL.white,M.LAYER.toast,'hint','sessionHint')
     return out
+  end
+
+  -- ===== ⑦′ 房间事件顶栏（突出通知）=====
+  -- 只在房间内会被漏看的事件发生时，由 scr_session 在独立 toast 层短暂显示（2.4–3.0 秒）。
+  -- 纯展示：不建热区、不置换底下的练习/结算；随时可继续原来的操作。
+  -- 默认顶部居中，深色胶囊贴屏幕上沿：顶边距屏顶 19k、底边在 49k；16:9 各类画布下都高于房间标题，
+  -- 不压标题、不压任何按钮/热区。入场自上方 0.6h 内轻轻落位（起点仍留在屏内），退场原路轻收。
+  -- 引导页（single/multi）标题与副标题占满顶栏中央、面板也贴近上沿，改落左上角安全槽
+  -- （o.toastSlot='topLeft'）：竖向只占屏顶 7k–37k（引导面板从 44k/84k 起），横向以真实标题节点
+  -- 的墨迹左沿为界（o.toastKeepOut），小步落位 lift=6k、起点仍距屏顶 ≥1k。
+  local EVENT_IN, EVENT_OUT = 0.20, 0.16
+  local EVENT_TONES = {
+    gold = COL.gold, cyan = COL.cyan, green = COL.green, orange = COL.orange,
+  }
+  S.eventToast = function(notice, o)
+    o = o or {}
+    if not notice or not notice.text or notice.text == '' then return {}, {} end
+    local cv = o.canvas or {}
+    local W = tonumber(cv.W or cv[1]) or tonumber(o.W) or 1600
+    local H = tonumber(cv.H or cv[2]) or tonumber(o.H) or 900
+    local device = (o.device == 'mobile') and 'mobile' or 'pc'
+    local k = math.min(2, W / 1280, H / 720)
+    local f = S.fontOf(15, k, device)
+    local topLeft = o.toastSlot == 'topLeft'
+    local leftMargin = 8 * k
+    local now = tonumber(o.now) or 0
+    local at = tonumber(notice.at) or now
+    local exp = tonumber(notice.expiresAt) or (at + 2.4)
+    local age = now - at
+    if age < 0 then age = 0 end
+    local dot = math.floor(8 * k + 0.5)
+    if dot < 6 then dot = 6 end
+    local padL, padR, gap = 16 * k, 16 * k, 8 * k
+    local wMax = math.min(W - 20 * k, 640 * k)
+    if topLeft then
+      local gutter = W * 0.32
+      local keep = o.toastKeepOut
+      if keep and keep.text and keep.pos then
+        local kf = S.fontOf(tonumber(keep.font) or 30, k, device)
+        local half = estTextW(keep.text, kf) / 2
+        local keepLeft = (tonumber(keep.pos[1]) or 0) - half - 8 * k
+        gutter = keepLeft - (-W / 2 + leftMargin)
+      end
+      if gutter < wMax then wMax = gutter end
+      if wMax < 150 * k then wMax = 150 * k end
+    end
+    local tw = estTextW(notice.text, f)
+    -- 实测字宽可能略大于估算：给文字框留一点余量，保证 textLayout.fits 不裁字。
+    local slack = math.max(4, math.ceil(f * 0.75 + 1))
+    local raw = padL + dot + gap + tw + slack + padR
+    if raw > wMax then
+      -- 罕见超长文案：先缩字再收紧宽度，保证不越屏。
+      local scale = wMax / raw
+      if scale < 1 then
+        f = math.max(12, math.floor(f * scale))
+        tw = estTextW(notice.text, f)
+        slack = math.max(4, math.ceil(f * 0.75 + 1))
+        raw = padL + dot + gap + tw + slack + padR
+      end
+    end
+    local w = math.max(220 * k, math.min(wMax, raw))
+    if w > wMax then w = wMax end
+    local h = 30 * k
+    -- 入场自上方轻落、停留、退场向上轻收；起点/终点都在屏幕内，时间只由 notice.at / expiresAt 决定。
+    local lift = topLeft and (6 * k) or (h * 0.6)
+    local dy = 0
+    if age < EVENT_IN then
+      local p = age / EVENT_IN
+      dy = (1 - p) * (1 - p) * (1 - p) * lift
+    else
+      local remain = exp - now
+      if remain < EVENT_OUT then
+        local p = 1 - math.max(0, remain) / EVENT_OUT
+        dy = p * p * lift
+      end
+    end
+    local y = topLeft and (H / 2 - (7 + 15) * k + dy) or (H / 2 - (19 + 15) * k + dy)
+    local tone = EVENT_TONES[notice.tone] or COL.gold
+    local pulse = 0.5 + 0.5 * math.sin((age / 1.1) * 2 * math.pi - math.pi / 2)
+    local dotColor = M.mix(tone, COL.white, 0.10 + 0.25 * pulse)
+    local out = {}
+    local x0 = topLeft and (-W / 2 + leftMargin + w / 2) or 0
+    local bg = pill('roomEventBg', x0, y, w, h, COL.ink, M.LAYER.toast, 'eventToast', 'eventToast')
+    for i = 1, #bg do out[#out + 1] = bg[i] end
+    local left = x0 - w / 2 + padL + dot / 2
+    out[#out + 1] = shape('roomEventDot', left, y, dot, dot, dotColor, 'circle',
+      M.LAYER.toast, 'eventIcon', 'eventToast')
+    local tx0 = x0 - w / 2 + padL + dot + gap
+    local tx1 = x0 + w / 2 - padR
+    out[#out + 1] = label('roomEventTxt', (tx0 + tx1) / 2, y, math.max(10, tw + slack),
+      notice.text, f, COL.white, M.LAYER.toast, 'eventText', 'eventToast', 'Left')
+    return out, {}
   end
 
   -- ===== ⑧ 单机小通知（非阻挡；main 叠在单机画面顶部）=====

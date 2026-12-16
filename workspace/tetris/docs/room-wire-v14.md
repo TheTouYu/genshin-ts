@@ -2,7 +2,7 @@
 
 > 状态：当前实现索引（含 2026-12-15 四图服务端源码）；真机行为未验收
 > 来源：`lua/tetris/{core_room,scr_room,scr_session,core_arena_wire,scr_arena}.lua`、`server-v14/src/{graph,tick,run}.ts` 与共享常量/字段、模拟回放；不是游戏内行为证据
-> 最近校验：2026-12-15
+> 最近校验：2026-12-16
 > 适用范围：地图 1073741834、单房单场、`tetris_mp_msg` 的 v14 房间协议；`server-v14` 已写回不等同真机通过
 
 **先分清两个数**：房间看 `members`，参赛看 `players`。实机 3740 里同版 60 的 `c=262144` 是两名成员、无人参赛；62 的 `b=641=1+5×128` 是 P1、P5。`players=` 空不代表没人。复跑见[工具索引](REUSE.md)，部署状态见[交接首节](HANDOFF-multiplayer-20261205.md)。
@@ -88,9 +88,11 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 
 - C→S **53 MARK**：`a=board, b=col, c=row, d=group, e=round`。仅 PLAY/RUN 且是参赛者、`e==round` 时路由；只发给**同队其他参赛者**（不含自己、观战、对手）。B 输出 **69**：`a=原发送者, b=board, c=col, d=row, e=group, f=g=0`。
 - C→S **54 EMOTE**：B 输出 **70** 给除发送者外的所有在线者；`a=原发送者, b=原 a, c=原 b, d..g=0`。当前实现不按阶段或队伍限制 54 的转发。
-- 客户端 [scr_session.lua](../lua/tetris/scr_session.lua) 收到 69/70 转给 `net:onRelay`（社交/比赛层），不归房间状态机；发送入口是 `scr_room.send` 或注入 `sendWire`。
+- **v6.93 时长预览**：房主切换后用 54 的 `a=693` 区分普通表情，`b=场号 | 轮次<<5 | 无尽位<<10 | 修订号<<11`。房间层只接收 70 中 `b=693`、`from=a=本场房主`、场轮一致且修订号递增的 VOTE/PLAY 预览；换场或更换房主恢复限时。切换后在阶段/人数变化及每 4 秒快照时补发，RUN 停止。其余 69/70 仍归比赛层。服务端只转发，预览不决定胜负。
 
 ### 30–36 / 20 / 38（比赛与引导）
+
+- **v6.93 无尽**：以主机 FULL/CLOCK 的 `limit=0` 为准，未收到完整状态前不把空时钟当无尽。GROUP 保留原低位，`f[18..24]`、`f[25..29]` 分别为分数、行数高位；36 的 `g[20..24]`、`g[25..29]` 为两队行数高位。20/36 的比分和十分秒耗时、RESULT 耗时使用独立 30 位字，不再共用倒计时 11 位上限。所有端须用同版。
 
 - **v6.92 两端要一起更新**。PIECE 和 GHOST 的 `c[9..16]` 按原槽各 2 位记录左墙偏移；解码横坐标是旧字段的 `x-偏移`，并按还原后的锚点判变化。竖 I 的包围盒可到 −1，格子仍在第 1 列。PIECE 不满四项、各投影和活动块同 x 且 y 在 1..31 时可置 `c[17]`，在 `g` 按原槽各 5 位捎带 y（0 无投影）；活动块自身仍按掩码紧排。其他情况单独发 GHOST。不能依靠旧客户端理解新增位。
 - **行与全量同步**：普通 ROW 用 22 位分片；FULL 的 ROWX（子型 8）按列号从低到高，将每格 4 位拆入 `d..g` 四个 30 位字，每包至多 `floor(120/(4×列数))` 行。不要把整行塞进 32 位整数。33 先建临时盘，保留上一次完整画面；仅在序号连续、收到 SYNC_DONE 时替换。结束标志重复一次且同序号，缺口则丢临时盘重请。全量默认每拍最多 3 包，正常增量不加令牌桶；开局首请后宽限 5 秒，静默 7 秒、全量跨度 12 秒兜底。5 秒成簇只是回放工况，不是网络保证。
@@ -118,7 +120,7 @@ C 按设计每秒一拍，每拍给每个在线玩家发 60/61/62/63，四包同
 ## 6. 源码与测试指路
 
 - 在线名单不等于加入房间。会话独立维护打开/最小化/已加入；最小化不发 LEAVE，也不开放单机。42 打开后等快照确认自己是房主才发首次 47；所有人可预选对抗队伍和分工，合作不分两队，偏好不是锁位。VOTE 观众改参赛要看 61 的新身份，不能凭仍在观战就确认。等待期重复点击不重发。
-- 客户端：`scr_session.onPacket` 只把 69/70 交给比赛层；其余 `>=60` 交 `scr_room.onPacket`；比赛包交给当前 activeRound 的 `net`。`syncStage` 按 matchId/round 切 PLAY/RUN/SETTLE，旧轮不串场。
+- 客户端：`scr_session.onPacket` 先分出 70 的时长预览，再把普通 69/70 交给比赛层；其余 `>=60` 交 `scr_room.onPacket`；比赛包交给当前 activeRound 的 `net`。`syncStage` 按 matchId/round 切 PLAY/RUN/SETTLE，旧轮不串场。
 - 服务端：`graph.ts` 处理 41–52、20，59 的特例见 §4；`tick.ts` 是唯一广播口并按 60/61/62/63 原子快照构造；`run.ts` 是唯一中继口。`room.ts/fields.ts` 是位布局与共享字段真源。
 - 房间与协议测试：`tests-lua/room_v14_test.lua`（含模拟 server、D5 空昵称/ACK/RESYNC、D2 逐人邀请、D7 排序与三槽）、`tests-lua/arena_v14_test.lua`、`tests-lua/sync_v14_test.lua`、`tests-lua/court_v14_test.lua`、`tests-lua/session_view_test.lua`。L0 入口 `node qxqy/run-l0.mjs`，可加子串如 `room`；只跑指向性用例即可。
 - 服务端回归：`server-v14/tools/room-model.test.mjs`（85 项模型边界）、`room-helpers.test.mjs`、`invite-slots.test.mjs`、`room-ir.test.mjs`（解释编译 IR，含 ACK 不清待发槽）、`verify-graph.mjs`、`verify-map.mjs`。图结构/IR 通过不等于引擎真实时钟或真机行为。

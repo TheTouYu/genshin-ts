@@ -784,9 +784,12 @@ local function tickGravity(self, dt)
   local AB = self._board
   if not st or st.result then return end
   local NUM = self._num
+  -- v6.93：AI 块也走自然重力——此前条件带 not g.isAI，AI 在思考计时内悬停在出生行，
+  -- 玩家看到“对手 AI 思考时方块不动”。锁定仍由 tickAI 到点后硬降负责（AI 不参与下方
+  -- 锁定延迟），既保证 AI 正常操作，也避免高堆叠时在出生列被重力提前锁死。
   for _, g in ipairs(st.groups) do
     if st.result then return end
-    if g.active and not g.offline and g.piece and not g.isAI then
+    if g.active and not g.offline and g.piece then
       local board = st.boards[g.board]
       local speed = (NUM.SPEED and NUM.SPEED[g.level]) or 30
       local interval = speed / 60
@@ -825,7 +828,7 @@ local function tickGravity(self, dt)
 end
 
 ----------------------------------------------------------------------------
--- 合作 AI（默认内置 BCTS 1-ply 评估；可注入 spec.ai.plan；硬降落地，不走重力）
+-- 合作 AI（默认内置 BCTS 1-ply 评估；可注入 spec.ai.plan；思考期走自然重力，到点评估后硬降落地，不参与重力锁定）
 -- v6.91：旧内置启发式（高度/洞/相邻差）只看当前盘面，实测 seed 20261214 无操作
 -- 29.25s 顶死只消 4 行，且不会补最左空列。现改为：
 --   ① 精确可达枚举：出生位逐次顺时针旋转 → 在出生行逐格横移 → 直落，碰撞口径与

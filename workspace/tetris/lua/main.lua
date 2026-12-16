@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.92'
+BUILD_TAG = 'v6.93'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -727,10 +727,16 @@ CORE.hooks.onLock = function(s, piece)
   if okL and type(evL) == 'table' and evL.log then print(evL.log) end
 end
 CORE.hooks.onClear = function(s, cleared, info)
-  local sk = seatSk(seatOfBoard(s))            -- v6.38：天赋只属于这块盘的主人
+  local seat = seatOfBoard(s)                  -- v6.38：天赋只属于这块盘的主人
+  local sk = seatSk(seat)
   if not (sk and SKILLS and SKILLS.onClear) then return nil end
+  -- v6.93：标记「本次消行由 Q 代打 AI 落块触发」。单人代打的消行不再触发灭净三业清底
+  -- （skills.lua/core_skills.lua 按 info.takeover 判断；手动消行与对战/联机技能不受影响）。
+  local seatSt = seat and SEATS and SEATS[seat] or nil
+  local takeover = (seatSt and seatSt.tk and seatSt.tk.state == 'ai') and true or false
   local okE, ev = pcall(SKILLS.onClear, sk, skRole(sk),
-    cleared, { level = info.level, combo = info.combo, b2b = info.b2b, mode = MODE })
+    cleared, { level = info.level, combo = info.combo, b2b = info.b2b, mode = MODE,
+      takeover = takeover })
   if not okE then print('talent onClear ERR ' .. tostring(ev)) return nil end
   if type(ev) ~= 'table' then return nil end
   print('talent onClear role=' .. tostring(skRole(sk)) ..
@@ -8800,18 +8806,22 @@ function OnUpdate(dt)
     g = ACTIVE[i] and G[ACTIVE[i]] or G[1]
     -- v5.0：接管帧里玩家盘由 aiTickCore 驱动，别再叠加一次重力/锁定 tick（会双倍下落）
     -- v6.38：按席位判（席位 i 的盘 = G[i]；只有双人对战才有席位 2）
-    local skipTick = ((ACTIVE[i] == 1) and TAKE_FRAME[1])
+    local takeover = ((ACTIVE[i] == 1) and TAKE_FRAME[1])
       or ((ACTIVE[i] == 2) and TAKE_FRAME[2] and MODE == 'pvp')
     -- v1.1 联机：准备闸/镜像客户端不跑本地模拟（只有主机跑；镜像按增量包渲染）
     -- v1.2 1v1：自己的盘 G[1] 照常本地模拟；对手盘 G[2] 只按魔法包渲染，绝不 tick（否则会自己掉块）
-    if FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo() and i == 2 then
-      skipTick = true
-    end
+    local remote = i == 2 and FN.MP and FN.MP.S and FN.MP.S.isSolo and FN.MP.S.isSolo()
     -- T6b：AI 盘驱动（i==2）——作用于 G[2]（闭包 g 已切）；盘死即停（胜负在 showGameOver 收口）
     if (MODE == 'ai-battle' or MODE == 'coop') and i == 2 and not mpNoSim then
       FN.aiTickCore(d, 'stop')
     end
-    if not skipTick and not mpNoSim then FN.tickInstance(d) end
+    if not takeover and not remote and not mpNoSim then
+      FN.tickInstance(d)
+    elseif takeover and not remote and not mpNoSim and g.AI and g.AI.phase == 'thinking' then
+      -- v6.93：代打搜索及等待期间只推自然重力，不推锁定或长按输入。
+      -- 进入行动/软降即交还 AI，避免双倍下落；镜像盘始终不模拟。
+      CORE.dispatch(g.core.tickGravity(g, d))
+    end
   end
 end
 

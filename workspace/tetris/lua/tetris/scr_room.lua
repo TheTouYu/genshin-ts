@@ -69,6 +69,7 @@ M.parseId = function(id)
   if tn then return 'pickTeam', tonumber(tn) end
   local rn = rest:match('^pick%.role%.(%d+)$')
   if rn then return 'pickRole', tonumber(rn) end
+  if rest == 'pace' then return 'pace', nil end
   if rest == 'start' then return 'start', nil end
   if rest == 'leave' then return 'leave', nil end
   if rest == 'ready.toggle' then return 'readyToggle', nil end
@@ -322,6 +323,14 @@ M.new = function(spec)
     return ready, wait
   end
 
+  -- 预览只在房主有改动后发；给迟到/丢包的队友补发，正式开局停止。
+  local function publishPace(now)
+    local word = match.id | (match.round << 5) | ((match.matchSeconds == 0 and 1 or 0) << 10)
+      | (match.paceRev << 11)
+    match.paceSent = now
+    S.send(C.PACE.SEND, C.PACE.TAG, word)
+  end
+
   local function applyFrame(f, version)
     local now = nowFn()
     local prev = frame
@@ -353,8 +362,21 @@ M.new = function(spec)
     lastFrameAt = now
     local isNewVersion = (version ~= curVersion)
     curVersion = version
+    local prior = match
     match = C.buildMatch(f, names)
-    if match then C.decorateMatch(match, f, selfPid) end
+    if match then
+      C.decorateMatch(match, f, selfPid)
+      -- 同场重开只换轮次。离场、换房主或新开一场均不能继承旧房主的选择。
+      if prior and prior.id == match.id and prior.host == match.host then
+        match.matchSeconds, match.paceRev, match.paceSent = prior.matchSeconds, prior.paceRev, prior.paceSent
+      else
+        match.matchSeconds, match.paceRev = C.PACE.TIMED, 0
+      end
+      if match.host == selfPid and match.paceRev > 0 and (f.stage == ST.VOTE or f.stage == ST.PLAY)
+        and (stageChanged or #match.players ~= #prior.players or now - (match.paceSent or 0) >= C.PACE.REPEAT) then
+        publishPace(now)
+      end
+    end
     -- members 排序
     members = {}
     memberById = {}
@@ -401,7 +423,7 @@ M.new = function(spec)
           { ttl = 3 })
       elseif f.matchId == 0 and prevStage >= ST.PLAY and not timedOut then
         -- 51 BACK 可在 PLAY/RUN/SETTLE 过半数通过后解散（server 不再发 67 NOTICE，由快照迁移给出提示）
-        setNotice('backPass', copyOr('room.notice.backPassFmt', '全员同意 · 回到大厅，可重新组队'),
+        setNotice('backPass', copyOr('room.notice.backPassFmt', '已回到多人房间 · 可重新组队'),
           { ttl = 3 })
       elseif f.stage == ST.PLAY and prevStage == ST.VOTE then
         setNotice('start', copyOr('room.notice.startFmt', '进入 60 秒准备闸'), { ttl = 3 })
@@ -739,7 +761,7 @@ M.new = function(spec)
     elseif code == C.NOTICE.RESTART_PASS then
       setNotice('restartPass', copyOr('room.notice.restartPassFmt', '全员同意 · 进入下一轮（保留模式与座次）'), { ttl = 3 })
     elseif code == C.NOTICE.BACK_PASS then
-      setNotice('backPass', copyOr('room.notice.backPassFmt', '全员同意 · 回到大厅，可重新组队'), { ttl = 3 })
+      setNotice('backPass', copyOr('room.notice.backPassFmt', '已回到多人房间 · 可重新组队'), { ttl = 3 })
     elseif code == C.NOTICE.INVITE_ACCEPT then
       setNotice('inviteAccept', string.format(copyOr('room.notice.inviteAcceptFmt', '%s 接受了邀请'), nm), { ttl = 3 })
     elseif code == C.NOTICE.INVITE_DECLINE then
@@ -771,6 +793,22 @@ M.new = function(spec)
     local from = tonumber(pkt.from) or 0
     stats.packets = stats.packets + 1
     if from == selfPid and selfPid > 0 then return false end
+    if kind == C.PACE.RECV and pkt.b == C.PACE.TAG then
+      local word = math.floor(tonumber(pkt.c) or 0)
+      if not match or from ~= match.host or pkt.a ~= from or word <= 0 or word > 0x7fffffff
+        or (match.stageNo ~= ST.VOTE and match.stageNo ~= ST.PLAY)
+        or (word & 31) ~= match.id or ((word >> 5) & 31) ~= match.round
+        or (word >> 11) <= match.paceRev then return false end
+      local previous = match.matchSeconds
+      match.paceRev = word >> 11
+      match.matchSeconds = (word & 1024) ~= 0 and 0 or C.PACE.TIMED
+      if previous ~= match.matchSeconds and match.stageNo == ST.PLAY and match.isPlayer then
+        setNotice('start', copyOr('room.notice.startFmt', '进入 60 秒准备闸'), { ttl = 3 })
+      else
+        emitChange()
+      end
+      return true
+    end
     if kind >= KS.META and kind <= KS.AUX then
       onSnapshotPart(pkt)
       return true
@@ -1340,6 +1378,18 @@ M.new = function(spec)
     return ok
   end
 
+  function S.togglePace()
+    if not match or match.stageNo ~= ST.VOTE or selfPid ~= match.host or not inMatchAsPlayer() then
+      return false
+    end
+    match.matchSeconds = match.matchSeconds == 0 and C.PACE.TIMED or 0
+    match.paceRev = match.paceRev + 1
+    publishPace(nowFn())
+    setNotice('pace', match.matchSeconds == 0 and '无尽模式 · 不限时，先堆到顶的一方落败'
+      or '限时 3 分钟 · 到时比得分，先堆到顶仍会落败', { ttl = 3 })
+    return true
+  end
+
   function S.start()
     if not match then hint(reasonText(C.REJECT.NO_MATCH)) return false end
     if not inMatchAsPlayer() then hint(reasonText(C.REJECT.NOT_ALLOWED)) return false end
@@ -1836,6 +1886,7 @@ M.new = function(spec)
     if kind == 'pickMode' then return S.pick({ modeVote = arg }) end
     if kind == 'pickTeam' then return S.pick({ teamPref = arg }) end
     if kind == 'pickRole' then return S.pick({ rolePref = arg }) end
+    if kind == 'pace' then return S.togglePace() end
     if kind == 'start' then return S.start() end
     if kind == 'leave' then return S.leaveMatch() end
     if kind == 'readyToggle' then return S.readyToggle() end
@@ -2024,7 +2075,7 @@ M.new = function(spec)
       tostring(focus), tostring(readyPending and readyPending.value or ''),
       tostring(myPick.modeVote) .. tostring(myPick.teamPref) .. tostring(myPick.rolePref),
       tostring(hoverId), tostring(pressId), tostring(focusId),
-      tostring(S.left()) }
+      tostring(S.left()), tostring(match and match.matchSeconds) }
     if frame then
       parts[#parts + 1] = table.concat({ tostring(frame.matchId), tostring(frame.round),
         tostring(frame.stage), tostring(frame.mode), tostring(frame.host),

@@ -411,7 +411,7 @@ M.new = function(spec)
       cells = { [1] = newCells(20, 10), [2] = newCells(20, 10) },
       groups = {}, groupOrder = {}, slotMap = { [1] = {}, [2] = {} },
       pieces = { [1] = {}, [2] = {} }, ghosts = { [1] = {}, [2] = {} },
-      clock = { left = 0, limit = 0 }, result = nil, events = {},
+      clock = { left = 0, limit = 0, pending = true }, result = nil, events = {},
       eventSeq = 0,
     }
   end
@@ -1611,7 +1611,7 @@ M.new = function(spec)
       m.ghosts[board] = gs
     elseif sub == W.SUB.CLOCK then
       local cl = W.unpackClockSub(c)
-      m.clock.left = cl.left; m.clock.limit = cl.limit
+      m.clock.left = cl.left; m.clock.limit = cl.limit; m.clock.pending = nil
     elseif sub == W.SUB.EVENT then
       local ev = W.unpackEventSub(c, d, e, f, g)
       ev.round = S.match and S.match.round; ev.at = t
@@ -2509,7 +2509,7 @@ M.new = function(spec)
         if result and result.board == b then boards[b].over = true end
       end
     end
-    local clock = { left = tonumber(m.clock.left) or 0, limit = tonumber(m.clock.limit) or 0,
+    local clock = { left = tonumber(m.clock.left) or 0, limit = tonumber(m.clock.limit) or 0, pending = m.clock.pending,
       running = (m.result == nil and (tonumber(m.clock.limit) or 0) > 0 and (tonumber(m.clock.left) or 0) > 0) }
     local out = {
       matchId = match and match.id or 0, round = match and match.round or 0,

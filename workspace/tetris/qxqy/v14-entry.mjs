@@ -17,7 +17,8 @@ const ux = process.argv.includes('--ux')
 const practice = process.argv.includes('--practice')
 const freshSolo = process.argv.includes('--solo')
 const mirror = process.argv.includes('--mirror')
-const scenarios = [testDock,multi,ux,practice,freshSolo,mirror]
+const endless = process.argv.includes('--endless')
+const scenarios = [testDock,multi,ux,practice,freshSolo,mirror,endless]
 assert(scenarios.filter(Boolean).length <= 1, 'Use one scenario at a time')
 let save
 if (scenarios.some(Boolean)) {
@@ -26,7 +27,7 @@ if (scenarios.some(Boolean)) {
   save = JSON.parse(Buffer.from(buildStudio().studio.exportData('save').data,'base64').toString('utf8'))
 } else save = JSON.parse(readFileSync(resolve(root, 'tetris.save.json'),'utf8'))
 const dir = process.argv.find(arg=>arg.startsWith('--out='))?.slice(6)
-const out = dir ? resolve(dir) : testDock || ux || practice || freshSolo || mirror ? null : resolve(root, 'docs/v14-run')
+const out = dir ? resolve(dir) : testDock || ux || practice || freshSolo || mirror || endless ? null : resolve(root, 'docs/v14-run')
 if (out) mkdirSync(out, {recursive:true})
 const pictures = []
 const {fp} = moduleFingerprint(root)
@@ -115,7 +116,75 @@ function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready
 const has = (x,s) => x.scene().some(n=>n.text?.includes(s))
 const cellsOf = x => x.scene().filter(n=>/^cell\d+$/.test(n.name)).map(n=>[n.name,n.imageColor]).sort()
 const ctl = (x,name) => x.controls().some(n=>n.name===name)
-if (mirror) {
+// A static triangle or a cached page is not a working animation. Check actual controls.
+function checkArrow(x,name) {
+  const positions = [0,10,10].map(n=>{
+    x.step(n)
+    const left=x.controls().find(node=>node.name===name)?.box?.left
+    assert(Number.isFinite(left),`${name} missing on ${x.id}`)
+    return left
+  })
+  assert(Math.max(...positions)-Math.min(...positions)>=1,`${name} stalled: ${positions}`)
+}
+if (endless) {
+  for (const mode of [0,1]) {
+    const h=client(1,'pc-16-9'), r=client(5,'mobile-16-9'), pair=[h,r]
+    const match={players:[1,5],mode,stage:1}
+    const pace='roomHit.roomCtxPaceHit'
+    const preview=()=>{
+      const v=h.recv().find(v=>v[2]===54 && v[3]===693)
+      assert(v,'missing host preview')
+      return v
+    }
+    const relay=(v,from=1)=>{ r.send([from,0,70,from,v[3],v[4],0,0,0,0]); r.step(3) }
+    const timer=x=>x.scene().find(n=>n.name==='arenaTimerT')?.text
+    frame(pair,{})
+    h.click(mode ? 'menuZone3' : 'menuZone2')
+    frame(pair,{...match,players:[1]})
+    r.click('menuOnlineZone'); r.click('roomHit.roomCtxJoinHit')
+    frame(pair,match)
+    assert(has(h,'限时 3 分钟') && has(r,'限时 3 分钟'))
+    r.click(pace); assert(!r.recv().some(v=>v[2]===54))
+    h.click(pace); const first=preview()
+    relay(first,3); assert(!has(r,'无尽'))
+    relay(first); assert(has(r,'无尽'))
+    h.click(pace); relay(preview()); relay(first)
+    assert(has(r,'限时 3 分钟'),'old preview cannot roll back new choice')
+    h.click(pace); preview() // lose this preview; recover from room heartbeat
+    h.step(125); frame(pair,match); relay(preview())
+    for(const x of pair) { assert(has(x,'无尽')); x.shot(`pace-${mode}`) }
+    checkArrow(h,'roomCtxStartArrow')
+    h.click('roomHit.roomCtxStartHit'); assert(h.recv().some(v=>v[2]===49))
+    for (const round of [1,2]) {
+      frame(pair,{...match,stage:2,round})
+      if (round===1) for(const x of pair) {
+        x.step(9)
+        assert(has(x,'无尽') && has(x,'准备倒计时'),'practice and match time are distinct')
+        x.shot(`prepare-${mode}`)
+      }
+      frame(pair,{...match,stage:3,round})
+      for(let i=0;i<60 && timer(r)!=='无尽';i++) {
+        for(const v of r.recv()) if([30,31].includes(v[2])) h.send(v)
+        for(const v of h.recv()) if([32,33].includes(v[2])) r.send(v)
+        for(const x of pair) x.step()
+      }
+      for(const x of pair) { assert.equal(timer(x),'无尽'); x.shot(`run-${mode}-${round}`) }
+      frame(pair,{...match,stage:4,round})
+    }
+    frame(pair,{})
+    frame(pair,match)
+    assert(has(h,'限时 3 分钟') && has(r,'限时 3 分钟'),'new room resets pace')
+    // No preview is delivered this time. The authoritative FULL must still switch the guest.
+    h.click(pace); preview()
+    frame(pair,{...match,stage:2}); frame(pair,{...match,stage:3})
+    for(let i=0;i<60 && timer(r)!=='无尽';i++) {
+      for(const v of h.recv()) if([32,33].includes(v[2])) r.send(v)
+      for(const x of pair) x.step()
+    }
+    assert.equal(timer(r),'无尽','FULL must override a missing preview')
+    for(const x of pair) x.c.playStop()
+  }
+} else if (mirror) {
   // An actual keyboard on P1, the mobile renderer on P5. Compare cell names, not just wire words.
   const h=client(1,'pc-16-9'), r=client(5,'mobile-16-9'), pair=[h,r]
   const match={players:[1,5],mode:1}
@@ -224,6 +293,7 @@ if (mirror) {
     assert(has(x,'自由练习'),x.logs().slice(-14).join('/'))
     assert(!x.recv().some(p=>p[2]===30 || p[2]===48),'practice must not control a real board or auto-ready')
     x.shot('practice-free')
+    checkArrow(x,'guideBtnPrimaryArrow')
     x.click('guideBtnPrimaryHit')
     assert.equal(x.recv().filter(p=>p[2]===48).length,1)
   }
@@ -322,6 +392,7 @@ if (mirror) {
   assert(host.recv().some(p=>p[2]===49))
   frame(duo,{...vote,stage:2,left:56})
   assert(has(mate,'准备倒计时') && !has(mate,'返回多人房间'))
+  for(const x of duo) assert(x.scene().some(n=>n.name==='roomEventTxt' && n.text.includes('限时 3 分钟')))
   const time = x=>Number(x.scene().find(n=>n.text?.includes('准备倒计时'))?.text.match(/\d+/)?.[0])
   mate.step(32)
   assert.equal(time(mate),55)
@@ -329,6 +400,7 @@ if (mirror) {
   assert.equal(time(mate),55,'late clock never rewinds')
   // The room clock can overtake both END packets. Real clicks and relay, not an actual server graph.
   frame(duo,{...vote,stage:3})
+  for(const x of duo) assert(!ctl(x,'roomEventTxt'),'no preparation toast over the running game')
   frame(duo,{...vote,stage:4})
   mate.send([1,1,20,1,2,5,1,999,111,123]);mate.step(2)
   assert(!has(mate,'999'),'ignore a future round even after settlement')
@@ -416,6 +488,11 @@ if (mirror) {
     assert(sent.some(p=>p[0]===id && p[2]===58 && p[3]===7), 'snapshot acknowledged')
     assert.deepEqual(sent.filter(p=>[42,45].includes(p[2])).map(p=>p.slice(2,5)),
       [[42,0,0],[45,1,id===1?5:1]],'open, then invite exactly the other member')
+    x.send([0,0,64,9,id===1?5:1,0,2,20,0,0]); x.step(10)
+    assert(x.scene().some(n=>n.name==='roomEventTxt' && n.text.includes('邀请')),'incoming invite highlighted')
+    x.shot('invite-highlight')
+    x.step(80)
+    assert(!ctl(x,'roomEventTxt'),'highlight expires without dismissing the invitation')
     x.check()
     x.c.playStop()
   }
@@ -590,6 +667,6 @@ if (multi) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
-if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
+if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
 console.log('v14 client checks passed',fp,pictures.length)

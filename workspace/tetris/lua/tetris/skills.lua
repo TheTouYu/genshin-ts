@@ -1246,9 +1246,13 @@ M.onClear = function(state, role, cleared, info)
     end
     -- P1 蕴种印：25 秒内、间隔 ≥ 2.5s（领域内 2.25s）⇒ 灭净三业
     -- v6.38：对战里只给「本就够格的多消」加行（SEED_MIN_LINES）；单消不送，与基础垃圾规则同口径
+    -- v6.93：单人 Q 代打 AI 落块触发的消行不触发灭净三业清底（info.takeover 由 main 的钩子标记）；
+    -- 手动消行照旧触发，对战（推垃圾）与联机技能不受影响。须在写 seedCd/seedHits 之前判定，
+    -- 否则会被误耗间隔。core_skills.lua 的 charge 同口径。
     local seedMin = numOr(N.NAHIDA.SEED_MIN_LINES, 1)
+    local aiDriven = (info.takeover == true) and not duel
     if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
-      and (not duel or cleared >= seedMin) then
+      and (not duel or cleared >= seedMin) and not aiDriven then
       local gap = (numOr(t.domainT, 0) > 0) and N.NAHIDA.TRIGGER_GAP_DOMAIN or N.NAHIDA.TRIGGER_GAP
       t.seedCd = gap
       t.seedHits = numOr(t.seedHits, 0) + 1
@@ -1383,8 +1387,8 @@ M.TALENTS = {
     { id = 'nahida.seed', kind = 'passive', name = '蕴种印', gate = 0,
       official = '蕴种印持续 25.0 秒；对处于蕴种印状态下的敌人触发元素反应后，释放灭净三业。',
       source = '纳西妲 · 所闻遍计（属性表：蕴种印持续时间 25.0 秒 / 灭净三业触发间隔 2.5 秒）',
-      map = '施放后 25 秒内，消行触发一次「灭净三业」：对战里多消（2 行起）多推对手 1 行、单人每次消行清自己盘底 1 行；两次触发至少隔 2.5 秒。',
-      see = '对战里多消时对手盘多顶起一行；单人消行时盘底少一行。',
+      map = '施放后 25 秒内，单人手动消行可再清盘底 1 行，代打只消满行；对战一次消 2 行以上可多推 1 行。基础触发间隔 2.5 秒。',
+      see = '单人接手后消行可触发额外清底；对战多消时对手盘多顶起一行。',
       verify = '日志 `talent nahida-seed push n=1` / `clear n=1`；状态 state.tal.nahida.seedHits 自增' },
     { id = 'nahida.wisdom', kind = 'passive', name = '慧明缘觉智论', gate = 3,
       official = '基于纳西妲总元素精通超过 200 点的部分，每 1 点使灭净三业伤害 +0.1%、暴击率 +0.03%（至多 +80% / +24%）。',

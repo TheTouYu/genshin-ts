@@ -708,7 +708,7 @@ M.new = function(spec)
     local left = tonumber(rawClock.left)
     if left == nil then left = tonumber(mfield('left')) or 0 end
     local limit = tonumber(rawClock.limit) or 180
-    local clock = { left = left, limit = limit, running = rawClock.running }
+    local clock = { left = left, limit = limit, running = rawClock.running, pending = rawClock.pending }
     local result = snap.result
     if result == nil and stage == 'SETTLE' then result = { at = 0 } end
     -- RUN 回厅投票（room 51 BACK_VOTE）：match.back / snap.back {count,need,mine,passed,remaining,list,names}
@@ -1331,7 +1331,8 @@ M.new = function(spec)
     out[#out + 1] = label('arenaModeT', M.TOP.modeX * k, M.TOP.y * k, M.TOP.modeW * k, modeText,
       S.fontOf(M.FONT.mode, k, device), COL.ink, M.LAYER.hud, M.ROLE.mode, 'topbar')
     local sec = math.max(0, math.floor((tonumber(m.clock.left) or 0) + 1e-6))
-    local timerText = string.format('%d:%02d', sec // 60, sec % 60)
+    local timerText = m.clock.pending and '同步中' or (m.clock.limit == 0 and '无尽'
+      or string.format('%d:%02d', sec // 60, sec % 60))
     push(out, pill('arenaTimerP', 0, M.TOP.y * k, M.TOP.timerW * k, M.TOP.timerH * k,
       M.mix(COL.card, COL.gold, 0.35), M.LAYER.hud, M.ROLE.timer, 'timer'))
     out[#out + 1] = label('arenaTimerT', 0, M.TOP.y * k, M.TOP.timerW * k - 10, timerText,

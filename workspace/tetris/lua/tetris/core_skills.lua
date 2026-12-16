@@ -37,7 +37,8 @@
   ---------------------------------------------------------------------------
   【ev（charge 的输入）—— kind 是唯一分派键】
     { kind = 'clear', role = <role|nil>, cleared = n,
-      info = { level, combo, b2b, mode, duel } }
+      info = { level, combo, b2b, mode, duel, takeover } }
+      takeover=true 表示本次消行由单人 Q 代打 AI 落块触发（v6.93：不触发灭净三业清底）
     { kind = 'lock',  role = <role|nil>,
       info = { moved, rotated, hard, cleared, dwell, mode } }
     role 缺省 = 台前角色（state.party[state.active]）。
@@ -590,9 +591,12 @@ M.new = function(spec)
         if numOr(t.domainT, 0) > 0 then note('domain=1') end
         -- 蕴种印：持续期内、触发间隔到 ⇒ 灭净三业
         -- v6.38：对战里只给多消（≥ SEED_MIN_LINES 行）加行，单消不送（与 skills.lua 同口径）
+        -- v6.93：单人 Q 代打 AI 触发的消行（info.takeover=true）不触发灭净三业清底，
+        -- 且在写 seedCd/seedHits 之前判定（不空耗间隔）；手动消行与对战分支照旧。与 skills.lua 同口径。
         local seedMin = numOr(N.SEED_MIN_LINES, 1)
+        local aiDriven = (info.takeover == true) and not duel
         if cleared > 0 and numOr(t.seedT, 0) > 0 and numOr(t.seedCd, 0) <= 0
-          and (not duel or cleared >= seedMin) then
+          and (not duel or cleared >= seedMin) and not aiDriven then
           local gap = (numOr(t.domainT, 0) > 0) and numOr(N.TRIGGER_GAP_DOMAIN, 0)
                       or numOr(N.TRIGGER_GAP, 0)
           t.seedCd = gap

@@ -243,6 +243,15 @@ M.overlap = function(a, b)
   return ox * oy
 end
 
+-- 主动作按钮的小箭头：1.3s 一个「轻轻前移再回位」的周期；非法/非有限时间回到起点。
+-- 只是视觉引导：不建热区、不改按钮与文字的几何，按压时箭头停在起点。
+local ARROW_PERIOD = 1.3
+M.arrowPhase = function(now)
+  local t = tonumber(now)
+  if not t or t ~= t or t == math.huge or t == -math.huge then return 0 end
+  return 0.5 + 0.5 * math.sin((t / ARROW_PERIOD) * 2 * math.pi - math.pi / 2)
+end
+
 M.new = function(spec)
   spec = spec or {}
   local cfg = spec.config or {}
@@ -935,7 +944,7 @@ M.new = function(spec)
       local gapW = posL - negR
       local areaTop = boardBottom - 5 * k
       local areaBot = -halfH + 8 * k
-      local function mbutton(key, action, hitId, xc, yc, bw, bh, label, enabled, primary, hitMaxW)
+      local function mbutton(key, action, hitId, xc, yc, bw, bh, label, enabled, primary, hitMaxW, noArrow)
         local st = (enabled and mhover(hitId, action)) or nil
         local dy = 0
         if enabled then if st == 'press' then dy = -2 * k elseif st == 'hover' then dy = 1.5 * k end end
@@ -955,6 +964,29 @@ M.new = function(spec)
         local f = math.max(13, math.floor((primary and M.FONT.btn or M.FONT.btn3) * k + 0.5))
         nodes[#nodes + 1] = mkText(key .. 'T', xc, yc + dy, bw - 10 * k, label, f,
           enabled and COL.ink or COL.dim, M.ROLE.btnText, 'btn.' .. key)
+        -- 主动作小箭头（像素坐标）：与 PC 同一节奏；仅启用中的主按钮，留白不足不画。
+        if enabled and primary and not noArrow then
+          local p = M.arrowPhase(o.now)
+          if st == 'press' then p = 0 end
+          local _, tw = M.textNeed(label, f, bw - 10 * k)
+          local aw = math.floor(f * 0.52 + 0.5)
+          if aw < 5 then aw = 5 end
+          local ah = math.floor(aw * 1.15 + 0.5)
+          local rr = math.floor(f * 0.45 + 0.5)
+          if rr < 7 then rr = 7 end
+          local right = xc + bw / 2 - rr
+          local left = right - aw
+          local textRight = xc + tw / 2
+          local gapMin = math.max(4, math.floor(f * 0.28 + 0.5))
+          if left >= textRight + gapMin then
+            local slide = math.max(2, aw * 0.45)
+            local an = mkShape(key .. 'Arrow', left + aw / 2 + p * slide, yc + dy, aw, ah,
+              M.mix(COL.ink, COL.goldDeep, 0.10 + 0.30 * p), 'triangle', 'btnArrow', 'btn.' .. key)
+            an.rot = -90
+            an.motion = 'ctaArrow'
+            nodes[#nodes + 1] = an
+          end
+        end
         if enabled then
           local hw = math.max(M.HIT.MIN_W * k, bw + M.HIT.PAD_W * k)
           if hitMaxW and hw > hitMaxW then hw = hitMaxW end
@@ -978,7 +1010,8 @@ M.new = function(spec)
         end
         mbutton('guideBtnPrimary', (model.kind == 'multi') and 'ready' or 'start',
           (model.kind == 'multi') and 'guide.ready' or 'guide.start', 0, areaTop - 38 * k,
-          math.min(250 * k, gapW - 24 * k), 58 * k, primaryLabel, primaryEnabled, true)
+          math.min(250 * k, gapW - 24 * k), 58 * k, primaryLabel, primaryEnabled, true, nil,
+          model.kind == 'multi' and model.myReady == true)
         local colDx = gapW / 4
         local bh2 = 48 * k
         local bw2 = math.max(104 * k, gapW / 2 - 10 * k)
@@ -1335,7 +1368,7 @@ M.new = function(spec)
       if o.press ~= nil and (o.press == id or o.press == action) then hit = 'press' end
       return hit
     end
-    local function addButton(key, action, hitId, xc, yc, bw, bh, label, enabled, primary)
+    local function addButton(key, action, hitId, xc, yc, bw, bh, label, enabled, primary, noArrow)
       local st = hoverOrPress(hitId, action)
       local dy = 0
       if enabled then
@@ -1364,6 +1397,29 @@ M.new = function(spec)
         enabled and COL.ink or COL.dim, M.ROLE.btnText, 'btn.' .. key)
       tn.size = { px(bw - 16), th }
       nodes[#nodes + 1] = tn
+      -- 主动作小箭头：只在启用且单行的主按钮右留白里；多行/空间不够就不画，绝不压字。
+      if enabled and primary and not noArrow and not wrapped:find('\n', 1, true) then
+        local p = M.arrowPhase(o.now)
+        if st == 'press' then p = 0 end
+        local _, tw = M.textNeed(label, f, px(bw - 20))
+        local aw = math.floor(f * 0.52 + 0.5)
+        if aw < 5 then aw = 5 end
+        local ah = math.floor(aw * 1.15 + 0.5)
+        local rr = math.floor(f * 0.45 + 0.5)
+        if rr < 7 then rr = 7 end
+        local right = px(xc) + px(bw) / 2 - rr
+        local left = right - aw
+        local textRight = px(xc) + tw / 2
+        local gapMin = math.max(4, math.floor(f * 0.28 + 0.5))
+        if left >= textRight + gapMin then
+          local slide = math.max(2, aw * 0.45)
+          local an = mkShape(key .. 'Arrow', left + aw / 2 + p * slide, px(yc + dy), aw, ah,
+            M.mix(COL.ink, COL.goldDeep, 0.10 + 0.30 * p), 'triangle', 'btnArrow', 'btn.' .. key)
+          an.rot = -90
+          an.motion = 'ctaArrow'
+          nodes[#nodes + 1] = an
+        end
+      end
       if enabled then
         local hw = math.max(M.HIT.MIN_W, bw + M.HIT.PAD_W)
         local hh = math.max(M.HIT.MIN_H, bh + M.HIT.PAD_H)
@@ -1395,7 +1451,8 @@ M.new = function(spec)
       end
       addButton('guideBtnPrimary', (model.kind == 'multi') and 'ready' or 'start',
         (model.kind == 'multi') and 'guide.ready' or 'guide.start',
-        ix, LAY.btnPrimaryY, LAY.btnPrimaryW, LAY.btnPrimaryH, primaryLabel, primaryEnabled, true)
+        ix, LAY.btnPrimaryY, LAY.btnPrimaryW, LAY.btnPrimaryH, primaryLabel, primaryEnabled, true,
+        model.kind == 'multi' and model.myReady == true)
       -- row2：左=跳过教学/重新学习，右=技能详情（PC 也可点开完整说明）
       local btn2Dx, btn2W = 100, 150
       if model.phase == 'teach' then

@@ -1,6 +1,9 @@
 -- v6.92 AI 墙钟生存回归（真实 core_arena 引擎 + 真实 dt=1/60，玩家盘保持空盘不干扰）。
 -- v6.91→v6.92 修订前实测（旧启发式 + 0.65s 硬降）：seed 20261214 tier2 于 29.25s 顶死、仅 4 行/1508 分。
 -- 修订后：BCTS 1-ply 放置评估 + NUM.aiPace 按档位/等级取节奏（tier2 首块 2.02s，Lv1–4 均 2.0s）。
+-- v6.93：AI 思考期间也走自然重力（此前 AI 块悬停在出生行不动，玩家反馈「对手 AI 思考时方块不动」）。
+--   落块节奏/决策/消行数不变；原由硬降包办的若干格改由重力下移，硬降只计剩余格 ⇒ 分数少约 800
+--   （硬降分 2 分/格）。tier2 四个种子消行 34/32/34/34 完全一致，仅分数基线更新为 11538/10386/11440/12208。
 -- Run: E:/tools/lua53/lua53.exe tests-lua/arena_ai_wall_test.lua
 local ROOT = os.getenv('TETRIS_ROOT') or '.'
 local function load(path) return assert(loadfile(ROOT .. '/' .. path))() end
@@ -27,7 +30,7 @@ local function bench(seed, tier, cap)
   local okb, why = A:begin({ mode = 0, host = 1, players = { 1 }, matchSeconds = cap, seed = seed })
   assert(okb, why)
   local dt = 1 / 60; local t = 0; local stopAt = nil
-  local gaps = {}; local lastAt = nil; local sentGarbage = 0; local maxH = 0
+  local gaps = {}; local lastAt = nil; local sentGarbage = 0; local maxH = 0; local gravLocks = 0
   local blank = {}; for r = 1, 20 do blank[r] = {}; for c = 1, 10 do blank[r][c] = 0 end end
   while t < cap do
     local stA = A._active
@@ -38,6 +41,8 @@ local function bench(seed, tier, cap)
       if ev.type == 'ai' then
         if lastAt then gaps[#gaps + 1] = t - lastAt end
         lastAt = t
+      elseif ev.type == 'lock' and ev.board == 2 and not ev.hard then
+        gravLocks = gravLocks + 1   -- AI 盘出现非硬降锁 = 被重力锁死（v6.93 不应再发生）
       elseif ev.type == 'garbage' and ev.board == 1 and ev.kind == 'send' then
         sentGarbage = sentGarbage + (ev.n or 0)
       end
@@ -56,7 +61,7 @@ local function bench(seed, tier, cap)
   local gb = 0; for i = 1, #gaps do gb = gb + gaps[i] end
   local avgGap = (#gaps > 0) and (gb / #gaps) or 0
   local res = { topout = topoutAt, endReason = reason, lines = g2.lines, score = g2.score, level = g2.level, pieces = #gaps + 1,
-    avgGap = avgGap, garbageSent = sentGarbage, maxH = maxH, result = snap.result }
+    avgGap = avgGap, garbageSent = sentGarbage, maxH = maxH, gravLocks = gravLocks, result = snap.result }
   A:finish()
   return res
 end
@@ -81,7 +86,8 @@ end
 
 -- ===== tier2（默认档）：4 个固定种子在 180s 时限内全部存活且稳定消行 =====
 -- 覆盖 x<=0 的候选后，四个种子的消行分别由 33/30/32/32 提高至 34/32/34/34。
-local tier2 = { { 20261214, 34, 12344 }, { 1, 32, 11184 }, { 2, 34, 12242 }, { 3, 34, 13016 } }
+-- v6.93 分数基线（AI 自然重力后；消行数与 v6.92 相同）。
+local tier2 = { { 20261214, 34, 11538 }, { 1, 32, 10386 }, { 2, 34, 11440 }, { 3, 34, 12208 } }
 for _, row in ipairs(tier2) do
   local seed, expLines, expScore = row[1], row[2], row[3]
   local r = bench(seed, 2, 180)
@@ -91,6 +97,7 @@ for _, row in ipairs(tier2) do
   ok(r.score >= 10000, tag .. ' scores >=10000', r.score)
   ok(math.abs(r.avgGap - 2.02) <= 0.08, tag .. ' average drop gap ~2.02s (real dt)', string.format('%.3f', r.avgGap))
   ok(math.abs(r.score - expScore) <= 1 and r.lines == expLines, tag .. ' deterministic baseline unchanged', r.lines .. '/' .. r.score)
+  ok(r.gravLocks == 0, tag .. ' AI never gravity-locked in 180s', r.gravLocks)
   print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d pieces=%d avgGap=%.2fs garbageSent=%d',
     tag, r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.pieces, r.avgGap, r.garbageSent))
 end
@@ -102,6 +109,7 @@ for _, seed in ipairs({ 1, 2, 3 }) do
   ok(r.topout == nil, tag .. ' survives full 180s', r.result and r.result.reason or 'ok')
   ok(r.lines >= 40, tag .. ' clears >=40 lines', r.lines)
   ok(r.avgGap <= 1.4, tag .. ' faster pace than tier2', string.format('%.3f', r.avgGap))
+  ok(r.gravLocks == 0, tag .. ' AI never gravity-locked in 180s', r.gravLocks)
   print(string.format('   [AI read] %s: %s at=%.2f lines=%d score=%d level=%d maxH=%d avgGap=%.2fs', tag,
     r.topout and ('topout@' .. string.format('%.2f', r.topout)) or 'TIME', r.topout or 180, r.lines, r.score, r.level, r.maxH, r.avgGap))
 end

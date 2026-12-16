@@ -12,6 +12,9 @@
 | 想做什么 | 第一步 | 结果怎么看 / 从哪提炼 |
 |---|---|---|
 | 首页、最小化、偏好、邀请与个人退房 | `node qxqy/v14-entry.mjs --ux --out=.scratch/<任务>/ux` | [真控件回放](../qxqy/v14-entry.mjs)含迟到成员、观战改参赛、结算收到邀请、悬浮窗及本机禁入。另跑 `--dock` 看基础房间。|
+| 联机限时/无尽切换 | `node qxqy/run-l0.mjs endless`、`node qxqy/v14-entry.mjs --endless --out=.scratch/<任务>/endless` | [时钟与长局](../tests-lua/endless_test.lua)减慢重力及 AI 隔离 180 秒边界，检查 360 秒后顶死与长局字段；[双端实点](../qxqy/v14-entry.mjs)测预览乱序、丢包、重开与新房重置。服务端按模型转发。|
+| 组队、我准备好了、邀请提示 | `node qxqy/run-l0.mjs cta_event`，再分别跑 `--endless`、`--practice`、`--dock`、`--ux` | [箭头与顶栏](../tests-lua/cta_event_test.lua)查几何、层序和热区。模拟器跨帧测实际控件横移，核邀请弹出与过期、准备期时长及开赛收回。|
+| 单机代打消行与合作 AI | `node qxqy/run-l0.mjs takeover`、`node qxqy/run-l0.mjs arena_ai` | [单机逐帧](../tests-lua/solo_takeover_gravity_test.lua)区分搜索、等待和行动；[单人主链](../tests-lua/solo_takeover_clear_test.lua)用非满行标记区分额外清底和重复计分；[天赋双实现](../tests-lua/nahida_takeover_clear_test.lua)核手动与对战；[合作重力](../tests-lua/arena_ai_gravity_test.lua)核思考帧与锁定，[固定种子](../tests-lua/arena_ai_wall_test.lua)核节奏、消行与硬降分。|
 | 练习与单机手机体验 | 分别运行 `node qxqy/v14-entry.mjs --practice`、`node qxqy/v14-entry.mjs --solo`，按需加不同的 `--out=目录` | 内存构建；查角色可用动作、技能详情、演出和倒计时，单机用例核对练习与正式局。`node qxqy/shot-style.mjs all cur --fresh --out=.scratch/<任务>/style` 不覆盖旧存档和历史图片。|
 | 左墙偏格、最右列丢色、全量时白盘 | `node qxqy/v14-entry.mjs --mirror --out=.scratch/<任务>/mirror`；`node qxqy/run-l0.mjs sync_` | PC 与手机逐格对照右侧锁定、左墙 Z 与竖 I、投影和丢包恢复。[独立位向量](../tests-lua/arena_row_test.lua)防两端同错；[批次回放](../tests-lua/sync_v692_test.lua)验证模型，不能证明真机频率。另跑下方声画用例，不能以减少反馈换取包数。|
 | 哪一秒、哪张图或哪个节点最贵 | `node ../../scripts/py.mjs tools/room_perf.py <冻结目录> --out <输出目录> --replay <事件.json>` | [负载统计](../tools/room_perf.py)和[合成用例](../tools/room_perf_test.py)来自 `v691-logs`。输入校验、场景分账、节点家族、按秒缺值和复测口径见[减负复盘](perf-v691.md)。|

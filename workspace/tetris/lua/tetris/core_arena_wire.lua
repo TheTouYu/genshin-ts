@@ -118,7 +118,10 @@ local function round10(v)
   if v < 0 then return 0 end
   return clamp(math.floor(v * 10 + 0.5), 0, 511)
 end
--- 时钟/结果时间（最长 180s=1800 十分秒）：11 bit（0..2047）
+-- FULL/CLOCK 的剩余时间和上限各 11 bit；终局耗时有独立整字，不能截在 204.7 秒。
+local function elapsed10(v)
+  return clamp(math.floor((tonumber(v) or 0) * 10 + 0.5), 0, M.MAX_30)
+end
 local function round10t(v)
   v = tonumber(v) or 0
   if v ~= v then return 0 end
@@ -388,14 +391,16 @@ function M.new(spec)
       | (M.nameIdx(group.holdName) & 7) << 18
       | (M.nameIdx(group.nextName) & 7) << 21
       | (clamp(group.id or 0, 0, 63)) << 24
-    local d = clamp(group.score or 0, 0, 0xFFFFF) | (clamp(group.lines or 0, 0, 0x3FF) << 20)
+    local score, lines = clamp(group.score or 0, 0, 0x7FFFFFF), clamp(group.lines or 0, 0, 0x7FFF)
+    local d = (score & 0xFFFFF) | ((lines & 0x3FF) << 20)
     local e = clamp(group.level or 1, 0, 127)
       | (clamp(group.combo or 0, 0, 31) << 7)
       | ((group.b2b and 1 or 0) << 12)
       | (clamp(group.charge or 0, 0, 127) << 13)
       | (round10(group.cd) << 20)
-    -- f: skillLeft10 (0..8) | skillDuration10 (9..17)；ghost 已拆独立 GHOST 子包
+    -- 无尽长局沿用 d 的低位，f 空闲位带分数高 7 位、消行高 5 位；单字仍不超过 30 位。
     local f = round10(group.skillLeft) | ((round10(group.skillDuration or 0) & 511) << 9)
+      | ((score >> 20) << 18) | ((lines >> 10) << 25)
     -- v6.91：g 的低 20 位仍是两名玩家 PID（原语义不变）；高位 20..22 顺带 next2Name 预览。
     -- 旧端只读低 20 位（高位忽略）；旧包高位为 0 → 解出 nil。不增包数/字数，不改服务端定义。
     local next2 = M.nameIdx(group.next2Name) & 7
@@ -416,8 +421,8 @@ function M.new(spec)
     if np >= 2 and p2 ~= 0 then players[2] = p2 end
     local holdName = M.idxName((c >> 18) & 7)
     local nextName = M.idxName((c >> 21) & 7)
-    local score = d & 0xFFFFF
-    local lines = (d >> 20) & 0x3FF
+    local score = (d & 0xFFFFF) | (((f >> 18) & 127) << 20)
+    local lines = ((d >> 20) & 0x3FF) | (((f >> 25) & 31) << 10)
     local level = e & 0x7F
     local combo = (e >> 7) & 31
     local b2b = ((e >> 12) & 1) == 1
@@ -685,7 +690,7 @@ function M.new(spec)
       d = clamp(ev.n or 0, 0, 31)
       e = rowsMask(ev.rows)
       f = clamp(ev.combo or 0, 0, 31)
-      g = clamp(ev.score or 0, 0, 0xFFFFF)
+      g = clamp(ev.score or 0, 0, M.MAX_30)
     elseif code == M.EV.garbage then
       d = clamp(ev.n or 0, 0, 31)
       e = M.GARBAGE_KIND[ev.kind or ''] or 0
@@ -717,7 +722,7 @@ function M.new(spec)
       d = clamp(r.winner or 0, 0, 3)
       e = M.reasonCode(r.reason)
       f = clamp(r.board or 0, 0, 3)
-      g = round10t(r.at or 0)
+      g = elapsed10(r.at)
     end
     return c, d, e, f, g
   end
@@ -786,7 +791,7 @@ function M.new(spec)
     return code, 0, 0, 0, 0
   end
 
-  -- END：c = winner(2) | reason(3)<<2 | board(2)<<5 ; d = at10 ; e = score1 ; f = score2 ; g = lines1|lines2<<10
+  -- END：c = winner(2) | reason(3)<<2 | board(2)<<5 ; d = at10 ; e/f = 双方分数；g 两队行数各低10位再各高5位
   function W.packEnd(result, opts)
     result = result or {}
     opts = opts or {}
@@ -794,12 +799,12 @@ function M.new(spec)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local board = clamp(result.board or 0, 0, 3)
     local c = (winner & 3) | ((reason & 7) << 2) | ((board & 3) << 5)
-    local d = round10t(result.at or 0)
-    local e = clamp(result.score1 or opts.score1 or 0, 0, 0xFFFFF)
-    local f = clamp(result.score2 or opts.score2 or 0, 0, 0xFFFFF)
-    local l1 = clamp(opts.lines1 or 0, 0, 0x3FF)
-    local l2 = clamp(opts.lines2 or 0, 0, 0x3FF)
-    local g = l1 | (l2 << 10)
+    local d = elapsed10(result.at)
+    local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
+    local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
+    local l1 = clamp(opts.lines1 or 0, 0, 0x7FFF)
+    local l2 = clamp(opts.lines2 or 0, 0, 0x7FFF)
+    local g = (l1 & 1023) | ((l2 & 1023) << 10) | ((l1 >> 10) << 20) | ((l2 >> 10) << 25)
     return c, d, e, f, g
   end
   function W.unpackEnd(c, d, e, f, g)
@@ -814,7 +819,8 @@ function M.new(spec)
       board = (board ~= 0) and board or nil,
       at = d / 10,
       score1 = e, score2 = f,
-      lines1 = g & 0x3FF, lines2 = (g >> 10) & 0x3FF,
+      lines1 = (g & 1023) | (((g >> 20) & 31) << 10),
+      lines2 = ((g >> 10) & 1023) | (((g >> 25) & 31) << 10),
     }
   end
 
@@ -826,9 +832,9 @@ function M.new(spec)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local c = (winner & 3) | ((reason & 7) << 2) | ((clamp(result.board or 0, 0, 3)) << 5)
     local d = reason
-    local e = clamp(result.score1 or opts.score1 or 0, 0, 0xFFFFF)
-    local f = clamp(result.score2 or opts.score2 or 0, 0, 0xFFFFF)
-    local g = round10t(result.at or 0)
+    local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
+    local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
+    local g = elapsed10(result.at)
     return c, d, e, f, g
   end
   function W.unpackSettle(c, d, e, f, g)
