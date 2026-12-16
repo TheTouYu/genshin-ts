@@ -197,7 +197,7 @@ local COL_PURPLE = C(255, 143, 111, 210)
 local COL_GREEN  = C(255, 78, 205, 126)
 local COL_RED    = C(255, 225, 112, 125)
 local COL_BLUE   = C(255, 75, 127, 191)
-local COL_ORANGE = C(255, 237, 148, 66)
+local COL_ORANGE = C(255, 22, 195, 153)
 local COL_BG     = C(255, 232, 241, 250)
 local COL_GRAY   = C(255, 130, 153, 160)  -- T7 垃圾行方块色（灰青石，浅底上仍可辨）
 
@@ -1276,4 +1276,12 @@ M.READY_KEYS = {
   },
 }
 
+-- v15. Keep the piece / wire indices intact. The L slot is Anemo.
+M.QUICK = {
+  colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},
+  symbols={'草','雷','水','冰','风','岩','火','星'},
+  alias={'青芽','紫电','清泉','初雪','微风','琥珀','火花','旅人'},
+  ink=0xff164f46, violet=0xff6b3a9a, gold=0xffc6903b, paper=0xfffffbef,
+  teal=0xff16806b, board=0xfffdfdff, grid=0xffd1d2ee, sky=0xff87d5fa,
+}
 return M

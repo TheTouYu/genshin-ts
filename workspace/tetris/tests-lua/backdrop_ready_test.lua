@@ -16,48 +16,36 @@ assert(not P.fillBackdrop(bad,3080,900), 'pivot 写入失败不得假绿')
 local json=assert(loadfile('tests-lua/json.lua'))('module')
 local f=assert(io.open('tetris.save.json','r')); local save=json.decode(f:read('*a')); f:close()
 local shim=dofile('tests-lua/engine_shim.lua')
-local function ready(mode, key, dual)
+-- A solo client opens More, enters the AI challenge, then plays the first piece.
+-- Team readiness is tested with real pair clicks by v14-entry --quick.
+local function ready(key)
   local e=shim.new{save=save,project_root='.',source_mode=os.getenv('TETRIS_TEST_SOURCE') or 'repo'}
   e.canvas.w,e.canvas.h=3080,900
   assert(not e:load_main())
-  -- v11 桌面壳 boot 窗：进关 1.2s 内不建标题菜单，键位也被拦（§14.13.1）。先跑过 boot 窗。
-  for i=1,100 do e:step(1/60) end
-  e:key('KeyboardCraftspersonKey'..mode..'Down')
-  for i=1,80 do e:step(1/60) end
-  e:key(key)
+  local function step(n) for i=1,n do e:step(1/60) end end
+  local function tap(k)
+    e:key('KeyboardCraftspersonKey'..k..'Down') step(2)
+    e:key('KeyboardCraftspersonKey'..k..'Up') step(2)
+  end
   local function seen(s) return table.concat(e.log_texts,'\n'):find(s,1,true) end
+  step(100)
   assert(seen('wash=bleed:112.50'), '生产接线必须保留出血量返回值')
-  if not dual then
-    assert(seen('guide begin kind=single mode=ai-battle') and not seen('guide stage=1'),
-      '首次 AI 教学不能由任意键跳过')
-    if not seen('guide step action=clear') then
-      e:key('KeyboardCraftspersonKey41Down')
-      e:step(1/60)
-    end
-    for _,i in ipairs{41,38,39,36,37,41,14,12} do
-      e:key('KeyboardCraftspersonKey'..i..'Down')
-      e:step(1/60)
-    end
-    assert(seen('guide steps done') and not seen('guide stage=1'))
-    e:key('KeyboardCharacterSkill3KeyDown')
-    for i=1,10 do e:step(1/60) end
-    assert(seen('guide stage=1') and seen('p2 inst ai-battle'))
-    assert(#e.errors==0, 'AI 开局无错误')
-    return
-  end
-  if dual then
-    assert(not seen('guide count 3'), '双人不能只一方准备就开始')
-    e:step(1/60); e:key('KeyboardMoveForwardKeyDown')
-  end
-  assert(seen('guide ready p1'), key..' 必须准备真人')
-  assert(seen('guide count 3'), key..' 必须进入倒计时')
-  for i=1,220 do e:step(1/60) end
-  assert(seen('guide start'), '倒计时后开始')
-  assert(#e.errors==0, '主脚本无错误')
+  tap(2)
+  assert(seen('session screen=direct.more'),'More')
+  tap(41)
+  e:key(key) step(4)
+  assert(seen('session screen=direct.single') and not seen('p2 inst ai-battle'),'单键不能略过首块')
+  -- Reset x at left edge before solving so each initial input gets the same exercise.
+  if key~='KeyboardMoveForwardKeyDown' then tap(36) end
+  for i=1,6 do tap(38) end
+  for i=1,5 do tap(39) end
+  tap(41)
+  assert(seen('session screen=direct.single.clear'),'必须先消行')
+  step(50)
+  assert(seen('session screen=direct.soloPlay') and seen('p2 inst ai-battle'),'正式 AI 局')
+  assert(#e.errors==0,'AI 开局无错误')
 end
 for _,key in ipairs{'KeyboardCraftspersonKey38Down','KeyboardMoveForwardKeyDown','KeyboardJumpKeyDown'} do
-  ready(2,key,false)
+  ready(key)
 end
-ready(3,'KeyboardCraftspersonKey38Down',true)
-ready(4,'KeyboardCraftspersonKey38Down',true)
-print('PASS backdrop geometry + AI three key groups + PVP/coop readiness')
+print('PASS backdrop geometry + AI three key groups + first-piece clearance')

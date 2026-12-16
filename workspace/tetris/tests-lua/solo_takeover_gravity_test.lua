@@ -62,12 +62,11 @@ local function key(name)
   e:key('Keyboard' .. name .. 'Up'); step(1)
 end
 step(100)
-key('CraftspersonKey27'); key('CraftspersonKey27'); key('CraftspersonKey12'); step(20)
-for _, k in ipairs({ 'JumpKey', 'JumpKey', 'CraftspersonKey38', 'CraftspersonKey39', 'CraftspersonKey36',
-  'CraftspersonKey37', 'JumpKey', 'CraftspersonKey14', 'CraftspersonKey12' }) do
-  key(k); step(20)
-end
-assert(FN.session.key('confirm', 'x', 'down')); step(30)
+-- Direct play: enter, rotate the first I, align with the gap, lock.
+for _,k in ipairs{41,36,39,41} do key('CraftspersonKey'..k) end
+step(54)
+assert(FN.session.page()=='direct.soloPlay',FN.session.page())
+key('CraftspersonKey27'); key('CraftspersonKey27') -- two 30-point grants reach 40
 step(10)
 
 -- 真实 hard 档接管：纳西妲 Lv5 → tier 4 → lvIdx 3；预置满充能引导已看过（防 UI 暂停混入）

@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { buildTag, moduleFingerprint } from './buildtag.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 // 2026-12-05：模拟器根支持环境变量覆盖；默认仍是旧 Linux 路径，Win11 传 QXQY_SIMULATOR=H:/@home/h/miliastra-beyond-simulator。
@@ -266,6 +266,11 @@ export function buildStudio() {
 
 // Windows 的 argv[1] 是盘符路径（E:\...），旧判据 `file://${argv[1]}` 永不成立 ⇒ 脚本静默不执行。
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // An isolated review build never overwrites the developer's active Studio save.
+  const output = process.argv.find(x=>x.startsWith('--out='))
+  if (output === '--out=') throw new Error('missing --out directory')
+  const destination = output ? resolve(output.slice(6)) : root
+  mkdirSync(destination,{recursive:true})
   const built = buildStudio()
   const s = built.studio
   // 存档：官方 save 格式（importData('json') / createStudio(seed) 都能直接加载）
@@ -277,13 +282,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const BUILD_TAG = buildTag(root)   // 与注入进 main.lua 的是同一个函数、同一时刻
   const saveObj = JSON.parse(saveJson)
   saveObj.meta = Object.assign({}, saveObj.meta, { name: `俄罗斯方块 ${BUILD_TAG}` })
-  writeFileSync(join(root, 'tetris.save.json'), JSON.stringify(saveObj))
+  writeFileSync(join(destination, 'tetris.save.json'), JSON.stringify(saveObj))
 
   // GIA 整合包
-  mkdirSync(join(root, 'device-package'), { recursive: true })
+  mkdirSync(join(destination, 'device-package'), { recursive: true })
   const gia = s.exportData('gia-combined')
   const bytes = Buffer.from(gia.data, 'base64')
-  const giaPath = join(root, 'device-package/tetris-整合包.gia')
+  const giaPath = join(destination, 'device-package/tetris-整合包.gia')
   writeFileSync(giaPath, bytes)
 
   // 自查：文件非空 + 能重新 importGia() 解出

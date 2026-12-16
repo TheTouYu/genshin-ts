@@ -19,7 +19,8 @@ const freshSolo = process.argv.includes('--solo')
 const mirror = process.argv.includes('--mirror')
 const endless = process.argv.includes('--endless')
 const signals = process.argv.includes('--signals')
-const scenarios = [testDock,multi,ux,practice,freshSolo,mirror,endless,signals]
+const quick = process.argv.includes('--quick')
+const scenarios = [quick,testDock,multi,ux,practice,freshSolo,mirror,endless,signals]
 assert(scenarios.filter(Boolean).length <= 1, 'Use one scenario at a time')
 let save
 if (scenarios.some(Boolean)) {
@@ -28,7 +29,7 @@ if (scenarios.some(Boolean)) {
   save = JSON.parse(Buffer.from(buildStudio().studio.exportData('save').data,'base64').toString('utf8'))
 } else save = JSON.parse(readFileSync(resolve(root, 'tetris.save.json'),'utf8'))
 const dir = process.argv.find(arg=>arg.startsWith('--out='))?.slice(6)
-const out = dir ? resolve(dir) : testDock || ux || practice || freshSolo || mirror || endless || signals ? null : resolve(root, 'docs/v14-run')
+const out = dir ? resolve(dir) : quick || testDock || ux || practice || freshSolo || mirror || endless || signals ? null : resolve(root, 'docs/v14-run')
 if (out) mkdirSync(out, {recursive:true})
 const pictures = []
 const {fp} = moduleFingerprint(root)
@@ -99,11 +100,11 @@ const client = (id, canvasId) => {
 const keys=[41,38,39,36,37,41,14,12]
 const actions=['hard','left','right','rot','soft','hard','hold','skill1']
 let version=0
-function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready=0,mask=0,timeout=0,restart=0,back=0}) {
+function frame(clients,{players=[],mode=0,stage=0,round=1,watch=[],left=60,ready=0,mask=0,timeout=0,restart=0,back=0,coop=0,pvp=0,roster}) {
   const pack = (arr,bits) => arr.reduce((w,p,i)=> w | (p << (i*bits)),0)
-  const members = clients.map(({id})=>id | ((players.includes(id)?2:watch.includes(id)?3:0)<<5))
+  const members = (roster||clients.map(x=>x.id)).map(id=>id | ((players.includes(id)?2:watch.includes(id)?3:0)<<5))
   const meta=(players.length?1:0) | round<<5 | stage<<10 | mode<<13 | (players[0]||0)<<14 | left<<19 | timeout<<25
-  const counts=players.length<<8 | watch.length<<12 | members.length<<17
+  const counts=coop | pvp<<4 | players.length<<8 | watch.length<<12 | members.length<<17
   version++
   for (const x of clients) {
     x.send([0,0,60,version,meta,counts,ready,restart,back,0])
@@ -127,7 +128,10 @@ function checkArrow(x,name) {
   })
   assert(Math.max(...positions)-Math.min(...positions)>=1,`${name} stalled: ${positions}`)
 }
-if (signals) {
+if (quick) {
+  const {run}=await import('./quick-play.mjs')
+  run({client,frame,ctl,has})
+} else if (signals) {
   const a=client(1,'mobile-16-9'), b=client(5,'pc-16-9'), pair=[a,b]
   const sounds=(x,id)=>x.c.playGet().audio.recent.filter(v=>Number(v.audioId)===id).length
   const sendFrame=(stage,opts={})=>frame(pair,{players:[1,5],stage,...opts})
@@ -750,6 +754,6 @@ if (multi) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
-if (out) writeFileSync(resolve(out,testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
+if (out) writeFileSync(resolve(out,quick?'quick.json':testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
-console.log('v14 client checks passed',fp,pictures.length)
+console.log(quick?'direct-play checks passed':'v14 client checks passed',fp,pictures.length)

@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v6.94'
+BUILD_TAG = 'v7.00'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -1502,7 +1502,11 @@ MS.fade = function(v, k)
     math.floor(255 - (255 - bb) * m + 0.5))
 end
 
+FN.quickLive=function()
+  return FN.session and FN.session.page and FN.session.page()=='direct.soloPlay'
+end
 renderAll = function()
+  if FN.quickLive() then return end
   for r = 1, ROWS do
     for c = 1, COLS do
       local v = g.board[r][c]
@@ -1560,6 +1564,7 @@ local function previewDesc(parked)
 end
 
 local function renderNext()
+  if FN.quickLive() then return end
   -- 预览列只反映 G[1]（双屏时 G[2] 的 renderHud 也调本函数；旧实现因 G[2].preview 为空而天然 no-op）
   if not (PVW.S and PVW.R) or (G[1] and g ~= G[1]) then return end
   PVW.R.apply(previewDesc(PVW.parked))
@@ -1581,6 +1586,7 @@ local function renderNext()
 end
 
 renderHud = function()
+  if FN.quickLive() then return end
   -- T6b-2 双屏：G[2]（AI/对家盘）战况写右栏 keyA-C（服务端单份控件征用，零新建）；
   -- G[1] 保持 hud 主行（前缀 P1）。
   if g ~= G[1] then
@@ -1613,6 +1619,7 @@ renderHud = function()
 end
 
 renderPiece = function()
+  if FN.quickLive() then return end
   renderAll()
   if g.gameOver or not g.piece then return end
   -- 用硬降同一碰撞函数，只改现有空格的颜色。活动块最后绘制，重合时不被染浅。
@@ -2040,6 +2047,10 @@ showGameOver = function(overTitle)
   -- 重开/回菜单由 startIfWaiting / layout 还原。
   if HUD_INST.hideStats then HUD_INST.hideStats() end
   if FN.session then FN.session.soloEnded(true) end
+  if FN.quickLive() then
+    FN.session.localEnd{title=overTitle or '本局结束',scores={G[1].score or 0},lines=G[1].lines or 0}
+    return
+  end
   print('guide gameover score=' .. g.score .. ' lines=' .. g.lines)
   -- v6.2 结算屏：新路径优先（一份描述 → 独立 SR）；不可用才回落到旧实现（S3 删除）
   if SETTLEV.open and SETTLEV.open(overTitle) then
@@ -2540,6 +2551,7 @@ FN.stageWanted = function()
   return true
 end
 FN.syncStage = function()
+  if FN.quickLive() then return end
   -- 安全网：角色页只允许在标题页存在。局内（guideStage≠0）若它还在，说明被某条路径
   -- 漏关 —— 强制关掉，否则会出现「棋盘之上飘着一张角色页文字」的混合态（用户 2026-10-30 图一）。
   -- 判据用**屏幕**而不是 guideStage（标题页 guideStage 也可能是 1，实测会误关）：
@@ -3825,6 +3837,7 @@ FN.chargeGuideClose = function()
 end
 
 FN.chargeGuideCheck = function(seat)
+  if FN.quickLive() then return false end
   if FN.MP.S and FN.MP.S.active() then return false end
   if not (CHGV and CHGV.S and CHGV.R and APP) then return false end
   if CHGV.open then return false end
@@ -4525,6 +4538,7 @@ end
 -- 每帧：算三态（就绪 / 代打中 / 冷却中）→ 签名有变化才 apply。
 -- 描述里三态之间只换颜色、文字、位置，节点数恒定 ⇒ render.apply 走增量，不销毁重建。
 FN.skillZoneRender = function()
+  if FN.quickLive() then return end
   if not SKV.list[1] then return end
   local W, H = CANVAS_W or 1600, CANVAS_H or 900
   local mobile = IS_MOBILE and true or false
@@ -7658,14 +7672,25 @@ function OnStart()
   -- ⇒ 同时挪到画布外 y=-4000；进局由 startIfWaiting「位+显」一起还原）
   if HUD_INST.hideAll then HUD_INST.hideAll() end
   -- Rebuild graphics from the retained local state. Never enter a new game on resume.
+  FN.quickView=loadModule('view_quick')
   FN.session = loadModule('scr_session').new {
+    direct=true,
+    localModel=function() return FN.quickView.single(G,BOARD,SK,FN.SK) end,
+    play=function(k,down) return FN.quickInput(k,down) end,
+    panel=function(k)
+      if k=='roster' then FN.rosterToggle() else toggleHelp() end
+    end,
     load=loadModule, config=CFG, layers=VIEW_LAYERS_M, kit=SETTLEV.KIT, copy=CFG.COPY,
     soloSkill=SKILLS and SKILLS.NUM,
     render=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
+    artRender=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
     toastRender=RENDER_M.new { platform=PT, layers=VIEW_LAYERS_M, log=print },
     canvas=function() local w,h=PT.canvas() return w,h,IS_MOBILE end,
     selfNo=FN.lobbySelf, send=FN.mpSend, log=print, hint=FN.mpPrompt,
-    sound=function(kind) if SFX[kind] then sfx(SFX[kind], true) end end,
+    sound=function(kind)
+      local id=kind=='clear' and SFX_CLEAR[4] or SFX[kind]
+      if id then sfx(id,true) end
+    end,
     -- v6.91：多人对局屏反馈（音效复用单机 audio 表/帧闸；不新增模块 local）
     audio=AUDIO, sfx=function(id, force) return sfx(id, force) end,
     overlay=FN.overlayOpen,
@@ -7899,6 +7924,19 @@ function OnStart()
   --   left/right/rot/soft/hard/hold（含 pvp 补丁键 X=Drop、F=Interact）→ act(...)+doPlay(...)
   --   mode1..mode4 → menuSelectMode(i)（仍带 keyConsumedFrame 同帧让位）
   -- 双屏路由（routePlayer）与 coop 过滤（coopAllowed）都还在 act/doPlay 里，按 keyName 判定不变。
+  FN.quickInput=function(k,down)
+    if guideStage~=1 or MODE_OVER or G[1].gameOver then return end
+    local key=({left=38,right=39,soft=37,rot=36,hard=41,hold=14})[k]
+    g=G[1]
+    if not down then
+      if k=='soft' then g.softHeld=nil
+      elseif (k=='left' and g.das.dir==-1) or (k=='right' and g.das.dir==1) then g.das.dir=0 end
+    elseif k=='skill' then FN.skillCast(1)
+    elseif key then
+      playerTouched(1)
+      doPlay(k,'KeyboardCraftspersonKey'..key..'Down',false)
+    end
+  end
   local function actLevel()                                -- T5 调试切档（具名键不被 anyKeyStart 抢）
     if guideStage ~= 0 then return end
     NUM.AI_LEVEL = NUM.AI_LEVEL % 3 + 1
@@ -8564,7 +8602,7 @@ function OnUpdate(dt)
   end
   if UI4.tick then UI4.tick(d) end
   if UI4.padTick then UI4.padTick(d) end
-  if UI4.syncVisible then UI4.syncVisible(MODE_OVER or ((G[1] and G[1].gameOver) and true or false)) end
+  if UI4.syncVisible and not FN.quickLive() then UI4.syncVisible(MODE_OVER or ((G[1] and G[1].gameOver) and true or false)) end
   -- v4.0 ③ 甘雨冰封倒计时（独立于技能 CD：技能 CD 是"下次能不能放"，冰封是"效果还剩多久"）
   if SK and SK.freezeT and SK.freezeT > 0 then
     SK.freezeT = SK.freezeT - d

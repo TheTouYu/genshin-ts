@@ -1,0 +1,193 @@
+-- The UI expresses intent; 60..63 remain authoritative for participation and the match.
+-- No buttons for OPEN/JOIN/START/READY, no simulated local transition to RUN.
+local M={}
+local TAG=15108
+local function key(m) return m and m.id*32+m.round end
+function M.new(env,room,now,pid)
+  local Q={page='home',faces={},seed=1,seen={},count=0}
+  local cfg=env.config
+  local puzzle=env.load('core_opening')
+  local lastRoster,leader,nextSeed
+  local function identities(f)
+    local ids,members={},f and f.members or {}
+    for _,v in ipairs(members) do ids[#ids+1]=v.id end
+    table.sort(ids)
+    local hash=table.concat(ids,',')
+    if hash~=lastRoster then
+      if not leader and #ids>=2 and ids[1]==pid() then
+        Q.seed=1+math.floor((now()*1009+(f.version or 0)*29)%65534)
+      end
+      leader=#ids>=2 and ids[1] or nil
+      lastRoster,nextSeed=hash,0
+    end
+    if leader and leader==pid() and now()>=nextSeed then
+      room.send(54,TAG,Q.seed)
+      nextSeed=now()+8
+    end
+    if Q.signature~=hash..'/'..Q.seed then
+      Q.signature=hash..'/'..Q.seed
+      local taken={}
+      for _,id in ipairs(ids) do
+        local face=((id-1)*(Q.seed%4*2+1)+(Q.seed//4))%8+1
+        for k=1,8 do if not taken[face] then break end face=face%8+1 end
+        taken[face],Q.faces[id]=true,face
+      end
+    end
+  end
+  function Q.packet(p)
+    if p.kind==70 and p.b==TAG then
+      if p.from==leader and p.a==leader and p.c and p.c>=1 and p.c<=65535 then Q.seed=p.c end
+      return true
+    end
+    if p.kind==69 and p.b==puzzle.TAG then
+      if Q.piece then Q.piece.receive(p) end
+      return true
+    end
+  end
+  function Q.name(no)
+    if no==pid() and not Q.spectator then return '我' end
+    local name=room.nameOf(no)
+    if not name or name=='' or name=='P'..no then
+      return cfg.QUICK.alias[Q.faces[no] or 1]
+    end
+    local short=name:match('^([%z\1-\127\194-\244][\128-\191]*[%z\1-\127\194-\244][\128-\191]*[%z\1-\127\194-\244][\128-\191]*)')
+    return short or name
+  end
+  local function reset()
+    Q.choice,Q.id,Q.deadline,Q.last,Q.stable,Q.piece,Q.round=nil,nil,nil,nil,nil,nil,nil
+    Q.sent,Q.pending,Q.readyAt,Q.waiting=nil,nil,nil,nil
+  end
+  function Q.select(v)
+    if Q.page~='vote' or v==Q.choice then return end
+    Q.choice,Q.sent,Q.last,Q.stable=v,nil,nil,nil
+  end
+  function Q.exit(again)
+    local m=room.match()
+    if m and (m.isPlayer or room.isSpectator()) then
+      if m.stage=='SETTLE' and again and m.isPlayer then room.voteBack()
+      else room.send(44,m.id) end
+      Q.depart,Q.retry=key(m),now()+2
+    end
+    reset()
+    Q.next=nil
+    Q.optOut=not again
+    Q.page=again and 'vote' or 'home'
+  end
+  function Q.returnRoom()
+    Q.optOut=false
+    Q.page='vote'
+  end
+  function Q.opening(m)
+    local me=m and m.me or {}
+    local role=me.role or 'solo'
+    Q.piece=puzzle.new{match=m and m.id,round=m and m.round,mate=me.mate,self=pid(),role=role,
+      board=env.load('core_board'),colors=cfg.QUICK.colors,send=room.send,
+      success=function()
+        Q.seen[role]=true
+        if env.sound then env.sound('clear') end
+      end}
+  end
+  function Q.localGame(mode)
+    Q.mode=mode
+    if not Q.seen.solo then Q.opening() end
+    Q.page='single'
+  end
+  -- Stage requests are idempotent. A simultaneous OPEN may lose; retry JOIN on the
+  -- winning snapshot. Do not keep resetting the ballot deadline when people join.
+  function Q.update(dt,m,watch,localBusy)
+    local f=room.frame()
+    identities(f)
+    Q.self,Q.members,Q.count=pid(),{},0
+    for _,v in ipairs(f and f.members or {}) do
+      if v.activity~=1 then Q.members[#Q.members+1]=v end
+    end
+    Q.count=#Q.members
+    Q.m,Q.spectator=m,watch
+    if Q.depart and key(m)~=Q.depart then Q.depart=nil end
+    if localBusy then return end
+    if Q.depart then
+      if not (m.isPlayer or watch) then Q.depart=nil
+      elseif Q.retry and now()>=Q.retry then
+        -- Leaving a finished match must never remove a seat in a newer round.
+        room.send(44,m.id)
+        Q.retry=now()+2
+      end
+      if Q.depart then return Q.optOut and 'home' or 'waiting' end
+    end
+    Q.retry=nil
+    if not m and Q.count<2 then
+      if Q.id or Q.deadline then reset() end
+      Q.optOut=false
+      return Q.page=='more' and 'more' or 'home'
+    end
+    if Q.optOut and not (m and (m.isPlayer or watch)) then
+      return Q.page=='more' and 'more' or 'home'
+    end
+    if not m and Q.id then reset() end
+    if m and m.stage~='VOTE' then
+      Q.id=key(m)
+      if not m.isPlayer and not watch then
+        if m.stage=='SETTLE' then return 'waiting' end
+        if now()>=(Q.last or 0) then room.send(43,m.id,1) Q.last=now()+1.4 end
+        return 'waiting'
+      end
+      if m.stage=='SETTLE' then
+        if watch and Q.next then Q.next=nil Q.exit(true) return 'waiting' end
+        return 'result'
+      end
+      if m.stage=='RUN' then Q.piece=nil return 'arena' end
+      if watch then return 'waiting' end
+      if Q.round~=key(m) or Q.mate~=m.me.mate then
+        Q.round,Q.mate,Q.readyAt=key(m),m.me.mate,nil
+        Q.opening(m)
+      end
+      if Q.piece.tick(dt) or (Q.seen[Q.piece.role] and not Q.piece.cleared) or (m.left or 60)<=3 then
+        if not m.ready[pid()] and now()>=(Q.readyAt or 0) then
+          room.send(48,m.id,1,m.round)
+          Q.readyAt=now()+1.6
+        end
+        return 'joining'
+      end
+      return 'multi'
+    end
+    if m and Q.id and Q.id~=key(m) then reset() end
+    -- An acknowledged transition can advance immediately. Only retries wait.
+    local state=m and (m.isPlayer and 'player' or watch and 'watch' or 'join') or 'idle'
+    if state~=Q.ack then Q.ack,Q.last,Q.sent=state,nil,nil end
+    if m then Q.id=key(m) end
+    Q.deadline=Q.deadline or now()+15
+    Q.left=math.max(0,math.ceil(Q.deadline-now()))
+    local n=m and #m.players or 0
+    if Q.choice==nil and Q.left==0 then Q.choice=2 end
+    if Q.choice and Q.choice<2 and n>=8 and not m.isPlayer then Q.choice=2 end
+    if Q.choice~=nil and now()>=(Q.last or 0) then
+      Q.last=now()+1.3
+      if not m then
+        if Q.choice<2 then room.send(42,Q.choice) end
+      elseif Q.choice==2 then
+        if m.isPlayer then room.send(44,m.id)
+        elseif not watch then room.send(43,m.id,1) end
+      elseif not m.isPlayer then
+        room.send(43,m.id,0)
+        Q.sent=nil
+      elseif (Q.sent or 0)<2 then
+        if room.send(47,m.id,Q.choice,0,0,m.round) then Q.sent=(Q.sent or 0)+1 end
+      end
+    end
+    Q.waiting=Q.left==0 and n<2
+    if m and m.host==pid() and m.isPlayer and n>=2 and Q.choice and Q.choice<2 then
+      local a,b=m.votes.coop,m.votes.pvp
+      local quorum=n+#m.spectators>=math.min(Q.count,8) or Q.left==0
+      local sig=a..'/'..b..'/'..n..'/'..Q.count..'/'..Q.choice
+      if a+b<n or not quorum or m.mode~=(b>a and 1 or 0) then Q.stable=nil
+      elseif Q.stable~=sig then Q.stable,Q.since=sig,now()
+      elseif now()-Q.since>=1.15 then
+        room.start()
+        Q.since=now()+.6
+      end
+    end
+    return 'vote'
+  end
+  return Q
+end
+return M

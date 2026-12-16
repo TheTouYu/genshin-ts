@@ -54,13 +54,10 @@ local function key(name)
 end
 -- 与 solo_takeover_gravity_test 相同的真实按键进单人 casual 局
 step(100)
-key('CraftspersonKey27'); key('CraftspersonKey27'); key('CraftspersonKey12'); step(20)
-for _, k in ipairs({ 'JumpKey', 'JumpKey', 'CraftspersonKey38', 'CraftspersonKey39', 'CraftspersonKey36',
-  'CraftspersonKey37', 'JumpKey', 'CraftspersonKey14', 'CraftspersonKey12' }) do
-  key(k); step(20)
-end
-assert(FN.session.key('confirm', 'x', 'down'))
-step(40)
+-- Direct play: enter, rotate the first I, align with the gap, lock.
+for _,k in ipairs{41,36,39,41} do key('CraftspersonKey'..k) end
+step(54)
+assert(FN.session.page()=='direct.soloPlay',FN.session.page())
 local g = G[1]
 assert(type(g) == 'table' and type(g.core) == 'table', '未进入单人局')
 ok(not g.gameOver and g.softHeld == nil, 'S0 进入单人局无残留 softHeld')

@@ -211,9 +211,13 @@ function M.new(env)
       rngModule=load('core_rng'), skill=mpSkill, num=cfg.NUM,
       bag=cfg.BAG, garbageColor=cfg.COL_GRAY },
   }
+  local quick=env.direct and load("scr_quick").new(env,room,view,social,court,now,pid)
   room.open()
+  function S.direct() return quick~=nil end
+  function S.localEnd(result) if quick then quick.done(result) end end
 
   function S.onPacket(pkt)
+    if quick and quick.packet(pkt) then return end
     if pkt.kind == wire.PACE.RECV and pkt.b == wire.PACE.TAG then
       room.onPacket(pkt)
     elseif pkt.kind == 69 or pkt.kind == 70 then
@@ -238,7 +242,7 @@ function M.new(env)
   end
   function S.inRoom()
     local m = room.match()
-    return inside or room.busy() or (m and (m.isPlayer or room.isSpectator())) or false
+    return (inside and not quick) or room.busy() or (m and (m.isPlayer or room.isSpectator())) or false
   end
   function S.windowed() return view.windowed() end
   function S.homeStatus()
@@ -267,6 +271,7 @@ function M.new(env)
   end
   function S.beginSolo(mode)
     if S.inRoom() then S.explainLock() return false end
+    if quick then quick.begin(mode) return true end
     if not localMode then
       localMode = mode
       solo.begin { kind='single', role='full', mode=mode, myNo=pid() }
@@ -350,7 +355,7 @@ function M.new(env)
         local rest = net:takeFeedback()
         if #rest > 0 then arenaFx.update(0, rest, net:getSnapshot()) end
       end
-      local completed = playing and m.stage == 'SETTLE' and id == activeRound
+      local completed = member and m.stage == 'SETTLE' and id == activeRound
         and m.timeout == 0
       if online.isFormal() then online.onFormalEnd {completed=completed, aborted=not completed} end
       if completed then
@@ -364,7 +369,7 @@ function M.new(env)
       social.resetSocial()
       activeRound, lastMatch = nil, nil
     end
-    if playing and m.stage == 'PLAY' then
+    if playing and m.stage == 'PLAY' and not quick then
       if currentRound ~= id then
         room.clearResult()
         timeoutHold = nil
@@ -506,7 +511,9 @@ function M.new(env)
       social.setMatch(m,snap,{selfId=pid(),spectator=spectator})
       social.tick()
       o.effects = arenaFx.effects()
-      view.draw('arena',social.nodes(o),true)
+      if not quick then view.draw('arena',social.nodes(o),true) end
+    elseif quick then
+      -- scr_quick presents the ballot, opening and results below.
     elseif timeoutHold and not online.timeoutDone() then
       guideScreen(online,dt,o)
     elseif playing and m.stage == 'PLAY' and online.active() then
@@ -520,6 +527,12 @@ function M.new(env)
     elseif localMode and solo.active() then
       guideScreen(solo,dt,o)
     else view.draw(nil,{},false) end
+    if quick then
+      return quick.tick(dt,o,localMode,localRunning,function(mode)
+        env.start(mode)
+        S.soloStarted()
+      end)
+    end
     drawNotice(o)
     return view.modal()
   end
@@ -527,6 +540,11 @@ function M.new(env)
   function S.key(action, key, phase)
     if not view.modal() then return false end
     local page = view.page()
+    if quick then
+      if quick.key(action,key,phase) then return true end
+      if page~='direct.arena' then return false end
+      page='arena'
+    end
     if action == 'soft' and tostring(key):match('^Keyboard') then
       -- 键鼠与触屏共用重复时钟；教学中未开放操作时保留原来的翻页/关闭说明行为。
       local down = phase ~= 'up'

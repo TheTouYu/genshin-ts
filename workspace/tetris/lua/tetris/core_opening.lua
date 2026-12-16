@@ -1,0 +1,77 @@
+-- Opening move. One real I piece, one gap. Board and collision code are shared with play.
+-- 53 -> 69 is the existing team-only relay. Only the mate may affect this pair.
+local M = { TAG=15107 }
+local H,V={{1,1},{1,2},{1,3},{1,4}},{{1,1},{2,1},{3,1},{4,1}}
+
+function M.new(spec)
+  local B=spec.board.new{cols=10,rows=12}
+  local P={grid=B.newBoard(),x=5,vertical=false,age=0,idle=0,role=spec.role or 'solo',
+    mate=spec.mate or 0,rev=0,remoteRev=0,match=spec.match or 0,round=spec.round or 0}
+  local palette=spec.colors
+  for y=9,12 do
+    for x=1,10 do
+      if x~=6 then P.grid[y][x]=palette[((x//2+y*3)%7)+1] end
+    end
+  end
+  local function send()
+    if P.mate==0 or not spec.send then return end
+    P.rev=P.rev+1
+    local word=P.x | (P.vertical and 16 or 0) | (P.cleared and 32 or 0) | (P.rev << 6) | ((P.round & 31) << 22)
+    spec.send(53,M.TAG,P.match,word,P.mate,P.round)
+  end
+  function P.cells() return P.vertical and V or H end
+  function P.left() return P.vertical and P.x or math.min(7,math.max(1,P.x-1)) end
+  function P.landing() return 3+B.dropRows(P.grid,P.cells(),P.left(),3) end
+  function P.can(a)
+    if P.cleared then return false end
+    if P.role=='solo' or P.age>=5 then return true end
+    return (a=='rot' and P.role=='rotate') or (a~='rot' and P.role=='action')
+  end
+  local function drop()
+    -- A missed placement stays recoverable. Never award a clear on a missed input.
+    if not P.vertical or P.x~=6 then P.miss=P.age+0.24 return false end
+    B.lock(P.grid,V,P.x,P.landing(),palette[1])
+    if B.clearRows(P.grid)==4 then
+      P.cleared=P.age
+      if spec.success then spec.success() end
+      return true
+    end
+  end
+  function P.action(a)
+    if not P.can(a) then return false end
+    if a=='rot' then P.vertical=not P.vertical
+    elseif a=='left' or a=='right' then
+      P.x=math.min(P.vertical and 10 or 8,math.max(P.vertical and 1 or 2,P.x+(a=='left' and -1 or 1)))
+    elseif a=='hard' then
+      if not drop() then return false end
+    else return false end
+    P.idle=0
+    send()
+    return true
+  end
+  function P.receive(pkt)
+    if P.cleared or P.mate==0 or pkt.from~=P.mate or pkt.a~=P.mate or pkt.b~=M.TAG
+      or pkt.c~=P.match or pkt.e~=spec.self or pkt.kind~=69 then return end
+    local w=pkt.d or 0
+    if (w>>22)~=(P.round&31) then return end
+    local rev,x=(w>>6)&65535,w&15
+    if rev<=P.remoteRev or x<1 or x>10 then return end
+    P.remoteRev=rev
+    if (w&32)~=0 and x==6 and (w&16)~=0 then P.vertical,P.x=true,x drop() return end
+    if P.role=='action' then P.vertical=(w&16)~=0
+    elseif P.role=='rotate' then P.x=x end
+    P.idle=0
+  end
+  function P.hint()
+    if P.cleared or P.idle<1.05 then return end
+    local a=not P.vertical and 'rot' or P.x<6 and 'right' or P.x>6 and 'left' or 'hard'
+    if P.can(a) then return a end
+  end
+  function P.tick(dt)
+    P.age,P.idle=P.age+dt,P.idle+dt
+    if P.cleared then return P.age-P.cleared>=.68 end
+    return P.age>=10
+  end
+  return P
+end
+return M

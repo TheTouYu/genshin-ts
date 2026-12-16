@@ -92,7 +92,7 @@ local function ch(c) local _, r, g, b = chans(c); return r, g, b end
 local c1r, c1g, c1b = ch(PC[1]); local c2r, c2g, c2b = ch(PC[2])
 local c3r, c3g, c3b = ch(PC[3]); local c4r, c4g, c4b = ch(PC[4])
 ok(c1r < 110 and c1g > 200 and c1b > 200, '⑤-4a 第 1 套是青（R 低、G/B 高）', c1r .. ',' .. c1g .. ',' .. c1b)
-ok(c2r > 200 and c2b < 120, '⑤-4b 第 2 套是橙（R 高、B 低）', c2r .. ',' .. c2g .. ',' .. c2b)
+ok(c2r < 60 and c2g > 175 and c2b > 120, '⑤-4b 第 2 套是风（薄荷青绿）', c2r .. ',' .. c2g .. ',' .. c2b)
 ok(c3b > 200 and c3g < 140, '⑤-4c 第 3 套是紫（B 高、G 低）', c3r .. ',' .. c3g .. ',' .. c3b)
 ok(c4g > 200 and c4r < 140 and c4b < 160, '⑤-4d 第 4 套是绿（G 高、R/B 低）', c4r .. ',' .. c4g .. ',' .. c4b)
 ok(PR.pairColor(5) == PC[1] and PR.pairColor(0) == PC[1],

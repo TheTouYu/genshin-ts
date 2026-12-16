@@ -1,0 +1,150 @@
+-- Adapter for scr_session. Reuses the authoritative room and arena plus the single
+-- player simulation in main. UI choices enqueue transitions; never clear inside a hit.
+local M={}
+function M.new(env,room,view,social,court,now,pid)
+  local q=env.load('core_quick').new(env,room,now,pid)
+  local render=env.load('view_quick').new(env)
+  local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
+  local held={left=true,right=true,soft=true}
+  local S={packet=q.packet}
+  local function action(k)
+    if env.sound then env.sound('press') end
+    if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
+    elseif k=='more' then q.page='more'
+    elseif k=='close' then q.page='home'
+    elseif k=='online' then q.returnRoom()
+    elseif k=='help' or k=='roster' then q.panel=k
+    elseif k=='coop' or k=='versus' or k=='watch' then
+      q.select(k=='coop' and 0 or k=='versus' and 1 or 2)
+    elseif k=='next' then
+      if room.setNextRound(not q.next) then q.next=not q.next end
+    elseif k=='exit' or k=='again' then
+      if q.localEnd then q.finish=k else q.exit(k=='again') end
+    elseif k=='back' then q.confirmLeave=not q.confirmLeave
+    elseif k=='quit' then
+      if q.page=='arena' then q.confirmLeave=nil q.exit(false) else q.finish='exit' end
+    elseif controls[k] then
+      if q.page=='single' or q.page=='multi' then q.piece.action(k)
+      elseif q.page=='arena' then social.activate('arena.'..k)
+      elseif q.page=='soloPlay' then env.play(k,true) end
+    end
+  end
+  local function press(k,down)
+    if down then q.pressed=k elseif q.pressed==k then q.pressed=nil end
+    if held[k] then
+      if q.page=='arena' then social.press('arena.'..k,down)
+      elseif q.page=='soloPlay' then env.play(k,down) end
+    end
+  end
+  function S.key(a,key,phase)
+    if not view.modal() then return false end
+    local p=q.page
+    local ok=a=='confirm' or a=='restart' or a=='hard'
+    if p=='soloPlay' then
+      if a=='help' or a=='roster' then return false end
+      if a=='back' and phase~='up' then action(q.confirmLeave and 'quit' or 'back') end
+      return not (controls[a] or a=='skill1' or a=='skill2' or a=='skillSwitch' or a=='debugEnergy' or a=='debugFill')
+    end
+    if p=='arena' then
+      if q.spectator then
+        if phase~='up' then
+          if a=='back' then action('exit') elseif ok then action('next') end
+        end
+        return true
+      end
+      -- Leave all play key release / held handling to the existing session dispatch.
+      if a=='back' and phase~='up' then action(q.confirmLeave and 'quit' or 'back') end
+      return not (controls[a] or a=='skill1')
+    end
+    if phase=='up' then return true end
+    if p=='home' then
+      if q.depart then return true end
+      if ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') end
+    elseif p=='more' then
+      if a=='back' then action('close')
+      elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai') end
+    elseif p=='vote' then
+      if a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
+      elseif a=='mode3' then action('watch') end
+    elseif p=='multi' or p=='single' then
+      if a=='confirm' then a='hard' end
+      if controls[a] then action(a) end
+    elseif p=='result' then
+      if ok then action('again') elseif a=='back' then action('exit') end
+    elseif p=='waiting' and a=='back' then action('exit') end
+    return true
+  end
+  function S.begin(mode)
+    q.begin=mode
+  end
+  function S.done(result) q.localEnd=result end
+  function S.tick(dt,o,mode,running,launch)
+    if q.finish then
+      local again=q.finish=='again'
+      q.localEnd,q.finish,q.confirmLeave=nil,nil,nil
+      view.draw(nil,{},false)
+      env.leaveSolo()
+      if again then q.begin=q.mode end
+      return true
+    end
+    if q.panel then
+      view.draw(nil,{},false)
+      env.panel(q.panel)
+      q.panel=nil
+      return true
+    end
+    if env.overlay() then return false end
+    if q.begin then
+      q.localGame(q.begin)
+      q.begin=nil
+    end
+    local opening=q.page=='single'
+    local p=q.update(dt,room.match(),room.isSpectator(),running or opening or q.localEnd)
+    if q.localEnd then p='result'
+    elseif running then p='soloPlay' q.arena=env.localModel()
+    elseif opening then
+      if not q.piece or q.piece.tick(dt) then
+        view.draw(nil,{},false)
+        q.page,q.piece='soloPlay',nil
+        launch(q.mode)
+        return true
+      end
+      p='single'
+    elseif p=='arena' then
+      q.arena=social.model()
+      q.arena.colorOf=court.colorOf
+      q.lastScore={match=q.m.id,round=q.m.round,scores={q.arena.teams[1].score,q.arena.teams[2].score},
+        title='本局结束'}
+    elseif p=='result' then
+      q.result=room.result()
+      -- END can arrive after the room has already entered SETTLE. Only show
+      -- scores from this round. A late official result always takes precedence.
+      local last=q.lastScore
+      if not q.result and last and last.match==q.m.id and last.round==q.m.round then q.result=last end
+    end
+    if q.page~=p then q.pressed,q.confirmLeave=nil,nil end
+    q.page=p
+    local page='direct.'..p
+    -- The opening success and role expansion change the stacking order and hit set.
+    if p=='multi' or p=='single' then
+      page=page..(q.piece.cleared and '.clear' or q.piece.age>=5 and '.all' or '')
+    end
+    if p=='vote' then page=page..'.'..(q.signature or '') end
+    -- Static pages have no per-frame Lua allocation / sorting cost.
+    local stamp
+    if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
+      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.choice),q.left or 0,tostring(q.depart),
+        tostring(room.frame()),tostring(q.result),tostring(q.localEnd)},':')
+      if p=='vote' or p=='result' then
+        for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end
+      end
+      if stamp==q.stamp and view.page()==page then return true end
+    end
+    q.stamp=stamp
+    local nodes=render(q,o,action,press)
+    view.draw(page,nodes,true)
+    return p~='soloPlay'
+  end
+  return S
+end
+return M

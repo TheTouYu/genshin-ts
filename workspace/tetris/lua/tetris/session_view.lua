@@ -6,7 +6,7 @@ local M = {}
 function M.new(spec)
   local r, page, modal = spec.render, nil, false
   local callbacks, S = {}, {}
-  local windowX, epoch
+  local windowX, epoch, background
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
   local function bind(node, key)
@@ -46,6 +46,14 @@ function M.new(spec)
     if window and window ~= windowX then
       windowX = window
       if spec.window then spec.window(true, windowX) end
+    end
+    -- Keep the scenic layer resident across gameplay frames. Recreate it before
+    -- foreground controls whenever the canvas or the illustration changes.
+    if spec.artRender and background~=nodes.background then
+      if background then spec.artRender.clear() end
+      r.clear()
+      background=nodes.background
+      if background then spec.artRender.apply(background) end
     end
     if not name then return end
     local live = {}

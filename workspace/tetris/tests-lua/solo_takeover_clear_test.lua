@@ -55,12 +55,11 @@ end
 
 -- ---- 进入单人 casual 局并施放纳西妲 Q（与 .scratch/v693-ai/probe_flow.lua 同路径）----
 step(100)
-key('CraftspersonKey27'); key('CraftspersonKey27'); key('CraftspersonKey12'); step(20)
-for _, k in ipairs({ 'JumpKey', 'JumpKey', 'CraftspersonKey38', 'CraftspersonKey39', 'CraftspersonKey36',
-  'CraftspersonKey37', 'JumpKey', 'CraftspersonKey14', 'CraftspersonKey12' }) do
-  key(k); step(20)
-end
-assert(FN.session.key('confirm', 'x', 'down')); step(30)
+-- Direct play: enter, rotate the first I, align with the gap, lock.
+for _,k in ipairs{41,36,39,41} do key('CraftspersonKey'..k) end
+step(54)
+assert(FN.session.page()=='direct.soloPlay',FN.session.page())
+key('CraftspersonKey27'); key('CraftspersonKey27') -- two 30-point grants reach 40
 step(10)
 key('CraftspersonKey12'); step(10)
 local tk = SEATS[1].tk
