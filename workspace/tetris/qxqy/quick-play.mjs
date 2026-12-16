@@ -501,7 +501,7 @@ export function run({client,frame,ctl,has}) {
     b.shot('05-rotate')
     const face=portrait
     const mine=face(a,'self')
-    assert.equal(mine.length,78)
+    assert.equal(mine.length,46,'all preloaded portrait strokes reached the paired HUD')
     assert.deepEqual(mine,face(b,'mate'))
     assert.deepEqual(face(a,'mate'),face(b,'self'))
     assert(!exists(a,'rot')&&!exists(b,'left'))
