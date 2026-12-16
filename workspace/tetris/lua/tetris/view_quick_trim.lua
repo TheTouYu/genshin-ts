@@ -166,7 +166,7 @@ function M.new(C,rect,pill)
       local alpha=math.max(0,math.min(255,(lum-111)*2))
       if lum<112 then alpha=math.min(136,(112-lum)*3) color=0x0c3e19 end
       local tint=(alpha<<24)|(color&0xffffff)
-      rect(k..'m'..i,x+(a[1]-480)*scale,y+(a[2]-480)*scale,a[3]*scale,a[4]*scale,tint,true,nil,a[5])
+      rect(k..'m'..i,x+(a[1]-480)*scale,y+(a[2]-480)*scale,a[3]*scale,a[4]*scale,tint,not a[7],nil,a[5])
     end
   end
   return T

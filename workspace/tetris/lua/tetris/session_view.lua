@@ -23,7 +23,7 @@ function M.new(spec)
     return sheet
   end
   local icons={}
-  local plan={'opening','home','scene','more','folio','vote','duelArt','emblem'}
+  local plan={'scene','opening','home','mist','more','folio','vote','duelArt','emblem'}
   for id=1,8 do plan[#plan+1]='avatar'..id end
   for id=1,4 do plan[#plan+1]='detail'..id end
   local stage,index,prepared=1,0,0
@@ -40,7 +40,7 @@ function M.new(spec)
         total=total+#queue[i]
       end
       -- Include one native anchor per sheet, even when only its children draw.
-      assert(total+#plan<=10000,'art budget exceeded: '..(total+#plan))
+      assert(total+#plan<=5000,'art budget exceeded: '..(total+#plan))
     end
     if stage>#plan then return 1 end
     local budget=1200
@@ -66,7 +66,9 @@ function M.new(spec)
   end
   local function present(nodes)
     local nextSheets={}
-    for _,layer in ipairs{nodes.background,nodes.poster} do
+    local layers={nodes.background,nodes.poster}
+    if nodes.underlay then table.insert(layers,1,nodes.underlay) end
+    for _,layer in ipairs(layers) do
       local sheet=fetch(layer)
       if not sheet.step(#layer) then
         spec.log('session sheet unavailable '..layer.kind)

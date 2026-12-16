@@ -159,7 +159,7 @@ function M.new(env)
     local function paint(k,faces,x,y,scale,limit)
       for i=1,math.min(#faces,limit or #faces) do
         local a=faces[i]
-        rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],true,nil,a[5])
+        rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],not a[7],nil,a[5])
       end
     end
     local function sprite(k,kind,x,y,scale)
@@ -208,16 +208,25 @@ function M.new(env)
     local function landscape()
       local home=warm=='home' or not warm and page=='home'
       local kind=warm or home and 'home' or page=='vote' and 'vote'
-        or (page=='single' or page=='multi') and 'opening' or 'scene'
+        or (page=='single' or page=='multi') and 'opening' or (cached and 'mist' or 'scene')
       if not scenes[kind] then
         local foreground=out
         out=sheet(kind)
         local B=trim.new(C,rect,pill)
-        if not home and kind~='vote' then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
+        if kind=='scene' or (not cached and kind=='opening') then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
         local width=math.max(w/s,h/s*16/9)
         if kind=='scene' or kind=='opening' then
-          paint('vista',kind=='scene' and art.soft or art.vista,800-width/2,450-width*9/32,width/4000)
-          rect('mist',800,450,w/s+8,h/s+8,kind=='scene' and 0x40fcfff6 or 0x0affffff)
+          -- First draw the shared landscape, then only the additional detail
+          -- for pages that need it. Gameplay keeps the quiet base and a veil.
+          if kind=='scene' or not cached then
+            paint('vista',art.soft,800-width/2,450-width*9/32,width/4000)
+          end
+          if kind=='opening' then
+            paint('vistaDetail',art.vista,800-width/2,450-width*9/32,width/4000)
+            rect('mist',800,450,w/s+8,h/s+8,0x0affffff)
+          elseif not cached then rect('mist',800,450,w/s+8,h/s+8,0x40fcfff6) end
+        elseif kind=='mist' then
+          rect('mist',800,450,w/s+8,h/s+8,0x40fcfff6)
         end
         if home then
           paint('cover',art.cover,0,0,.2)
@@ -229,14 +238,12 @@ function M.new(env)
           end
           -- Ink from the design. Share a single ivory ground under the fitted strokes.
           pill('parchment',800,75,510,92,0xfffffbf2)
-          for i,v in ipairs(art.heading) do
-            rect('title2_'..i,(v[1]+v[3]*.5)/.7,(v[2]+v[4]*.5)/.7,
-              v[3]/.7+.4,v[4]/.7+.4,0xff173f41)
-          end
+          paint('title2_',art.heading,398/.7,14/.7,1/7)
           for i=-1,1,2 do B.flourish('flourish'..i,800+295*i,77,i,1.08) end
         end
         out=foreground
       end
+      if cached and not warm then out.underlay=scenes.scene end
       if (kind=='vote' or home) and not warm and scenes.opening then
         out.background,out.poster=scenes.opening,scenes[kind]
       else out.background=scenes[kind] end
@@ -753,7 +760,7 @@ function M.new(env)
       pill('progressFill',800-(479-done)/2,495,done,12,teal)
       return out
     end
-    if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='vote' then
+    if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='mist' and warm~='vote' then
       return card(warm)
     end
     landscape()
