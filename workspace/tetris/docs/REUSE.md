@@ -7,7 +7,7 @@
 
 ## 直接开局与高精度拟合
 
-v7.00 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q15/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q15/crowd`。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。
+v7.01 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q16/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q16/crowd`。首页双 AI 的音效与动画用 `--suite=demo`，同时核对[演示逻辑回归](../tests-lua/exhibition_test.lua)。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。
 
 ## 先按问题找入口
 

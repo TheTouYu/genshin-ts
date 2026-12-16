@@ -4,7 +4,56 @@ export function run({client,frame,ctl,has}) {
   const mobile='mobile-16-9', pc='pc-16-9'
   const click=(x,id)=>{x.check();x.click('quick.'+id);x.check()}
   const exists=(x,id)=>ctl(x,'quick.'+id)
-  assert(!test||['solo','multi','six','crowd'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo'].includes(test),'unknown quick-play suite')
+  // Mirror room relay 54 → 70 before anyone presses a button. Inspecting the
+  // actual inbound packet keeps the per-client cursor for ballot checks intact.
+  const syncPortraits=list=>{
+    const leader=list[0]
+    const share=leader.c.playGet().server.inbound.map(p=>p.values.map(Number))
+      .findLast(v=>v[2]===54&&v[3]===15108)
+    assert(share,'missing portrait seed')
+    for(const x of list.slice(1)){
+      x.send([leader.id,0,70,leader.id,share[3],share[4],0,0,0,0])
+      x.step(2);x.check()
+    }
+    const faces=x=>x.scene().filter(n=>/^member\d+p(?:1|8|70|134|420)$/.test(n.name))
+      .map(n=>[n.name,n.imageColor]).sort()
+    const reference=faces(leader)
+    assert(reference.length>=list.length*5)
+    for(const x of list.slice(1))assert.deepEqual(faces(x),reference,'ballot portraits diverged')
+    console.log('portrait colors agree across',list.length,'clients')
+  }
+  if(test==='demo'){
+    const x=client(1,mobile)
+    const cues=()=>x.c.playGet().audio.recent.map(v=>Number(v.audioId))
+    const events=new Set()
+    const mark=()=>{for(const v of cues())events.add(v)}
+    for(let i=0;i<32;i++){
+      x.step(4);x.check()
+      mark()
+      if(i%4===2){
+        const nodes=x.scene()
+        const front=nodes.find(n=>n.name==='startshade1')
+        const blocks=nodes.filter(n=>/^demo[12]/.test(n.name))
+        // Studio lists the front of the sibling stack first (smaller z).
+        const backButton=nodes.find(n=>n.name==='moreborderC')
+        assert(front&&backButton&&blocks.length>100&&blocks.every(n=>n.z>Math.max(front.z,backButton.z)),
+          'title buttons covered by dynamic blocks')
+        x.shot('demo-'+i)
+      }
+    }
+    console.log('exhibition events',Array.from(events).join(','))
+    for(const id of [50883,50872,40054,40017,50917,50884,20004])assert(events.has(id),'missing sound '+id)
+    const audioBefore=cues()
+    click(x,'more')
+    assert(!ctl(x,'demo1bodya')&&!ctl(x,'demo2bodya'))
+    const after=cues()
+    x.step(60)
+    assert.deepEqual(cues(),after,'audio continued in More')
+    assert(audioBefore.length>0)
+    x.c.playStop()
+    return
+  }
   if(test==='crowd'){
     // Six isolated Lua VMs. The only server substitutes are the v14 room snapshot
     // and the relay fan-out. Don't synthesize any player's ready or game input.
@@ -17,6 +66,7 @@ export function run({client,frame,ctl,has}) {
       return packet
     }
     frame(clients,{})
+    syncPortraits(clients)
     click(h,'coop')
     requirePacket(h,42)
     frame(clients,{players:[1],stage:1})
@@ -59,6 +109,10 @@ export function run({client,frame,ctl,has}) {
     relay(clients,42)
     for(let i=0;i<6;i++)click(clients[i],i%2?'rot':'hard')
     relay(clients,30)
+    for(let n=0;n<3;n++){
+      for(const i of [0,2,4])click(clients[i],'hard')
+      relay(clients,14)
+    }
     for(const x of clients){x.check();assert(has(x,'我'))}
     h.shot('six-coop')
     let round=1
@@ -95,11 +149,27 @@ export function run({client,frame,ctl,has}) {
     x.shot('05-clear')
     x.step(26)
     x.shot('02-solo')
-    for(const key of ['hard','right','hard','left','hard'])click(x,key)
+    assert(!ctl(x,'savetet1'),'slot starts empty')
+    click(x,'hold')
+    assert(ctl(x,'savetet1'),'hold must draw the current piece')
+    for(const dx of [0,3,-3,1,-2,3,-3,2,0,-2,2,3,-1]){
+      for(let i=0;i<Math.abs(dx);i++)click(x,dx>0?'right':'left')
+      click(x,'hard')
+    }
     x.step(10)
     x.shot('02-locked')
-    x.key(27);x.key(27)
-    assert(has(x,'技能'))
+    const energy=()=>x.scene().find(v=>v.name==='activeSkillwater')
+    const start=energy()
+    assert(start&&!ctl(x,'energyValue'))
+    assert.equal(start.fillType,'Vertical')
+    assert.equal(start.fillVerticalType,'Bottom')
+    assert(start.fillAmount>0&&start.fillAmount<1)
+    x.key(27)
+    assert(energy().fillAmount>start.fillAmount)
+    console.log('charge level',start.fillAmount,energy().fillAmount)
+    x.shot('02-charge')
+    x.key(27)
+    assert.equal(energy().fillAmount,1)
     click(x,'skill')
     x.step(6)
     assert(x.logs().some(t=>t.includes('skill cast slot=1')&&t.includes('ok=true')))
@@ -127,6 +197,7 @@ export function run({client,frame,ctl,has}) {
     const take=(x,k)=>{const v=x.recv();const p=v.findLast(t=>t[2]===k);assert(p,'client '+x.id+' expected '+k+' got '+JSON.stringify(v.slice(-4)));return p}
     const relay=(x,y)=>{const v=take(x,53);y.send([x.id,0,69,x.id,v[3],v[4],v[5],v[6],0,0]);y.step(2);y.check()}
     frame(pair,{})
+    syncPortraits(pair)
     click(a,'coop')
     assert.equal(take(a,42)[3],0)
     frame(pair,{players:[1],stage:1})
@@ -142,8 +213,17 @@ export function run({client,frame,ctl,has}) {
     assert(has(b,'旋转')&&has(a,'直落'))
     a.shot('05-action')
     b.shot('05-rotate')
+    const face=(x,k)=>x.scene().filter(n=>new RegExp('^'+k+'p[0-9]+$').test(n.name))
+      .map(n=>[n.name.slice(k.length),n.imageColor]).sort()
+    const mine=face(a,'self')
+    assert(mine.length>=320)
+    assert.deepEqual(mine,face(b,'mate'))
+    assert.deepEqual(face(a,'mate'),face(b,'self'))
     assert(!exists(a,'rot')&&!exists(b,'left'))
     click(b,'rot');relay(b,a)
+    a.step(34)
+    assert(exists(a,'left')&&exists(a,'right')&&exists(a,'hard'))
+    a.shot('05-align')
     click(a,'right');click(a,'hard');relay(a,b)
     for(const x of pair){assert(has(x,'四消'));x.step(24);take(x,48)}
     frame(pair,{players,stage:3})
@@ -179,6 +259,7 @@ export function run({client,frame,ctl,has}) {
       }
     }}
     frame(clients,{roster})
+    syncPortraits(clients)
     tick(3)
     click(h,'versus')
     click(w,'watch')
@@ -190,10 +271,17 @@ export function run({client,frame,ctl,has}) {
     assert(exists(h,'left')&&!exists(h,'rot'))
     assert(exists(r,'rot')&&!exists(r,'left'))
     assert(exists(w,'next')&&!exists(w,'left')&&!exists(w,'rot'))
+    click(r,'hold')
+    tick(12)
+    assert(ctl(r,'savetet1')&&ctl(r,'savetet4'),'replicated storage')
     click(r,'rot')
     tick(5)
-    click(h,'hard')
-    tick(26)
+    for(const dir of ['right','left','left','right','right','left']){
+      click(h,dir)
+      click(h,'hard')
+      tick(14)
+    }
+    tick(20)
     h.shot('07-six')
     r.shot('07-partner')
     w.shot('08-watch')
@@ -201,9 +289,16 @@ export function run({client,frame,ctl,has}) {
     click(w,'next')
     assert(has(w,'已预约'))
     frame(clients,{roster,players,watch,stage:4,mode:1})
+    // Late END from the v14 fixture. Check the design's grouped totals separately
+    // from the live board values and ensure the previous round cannot leak in.
+    h.send([1,2,20,1,1,5,1,2760,2140,123])
+    h.step(2)
+    assert(has(h,'2,760')&&has(h,'2,140'))
     h.shot('09-result')
     assert(!has(h,'—'))
     frame(clients,{roster:[...roster,2],players:[...players,2,8],stage:1,round:2})
+    const portraits=h.scene().filter(node=>/^member\d+p420$/.test(node.name))
+    assert.equal(portraits.length,8,'all 8 fitted portraits')
     h.shot('04-eight')
     frame(clients,{roster,players,watch,stage:3,round:3})
     tick(27)
