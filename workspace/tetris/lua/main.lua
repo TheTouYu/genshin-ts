@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v7.06'
+BUILD_TAG = 'v7.07'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -761,9 +761,12 @@ CORE.onClearEvent = function(e)
     local extra = FN.MP.S.pairClear(cleared)
     if extra > 0 then raiseGarbage(G[2], extra) end
   end
-  for r2 = 1, ROWS do                       -- 整盘已落方块闪白（按行数分档，恒短于抖屏）
-    for c2 = 1, COLS do
-      if g.board[r2][c2] ~= 0 then paint(r2, c2, C(255, 245, 250, 255)) end
+  -- 直接对局挂起时旧棋盘控件已销毁。新版有独立消行反馈，继续结算下面的经验与音效。
+  if not FN.quickLive() then
+    for r2 = 1, ROWS do
+      for c2 = 1, COLS do
+        if g.board[r2][c2] ~= 0 then paint(r2, c2, C(255, 245, 250, 255)) end
+      end
     end
   end
   if g.autoDriving then RHO.lines = RHO.lines + cleared end   -- T5 ρ 统计跨局累计（newGame 不清）
@@ -7629,7 +7632,9 @@ function OnStart()
   local wash = g.bgPool[1]
   if wash then
     -- 第一帧与后续主题切换共用框架的全出血底色几何。
-    if not PT.fillBackdrop(wash, W, H) then print('bg wash geometry=FAILED') end
+    local ok,pad=PT.fillBackdrop(wash,W,H)
+    if ok then print(string.format('bg wash=bleed:%.2f',pad))
+    else print('bg wash geometry=FAILED') end
     trySet(wash, 'imageColor', MODE_THEME.casual.bg)
   end
   print('bg pool n=' .. #g.bgPool)
@@ -7648,6 +7653,11 @@ function OnStart()
   }
   -- 首次仍显式 apply 一次：baseStatic 的"脏时才 apply"在启动帧还没有脏标记。
   if APP then APP.setBase({ name = 'play', opaque = true }, BOARD_NODES) end
+  FN.releaseBoard = function()
+    BR.clear()
+    -- 清理所有旧句柄，避免主题刷新、自动下落或消行再访问已销毁的实例。
+    G[1].plate,G[1].cells,G[1].frames=nil,{},{}
+  end
   FN.restoreBoard = function()
     BR.apply(BOARD_NODES)
     g.plate = BR.ctl('boardPlate')
@@ -7759,7 +7769,7 @@ function OnStart()
       end
     end,
     window=function(on, boardX)
-      if not on then BR.clear() return end
+      if not on then FN.releaseBoard() return end
       g = G[1]
       FN.restoreBoard()
       placeBoard(g, boardX)
@@ -7791,7 +7801,7 @@ function OnStart()
         z.live, z.sig = false, nil
       end
       if SBZ.R then SBZ.R.clear() SBZ.live,SBZ.sig=false,nil end
-      BR.clear()
+      FN.releaseBoard()
       DUAL_DECO.on = nil
       if G[2] then destroyBoardControls(G[2]) end
       for _,inst in ipairs(G) do inst.das.dir=0 end
@@ -8622,7 +8632,17 @@ end
 function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
-  if FN.session and not FN.SHELL.bootDone then FN.session.warm() end
+  if FN.session and not FN.SHELL.bootDone then
+    FN.session.warm()
+    -- 预热首帧已经挂起旧棋盘。不要再跑旧标题演示或向已释放的格子写颜色。
+    if FN.session.direct() then
+      FN.shellTick(d)
+      FN.timeTick(d)
+      FN.toastFrame(d)
+      frameSeq = frameSeq + 1
+      return
+    end
+  end
   if FN.session and FN.SHELL.bootDone and FN.session.tick(d) then
     for _, player in ipairs(G) do player.softHeld = nil end
     if FN.U and FN.U.rep then FN.U.stopRep() end

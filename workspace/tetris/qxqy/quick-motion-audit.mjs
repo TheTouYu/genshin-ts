@@ -36,8 +36,8 @@ function button(name) {
 }
 const groups = ['piece', 'ghost']
 function classify(ctl) {
-  if (/^g\d+_(piece|rim)/.test(ctl.name)) return 'piece'
-  if (/^g\d+_ghost/.test(ctl.name)) return 'ghost'
+  if (/^g\d+_(piece|rim|shiftPiece)/.test(ctl.name)) return 'piece'
+  if (/^g\d+_(ghost|shiftGhost)/.test(ctl.name)) return 'ghost'
 }
 function audit() {
   studio.playStart({canvasId:'mobile-16-9'})
@@ -54,9 +54,18 @@ function audit() {
   const sheets = controls.filter(o => /^sheet\.|@(?:avatar|detail|emblem)/.test(o.name) && o.children.length)
   const count = items => items.reduce((sum, o) => sum + o.children.length + 1, 0)
   const outside = sheets.filter(o => o.anchoredPositionY < -2000)
-  console.log({fp, live:controls.length, sheets:sheets.length, fitted:count(sheets), parked:count(outside)})
-  const parts = controls.filter(classify)
-  const pos = o => [o.anchoredPositionX, o.anchoredPositionY]
+  const inactive = count(outside.filter(o => !o.active && !o.visible))
+  console.log({fp, live:controls.length, sheets:sheets.length, fitted:count(sheets), parked:count(outside), inactive})
+  assert(sheets.length && inactive > 0 && inactive === count(outside))
+  assert(sheets.filter(o => !outside.includes(o)).every(o => o.active && o.visible))
+  const parents = new Map()
+  for (const o of controls.filter(o => /^g\d+_shift/.test(o.name))) {
+    for (const child of o.children) parents.set(child, o)
+  }
+  const parts = controls.filter(o => classify(o) && !o.name.includes('_shift'))
+  assert(parts.length && parts.every(o => parents.has(o)))
+  const pos = o => [o.anchoredPositionX + (parents.get(o)?.anchoredPositionX ?? 0),
+    o.anchoredPositionY + (parents.get(o)?.anchoredPositionY ?? 0)]
   const previous = new Map(parts.map(o => [o, pos(o)]))
   const buttons = {left:button('left'), right:button('right')}
   const moves = []
@@ -101,10 +110,15 @@ function audit() {
   }
   const logs = studio.playGet().logs.map(e => e.text)
   assert(logs.some(s => s.includes('fp=' + fp)))
+  const samples = logs.filter(s => s.includes('play-dt soloPlay'))
+  console.log('interval samples (simulated)', samples)
+  assert(samples.some(s => /skip=[1-9]/.test(s)), 'idle frame reuse was not exercised')
   assert.deepEqual(logs.filter(s => /\berror\b|invalid object|stack traceback|session fail/i.test(s)), [])
   for (const label of ['tap','hold','repeat']) {
     const rows = moves.filter(m => m.label === label)
     assert(rows.length, label + ' missing')
+    assert(rows.every(m => m.piece === 1 && m.ghost === 1))
+    if (label === 'repeat') assert(rows.every(m => !m.created.length && !m.destroyed.length))
     console.log(label, rows.length, 'moves', [...new Set(rows.map(r =>
       'created=' + r.created.length + ' destroyed=' + r.destroyed.length + ' writes=' + r.writes +
       ' piece=' + r.piece + ' ghost=' + r.ghost))])

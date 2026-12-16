@@ -65,7 +65,7 @@ local function mockNode(spec, kind, parent, seq)
     __kind = kind, __seq = seq, __children = {}, __cursors = {}, __keys = {},
     sizeDeltaX = 0, sizeDeltaY = 0,
     anchoredPositionX = 0, anchoredPositionY = 0,
-    visible = true, name = nil,
+    visible = true, active = true, name = nil,
   }
   if kind == 'image' then n.imageColor = 0 end
   if kind == 'text' then n.text = '' n.fontSize = 16 n.fontColor = 0 end
@@ -80,6 +80,7 @@ local function mockNode(spec, kind, parent, seq)
   function n.SetPivot(self, x, y) self.pivotX, self.pivotY = x, y end
   function n.SetLocalScale(self, x, y, z) self.localScaleX,self.localScaleY,self.localScaleZ=x,y,z end
   function n.SetVisible(self, v) self.visible = v end
+  function n.SetActive(self, v) self.active = v end
   -- ===== 同级排序（2026-11-02 修：此前这四个是**空函数**）=====
   -- 事故：这两个方法原本写成 `function n.SetAsLastSibling() end`（空函数、无返回值），
   -- 于是「调了没反应」被记成「本引擎 SetAsLastSibling 是空操作」，并写进了

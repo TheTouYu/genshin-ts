@@ -32,8 +32,15 @@ function M.new(env)
       return {(x-800)*s,(450-y)*s,span*s}
     end
     local function add(n) out[#out+1]=n end
+    local origin
     local function rect(key,x,y,b,d,color,circle,layer,angle)
-      add{key=key,name=key,tpl='cell',layer=layer or 'card',pos={(x-800)*s,(450-y)*s},
+      local u,v=(x-800)*s,(450-y)*s
+      if origin then
+        -- 平移时只更新父节点。抹去浮点抵消误差，防止局部坐标产生无意义的微小变化。
+        u=math.floor((u-origin.pos[1])*1e6+.5)/1e6
+        v=math.floor((v-origin.pos[2])*1e6+.5)/1e6
+      end
+      add{key=key,name=key,tpl='cell',layer=layer or 'card',pos={u,v},parentKey=origin and origin.key,
         size={b*s,d*s},color=color,image={s=circle and 'circle' or 'rect'},rot=angle}
       return out[#out]
     end
@@ -528,20 +535,25 @@ function M.new(env)
                 local r=c.row or c[2]
                 if r>=1 and r<=20 then
                   local x,y=pos(c.col or c[1],r)
+                  if not origin then origin=rect(k..'shiftGhost',x,y,1,1,0) end
                   T.projection(k..'ghost'..i,x,y,d-1)
                 end
               end
             end
+            -- 本体下落时投影不一定移动，分别锚定在各自第一个可见格子上。
+            origin=nil
             local x0,x1,y0=1e4,-1,1e4
             for i,c in ipairs(g.piece.cells) do
               local r=c.row or c[2]
               if r>=1 and r<=20 then
                 local x,y=pos(c.col or c[1],r)
                 x0,x1,y0=math.min(x0,x),math.max(x1,x),math.min(y0,y)
+                if not origin then origin=rect(k..'shiftPiece',x,y,1,1,0) end
                 if mine then rect(k..'rim'..i,x,y,d+1,d+1,0xffffcb56) end
                 gem(k..'piece'..i,x,y,d-2,a.colorOf(g.piece.color or g.piece.name) or teal,true)
               end
             end
+            origin=nil
             if mine and not a.single and x1>=0 then
               local u,v=(x0+x1)/2,y0-d/2-23
               T.marker(u,v)

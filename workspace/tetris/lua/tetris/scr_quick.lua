@@ -1,7 +1,55 @@
 -- Adapter for scr_session. Reuses the authoritative room and arena plus the single
 -- player simulation in main. UI choices enqueue transitions; never clear inside a hit.
 local M={}
+
+-- 对局仍逐帧推进。只在单机画面完全相同时跳过出图，棋盘会原地修改，不能比较引用。
+-- 满充光点、消行、落地与技能演出都需要连续帧。
+local function soloStamp(q,o)
+  local a=q.arena
+  if q.bloom or (a.effects and next(a.effects)) then return nil end
+  local g=a.myGroup
+  if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
+  local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
+    q.pressed or '',q.hover or '',q.confirmLeave and 1 or 0,g.charge or 0,
+    g.chargeMax or 40,g.holdName or '',g.nextName or ''}
+  for i,bd in ipairs(a.boards) do
+    parts[#parts+1]=a.teams[i].score
+    for _,row in ipairs(bd.cells) do parts[#parts+1]=table.concat(row,',') end
+    local group=a.groups[i]
+    if group.piece then
+      parts[#parts+1]=group.piece.color
+      for j,c in ipairs(group.piece.cells) do
+        parts[#parts+1]=c.col
+        parts[#parts+1]=c.row
+        parts[#parts+1]=group.ghost.cells[j].row
+      end
+    end
+  end
+  return table.concat(parts,'/')
+end
+
+-- dt 是客户端收到的更新间隔，不能当作 GPU 帧耗时。每五秒汇总一次，不逐帧打印。
+local function sample(frames,dt,mode,held,skipped,log)
+  if not log or frames.mode~=mode then
+    frames.mode,frames.elapsed,frames.slow,frames.held,frames.skips,frames.ms=mode,0,0,0,0,{}
+    return
+  end
+  local ms=frames.ms
+  ms[#ms+1]=dt*1000
+  frames.elapsed=frames.elapsed+dt
+  if dt>.05 then frames.slow=frames.slow+1 end
+  if held then frames.held=frames.held+1 end
+  if skipped then frames.skips=frames.skips+1 end
+  if frames.elapsed>=5 then
+    table.sort(ms)
+    log(string.format('play-dt %s n=%d p50=%.1f p95=%.1f max=%.1f over50=%d side=%d skip=%d',
+      mode,#ms,ms[math.ceil(#ms*.5)],ms[math.ceil(#ms*.95)],ms[#ms],frames.slow,frames.held,frames.skips))
+    frames.elapsed,frames.slow,frames.held,frames.skips,frames.ms=0,0,0,0,{}
+  end
+end
+
 function M.new(env,room,view,social,court,now,pid)
+  local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
   local render=env.load('view_quick').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
@@ -172,6 +220,7 @@ function M.new(env,room,view,social,court,now,pid)
       if q.keyLight<=0 then q.keyLight,q.pressed=nil,nil end
     end
     if env.overlay() then
+      frames.mode=nil
       if pulses then pulses.show(nil) end
       return false
     end
@@ -209,6 +258,7 @@ function M.new(env,room,view,social,court,now,pid)
     end
     if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel=nil,nil,nil,nil end
     if q.panel then
+      frames.mode=nil
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)
       if view.page()~=id or q.panelStamp~=state then
@@ -232,6 +282,12 @@ function M.new(env,room,view,social,court,now,pid)
     if p=='vote' then page=page..'.'..(q.signature or '') end
     -- Static pages have no per-frame Lua allocation / sorting cost.
     local stamp
+    if p=='soloPlay' or p=='arena' then
+      if p=='soloPlay' then stamp=soloStamp(q,o) end
+      local skip=stamp~=nil and stamp==q.stamp and view.page()==page
+      sample(frames,dt,p,q.pressed=='left' or q.pressed=='right',skip,env.log)
+      if skip then return false end
+    else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
       stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.result),tostring(q.localEnd)},':')

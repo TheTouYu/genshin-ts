@@ -210,6 +210,22 @@ M.new = function(spec)
     return false
   end
 
+  -- 引擎销毁父控件时会一并释放子控件。活动块和投影使用一层父子关系。
+  local function discard(keys)
+    for pass = 1, 2 do
+      for i = 1, #keys do
+        local key = keys[i]
+        local ent = prev[key]
+        if ent and (pass == 2 or ent.node.parentKey) then
+          P.destroy(ent.ctl)
+          stats.destroyed = stats.destroyed + 1
+          live = live - 1
+          prev[key] = nil
+        end
+      end
+    end
+  end
+
   function R.apply(list)
     local arr = sorted(list)
     local builtMax, prevMax = 0, 0
@@ -235,7 +251,7 @@ M.new = function(spec)
         end
       end
     end
-    -- 销毁本帧不再需要的节点（浅层优先：父后于子销毁，这里简单倒序）
+    -- 销毁本帧不再需要的节点
     local keep = {}
     for i = 1, #arr do keep[arr[i].key or arr[i].name] = true end
     local dead = {}
@@ -243,15 +259,7 @@ M.new = function(spec)
       if not keep[key] then dead[#dead + 1] = key end
     end
     table.sort(dead)
-    for i = 1, #dead do
-      local ent = prev[dead[i]]
-      if ent and ent.ctl then
-        P.destroy(ent.ctl)
-        stats.destroyed = stats.destroyed + 1
-        live = live - 1
-      end
-      prev[dead[i]] = nil
-    end
+    discard(dead)
     return R
   end
 
@@ -280,27 +288,12 @@ M.new = function(spec)
 
   function R.despawn(keys)
     if type(keys) == 'string' then keys = { keys } end
-    for i = 1, #keys do
-      local ent = prev[keys[i]]
-      if ent then
-        if ent.ctl then
-          P.destroy(ent.ctl)
-          stats.destroyed = stats.destroyed + 1
-          live = math.max(0, live - 1)
-        end
-        prev[keys[i]] = nil
-      end
-    end
+    discard(keys)
     return R
   end
 
   function R.rebuild(list)
-    for key, ent in pairs(prev) do
-      if ent.ctl then P.destroy(ent.ctl) end
-      prev[key] = nil
-    end
-    live = 0
-    stats.destroyed = stats.destroyed + 1
+    R.clear()
     return R.apply(list)
   end
 
@@ -343,10 +336,9 @@ M.new = function(spec)
 
   -- 清空全部控件：重场景（帮助页 271–289 节点）进入前必须先调它，否则 240+280 撞 430 上限
   function R.clear()
-    for key, ent in pairs(prev) do
-      if ent.ctl then P.destroy(ent.ctl) end
-      prev[key] = nil
-    end
+    local keys = {}
+    for key in pairs(prev) do keys[#keys + 1] = key end
+    discard(keys)
     live = 0
     warned = false
   end
@@ -375,17 +367,25 @@ M.new = function(spec)
     return okAll
   end
 
-  -- Immutable decoration only. One anchor moves the complete drawing off canvas.
-  -- This avoids depending on SetVisible for runtime instances. Hits stay in R.apply.
+  -- 预热时整组停用，未显示的组同时移到屏外，保留旧设备的几何兜底。
+  -- 只在整组切换时调用，不对上千个子控件单独开关。命中层仍由 R.apply 管理。
   function R.sheet(nodes)
     local count=#nodes
     local anchor=P.inst('cell')
     local offset=math.max(12000,4*math.max(nodes.w,nodes.h))
+    local function enable(on)
+      local visible=P.call(anchor,'SetVisible',on)
+      local active=P.call(anchor,'SetActive',on)
+      if nodes.kind=='scene' or not (visible and active) then
+        logger('sheet '..nodes.kind..' on='..tostring(on)..' visibleCall='..tostring(visible)..' activeCall='..tostring(active))
+      end
+    end
     if anchor then
       P.set(anchor,'name','sheet.'..nodes.kind)
       P.set(anchor,'imageColor',0)
       P.call(anchor,'SetSizeDelta',1,1)
       P.call(anchor,'SetAnchoredPosition',0,-offset)
+      enable(false)
     end
     local items, shown={},false
     local function park(c,n,on)
@@ -416,6 +416,7 @@ M.new = function(spec)
       if anchor then
         if not on then P.set(anchor,'name','sheet.'..nodes.kind) end
         P.call(anchor,'SetAnchoredPosition',0,on and 0 or -offset)
+        enable(on)
       else for i,c in ipairs(items) do park(c,nodes[i],on) end end
     end
     local lastX,lastY,lastScale,lastKey
@@ -430,6 +431,7 @@ M.new = function(spec)
         end
         if k~=lastScale then P.call(anchor,'SetLocalScale',k,k,1) end
         P.call(anchor,'SetAnchoredPosition',x,y)
+        if not shown then enable(true) end
       else
         for i,c in ipairs(items) do
           local v=nodes[i]
