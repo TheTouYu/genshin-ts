@@ -3,6 +3,7 @@ import {readFileSync, writeFileSync, existsSync} from 'node:fs'
 import {resolve, relative, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
+import {assess} from './fit-quality.mjs'
 import {moduleFingerprint, humanVersion} from './buildtag.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -35,7 +36,7 @@ const cur=shots(out,false),old=shots(before,true)
 const log=read(resolve(out,'switch.log'))
 const [,groups,cells]=log.match(/art ready sheets=(\d+) cells=(\d+)/)
 const total=+groups + +cells
-assert(total<=10000 && !/art switch \S+ new=[1-9]/.test(log))
+assert(total<=5000 && !/art switch \S+ new=[1-9]/.test(log))
 assert(read(resolve(out,'rewards.log')).includes('art ready sheets='+groups+' cells='+cells))
 const pairs=[
   ['solo/01-home','单人入口'],['six/04-eight','八人投票'],['solo/02-solo','单人对局'],
@@ -59,6 +60,27 @@ const awards=[['silver','四行归元 · 星银'],['bronze','小草神的援手 
   const p=cur.get('rewards/14-'+tag+'-mobile-16-9')
   return `<a target="_blank" href="${p.src}"><img src="${p.src}" alt="${title}">${title} ↗</a>`
 })
+const baseline=existsSync(resolve(before,'final-six','quick.json'))?'final-':''
+const previous=await assess(before,resolve(root,'art/quick'),baseline)
+const current=await assess(out,resolve(root,'art/quick'))
+const labels=['纳西妲','刻晴','少女','甘雨','梦见月瑞希','钟离','胡桃','旅行者']
+const crops=(frames,report,id)=>{
+  const shot=frames.get('six/04-eight-mobile-16-9')
+  const left=800+(report.slots[id]-3.5)*174-65.4
+  return `<a href="${shot.src}" target="_blank"><svg role="img" aria-label="${labels[id]}投票截图" viewBox="${left} 688.6 130.8 130.8"><image href="${shot.src}" width="1600" height="900"/></svg></a>`
+}
+const faces=labels.map((v,i)=>{
+  const src=png(resolve(root,'art/quick/avatar-'+(i+1)+'.png'))
+  return `<figure><figcaption>${v}</figcaption><a href="${src}" target="_blank"><img src="${src}" alt="${v}原稿"></a>${crops(old,previous,i)}${crops(cur,current,i)}</figure>`
+}).join('')
+const measures={title:'封面标题',left:'左侧脸部',right:'右侧脸部',sides:'封面两侧整体',coop:'合作插画',versus:'对抗插画',faces:'八人头像'}
+const metrics=Object.entries(measures).map(([key,label])=>{
+  const a=previous.scores[key],b=current.scores[key]
+  return `<tr><td>${label}</td><td>${a.toFixed(2)}</td><td>${b.toFixed(2)}</td><td class="${b<a?'better':'worse'}">${b>a?'+':''}${(b-a).toFixed(2)}</td></tr>`
+}).join('')
+writeFileSync(resolve(out,'quality.json'),JSON.stringify({fp,total,previous,current},null,2)+'\n')
+const audit=existsSync(resolve(before,'switch.log'))?read(resolve(before,'switch.log')).match(/art ready sheets=(\d+) cells=(\d+)/):null
+const title=audit?fmt(+audit[1]+ +audit[2])+' → '+fmt(total):fmt(total)
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>方块大战 · ${version} 画质对照</title><style>
 *{box-sizing:border-box}body{background:#f7f6ef;color:#143f39;margin:0 auto;max-width:1340px;padding:32px 3vw 80px;font:16px/1.6 "Microsoft YaHei",sans-serif}
@@ -73,20 +95,30 @@ i{left:var(--split);width:2px;background:#fffceb;box-shadow:0 0 6px #175951}
 .frame input{margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize}.frame:focus-within{outline:3px solid #b98525}
 .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:16px}.gallery img{border-radius:12px;margin-bottom:5px}
 strong{color:#99600e}small{display:block;margin-top:28px}hr{border:0;border-top:1px solid #d8d6c7;margin:28px 0 0}
+figure{margin:0;text-align:center}figcaption{font-size:14px;white-space:nowrap}.faces{display:grid;grid-template-columns:repeat(8,1fr);gap:16px}
+.faces a{display:block;margin:10px auto 0;max-width:110px}.faces svg{display:block;width:100%;border-radius:50%}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:.45em;text-align:right;border-bottom:1px solid #143f3924}td:first-child,th:first-child{text-align:left}
+.better{color:#08745c}.worse{color:#a35222}i:after{content:'↔';position:absolute;top:47%;left:-20px;width:40px;height:40px;border-radius:50%;font:24px/39px system-ui;text-align:center;background:#fffced;color:#005949;box-shadow:0 0 8px #06392f40}
+.frame[style*="--split:0%"] i,.frame[data-edge] i{visibility:hidden}
+@media(max-width:760px){.faces{grid-template-columns:repeat(4,1fr);gap:10px}body{font-size:14px}figcaption{font-size:12px}footer{font-size:12px}}
 </style>
 <strong>方块大战　/　${version}　·　模拟器画质对照</strong>
-<h1>常驻美术共 ${fmt(total)} 个控件</h1>
+<h1>常驻美术　${title}</h1>
 <p>${fmt(+cells)} 个图元和 ${groups} 个容器，含八个头像与宽屏补景。每张图下方的控件数还包括棋盘、按钮和当时的特效。</p>
-<nav><a href="#p0">首页</a><a href="#rewards">成就与石块</a><a href="#p1">八人投票</a><a href="#p3">角色技能</a><a href="#p4">宽屏</a><a href="#p9">六人合作</a></nav>
+<nav><a href="#p0">首页</a><a href="#p2">单人实战</a><a href="#p1">八人投票</a><a href="#portraits">八张头像</a><a href="#measure">误差</a><a href="#rewards">成就与石块</a><a href="#p3">角色技能</a><a href="#p4">宽屏</a><a href="#p9">六人合作</a></nav>
 <hr><p>默认显示新版。按住图片左右滑动，左侧为旧版，右侧为新版。点击控件数查看原尺寸。</p>
-${panels[0]}
+${panels[0]}${panels[2]}${panels[1]}
+<section id="portraits"><h2>八人投票 · 头像细节</h2><p>每列从上到下依次为素材原图、旧版、新版。按截图中的实际配色匹配头像，避开右下角的状态徽章。</p><div class="faces">${faces}</div></section>
+<section id="measure"><h2>和设计原图的差距</h2><p>两版使用相同采样位置。RGB 均方根误差越低，像素颜色越接近原图。脸部包含在两侧整体内，不能把各行相加。这个数值只能辅助看图。</p>
+<table><thead><tr><th>区域</th><th>旧版</th><th>新版</th><th>变化</th></tr></thead><tbody>${metrics}</tbody></table></section>
+${panels.slice(3).join('')}
 <section id="rewards"><header><h2>成就与石块</h2><a href="${png(resolve(root,'art/quick/rewards.png'))}" target="_blank">图片模型设计稿 ↗</a></header>
 <p>手机 16∶9。模拟服务器回执，依次展示三种稀有度。石块来自首页双 AI 实际对战。</p>
-<div class="gallery">${awards.join('')}</div></section>${panels.slice(1).join('')}
+<div class="gallery">${awards.join('')}</div></section>
 <small>旧版 ${old.values().next().value.fp}　·　新版 ${fp}　·　共校验 ${cur.size} 张新版原图，未检出文字裁切。模拟器控件数量无法代替实机帧率测试。</small>
 <script>for(const el of document.querySelectorAll('.frame')){
 const slider=el.querySelector('input'),button=el.nextElementSibling.querySelector('button')
-slider.oninput=()=>{el.style.setProperty('--split',slider.value+'%');button.textContent=+slider.value?'只看新版':'对半看'}
+slider.oninput=()=>{el.toggleAttribute('data-edge',+slider.value===0||+slider.value===100);el.style.setProperty('--split',slider.value+'%');button.textContent=+slider.value?'只看新版':'对半看'}
 button.onclick=()=>{slider.value=+slider.value?0:50;slider.oninput()}
 }</script></html>`
 writeFileSync(resolve(out,'index.html'),html)

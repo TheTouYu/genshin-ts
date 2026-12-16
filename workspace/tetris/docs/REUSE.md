@@ -7,6 +7,8 @@
 
 ## 直接开局与高精度拟合
 
+v7.08 的[离线拟合器](../tools/fit-primitives.rs)由 [fit-quick](../tools/fit-quick.mjs) 调用，运行 `node tools/fit-quick.mjs --check` 重算全部图元。[预载回归](../tests-lua/quick_art_test.lua)核对三种画布的总量、共用底景和笔画边界。用 [budget-review](../qxqy/budget-review.mjs) 生成滑动对比时会调用[实拍采样](../qxqy/fit-quality.mjs)，逐张匹配八个头像并保存同区域误差。当前命令与计数范围见[五千控件拟合](quick-play.md#五千控件拟合)。
+
 用 [横移审计](../qxqy/quick-motion-audit.mjs) 跑 `node qxqy/quick-motion-audit.mjs --detail`。单人触屏回放区分点按、长按起点和连发，列出脚本请求的创建、销毁、位置写入数和两组位移。用来定位可以合并的调用，手机帧率与触摸延迟需另测。
 
 v7.05 的[声画回放](../qxqy/quick-play.mjs)用 `--suite=audio` 读模拟器原生动效与声音事件，`multi` 看两端消行，`demo` 看双盘及退出，`switch` 看快速按键。先核对[试听页当前配置](../sfx-web/profiles.json)和[事件音表](../lua/tetris/audio.lua)，动效 ID 与尺寸在 [QUICK.motion](../lua/tetris/config.lua)，真机准备和触发判据见[直接开局](quick-play.md)。
