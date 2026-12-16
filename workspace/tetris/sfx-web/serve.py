@@ -16,7 +16,7 @@
 import http.server
 import json
 import os
-import socketserver
+import threading
 import sys
 from datetime import datetime, timezone
 
@@ -218,6 +218,10 @@ def save_state(st):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # Chromium may open sockets before sending a request. Keep other tabs responsive.
+    timeout = 20
+    save_lock = threading.Lock()
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
@@ -245,29 +249,30 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             n = int(self.headers.get('Content-Length', 0))
             body = self.rfile.read(n).decode('utf-8') or '{}'
             data = json.loads(body)
-            cur = load_state()
-            if isinstance(data, dict) and isinstance(data.get('profiles'), (dict, list)) and 'slots' not in data:
-                merged = norm_state({**data, 'version': 2})
-            elif isinstance(data, dict) and isinstance(data.get('slots'), dict) and 'profiles' not in data:
-                # 旧格式：只更新正被编辑的 profile（默认 tetris）的槽位
-                pid = data.get('profile') or 'tetris'
-                profiles = list(cur['profiles'])
-                idx = next((i for i, p in enumerate(profiles) if p['id'] == pid), None)
-                if idx is None:
-                    profiles.append(_norm_profile(pid, {'name': pid, 'slots': data['slots']}))
+            with self.save_lock:
+                cur = load_state()
+                if isinstance(data, dict) and isinstance(data.get('profiles'), (dict, list)) and 'slots' not in data:
+                    merged = norm_state({**data, 'version': 2})
+                elif isinstance(data, dict) and isinstance(data.get('slots'), dict) and 'profiles' not in data:
+                    # 旧格式：只更新正被编辑的 profile（默认 tetris）的槽位
+                    pid = data.get('profile') or 'tetris'
+                    profiles = list(cur['profiles'])
+                    idx = next((i for i, p in enumerate(profiles) if p['id'] == pid), None)
+                    if idx is None:
+                        profiles.append(_norm_profile(pid, {'name': pid, 'slots': data['slots']}))
+                    else:
+                        by_key = {s['key']: s for s in profiles[idx]['slots']}
+                        for k, v in data['slots'].items():
+                            if k in by_key:
+                                by_key[k]['id'] = str((v or {}).get('id') or by_key[k]['id'])
+                                if (v or {}).get('note'):
+                                    by_key[k]['note'] = str(v['note'])
+                            else:
+                                profiles[idx]['slots'].append(_norm_slot(k, v))
+                    merged = {**cur, 'profiles': profiles, 'active': data.get('active') or cur['active']}
                 else:
-                    by_key = {s['key']: s for s in profiles[idx]['slots']}
-                    for k, v in data['slots'].items():
-                        if k in by_key:
-                            by_key[k]['id'] = str((v or {}).get('id') or by_key[k]['id'])
-                            if (v or {}).get('note'):
-                                by_key[k]['note'] = str(v['note'])
-                        else:
-                            profiles[idx]['slots'].append(_norm_slot(k, v))
-                merged = {**cur, 'profiles': profiles, 'active': data.get('active') or cur['active']}
-            else:
-                merged = norm_state({**data, 'version': 2} if isinstance(data, dict) else {})
-            st = save_state(merged)
+                    merged = norm_state({**data, 'version': 2} if isinstance(data, dict) else {})
+                st = save_state(merged)
             active = next(p for p in st['profiles'] if p['id'] == st['active'])
             self._json(200, {'ok': True, 'saved': [PROFILES, CHOICE], 'active': st['active'],
                              'profiles': [p['id'] for p in st['profiles']],
@@ -281,10 +286,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    socketserver.TCPServer.allow_reuse_address = True
     load_state()  # 启动即归一落盘一次（旧文件迁移在这里发生）
     try:
-        httpd = socketserver.TCPServer(('127.0.0.1', PORT), Handler)
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError as e:
         print(f'[sfx-web] 端口 {PORT} 不可用（{e}）。换一个：`SFX_WEB_PORT=8123 python3 serve.py`', flush=True)
         raise SystemExit(2)
