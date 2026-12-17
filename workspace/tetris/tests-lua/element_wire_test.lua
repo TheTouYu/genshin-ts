@@ -190,7 +190,7 @@ do
         assert(r.hp==t.hp and r.shield==t.shield and r.shieldEl==t.shieldEl)
         assert(#r.marks==#t.marks, 'different aura count '..i)
         for _,m in ipairs(t.marks) do
-          local n=E.at(r,m.row,m.col)
+          local n=E.at(r,m.row,m.col,E.slot(m))
           assert(n and n.el==m.el and n.weak==m.weak and n.quick==m.quick and n.state==m.state)
         end
       end
@@ -258,11 +258,11 @@ for _,waiting in ipairs{false,true} do
   for _,node in ipairs(l.nodes) do
     local snap=node:getSnapshot()
     local b=snap.combat.boards[2]
-    assert(b.chill>1.65 and b.chill<1.95 and E.at(b,20,7).state=='frozen')
+    assert(b.chill>3.65 and b.chill<3.95 and E.at(b,20,7).state=='frozen')
     assert((snap.groups[2].piece==nil)==waiting)
     if not waiting then assert(snap.groups[2].piece.y==before) end
   end
-  l.run(108)
+  l.run(228)
   assert(g.pieceCount==count and g.piece==p and watch.synced)
   assert(math.abs((p and p.y or g.entry)-before)<.02)
   l.run(42)

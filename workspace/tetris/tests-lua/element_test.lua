@@ -32,7 +32,7 @@ local hp=E.NUM.hp
 local combos=0
 for new=1,7 do for old=1,7 do
   local a,s,c=start()
-  put(c,1,19,4,old,8); put(c,1,19,5)
+  put(c,1,19,4,old,36); put(c,1,19,5)
   E.land(c,1,19,5,new)
   local b=c.boards[1]
   local p=E.reaction(new,old)
@@ -44,7 +44,7 @@ for new=1,7 do for old=1,7 do
     local left=E.at(b,19,4)
     if p.kind=='melt' or p.kind=='vapor' then
       if p.a==new then assert(not left and c.boards[2].hp==hp-24)
-      else assert(left.el==old and left.left==4 and c.boards[2].hp==hp-18) end
+      else assert(left.el==old and left.left==18 and c.boards[2].hp==hp-18) end
     elseif p.kind=='crystal' then
       assert(b.shield==65 and b.shieldEl==p.b)
       E.impact(c,1,6,p.b,12); assert(b.shield==59 and b.hp==hp)
@@ -54,7 +54,8 @@ for new=1,7 do for old=1,7 do
       E.tick(c,2)
       E.impact(c,1,4,T,6); E.impact(c,1,4,D,6)
       assert(fx(c,'reaction')[1].label=='超激化' and fx(c,'reaction')[2].label=='蔓激化')
-      assert(left.left==18 and c.boards[2].hp==hp and b.hp==hp-56 and c.boards[2].energy==5)
+      assert(left.left==20 and c.boards[2].hp==hp and b.hp==hp-56 and c.boards[2].energy==5)
+      assert(fx(c,'reaction')[3].label=='激化','second aura can refresh quicken')
     end
   else assert(#effects==0 and #b.marks==2 and c.boards[2].hp==hp) end
 end end
@@ -70,7 +71,7 @@ do
   E.tick(c,32); assert(#c.boards[1].marks==0)
   put(c,1,20,4,W);put(c,1,19,3,I);put(c,1,19,4)
   E.land(c,1,19,4,F)
-  assert(fx(c,'reaction')[1].label=='蒸发' and E.at(c.boards[1],19,3),'down before left')
+  assert(fx(c,'reaction')[1].label=='蒸发' and E.at(c.boards[1],19,3),'water has priority over ice')
 end
 -- 同一个雷目标，斜角冰草。扩散只复制弱元素，超导先于物理，超载额外破盾。
 for _,el in ipairs{A,I,F} do
@@ -88,7 +89,7 @@ for _,el in ipairs{A,I,F} do
     local before=b.hp
     E.clear(c,1,{19,20}); assert(before-b.hp==57)
     E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==38)
-  else assert(#b.marks==0 and b.shield==0 and b.hp==hp-22) end
+  else assert(#b.marks==2 and E.at(b,20,6,I) and E.at(b,20,8,D) and b.shield==0 and b.hp==hp-10) end
 end
 -- 移行后只扫新接缝。附着跟实格落下并保持余量。
 do

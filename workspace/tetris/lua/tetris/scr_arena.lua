@@ -1671,7 +1671,7 @@ M.new = function(spec)
     elseif sub == W.SUB.CLOCK then
       local cl = W.unpackClockSub(c)
       m.clock.left = cl.left; m.clock.limit = cl.limit; m.clock.pending = nil
-    elseif EW and sub>=9 and sub<=12 then
+    elseif EW and sub>=9 and sub<=13 then
       EW.apply(m,EL,c,d,e,f,g)
     elseif sub == W.SUB.EVENT then
       local ev = W.unpackEventSub(c, d, e, f, g)

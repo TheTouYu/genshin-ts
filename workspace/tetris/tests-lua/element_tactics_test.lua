@@ -65,7 +65,7 @@ for _,wait in ipairs{false,true} do
   local x,y,rot=p and p.x,p and p.y,p and p.rot
   assert(a:input(2,'hard'))
   local crystal=react(c,1,20,1,W,I)
-  assert(crystal.state=='frozen' and b.chill==3 and c.boards[1].chill==0)
+  assert(crystal.state=='frozen' and b.chill==5 and c.boards[1].chill==0)
   a:step(0)
   for _,act in ipairs{'left','right','soft','rot','hold','hard'} do
     local ok,why=a:input(2,act)
@@ -73,25 +73,26 @@ for _,wait in ipairs{false,true} do
   end
   assert(a:input(1,'right'));run(a,120)
   assert(me.piece.y>=3 and me.piece.x>=5 and g.piece==p)
-  react(c,1,20,3,I,W);close(b.chill,1)
-  run(a,60);close(s.elapsed-elapsed,3)
-  assert(b.chill==0 and b.ward>3.99 and g.piece==p and count==g.pieceCount)
-  react(c,1,20,5,I,W);assert(b.chill==0)
+  react(c,1,20,3,I,W);close(b.chill,3)
+  run(a,180);close(s.elapsed-elapsed,5)
+  assert(b.chill==0 and b.ward>4.99 and g.piece==p and count==g.pieceCount)
+  react(c,1,20,5,I,W);assert(b.chill==3 and b.ward==0)
+  run(a,180);close(b.chill,0);close(b.ward,5);close(c.boards[1].control,8)
   if wait then
     close(g.entry,.5);run(a,29);assert(not g.piece);run(a,1);assert(g.piece and g.piece.y==1)
   else
     assert(x==p.x and y==p.y and rot==p.rot)
     close(g.gravityAcc,gravity);run(a,32);assert(p.y==y);run(a,1);assert(p.y==y+1)
   end
-  run(a,241)
+  run(a,301)
   put(c,2,10,8,I);E.impact(c,2,8,W,25)
-  assert(b.chill==3 and c.boards[1].chill==0,'projectile freezes receiver')
+  assert(b.chill==5 and c.boards[1].chill==0,'projectile freezes receiver')
 end
 do
   local a,s,c=start()
   local g=s.groups[2]
   piece(a,2,'O',5,19,0);g.ldT=.42
-  react(c,1,20,1,I,W);run(a,180);close(g.ldT,.42)
+  react(c,1,20,1,I,W);run(a,300);close(g.ldT,.42)
   run(a,13);assert(g.piece);run(a,1);assert(g.entry)
 end
 do
@@ -100,12 +101,12 @@ do
   assert(g.isAI)
   react(c,1,20,1,I,W);run(a,150)
   assert(g.aiT==0 and g.piece.y==1 and g.pieceCount==0)
-  run(a,60);assert(g.aiT>.49 and g.aiT<.51)
+  run(a,180);assert(g.aiT>.49 and g.aiT<.51)
   react(c,2,20,1,W,I)
   a:setCharge(1,40)
   assert(a:input(2,'skill'));a:step(0)
-  assert(c.stop==.65 and c.boards[1].chill==3 and s.groups[1].skill.charge==0)
-  run(a,39);close(c.boards[1].chill,3)
+  assert(c.stop==.65 and c.boards[1].chill==5 and s.groups[1].skill.charge==0)
+  run(a,39);close(c.boards[1].chill,5)
 end
 -- 冰晶只能由下一步砸碎，带超导时按物理伤害强化。其它格落在上面也能击碎。
 for _,geo in ipairs{true,false} do
@@ -149,7 +150,8 @@ do
   assert(m.weak and m.left==22)
   E.tick(c,19)
   put(c,1,20,3);E.land(c,1,20,3,I)
-  assert(c.boards[2].chill==3)
+  assert(c.boards[2].chill==5)
+  assert(not E.at(c.boards[1],20,5),'the half unit left after swirl expired after 18s')
   E.clear(c,1,{20});assert(#c.shots==1 and c.shots[1].col==4)
 end
 
@@ -179,7 +181,7 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
   if mode=='thunder' or mode=='flame' then
     put(c,2,12,1);put(c,2,20,9,T)
     put(c,1,19,6);E.land(c,1,19,6,mode=='thunder' and T or F)
-    assert(not E.at(c.boards[1],19,5) and #c.sprouts==0)
+    assert(not E.at(c.boards[1],19,5,9) and E.units(E.at(c.boards[1],19,5,D))==.5 and #c.sprouts==0)
     if mode=='thunder' then
       assert(#c.shots==1 and c.shots[1].col==9 and c.shots[1].power==36)
       E.tick(c,.36)
@@ -200,7 +202,8 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
       E.tick(c,17.9);assert(#c.sprouts==0)
       E.tick(c,.1)
     end
-    assert(#c.sprouts==1 and #c.shots==0)
+    assert(#c.sprouts==1 and #c.shots==(mode=='clear' and 1 or 0))
+    if mode=='clear' then assert(c.shots[1].el==D and c.shots[1].units==.5) end
     a:step(.01);local o=c.sprouts[1]
     assert(o.row==20 and o.col==10)
     if mode=='occupied' then
@@ -228,7 +231,8 @@ for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','l
   if mode=='full' then
     assert(#c.shots==0 and a._board.collapse(c.fields[1]).cleared==2)
   else
-    assert(#c.shots==1 and c.shots[1].kind=='shard' and c.shots[1].fromBoard==1)
+    local count=mode=='away' and 1 or 2
+    assert(#c.shots==count and c.shots[1].kind=='shard' and c.shots[1].fromBoard==1)
     local row=mode=='away' and 20 or 19
     assert(c.fields[1].cells[row][5]==0 and not E.at(c.boards[1],row,5))
     if mode=='stack' then put(c,2,20,5) end
@@ -236,12 +240,12 @@ for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','l
     if mode=='active' then piece(a,2,'O',5,19,0) end
     if mode=='ceiling' then put(c,2,5,5) end
     if mode=='lastHole' then for x=1,10 do if x~=5 then put(c,2,20,x) end end end
-    E.tick(c,.5);assert(#c.shots==1)
+    E.tick(c,.5);assert(#c.shots==count)
     E.tick(c,.02);assert(#c.shots==0)
-    if mode=='shield' then assert(b.shield==34) end
+    if mode=='shield' then assert(b.shield==18) end
     local stack=c.fields[2].cells
     if mode=='stack' or mode=='away' then assert(stack[19][5]==cfg.SHAPES.S.color)
-    elseif mode=='safe' then assert(stack[20][5]==cfg.SHAPES.S.color)
+    elseif mode=='safe' then assert(stack[20][5]==cfg.SHAPES.S.color and stack[19][5]==cfg.SHAPES.S.color)
     else assert(stack[20][5]==0 and stack[4][5]==0) end
   end
 end
@@ -297,4 +301,4 @@ for n=1,4 do
     assert(E.rescue(c,bi) and b.shield==60 and b.hp==1000-hit-math.floor(350*scale+.5))
   end
 end
-print('element_tactics: cadence, active/pending enemy freeze, AI, immunity, shatter, charge, fire, swirl, five bloom paths and eight shard cases OK')
+print('element_tactics: cadence, active/pending enemy freeze, AI, diminishing freeze, shatter, charge, fire, swirl, five bloom paths and eight shard cases OK')
