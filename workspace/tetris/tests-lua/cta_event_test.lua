@@ -556,7 +556,7 @@ do
         end
       end
       -- 最长的 start 提示也完整落在胶囊与屏内
-      local evS = { code = 'start', tone = 'green', text = '进入准备阶段 · 本局限时 3 分钟，另有 60 秒准备时间', at = 0, expiresAt = 3 }
+      local evS = { code = 'start', tone = 'green', text = '进入准备阶段 · 本局限时 4 分钟，另有 60 秒准备时间', at = 0, expiresAt = 3 }
       toastCheck(toastDraw(evS, W, H, dev, 1), W, H, dev, tag .. ' start 长句', evS.text)
     end
   end
@@ -565,8 +565,8 @@ do
   local GS = newGuide()
   GS.begin { kind = 'multi', mode = 'coop', role = 'full', playerKey = 'P1', myNo = 1, total = 60 }
   local TEXTS = {
-    { 'start', 'green', '进入准备阶段 · 本局无尽，另有 60 秒准备时间' },
-    { 'start', 'green', '进入准备阶段 · 本局限时 3 分钟，另有 60 秒准备时间' },
+    { 'start', 'green', '进入准备阶段 · 本局死斗，另有 60 秒准备时间' },
+    { 'start', 'green', '进入准备阶段 · 本局限时 4 分钟，另有 60 秒准备时间' },
     { 'timeout', 'orange', '准备超时 · 详情见房间提示' },
     { 'invite', 'gold', 'P2 邀请你加入合作对局' },
   }
@@ -613,7 +613,7 @@ end
   -- D. scr_session：真实编排 + 真实 session_view/view_room；下层房间/引导/对局用可控假件
   --    验：个人邀请（含最小化回到主界面 page=nil / 单机提示并存时的优先级）、6s 去重与动画不重启、
   --    TTL 到点自动收起、对局广播只给本场成员（无关单机者/旁观者/迟到 start 不弹）、
-  --    长名单超时顶栏只留短句、进入准备实时读 matchSeconds（限时↔无尽不持续错显）。
+  --    长名单超时顶栏只留短句、进入准备实时读 matchSeconds（限时↔死斗不持续错显）。
   do
     local function mkHarness()
       local T = { clock=0, netSets={}, suspends=0, resumes=0, windows=0 }
@@ -878,7 +878,7 @@ end
       ok(T.S.noticeVisible() and txtIn(T, 'roomEventTxt') == '房主已变更为 P1', 'D4 新晋房主本人收到房主变更')
     end
 
-    -- D5 有人望准备闸：时长实时读 room.match().matchSeconds；限时↔无尽切换不重启动画、不持续错显；离场即收
+    -- D5 有人望准备闸：时长实时读 room.match().matchSeconds；限时↔死斗切换不重启动画、不持续错显；离场即收
     do
       local T = mkHarness()
       T.guideFrame = { TITLE }
@@ -889,8 +889,8 @@ end
       T.fire(n)
       local at = T.clock
       ok(T.S.noticeVisible(), 'D5 进入准备事件弹出顶栏通知')
-      local limited = '进入准备阶段 · 本局限时 3 分钟，另有 60 秒准备时间'
-      local endless = '进入准备阶段 · 本局无尽，另有 60 秒准备时间'
+      local limited = '进入准备阶段 · 本局限时 4 分钟，另有 60 秒准备时间'
+      local endless = '进入准备阶段 · 本局死斗，另有 60 秒准备时间'
       ok(txtIn(T, 'roomEventTxt') == limited, 'D5 缺省/限时文案', tostring(txtIn(T, 'roomEventTxt')))
       local k = 1.25
       local restY, lift = 450 - 22 * k, 6 * k
@@ -900,22 +900,22 @@ end
       ok(rb and rb.right <= titleInkLeft - 8 * k + 1e-6, 'D5 让开真实标题墨迹', rb and tostring(rb.right))
       ok(rb and near(rb.y, restY + lift, 1e-6), 'D5 引导页入场起点在屏内')
       T.tick(0.05)
-      -- 无尽预览更新：scr_room 重发同一句 start（原句不带时长）；去重键不含时长 → 续期但不动画重启
+      -- 死斗预览更新：scr_room 重发同一句 start（原句不带时长）；去重键不含时长 → 续期但不动画重启
       T.roomState.match.matchSeconds = 0
       T.fire(n)
-      ok(txtIn(T, 'roomEventTxt') == endless, 'D5 无尽预览后立即改显「无尽」', tostring(txtIn(T, 'roomEventTxt')))
+      ok(txtIn(T, 'roomEventTxt') == endless, 'D5 死斗预览后立即改显「死斗」', tostring(txtIn(T, 'roomEventTxt')))
       local age = T.clock - at
       local rb2 = bgOf(T.toastNodes)
       ok(rb2 and near(rb2.y, restY + lift * (1 - age / 0.2) ^ 3, 1e-6) and rb2.y < restY + lift - 1e-3,
         'D5 重发 start 仅续期，不重置入场动画', rb2 and tostring(rb2.y))
       ok(rb2 and rb2.right <= titleInkLeft - 8 * k + 1e-6, 'D5 改时长后仍不压标题')
       -- 即使重发没到（或不带通知），每帧也按当前 matchSeconds 重算文案
-      T.roomState.match.matchSeconds = 180
+      T.roomState.match.matchSeconds = 240
       T.tick(0.05)
       ok(txtIn(T, 'roomEventTxt') == limited, 'D5 时长改回限时：无新通知也即时改口')
       T.roomState.match.matchSeconds = 0
       T.tick(0.05)
-      ok(txtIn(T, 'roomEventTxt') == endless, 'D5 时长改回无尽：无新通知也即时改口')
+      ok(txtIn(T, 'roomEventTxt') == endless, 'D5 时长改回死斗：无新通知也即时改口')
       ok(T.clock < at + 3.0 + 0.11, 'D5 start 仍在续期窗口内')
       -- 进入 RUN：离开准备期，start 通知立即收回，切到对局页
       T.roomState.match.stage = 'RUN'
@@ -951,7 +951,7 @@ end
     do
       local T = mkHarness()
       T.guideFrame = { TITLE }
-      T.roomState.match = pair(31, 'PLAY', { sec=180 })
+      T.roomState.match = pair(31, 'PLAY', { sec=240 })
       T.S.openRoom('coop'); T.tick(0.01)
       ok(T.S.page() == 'multi', 'D6 前置：参赛者在准备引导页')
       T.roomState.timeoutReason = 1
@@ -980,7 +980,7 @@ end
       -- 无名单的中止短句原样保留
       local T2 = mkHarness()
       T2.guideFrame = { TITLE }
-      T2.roomState.match = pair(32, 'PLAY', { sec=180 })
+      T2.roomState.match = pair(32, 'PLAY', { sec=240 })
       T2.S.openRoom('coop'); T2.tick(0.01)
       T2.fire({ kind='timeout', code='timeout', text='房主离开，对局已中止，已返回房间' })
       ok(txtIn(T2, 'roomEventTxt') == '房主离开，对局已中止，已返回房间', 'D6 无名单超时短句原样显示',

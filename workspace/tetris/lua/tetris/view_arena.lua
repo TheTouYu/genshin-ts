@@ -1346,7 +1346,7 @@ M.new = function(spec)
     out[#out + 1] = label('arenaModeT', M.TOP.modeX * k, M.TOP.y * k, M.TOP.modeW * k, modeText,
       S.fontOf(M.FONT.mode, k, device), COL.ink, M.LAYER.hud, M.ROLE.mode, 'topbar')
     local sec = math.max(0, math.floor((tonumber(m.clock.left) or 0) + 1e-6))
-    local timerText = m.clock.pending and '同步中' or (m.clock.limit == 0 and '无尽'
+    local timerText = m.clock.pending and '同步中' or (m.clock.limit == 0 and '死斗'
       or string.format('%d:%02d', sec // 60, sec % 60))
     push(out, pill('arenaTimerP', 0, M.TOP.y * k, M.TOP.timerW * k, M.TOP.timerH * k,
       M.mix(COL.card, COL.gold, 0.35), M.LAYER.hud, M.ROLE.timer, 'timer'))

@@ -219,10 +219,9 @@ do
   R:startRun()
   local hits, bad, seen = {}, 0, {}
   for piece = 1, 16 do
-    local acts = { 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'rot' }
     for rr = 1, 4 do
-      R.clients[2].sync:input('rot'); for _ = 1, 20 do lab.host:input('left') end -- coop：pid1 行动 / pid2 旋转（真实角色分工）
-      lab.run(1)
+      R.clients[2].sync:input('rot'); lab.host:input('left') -- 两人独立操作，12 帧后可再次按同键
+      lab.run(12)
       local hs = lab.host:getSnapshot()
       for i = 1, #(hs.groups or {}) do
         local p = hs.groups[i].piece
@@ -241,7 +240,7 @@ do
         end
       end
     end
-    for f = 1, 4 do lab.host:input('left'); lab.run(1) end
+    for f = 1, 4 do lab.host:input('left'); lab.run(12) end
     -- rotate once more at the wall to catch other rotations, then lock and move on
     R.clients[2].sync:input('rot'); lab.run(1)
     local hs2 = lab.host:getSnapshot()

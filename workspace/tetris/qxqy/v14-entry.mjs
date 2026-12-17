@@ -234,45 +234,45 @@ if (quick) {
     frame(pair,{...match,players:[1]})
     r.click('menuOnlineZone'); r.click('roomHit.roomCtxJoinHit')
     frame(pair,match)
-    assert(has(h,'限时 3 分钟') && has(r,'限时 3 分钟'))
+    assert(has(h,'限时 4 分钟') && has(r,'限时 4 分钟'))
     r.click(pace); assert(!r.recv().some(v=>v[2]===54))
     h.click(pace); const first=preview()
-    relay(first,3); assert(!has(r,'无尽'))
-    relay(first); assert(has(r,'无尽'))
+    relay(first,3); assert(!has(r,'死斗'))
+    relay(first); assert(has(r,'死斗'))
     h.click(pace); relay(preview()); relay(first)
-    assert(has(r,'限时 3 分钟'),'old preview cannot roll back new choice')
+    assert(has(r,'限时 4 分钟'),'old preview cannot roll back new choice')
     h.click(pace); preview() // lose this preview; recover from room heartbeat
     h.step(125); frame(pair,match); relay(preview())
-    for(const x of pair) { assert(has(x,'无尽')); x.shot(`pace-${mode}`) }
+    for(const x of pair) { assert(has(x,'死斗')); x.shot(`pace-${mode}`) }
     checkArrow(h,'roomCtxStartArrow')
     h.click('roomHit.roomCtxStartHit'); assert(h.recv().some(v=>v[2]===49))
     for (const round of [1,2]) {
       frame(pair,{...match,stage:2,round})
       if (round===1) for(const x of pair) {
         x.step(9)
-        assert(has(x,'无尽') && has(x,'准备倒计时'),'practice and match time are distinct')
+        assert(has(x,'死斗') && has(x,'准备倒计时'),'practice and match time are distinct')
         x.shot(`prepare-${mode}`)
       }
       frame(pair,{...match,stage:3,round})
-      for(let i=0;i<60 && timer(r)!=='无尽';i++) {
+      for(let i=0;i<60 && timer(r)!=='死斗';i++) {
         for(const v of r.recv()) if([30,31].includes(v[2])) h.send(v)
         for(const v of h.recv()) if([32,33].includes(v[2])) r.send(v)
         for(const x of pair) x.step()
       }
-      for(const x of pair) { assert.equal(timer(x),'无尽'); x.shot(`run-${mode}-${round}`) }
+      for(const x of pair) { assert.equal(timer(x),'死斗'); x.shot(`run-${mode}-${round}`) }
       frame(pair,{...match,stage:4,round})
     }
     frame(pair,{})
     frame(pair,match)
-    assert(has(h,'限时 3 分钟') && has(r,'限时 3 分钟'),'new room resets pace')
+    assert(has(h,'限时 4 分钟') && has(r,'限时 4 分钟'),'new room resets pace')
     // No preview is delivered this time. The authoritative FULL must still switch the guest.
     h.click(pace); preview()
     frame(pair,{...match,stage:2}); frame(pair,{...match,stage:3})
-    for(let i=0;i<60 && timer(r)!=='无尽';i++) {
+    for(let i=0;i<60 && timer(r)!=='死斗';i++) {
       for(const v of h.recv()) if([32,33].includes(v[2])) r.send(v)
       for(const x of pair) x.step()
     }
-    assert.equal(timer(r),'无尽','FULL must override a missing preview')
+    assert.equal(timer(r),'死斗','FULL must override a missing preview')
     for(const x of pair) x.c.playStop()
   }
 } else if (mirror) {
@@ -483,7 +483,7 @@ if (quick) {
   assert(host.recv().some(p=>p[2]===49))
   frame(duo,{...vote,stage:2,left:56})
   assert(has(mate,'准备倒计时') && !has(mate,'返回多人房间'))
-  for(const x of duo) assert(x.scene().some(n=>n.name==='roomEventTxt' && n.text.includes('限时 3 分钟')))
+  for(const x of duo) assert(x.scene().some(n=>n.name==='roomEventTxt' && n.text.includes('限时 4 分钟')))
   const time = x=>Number(x.scene().find(n=>n.text?.includes('准备倒计时'))?.text.match(/\d+/)?.[0])
   mate.step(32)
   assert.equal(time(mate),55)

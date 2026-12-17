@@ -1442,8 +1442,8 @@ M.new = function(spec)
     match.matchSeconds = match.matchSeconds == 0 and C.PACE.TIMED or 0
     match.paceRev = match.paceRev + 1
     publishPace(nowFn())
-    setNotice('pace', match.matchSeconds == 0 and '无尽模式 · 不限时，先堆到顶的一方落败'
-      or '限时 3 分钟 · 到时比得分，先堆到顶仍会落败', { ttl = 3 })
+    setNotice('pace', match.matchSeconds == 0 and '死斗 · 不限时，深渊追击，生命耗尽落败'
+      or '限时 4 分钟 · 到时先比生命，再比得分', { ttl = 3 })
     return true
   end
 

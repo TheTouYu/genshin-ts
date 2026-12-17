@@ -88,13 +88,13 @@ function M.new(env)
     end
     return true -- matchOpen / soloEnded：房间级机会提示，房间成员都有用
   end
-  -- 「进入准备闸」必须说清两件事：本局时长（无尽 / 限时 3 分钟）与另有 60 秒准备时间。
-  -- 时长实时取 room.match().matchSeconds（0 = 无尽；scr_room 换时长时会重发同一句 start）；
-  -- 缺省按限时 3 分钟显示——但每帧重算，无尽预览更新后立刻改口，不会持续挂着错的限时。
+  -- 「进入准备闸」必须说清两件事：本局时长（死斗 / 限时 4 分钟）与另有 60 秒准备时间。
+  -- 时长实时取 room.match().matchSeconds（0 = 死斗；scr_room 换时长时会重发同一句 start）；
+  -- 缺省按限时 4 分钟显示——但每帧重算，死斗预览更新后立刻改口，不会持续挂着错的限时。
   local function eventText(code, raw)
     if code == 'start' then
       local mm = room.match()
-      local limit = (mm and tonumber(mm.matchSeconds) == 0) and '无尽' or '限时 3 分钟'
+      local limit = (mm and tonumber(mm.matchSeconds) == 0) and '死斗' or '限时 4 分钟'
       return '进入准备阶段 · 本局' .. limit .. '，另有 60 秒准备时间'
     end
     if code == 'timeout' then
@@ -113,7 +113,7 @@ function M.new(env)
     local raw = n.text or ''
     local text = eventText(code, raw)
     if text == '' then return false end
-    -- start 的去重键只用轮次 + 原句（不含时长文案）：准备期房主改限时/无尽时 scr_room 会重发同一句，
+    -- start 的去重键只用轮次 + 原句（不含时长文案）：准备期房主改限时/死斗时 scr_room 会重发同一句，
     -- 同一轮内不重复弹动画，但文案每帧实时算 → 不会继续错显「限时」。
     local keyTail = (code == 'start') and raw or text
     local key = code .. '|' .. (EVENT_MATCH[code] and eventRoundKey() or '') .. '|' .. keyTail
@@ -195,7 +195,7 @@ function M.new(env)
     preview=load('view_preview'), skill=load('view_skill'), fx=viewFxM,
     audio=arenaAudio, hud=load('view_hud') }
   social = load('scr_social').new { view=court, now=now, log=log, selfId=pid,
-    repeatDelay=cfg.NUM.UI_KIT.HOLD_DELAY, repeatRate=cfg.NUM.UI_KIT.HOLD_RATE,
+    repeatDelay=cfg.NUM.UI_KIT.HOLD_DELAY, repeatRate=math.max(.2,cfg.NUM.UI_KIT.HOLD_RATE),
     sendWire=room.send, sendNextRound=room.setNextRound, onHint=S.prompt, cue=cue,
     onInput=function(action) return net:input(action) end,
     onLeave=function(kind)
@@ -431,7 +431,7 @@ function M.new(env)
     local page = view.page()
     local hint = room.pendingText() or message
     if eventNotice then
-      -- start 的文案按当前实际时长实时刷新（限时 ↔ 无尽）；离开准备期/不再参赛立即收回。
+      -- start 的文案按当前实际时长实时刷新（限时 ↔ 死斗）；离开准备期/不再参赛立即收回。
       if eventNotice.code == 'start' then
         local mm = room.match()
         if not (mm and mm.isPlayer == true and mm.stage == 'PLAY') then eventNotice = nil end

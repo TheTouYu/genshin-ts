@@ -267,7 +267,7 @@ function H:input(who, act, wait)
   local net = who == 'host' and self.host or self.mirror
   local markH, markM = #self.hostFb + 1, #self.mirFb + 1
   local okI, why = net:input(act)
-  for _ = 1, wait or 5 do self:step() end
+  for _ = 1, wait or 6 do self:step() end
   return okI, why, markH, markM
 end
 
@@ -430,8 +430,8 @@ do
     local silentDrop, hostSilentCells, mirSilent = nil, nil, nil
     for drop = 1, 10 do
       h.hostFb, h.mirFb = {}, {}
-      h.host:input('hard')
-      for _ = 1, 5 do h:step() end
+      assert(h.host:input('hard'))
+      for _ = 1, 6 do h:step() end
       local snap = h.host:getSnapshot()
       if snap.result then break end
       local w = snap.groups[1].piece and W.packPiece(snap.groups[1].piece) or 0
@@ -546,7 +546,7 @@ do
   local h2 = H.new(baseMatch({ mode = 0, players = { 1, 2 } }))
   h2:settle(26)
   local m2 = #h2.mirFb + 1
-  for _ = 1, 4 do h2:input('mirror', 'left', 5) end
+  for _ = 1, 4 do h2:input('mirror', 'left', 6) end
   eq(countEv(h2.mirFb, function(e) return e.type == 'collide' and e.source == 'mirror-local' end, m2), 0,
     'B28-9 旋转手越权按 left 不误报撞墙（role 拒绝非 blocked）')
 end
@@ -596,7 +596,7 @@ do
   local h = H.new(baseMatch())
   h:settle(26)
   ok(h.host.engine:setCharge(1, 40) == true, 'B39 setCharge g1=40')
-  local _, _, mh0, mm0 = h:input('host', 'skill', 5)
+  local _, _, mh0, mm0 = h:input('host', 'skill', 6)
   local hs = findEv(h.hostFb, function(e) return e.type == 'skill' and e.board == 1 end, mh0)
   local ms = findEv(h.mirFb, function(e) return e.type == 'skill' and e.board == 1 end, mm0)
   ok(hs ~= nil and hs.cast == true, 'B40 host skill cast')

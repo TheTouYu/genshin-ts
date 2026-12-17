@@ -1238,7 +1238,7 @@ M.new = function(spec)
         or (#match.players < 2 and '等待队友加入' or '队友已在场'),
       { base = COL.softGold, primary = #match.players < 2, enabled = canInvite and not m.invitedAll })
     local endless = match.matchSeconds == 0
-    local pace = endless and '无尽' or '限时 3 分钟'
+    local pace = endless and '死斗' or '限时 4 分钟'
     ctx.btn('roomCtxPace', M.ID.PACE, cx[3], LAY.ctxY, 202, 42,
       isHost and (pace .. ' · 切换') or ('房主选定 · ' .. pace),
       { base = endless and COL.softGreen or COL.paper, accent = COL.green, enabled = isHost, font = M.FONT.row })

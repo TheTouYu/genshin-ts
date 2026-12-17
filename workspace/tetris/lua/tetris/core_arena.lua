@@ -20,7 +20,7 @@
    garbageColor  config.COL_GRAY（缺省 0x8090A0）
    rows          缺省 20；baseCols 缺省 10；colsPerExtraGroup 缺省 2
    holeRng       {rand=fn}（缺省内部整数 LCG；正式接线传 main 的 aiRand 包装）
-   matchSeconds  缺省 180（RUN 时钟；<=0 关闭时钟胜负；match.matchSeconds 优先）
+   matchSeconds  缺省 240（RUN 时钟；<=0 关闭时钟胜负；match.matchSeconds 优先）
    aiLevel       缺省 2（1..3）；aiDelay 未指定则使用 NUM.aiPace(本局档位, 当前等级)
   ai            可选 {plan=function(ctx)->{x=,rot=}}；缺省内置 1-ply 启发式 AI
                 （v6.94 起：思考期自然下落 → 逐步合法旋转/横移 → 对齐后合法硬降）
@@ -32,7 +32,7 @@
    names={[玩家号]=字符串} ready={[玩家号]=bool} left=秒（原样透传，不归 arena 改）
    stage='RUN'|'PLAY'（缺省 RUN；PLAY 冻结，setStage('RUN') 开始）
    levels={[玩家号]=技能等级}（缺省1；双人组取较低者决定小草神时长）
-   matchSeconds=秒（可选；缺省 spec.matchSeconds/180） aiLevel=可选
+   matchSeconds=秒（可选；缺省 spec.matchSeconds/240） aiLevel=可选
  座次/分组（v14 §4）：
    mode=0 合作：全部玩家 = 队1（盘1），对手 = 队2 AI（盘2，单 AI 组 isAI=true）。
    mode=1 对抗：前半队1（盘1）、后半队2（盘2）；#players 为奇数时 floor(n/2) 归队1、其余队2。
@@ -264,7 +264,7 @@ local function validateMatch(match, self)
   if aiDelay ~= nil and aiDelay < 0 then aiDelay = 0 end
   local limit = match.matchSeconds
   if limit == nil then limit = self._matchSeconds end
-  limit = numOr(limit, 180)
+  limit = numOr(limit, 240)
   if limit < 0 then limit = 0 end
   return {
     id = id, round = round, mode = mode, host = host, players = plist, levels = levels,
@@ -1025,7 +1025,7 @@ local function planAI(self, g, board)
 end
 
 local AI_THINK_SHARE = 0.45   -- 思考期占 aiDelay 比例；其余 55% 留给可见的逐步动作与落点停顿
-local AI_MIN_STEP = 1 / 60    -- 动作间隔下限：一个模拟时步最多前进一步（60Hz 下肉眼可分辨）
+local AI_MIN_STEP = .10      -- 联机 AI 每一步都留出可见的决策间隔
 local AI_REPLAN_LIMIT = 2     -- 连续受阻重规划上限；超过后兜底原地硬降
 
 local function aiDelayFor(self, g)
@@ -1135,8 +1135,10 @@ local function tickAI(self, dt)
         g.aiActT = (g.aiActT or 0) + dt
         -- 一个时步至多执行一个原子动作：即使 dt 偶发偏大也不允许同帧连走多步/瞬移。
         if g.aiPhase == 'act' and g.piece and g.aiWork and g.aiStats
-          and g.aiActT >= g.aiInterval and not st.result then
-          g.aiActT = g.aiActT - g.aiInterval
+          and g.aiActT + 1e-9 >= g.aiInterval and not st.result then
+          -- 卡顿时丢弃积压时间，不能在下一帧连走。
+          g.aiActT = math.min(math.max(0, g.aiInterval - AI_MIN_STEP),
+            math.max(0, g.aiActT - g.aiInterval))
           local r = aiDoAction(self, g)
           if r == 'replan' then
             local stt = g.aiStats
@@ -1197,7 +1199,7 @@ function M.new(spec)
   A._aiLevel = aiLevel
   A._aiDelay = numOr(spec.aiDelay, AI_DELAY_BY_LEVEL[aiLevel] or 0.65)
   A._aiPace = (spec.aiDelay == nil)
-  A._matchSeconds = numOr(spec.matchSeconds, 180)
+  A._matchSeconds = numOr(spec.matchSeconds, 240)
   A._seed = math.floor(numOr(spec.seed, 20261214))
   A._baseCols = math.floor(numOr(spec.baseCols, 10))
   A._colsPerExtraGroup = math.floor(numOr(spec.colsPerExtraGroup, 2))

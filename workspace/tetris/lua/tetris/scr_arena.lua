@@ -417,6 +417,7 @@ M.new = function(spec)
   end
 
   local function resetRoundState()
+    S.inputReady = {}
     S.hostSnap = nil
     S.endSeen = false
     S.endResult = nil
@@ -1291,6 +1292,10 @@ M.new = function(spec)
       code = W.ACT[a]; name = (code and W.ACT_NAME[code]) or nil
     end
     if not code or code == 0 or not name then return false, 'bad-action' end
+    -- 所有设备的七个游戏动作汇入这里。抬键、观战和网络控制包不参与。
+    local at = now()
+    local gate = code >= 1 and code <= 7
+    if gate and at + 1e-8 < (S.inputReady[code] or -1) then return false, 'cooldown' end
     if S.phase == M.PHASE.HOST then
       if not S.engine then return false, 'no-engine' end
       local ok, res, why = pcall(S.engine.input, S.engine, me, name, arg, { matchId = m.id, round = m.round })
@@ -1303,6 +1308,7 @@ M.new = function(spec)
         S.stats.inputRejected = S.stats.inputRejected + 1
         return false, why or 'rejected'
       end
+      if gate then S.inputReady[code] = at + .2 end
       return true
     end
     -- v6.91：镜像技能未就绪时本地给失败音（纯表现；输入仍照旧发主机裁决，不改协议）。
@@ -1329,7 +1335,10 @@ M.new = function(spec)
       end
     end
     local ok = emitOther(W.KIND.INPUT, m.id, m.round, code, W.clamp(arg or 0, 0, W.MAX_30), 0, 0, 0, 0)
-    if ok then S.stats.inputsSent = S.stats.inputsSent + 1 end
+    if ok then
+      if gate then S.inputReady[code] = at + .2 end
+      S.stats.inputsSent = S.stats.inputsSent + 1
+    end
     return ok, (ok and nil or 'send-fail')
   end
 

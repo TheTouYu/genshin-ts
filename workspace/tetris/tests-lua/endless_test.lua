@@ -12,11 +12,11 @@ for mode = 0, 1 do
       garbageColor = cfg.COL_GRAY, seed = 693, aiDelay = 1000 }
     assert(a:begin { id = 1, round = 1, mode = mode, host = 1, players = {1, 5},
       stage = 'RUN', matchSeconds = endless and 0 or nil })
-    for i = 1, 179 do assert(a:step(1)) end
+    for i = 1, 239 do assert(a:step(1)) end
     assert(not a:snapshot().result)
     assert(a:step(1))
     if endless then
-      for i = 181, 360 do assert(a:step(1)) end
+      for i = 241, 360 do assert(a:step(1)) end
       assert(a:snapshot().clock.limit == 0 and not a:snapshot().result)
       for i = 1, 30 do
         assert(a:input(1, 'hard')); assert(a:step(0.1))
@@ -26,7 +26,7 @@ for mode = 0, 1 do
       assert(r.reason == 'topout' and r.winner == 2 and r.at > 360)
     else
       local r = assert(a:snapshot().result)
-      assert(r.reason == 'time' and r.at == 180)
+      assert(r.reason == 'time' and r.at == 240)
     end
   end
 end
@@ -42,4 +42,4 @@ for _, v in ipairs({ {0,0}, {1048575,1023}, {1048576,1024}, {2356009,5206}, {134
     assert(t.at == r.at and t.score1 == r.score1 and t.score2 == r.score2)
   end
 end
-print('coop/pvp: 180s time, 360s+ topout; long GROUP/END/SETTLE passed')
+print('coop/pvp: 240s time, 360s+ topout; long GROUP/END/SETTLE passed')

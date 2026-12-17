@@ -118,7 +118,7 @@ local function round10(v)
   if v < 0 then return 0 end
   return clamp(math.floor(v * 10 + 0.5), 0, 511)
 end
--- FULL/CLOCK 的剩余时间和上限各 11 bit；终局耗时有独立整字，不能截在 204.7 秒。
+-- FULL/CLOCK 的剩余时间和上限各 12 bit；保留旧版低 22 位，高两位放扩展位。
 local function elapsed10(v)
   return clamp(math.floor((tonumber(v) or 0) * 10 + 0.5), 0, M.MAX_30)
 end
@@ -126,7 +126,7 @@ local function round10t(v)
   v = tonumber(v) or 0
   if v ~= v then return 0 end
   if v < 0 then return 0 end
-  return clamp(math.floor(v * 10 + 0.5), 0, 2047)
+  return clamp(math.floor(v * 10 + 0.5), 0, 4095)
 end
 M.round10 = round10
 M.round10t = round10t
@@ -643,16 +643,23 @@ function M.new(spec)
     return { board = board, start = startRow, count = n, rows = rows }
   end
 
-  -- CLOCK: c = 4 | left10<<4 | limit10<<15
+  -- 同一编码用于 FULL 和 CLOCK。第 22、23 位分别补回剩余时间和上限的高位。
+  local function packTime(l, lim)
+    return (l & 2047) | ((lim & 2047) << 11) | ((l & 2048) << 11) | ((lim & 2048) << 12)
+  end
+  local function unpackTime(v)
+    return { left = ((v & 2047) | ((v >> 11) & 2048)) / 10,
+      limit = (((v >> 11) & 2047) | ((v >> 12) & 2048)) / 10 }
+  end
   function W.packClockSub(left, limit)
     local l = round10t(left)
     local lim = round10t(limit)
-    local c = M.SUB.CLOCK | ((l & 0x7FF) << 4) | ((lim & 0x7FF) << 15)
+    local c = M.SUB.CLOCK | (packTime(l, lim) << 4)
     return c, 0, 0, 0, 0
   end
   function W.unpackClockSub(c)
     c = toint(c)
-    return { left = ((c >> 4) & 0x7FF) / 10, limit = ((c >> 15) & 0x7FF) / 10 }
+    return unpackTime(c >> 4)
   end
 
   -- EVENT: c = 5 | evType<<4 | board<<8 | groupId<<9；d..g = args
@@ -754,7 +761,7 @@ function M.new(spec)
     return ev
   end
 
-  -- FULL 头：c = cols1(5) | cols2(5)<<5 | rows1(6)<<10 | rows2(6)<<16；d = left10 | limit10<<11
+  -- FULL 头：c = cols1(5) | cols2(5)<<5 | rows1(6)<<10 | rows2(6)<<16；d = packTime(left10, limit10)
   function W.packFullHeader(cols1, cols2, rows1, rows2, left, limit)
     cols1 = clamp(cols1 or 10, 1, M.COLS_MAX)
     cols2 = clamp(cols2 or 10, 1, M.COLS_MAX)
@@ -763,7 +770,7 @@ function M.new(spec)
     local c = (cols1 & 31) | ((cols2 & 31) << 5) | ((rows1 & 63) << 10) | ((rows2 & 63) << 16)
     local l = round10t(left)
     local lim = round10t(limit)
-    local d = (l & 0x7FF) | ((lim & 0x7FF) << 11)
+    local d = packTime(l, lim)
     return c, d, 0, 0, 0
   end
   function W.unpackFullHeader(c, d)
@@ -771,7 +778,7 @@ function M.new(spec)
     return {
       cols = { [1] = c & 31, [2] = (c >> 5) & 31 },
       rows = { [1] = (c >> 10) & 63, [2] = (c >> 16) & 63 },
-      clock = { left = (d & 0x7FF) / 10, limit = ((d >> 11) & 0x7FF) / 10 },
+      clock = unpackTime(d),
     }
   end
 
