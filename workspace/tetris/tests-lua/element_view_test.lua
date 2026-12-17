@@ -91,6 +91,11 @@ do
   assert(t.previewshine and t.usiced and not t.g1_piece1 and not t.b1clue1_1)
   b.chill,b.ward=0,4;t=painted()
   assert(t.usward and t.usscore and t.previewshine and not t.usiced)
+  b.superconduct=5;t=painted()
+  assert(t.uswardText.text=='减冻 4秒' and t.uscrackText.text=='物伤+50%')
+  assert(t.uscrackText.x-t.uscrackText.w/2>t.uswardText.x+t.uswardText.w/2)
+  b.ward=0;t=painted()
+  assert(not t.usward and t.uscrackText.text=='物理易伤50%' and t.uscrackText.w>=99)
   local clues=0;for name in pairs(t) do if name:match('^b1clue') then clues=clues+1 end end
   assert(clues==6 and t.b1clue1_1)
 end

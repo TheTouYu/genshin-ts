@@ -128,12 +128,13 @@ function M.hp(v,k,x,y,tag,score,b,col,goal)
   if under or protected then
     local both=under and protected
     local function status(id,cx,image,label,color)
-      pill(k..id..'Badge',cx,y+61,129,32,0xfafffcf2)
-      native(rect,k..id,cx-46,y+61,26,image)
-      text(k..id..'Text',cx+13,y+61,94,label,18,color)
+      local width=both and 129 or 158
+      pill(k..id..'Badge',cx,y+61,width,32,0xfafffcf2)
+      native(rect,k..id,cx-width/2+17,y+61,26,image)
+      text(k..id..'Text',cx+14,y+61,width-33,label,both and 16 or 18,color)
     end
     if protected then status('ward',x+(both and -67 or 0),103070,'减冻 '..math.ceil(b.ward)..'秒',0xff146d94) end
-    if under then status('crack',x+(both and 67 or 0),103085,'物伤 +50%',0xffa53624) end
+    if under then status('crack',x+(both and 67 or 0),103085,both and '物伤+50%' or '物理易伤50%',0xffa53624) end
   end
 end
 return M
