@@ -3,6 +3,10 @@
 import { defineSignal } from 'genshin-ts/runtime/core'
 
 export const Signal = {
+  tetris_lobby_name: defineSignal('tetris_lobby_name', [
+    ['pid', 'int'],
+    ['nickname', 'str']
+  ]),
   tetris_ach: defineSignal('tetris_ach', [
     ['id', 'int'],
     ['delta', 'int'],

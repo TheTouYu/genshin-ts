@@ -32,6 +32,19 @@ const graph = g
   .onSignal(Signal.tetris_mp_msg, (evt: any, f: any) => {
     const kind = evt.params.kind
     const fromP = evt.params.from
+    // 39 请求实名单。仅回给在场的请求端，姓名和编号都从同一在场实体读取。
+    // 不信任客户端提交的字符串，也不在 1 Hz 快照中逐人广播。
+    if (f.equal(kind, 39n)) {
+      if (f.logicalAndOperation(f.greaterThan(fromP, 0n), f.lessThanOrEqualTo(fromP, R.MAX_PID))) {
+        const recipient = f.queryEntityByGuid(f.getPlayerGuidByPlayerId(fromP))
+        if (f.queryIfEntityIsOnTheField(recipient)) {
+          f.listIterationLoop(f.getListOfPlayerEntitiesOnTheField(), (subject: any) => {
+            const subjectId = f.getPlayerIdByPlayerGuid(f.queryGuidByEntity(subject))
+            f.sendSignalToClientScript(Signal.tetris_lobby_name, recipient, subjectId, f.getPlayerNickname(subject))
+          })
+        }
+      }
+    }
     const pa = evt.params.a
     const pb = evt.params.b
     const pc = evt.params.c
