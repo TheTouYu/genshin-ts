@@ -153,11 +153,18 @@ local dropTrace = {}
 local prevTraceY = g.piece.y
 for i = 1, 240 do
   e:step(DT)
-  if g.piece.y ~= prevTraceY then dropTrace[#dropTrace + 1] = string.format('%d:%d->%d', i, prevTraceY, g.piece.y); prevTraceY = g.piece.y end
-  if g.piece ~= oldP then lockFrame, newP = i, g.piece; break end
+  if g.piece and g.piece.y ~= prevTraceY then dropTrace[#dropTrace + 1] = string.format('%d:%d->%d', i, prevTraceY, g.piece.y); prevTraceY = g.piece.y end
+  if not g.piece then
+    lockFrame=lockFrame or i
+    assert(not g.softHeld and g.entry>0 and i-lockFrame<48)
+  elseif g.piece ~= oldP then
+    newP=g.piece
+    ok(i-lockFrame==48, 'S3 空档恰好 48 帧',i-lockFrame)
+    break
+  end
 end
 ok(oldP.name == 'O' and newP ~= nil and lockFrame ~= nil, 'S3 丢 Up 长按最终触底锁定并 spawn 新块', lockFrame)
-ok(lockFrame == 93, 'S3 丢 Up 仍在第 93 帧触底换块（节奏未加快）', lockFrame)
+ok(lockFrame == 93, 'S3 丢 Up 仍在第 93 帧触底锁定（节奏未加快）', lockFrame)
 ok(stepCalls == 19 and g.score == 18 * SOFT, 'S3 丢 Up 共 19 次软降调用（18 次计分下落+1 次触底锁定）',
   tostring(stepCalls) .. '/' .. tostring(g.score))
 local yNew, scoreNew, callsNew = newP and newP.y, g.score, stepCalls

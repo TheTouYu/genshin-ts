@@ -27,7 +27,10 @@ function M.new(games,load,cfg,pieces)
     end
   end
   function self.release()
-    for _,s in ipairs(games) do s.elementFight=nil; s.elementSide=nil end
+    for _,s in ipairs(games) do s.elementFight=nil; s.elementSide=nil; s.entry=nil end
+  end
+  function self.frozen(s)
+    return (c.boards[s.elementSide].chill or 0)>0
   end
   function self.rescue(s)
     bind()
@@ -36,7 +39,7 @@ function M.new(games,load,cfg,pieces)
   function self.land(s,p)
     bind()
     local first=p.cells[1]
-    E.land(c,s.elementSide,p.y+first[1]-1,p.x+first[2]-1,E.ELEMENT[p.name])
+    E.land(c,s.elementSide,p.y+first[1]-1,p.x+first[2]-1,E.ELEMENT[p.name],p,s.hardDrop)
   end
   function self.clear(s,removed)
     E.clear(c,s.elementSide,rowsBefore(removed))
@@ -58,7 +61,7 @@ function M.new(games,load,cfg,pieces)
       if not s.board[m.row] or (s.board[m.row][m.col] or 0)==0 then table.remove(b.marks,i) end
     end
   end
-  function self.tick(dt,clearFx)
+  function self.tick(dt,clearFx,onSpawn,onEnergy)
     self.paused=c.stop>0
     if self.paused then
       c.stop=math.max(0,c.stop-dt)
@@ -76,6 +79,18 @@ function M.new(games,load,cfg,pieces)
         s.level=math.min(cfg.NUM.LEVEL_CAP,1+s.lines//cfg.NUM.LEVEL_UP_LINES)
         if clearFx then clearFx(bi,n,res.rows) end
       end)
+    end
+    for i,s in ipairs(games) do
+      if self.frozen(s) then
+        s.softHeld=nil
+        if s.das then s.das.dir=0 end
+      elseif s.entry and not s.gameOver and not E.loser(c) then
+        s.entry=s.entry-math.max(0,dt-(c.boards[i].paused or 0))
+        if s.entry<=1e-7 then
+          local events=s.core.spawn(s)
+          if onSpawn then onSpawn(s,events) end
+        end
+      end
     end
     if c.practice and c.bonus and c.bonus>0 then
       games[1].score=games[1].score+c.bonus
@@ -95,7 +110,7 @@ function M.new(games,load,cfg,pieces)
       return diff==0 and 0 or diff>0 and 2 or 1
     end
   end
-  for i,s in ipairs(games) do s.elementSide=i; s.elementFight=self end
+  for i,s in ipairs(games) do s.elementSide=i; s.elementFight=self; s.entry=nil end
   bind()
   return self
 end

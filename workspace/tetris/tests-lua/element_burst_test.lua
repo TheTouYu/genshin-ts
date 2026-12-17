@@ -131,8 +131,12 @@ assert(n==224)
 do
   local a,s,c=start(opts(2,0))
   local g=s.groups[1]
-  run(a,23); assert(g.piece.y>=2 and s.clock.limit==0)
-  for i=1,2 do a:input(1,'hard');a:step(0) end
+  run(a,43); assert(g.piece.y==1); run(a,1); assert(g.piece.y==2 and s.clock.limit==0)
+  for i=1,2 do
+    a:input(1,'hard');a:step(0)
+    assert(not g.piece and g.entry==.8)
+    run(a,47); assert(not g.piece); run(a,1); assert(g.piece)
+  end
   assert(g.tracker and #c.pursuit>=1)
   a:input(1,'hold');a:step(0);assert(g.tracker)
   a:input(1,'left'); a:input(1,'rot'); a:step(0)
@@ -143,7 +147,7 @@ do
     for _,v in ipairs(row) do if v==cfg.COL_GRAY then total=total+1 end end
   end
   assert(total>=1)
-  g.pieceCount=8;B.chase(c,g,2)
+  run(a,48);g.pieceCount=8;B.chase(c,g,2)
   assert(g.tracker);a:input(1,'hard');a:step(0)
   local count=0
   for _,row in ipairs(s.boards[1].cells) do

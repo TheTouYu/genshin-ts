@@ -95,6 +95,9 @@ function M.new(spec)
   local gravityMult = spec.gravityMult            -- 可选：甘雨冻结重力倍率（main.lua:6578）
 
   local S = {}
+  local function frozen(s)
+    return s.elementFight and s.elementFight.frozen(s)
+  end
 
   local function collides(s, cells, x, y)
     return B.collides(s.board, cells, x, y)
@@ -122,6 +125,7 @@ function M.new(spec)
   -- overrideName 是 Hold 换出的块：**不消耗 bag 队列**、沿用入槽时的袋序（日志加 holdswap=1）。
   local function spawn(s, overrideName, overrideBag, ev)
     ev = ev or {}
+    if s.elementFight then s.entry,s.acc,s.tickCount=nil,0,0 end
     local name = overrideName or s.nextName or 'T'
     local nameBag = overrideBag or s.nextBag
     if not overrideName then s.nextName, s.nextBag = R.take(s.bagQ) end
@@ -246,7 +250,11 @@ function M.new(spec)
       s.b2b = false
     end
 
-    if not s.gameOver then spawn(s, nil, nil, ev) end
+    if not s.gameOver then
+      if s.elementFight then
+        s.entry,s.das.dir,s.softHeld=NUM.TACTIC.ENTRY,0,nil
+      else spawn(s, nil, nil, ev) end
+    end
     return ev
   end
 
@@ -254,7 +262,7 @@ function M.new(spec)
   -- manual=true = 玩家按的（↓/S/手机↓）：成功下落才给软降分；重力必须传 false。
   local function stepDown(s, manual, ev)
     ev = ev or {}
-    if s.gameOver or not s.piece then return ev end
+    if s.gameOver or not s.piece or frozen(s) then return ev end
     if not collides(s, s.piece.cells, s.piece.x, s.piece.y + 1) then
       s.piece.y = s.piece.y + 1
       if manual then s.score = s.score + NUM.SOFT end
@@ -287,7 +295,7 @@ function M.new(spec)
   -- ===== 左右移动（main.lua:1380-1398）=====
   function S.move(s, dx)
     local ev = {}
-    if s.gameOver or not s.piece then return ev, false end
+    if s.gameOver or not s.piece or frozen(s) then return ev, false end
     s.pieceMoved = true                  -- ⚠「尝试」语义：调用即置位（main.lua:6105），不是成功后置位
     if collides(s, s.piece.cells, s.piece.x + dx, s.piece.y) then return ev, false end
     s.piece.x = s.piece.x + dx
@@ -300,7 +308,7 @@ function M.new(spec)
   -- ===== 旋转（main.lua:1403-1427）=====
   function S.rotate(s, dir)
     local ev = {}
-    if s.gameOver or not s.piece then return ev, false end
+    if s.gameOver or not s.piece or frozen(s) then return ev, false end
     s.pieceRotated = true                -- 同上：尝试语义
     local nc, nx, ny = P.rotateWithKicks(s.piece.cells, s.piece.n, dir or 1,
       s.piece.x, s.piece.y,
@@ -316,7 +324,7 @@ function M.new(spec)
   -- ===== 软降（main.lua:1361-1376 的 manual 分支）=====
   function S.softDrop(s)
     local ev = {}
-    if s.gameOver or not s.piece then return ev, false end
+    if s.gameOver or not s.piece or frozen(s) then return ev, false end
     stepDown(s, true, ev)
     return ev, true
   end
@@ -325,7 +333,7 @@ function M.new(spec)
   -- 注意 hardDrop 标记要在下落**之前**置位（天赋判定 hard= 读它）
   function S.hardDrop(s)
     local ev = {}
-    if s.gameOver or not s.piece then return ev, 0 end
+    if s.gameOver or not s.piece or frozen(s) then return ev, 0 end
     s.hardDrop = true
     local dropped = B.dropRows(s.board, s.piece.cells, s.piece.x, s.piece.y)
     s.piece.y = s.piece.y + dropped
@@ -340,9 +348,9 @@ function M.new(spec)
   -- main 的 DAS 块夹在两者之间；合成一个函数会把顺序变成 LD+重力→DAS（同帧行为会变）。
   function S.tickLockDelay(s, dt)
     local ev = {}
-    if s.ld.t >= 0 and not s.gameOver then
+    if s.ld.t >= 0 and not s.gameOver and not frozen(s) then
       s.ld.t = s.ld.t + dt
-      if s.ld.t >= NUM.LD_DELAY then
+      if s.ld.t >= (s.elementFight and NUM.TACTIC.LOCK or NUM.LD_DELAY) then
         s.ld.t = -1
         if s.piece and collides(s, s.piece.cells, s.piece.x, s.piece.y + 1) then
           lockAndClear(s, ev)          -- 缓冲到时且仍触底：锁定
@@ -355,6 +363,8 @@ function M.new(spec)
   -- ===== 重力推进（main.lua:6568-6584）=====
   function S.tickGravity(s, dt)
     local ev = {}
+    if s.elementFight and (not s.piece or frozen(s)) then return ev end
+    local speed=s.elementFight and NUM.TACTIC.SPEED or NUM.SPEED
     s.acc = s.acc + dt
     local guard = 0
     while s.acc >= STEP and guard < 8 do
@@ -362,7 +372,7 @@ function M.new(spec)
       guard = guard + 1
       s.tickCount = s.tickCount + 1
       s.pieceAge = (tonumber(s.pieceAge) or 0) + STEP
-      local perTicks = NUM.SPEED[s.level] or NUM.SPEED[NUM.LEVEL_CAP]
+      local perTicks = speed[s.level] or speed[NUM.LEVEL_CAP]
       if gravityMult then
         local m = tonumber(gravityMult(s)) or 1
         if m > 1 then perTicks = math.max(1, math.floor(perTicks * m)) end
@@ -401,7 +411,7 @@ function M.new(spec)
     s.pieceCount = 0
     s.combo, s.maxCombo, s.b2b = 0, 0, false
     s.elapsed = 0
-    s.gameOver, s.tickCount, s.acc = false, 0, 0
+    s.gameOver, s.tickCount, s.acc, s.entry = false, 0, 0, nil
     s.dryness = 0
     s.flashT = 0
     s.pieceAge = 0

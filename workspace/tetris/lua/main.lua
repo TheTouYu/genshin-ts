@@ -2292,7 +2292,7 @@ end
 NUM.doHold = function()
   -- v2.8 用户定版语义（防滥用）：空槽=纯存入；非空槽=交换且**两块各推进一格**——
   -- 当前块先 y+1（撞底=直接锁定 hold forced lock，也是代价）；换出块到出生位后立刻再落一格。
-  if g.gameOver or not g.piece or not g.st.can then return false end
+  if g.gameOver or not g.piece or not g.st.can or (g.elementFight and g.elementFight.frozen(g)) then return false end
   g.st.can = false
   local cur, curBag = g.piece.name, g.nextBag
   local outName, outBag
@@ -5431,7 +5431,7 @@ FN.aiTickCore = function(dt, onOver, lvIdx)
     if onOver == 'demo' then demoLoopReset() end
     return false
   end
-  if not g.piece or not g.board then return false end
+  if not g.piece or not g.board or (g.elementFight and g.elementFight.frozen(g)) then return false end
   local lv = NUM.AI_LEVELS[lvIdx or NUM.AI_LEVEL] or NUM.AI_LEVELS[2]
   -- ===== v4.0 ④ AI 能力重构（用户 2026-10-29 第 4 点）=====
   -- ① 每块用时按**当前等级速度**现算（旧实现是档位常数 1.0~2.2s ⇒ 高速档被自己的节奏拖死）
@@ -5441,6 +5441,7 @@ FN.aiTickCore = function(dt, onOver, lvIdx)
   local tune = NUM.AI_TUNE or {}
   local tier = lv.tier or 2
   local pace = NUM.aiPace(tier, g.level)
+  if g.elementFight and g==G[2] then pace=pace*NUM.TACTIC.AI end
   -- v5.4 修用户 2026-10-30 一-2「开局展示的 AI，移动和选择速度还是太快」：
   -- 标题页自演（onOver=='demo'）是**给玩家看的橱窗**，不是对局强度——统一放慢 1.8 倍，
   -- 让"看一眼方块怎么被搬走"能跟得上。局内 AI 盘/接管节奏不受影响（真打不该变慢）。
@@ -7734,6 +7735,11 @@ function OnStart()
       if fight then
         lost=fight.tick(dt,function(bi,n,rows)
           FN.playFx.update(0,{{type='clear',board=bi,n=n,rows=rows,seed=true}})
+        end,function(s,events)
+          local old=g
+          g=s
+          CORE.dispatch(events)
+          g=old
         end)
       end
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)
@@ -8029,7 +8035,9 @@ function OnStart()
       elseif (k=='left' and g.das.dir==-1) or (k=='right' and g.das.dir==1) then g.das.dir=0 end
     elseif k=='skill' then FN.skillCast(1)
     elseif key then
+      if g.elementFight and g.elementFight.frozen(g) then return end
       playerTouched(1)
+      if not g.piece then return end
       doPlay(k,'KeyboardCraftspersonKey'..key..'Down',false)
     end
   end
@@ -8596,6 +8604,10 @@ FN.tickInstance = function(d)
   if guideStage == 1 and not g.gameOver then g.elapsed = g.elapsed + d end
   -- T8 锁定延迟推进（玩家局）：重力触底后 0.5s 缓冲，期间移动/旋转已重置计时（见 moveBy/rotate）
   -- v6：锁定延迟推进在 core_state.tickLockDelay（与下面的重力分开，保住"LD → DAS → 重力"的帧内顺序）
+  if g.elementFight and (not g.piece or g.elementFight.frozen(g)) then
+    g.das.dir,g.softHeld=0,nil
+    return
+  end
   CORE.dispatch(g.core.tickLockDelay(g, d))
   local held = g.softHeld
   if held then
@@ -9005,7 +9017,7 @@ function OnUpdate(dt)
     end
     if not takeover and not remote and not mpNoSim then
       FN.tickInstance(d)
-    elseif takeover and not remote and not mpNoSim and g.AI and g.AI.phase == 'thinking' then
+    elseif takeover and not remote and not mpNoSim and g.piece and g.AI and g.AI.phase == 'thinking' then
       -- v6.93：代打搜索及等待期间只推自然重力，不推锁定或长按输入。
       -- 进入行动/软降即交还 AI，避免双倍下落；镜像盘始终不模拟。
       CORE.dispatch(g.core.tickGravity(g, d))

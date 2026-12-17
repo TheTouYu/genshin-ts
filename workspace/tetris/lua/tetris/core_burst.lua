@@ -141,7 +141,7 @@ end
 function M.pursue(c,dt,groups,ab)
   for _,g in ipairs(groups) do
     local o,p=g.tracker,g.piece
-    if o and p then
+    if o and p and (c.boards[g.board].chill or 0)<=0 then
       local r,x=contact(c.fields[g.board],ab,p,o)
       o.t=o.t+dt
       if o.t>=o.dur then M.attach(c,g,ab)

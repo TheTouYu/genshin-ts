@@ -127,6 +127,8 @@ do
   local m=c.boards[1].marks[1]
   local u=E.at(watch:getSnapshot().combat.boards[1],m.row,m.col)
   assert(u and u.el==m.el and math.abs(u.left-m.left)<.35)
+  assert(not a._active.groups[1].piece)
+  l.run(10);assert(a._active.groups[1].piece)
   l.drop=true
   assert(l.host:input('hard'));l.run(45)
   assert(not l.drop and l.peer.stats.gap==1 and l.peer.synced and watch.synced)
@@ -158,7 +160,7 @@ do
 end
 do
   local l=lab(0)
-  for i=1,2 do assert(l.host:input('hard')); l.run(14) end
+  for i=1,2 do assert(l.host:input('hard')); l.run(50) end
   local watch=l.add(3)
   l.run(18)
   for _,node in ipairs(l.nodes) do

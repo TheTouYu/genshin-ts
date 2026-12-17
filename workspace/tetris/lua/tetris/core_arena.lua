@@ -454,15 +454,27 @@ checkBoardEmpty = function(self, bi, reason)
   end
 end
 
+-- 冻结按棋盘判定，含共操、独控和 AI。技能/心跳及对局时间仍走。
+local function iced(st,bi)
+  return st.combat and (st.combat.boards[bi].chill or 0)>0
+end
+local function pieceDt(st,bi,dt)
+  if not st.combat then return dt end
+  local b=st.combat.boards[bi]
+  if (b.chill or 0)>0 then return 0 end
+  return math.max(0,dt-(b.paused or 0))
+end
+
 trySpawnBoard = function(self, bi)
   local st = self._active
   local AB = self._board
   if not st or st.result then return false end
   local board = st.boards[bi]
   if not board or board.over then return false end
+  if iced(st,bi) then return true end
   for _, gid in ipairs(board.groupIds) do
     local g = st.groups[gid]
-    if g and g.active and not g.offline and not g.piece then
+    if g and g.active and not g.offline and not g.piece and not g.entry then
       if not g.pendingSpawn then drawNext(g) end
       local override = g.pendingSpawn
       local name = override and override.name or g.nextName
@@ -544,11 +556,12 @@ local function lockGroupInner(self, gid, opts)
   end
   local function afterPlace(p)
     local first = p.cells[1]
-    self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name])
+    self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name],p,opts and opts.hard and not opts.soft)
   end
   local res = AB.settleLock(board, gid, st.combat and afterPlace)
   if not res then return end
   g.piece = nil
+  if st.combat then g.entry = self._num.TACTIC.ENTRY end
   if g.isAI then
     g.aiPhase, g.aiWork, g.aiStats, g.aiActT, g.aiInterval = nil, nil, nil, 0, nil
   end
@@ -756,6 +769,7 @@ local function applyAction(self, g, act, player, arg)
     if ok and not st.result then trySpawnBoard(self, g.board) end
     return ok, why
   end
+  if iced(st,g.board) then return false,'iced' end
   if act == 'hold' then
     local ok, why = doHold(self, g)
     return ok, why
@@ -851,15 +865,16 @@ local function tickGravity(self, dt)
   -- 合法动作，不叠加自然下落；落底由行动期最后的合法硬降完成。
   for _, g in ipairs(st.groups) do
     if st.result then return end
-    if g.active and not g.offline and g.piece and not (g.isAI and g.aiPhase == 'act') then
+    local falling=pieceDt(st,g.board,dt)
+    if falling>0 and g.active and not g.offline and g.piece and not (g.isAI and g.aiPhase == 'act') then
       local board = st.boards[g.board]
-      local speed = (NUM.SPEED and NUM.SPEED[g.level]) or 30
+      local speed = (st.combat and NUM.TACTIC.SPEED or NUM.SPEED)[g.level] or 30
       local interval = speed / 60
       if st.combat and st.combat.deathmatch then interval=interval*.72 end
       if interval <= 0 then interval = 1 / 60 end
-      g.gravityAcc = (g.gravityAcc or 0) + dt
+      g.gravityAcc = (g.gravityAcc or 0) + falling
       local guard = 0
-      while g.gravityAcc >= interval and guard < 8 and g.piece do
+      while g.gravityAcc + (st.combat and 1e-8 or 0) >= interval and guard < 8 and g.piece do
         g.gravityAcc = g.gravityAcc - interval
         guard = guard + 1
         if AB.canMove(board, g.id, 0, 1) then
@@ -874,15 +889,15 @@ local function tickGravity(self, dt)
   -- 锁定延迟（触底计时，移动/旋转可重置；被队友托住不累计、不锁）
   for _, g in ipairs(st.groups) do
     if st.result then return end
-    if g.active and not g.offline and g.piece and not g.isAI and (g.ldT or -1) >= 0 then
+    if not iced(st,g.board) and g.active and not g.offline and g.piece and not g.isAI and (g.ldT or -1) >= 0 then
       local board = st.boards[g.board]
       if AB.canMove(board, g.id, 0, 1) then
         g.ldT = -1
       elseif not AB.canLock(board, g.id) then
         g.ldT = -1
       else
-        g.ldT = g.ldT + dt
-        if g.ldT >= (NUM.LD_DELAY or 0.5) then
+        g.ldT = g.ldT + pieceDt(st,g.board,dt)
+        if g.ldT >= (st.combat and NUM.TACTIC.LOCK or NUM.LD_DELAY or 0.5) then
           lockGroup(self, g.id, { gravity = true })
         end
       end
@@ -1083,6 +1098,7 @@ local function aiDelayFor(self, g)
     local pace = self._num and self._num.aiPace
     if type(pace) == 'function' then delay = pace(st.aiLevel or self._aiLevel, g.level or 1) end
     if delay == nil then delay = AI_DELAY_BY_LEVEL[st.aiLevel] or self._aiDelay end
+    if st.combat then delay=delay*self._num.TACTIC.AI end
   end
   return delay or 0
 end
@@ -1169,8 +1185,9 @@ local function tickAI(self, dt)
   if not st or st.result then return end
   for _, g in ipairs(st.groups) do
     if st.result then return end
-    if g.isAI and g.active and g.piece then
-      g.aiT = (g.aiT or 0) + dt
+    local thinking=pieceDt(st,g.board,dt)
+    if g.isAI and g.active and g.piece and not iced(st,g.board) then
+      g.aiT = (g.aiT or 0) + thinking
       local delay = aiDelayFor(self, g)
       if g.aiPhase ~= 'act' then
         -- 思考期：只观察与累积（重力由 tickGravity 自然施加），到点才做决定
@@ -1180,7 +1197,7 @@ local function tickAI(self, dt)
           aiBeginPlan(self, g, st.boards[g.board], false)
         end
       else
-        g.aiActT = (g.aiActT or 0) + dt
+        g.aiActT = (g.aiActT or 0) + thinking
         -- 一个时步至多执行一个原子动作：即使 dt 偶发偏大也不允许同帧连走多步/瞬移。
         if g.aiPhase == 'act' and g.piece and g.aiWork and g.aiStats
           and g.aiActT + 1e-9 >= g.aiInterval and not st.result then
@@ -1555,6 +1572,7 @@ function M:input(player, action, arg, opts, round5)
   if st.combat and st.combat.stop>0 then return false, 'freeze' end
   local g = st.groups[st.playerGroup[player]]
   if g and g.offlineSet[player] then return false, 'offline' end
+  if g and norm~='skill' and iced(st,g.board) then return false,'iced' end
   self._inputQueue[#self._inputQueue + 1] = {
     player = player, act = norm, actName = raw or tostring(action),
     arg = arg, seq = seq,
@@ -1614,6 +1632,12 @@ function M:step(dt, inputs)
   end
   if st.combat then
     self._combat.tick(st.combat,dt)
+    for _,g in ipairs(st.groups) do
+      if g.entry then
+        g.entry=g.entry-pieceDt(st,g.board,dt)
+        if g.entry<=1e-7 then g.entry=nil end
+      end
+    end
     if self._burst and not self._combat.loser(st.combat) then tickBurst(self,st,dt) end
     if checkHealth(self) then self._inputQueue = {}; return true end
   end
