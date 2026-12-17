@@ -3,7 +3,7 @@ local M = {}
 local min, max, floor = math.min, math.max, math.floor
 local E, F, I, D, G, W, A = 1, 2, 3, 4, 5, 6, 7 -- 雷火冰草岩水风
 M.ELEMENT = { T=E, Z=F, I=I, S=D, O=G, J=W, L=A }
-M.NUM = { hp=1000, top=350, rows=5, life=36, spread=22, quick=20, shred=18, shield=65,
+M.NUM = { hp=1000, raceHp={2000,3200,3600,4000}, top=350, rows=5, life=36, spread=22, quick=20, shred=18, shield=65,
   physical={16,38,66,100}, attack=12, heal=8, flight=.36, freeze=.65,
   chill=5, repeatChill=3, immunity=5, step=.25, pulse=6, drain=.5,
   volt=10, voltArc=4, pulseDamage=14, pulseEnergy=2, reactionTime=1.18, frozen=20, core=18, burn=20, flameStep=4, debris=.52, sprout=.4 }
@@ -92,12 +92,19 @@ end
 local function health(n)
   return {hp=n,max=n,shield=0,shieldEl=0,superconduct=0,marks={},rev=0,chill=0,ward=0,energy=0,damage=0,healing=0,control=0,cleared=0}
 end
+local function maxGroups(fields)
+  local a,b=fields[1],fields[2]
+  return max(1,a and a.groupIds and #a.groupIds or 0,b and b.groupIds and #b.groupIds or 0)
+end
 function M.new(fields,opts)
   opts=opts or {}
-  local hp=opts.hp or N.hp
+  local goal=M.goal(opts.goal)
+  -- 只给另外四个限时目标加长血条。最大组数取两盘中较多一侧，双方生命始终相同。
+  local contest=not opts.deathmatch and not opts.practice and goal~=1
+  local hp=opts.hp or (contest and N.raceHp[min(#N.raceHp,maxGroups(fields))]) or N.hp
   return { fields=fields, boards={health(hp),health(hp)}, pursuit={},seeds={},sprouts={},fx={},shots={},
     serial=0,clock=0,stop=0,stopTotal=N.freeze,caster=0,deathmatch=opts.deathmatch or false,
-    practice=opts.practice or false,goal=M.goal(opts.goal) }
+    practice=opts.practice or false,goal=goal }
 end
 function M.snapshot(c)
   local s=copy(c)
@@ -139,6 +146,10 @@ local function drop(b,m)
   for i,a in ipairs(b.marks) do
     if a==m then
       table.remove(b.marks,i)
+      if M.slot(m)==E then
+        local wet=at(b,m.row,m.col,W)
+        if wet then wet.pulseAt,wet.pulseOwner=nil,nil end
+      end
       changed(b)
       return m
     end
@@ -193,8 +204,7 @@ local function spend(b,m,n)
 end
 -- 多组共盘时吸收集中攻击与顶出失误。同盘每多一组，有效生命增加三分之一。
 function M.grouped(c,amount)
-  local a,b=c.fields[1],c.fields[2]
-  local n=max(a and a.groupIds and #a.groupIds or 1,b and b.groupIds and #b.groupIds or 1)
+  local n=maxGroups(c.fields)
   if n<=1 or amount<=0 then return amount end
   return max(1,floor(amount*3/(n+2)+.5))
 end
@@ -249,11 +259,22 @@ local function aimRow(c,to,x,kind,rows)
   if kind=='shard' then return top and max(1,top-1) or rows end
   return top or rows
 end
+-- 同列两块飞石要能看出上下落点。仅预估在途位置，落地仍按当时盾值和棋面复查。
+local function flightRow(c,to,col,kind,rows,index)
+  local y=aimRow(c,to,col,kind,rows)
+  if kind=='shard' and c.boards[to].shield<=0 then
+    for i=1,index-1 do
+      local s=c.shots[i]
+      if s.board==to and s.col==col and s.kind==kind then y=max(1,y-1) end
+    end
+  end
+  return y
+end
 local function launch(c,kind,from,r,x,to,col,el,left,power,color,lane)
   local dst=c.fields[to]
   local dur=kind=='shard' and N.debris or N.flight
   local e=M.fx(c,kind,to,dur,{fromBoard=from,fromRow=r,fromCol=x,
-    row=aimRow(c,to,col,kind,(dst or c.fields[from]).rows),
+    row=flightRow(c,to,col,kind,(dst or c.fields[from]).rows,#c.shots+1),
     col=col,el=el,left=left,due=c.clock+dur,power=power,color=color,lane=lane})
   c.shots[#c.shots+1]=e
   return e
@@ -542,12 +563,14 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   return product
 end
 
--- 产物向光生长到刚落下的块顶面，优先同列。旧位置能直接接到、即将消行时不搬。
+-- 刚落下的整块盖住反应点时，把可接续的产物引到本块顶面。水雷沿实格一起导出，
+-- 不复制、不刷新、不拆散。原位置能接到、即将消行、不是当前落块时不搬。
 local function surface(c,bi,target,p)
   local b,f=c.boards[bi],c.fields[bi]
   local r,x=target.row,target.col
   local mark=target
-  if not mark or not (mark.quick or mark.state=='core' or mark.state=='frozen') then return end
+  local pair=mark.pulseAt and at(b,r,x,E)
+  if not (pair or mark.quick or mark.state=='core' or mark.state=='frozen') then return end
   if first(c,bi,x)==r or holes(f,r)==0 then return end
   local best,ny,nx
   for i=1,min(4,#p.cells) do
@@ -559,7 +582,14 @@ local function surface(c,bi,target,p)
       best,ny,nx=dist,y,j
     end
   end
-  if ny then mark.row,mark.col=ny,nx;changed(b) end
+  if ny then
+    mark.row,mark.col=ny,nx
+    if pair then
+      pair.row,pair.col=ny,nx
+      M.fx(c,'arc',bi,.46,{fromBoard=bi,fromRow=r,fromCol=x,row=ny,col=nx,el=E})
+    end
+    changed(b)
+  end
 end
 
 -- 每次风只向周围的实格各施加一次。先记录目标，再按反应优先级结算，
@@ -592,6 +622,7 @@ function M.apply(c,bi,r,x,src)
   local budget,base=initial,src.power or N.attack
   local targets=src.targets or contacts(b,r,x,el,src.near)
   local done,products,waves=0,{},{}
+  local retain=src.keep or initial>1
   for _,target in ipairs(targets) do
     if budget<=EPS then break end
     local m,p=target.m,target.p
@@ -601,13 +632,16 @@ function M.apply(c,bi,r,x,src)
       local charged=p.kind=='charged'
       if not added then
         local k=ratio(p,el)
-        local cost=min(M.units(m),budget*k,charged and N.drain or math.huge)
+        local old=M.units(m)
+        local cost=min(old,budget*k,charged and N.drain or math.huge)
+        if k<=1 and old<1 then retain=true end
         budget=max(0,budget-cost/k)
         local rest=spend(b,m,cost)
         if charged and rest>EPS and budget>EPS then
           -- 水雷同格保留双方剩余量。放电时再查是否仍有双方，不预扣下一跳。
           applyAura(c,bi,y,j,el,budget,nil,src.weak,src.source)
           lockPair(c,b,y,j,owner)
+          if src.piece then products[#products+1]=at(b,y,j,W) end
           budget=0
         end
       end
@@ -617,9 +651,9 @@ function M.apply(c,bi,r,x,src)
       done=done+1
     end
   end
-  -- 有剩余的强来招可以落在受击实体上。自然接触的余量优先留给同次接触，
-  -- 常规增幅结束后不再额外制造一枚可发射弹。激化后的追加可和印共存。
-  if budget>EPS and occupied(c,bi,r,x) and (done==0 or initial>1 or budget==initial or src.keep) then
+  -- 强来招或对方衰减带来的余量先试下一目标，剩下的再附着。足量弱元素间
+  -- 的正向增幅不额外制造一发弹。激化后的追加可以和印共存。
+  if budget>EPS and occupied(c,bi,r,x) and (done==0 or retain or budget==initial) then
     local left=src.left and src.left*budget/initial
     applyAura(c,bi,r,x,el,budget,left,src.weak,src.source)
   end
@@ -783,7 +817,7 @@ local function step(c,dt)
   while i<=#c.shots do
     local e=c.shots[i]
     local f=c.fields[e.board] or c.fields[3-e.board]
-    e.row=aimRow(c,e.board,e.col,e.kind,f.rows)
+    e.row=flightRow(c,e.board,e.col,e.kind,f.rows,i)
     if c.clock+1e-7>=e.due then
       table.remove(c.shots,i)
       arrive(c,e)

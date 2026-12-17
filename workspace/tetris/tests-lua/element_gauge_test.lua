@@ -136,6 +136,26 @@ do
   assert(names(c)=='感电/扩散/扩散/感电',names(c))
   assert(E.at(b,20,5,T) and E.at(b,20,5,W))
 end
+-- 水雷被当前落块盖住时导到同一可接触格，计时和余量不能复制或刷新。
+for _,el in ipairs{T,W} do
+  local c,b,enemy=board()
+  tile(c,20,4,el)
+  E.tick(c,3)
+  tile(c,19,4);tile(c,18,4);tile(c,18,5);tile(c,18,6)
+  local p={x=4,y=18,cells={{2,1},{1,1},{1,2},{1,3}}}
+  E.land(c,1,19,4,el==T and W or T,p,true)
+  assert(#b.marks==2 and not E.at(b,20,4))
+  local water,thunder=E.at(b,18,4,W),E.at(b,18,4,T)
+  assert(E.units(water)==.5 and E.units(thunder)==.5 and water.pulseAt==9)
+  close(E.at(b,18,4,el).left,16.5)
+  E.tick(c,1)
+  tile(c,17,4)
+  E.land(c,1,17,4,F)
+  assert(names(c)=='感电/超载/蒸发' and E.units(water)==.25 and not water.pulseAt)
+  local hp=enemy.hp
+  E.tick(c,5.5)
+  assert(enemy.hp==hp)
+end
 -- 横、斜、竖允许，断开不能凭空补足两格。
 for _,kind in ipairs{'row','diag','col','gap'} do
   local c,b=board()
@@ -151,7 +171,13 @@ for _,kind in ipairs{'row','diag','col','gap'} do
   assert(math.max(math.abs(p.fromRow-q.fromRow),math.abs(p.fromCol-q.fromCol))==1)
   if kind=='row' then assert(p.fromRow==q.fromRow)
   elseif kind=='diag' then assert(p.fromCol~=q.fromCol and p.fromRow~=q.fromRow)
-  else assert(p.fromCol==q.fromCol) end
+  else
+    assert(p.fromCol==q.fromCol and p.row==20 and q.row==19)
+    E.tick(c,E.NUM.debris/2)
+    assert(p.row==20 and q.row==19)
+    E.tick(c,E.NUM.debris/2)
+    assert(c.fields[2].cells[20][p.col]~=0 and c.fields[2].cells[19][q.col]~=0)
+  end
   end
 end
 -- 满量同格与产物的差分编码，清除一项不能擦掉另一项。

@@ -5,10 +5,10 @@ local M={}
 local floor,min,max=math.floor,math.min,math.max
 local function q(n,k) return floor(n*k+.5) end
 local function hp(b)
-  return b.hp | (b.shield << 10) | (b.shieldEl << 17) | (q(b.superconduct,10) << 20)
+  return b.hp | (b.shield << 12) | (b.shieldEl << 19) | (min(255,q(b.superconduct,10)) << 22)
 end
 local function readHp(b,w)
-  b.hp,b.shield,b.shieldEl,b.superconduct=w&1023,(w>>10)&127,(w>>17)&7,((w>>20)&1023)/10
+  b.hp,b.shield,b.shieldEl,b.superconduct=w&4095,(w>>12)&127,(w>>19)&7,((w>>22)&255)/10
 end
 -- 每包四条。9 位坐标、3 位元素、3 位形态、12 位剩余十分之一秒。
 -- 余时 0 精确撤销一个槽位。切换普通/扩散只变样式，不产生第二条同种元素。
@@ -60,6 +60,7 @@ local function encodeFx(x)
   if x.kind=='shot' or pathIndex[x.kind] then
     return v | ((x.fromCol-1)<<16) | ((x.fromRow-1)<<20) | ((x.fromBoard==x.board and 1 or 0)<<25)
       | ((pathIndex[x.kind] or (x.lane and x.lane+2) or 0)<<26) | (x.power and 1<<28 or 0)
+      | (x.kind=='shard' and x.lane and (x.lane<0 and 1<<29 or 1<<28) or 0)
   elseif x.kind=='seed' then
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
@@ -112,7 +113,7 @@ function M.encode(c,base,send)
     side=side | ((s.board-1)<<(s.group-1))
   end
   local function stable(h)
-    return (hp(h)&0xfffff) | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<20)
+    return (hp(h)&0x3fffff) | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<22)
   end
   -- 每盘一个时间段，1..50 为冻结，51..100 为再冻减免，单位 0.1 秒。只在状态切换时补发。
   local function ice(h)
@@ -122,12 +123,14 @@ function M.encode(c,base,send)
   end
   local at,ap=ice(a)
   local bt,bp=ice(b)
-  side=side | (at<<5) | (bt<<12)
+  -- 生命 12、盾 7、盾色 3、超导十分秒 8。另携带两盘共同的生命上限，不增加消息。
+  side=side | (at<<5) | (bt<<12) | ((a.max&2047)<<19)
+  flags=flags | ((a.max>>11)<<20)
   local ha,hb=stable(a),stable(b)
-  local key=flags | (c.stop>0 and 1<<4 or 0) | (ap<<20) | (bp<<22)
-  if base.key~=key or base.a~=ha or base.b~=hb then
+  local key=flags | (c.stop>0 and 1<<4 or 0) | (ap<<21) | (bp<<23)
+  if base.key~=key or base.a~=ha or base.b~=hb or base.max~=a.max then
     send(flags | (q(c.stop,100)<<4),hp(a),hp(b),remain,side)
-    base.a,base.b,base.key=ha,hb,key
+    base.a,base.b,base.key,base.max=ha,hb,key,a.max
   end
   -- 13 只在数值改变、冻住/解冻、终局或 FULL 发出。期间控制时长由镜像随动画推进。
   local function stats(b)
@@ -159,7 +162,8 @@ local function readFx(c,el,v,id)
     e.col,e.row=((v>>7)&15)+1,((v>>11)&31)+1
     if k=='shot' or pathIndex[k] then
       e.fromBoard,e.fromCol,e.fromRow=((v>>25)&1)==1 and bi or 3-bi,((v>>16)&15)+1,((v>>20)&31)+1
-      if ((v>>28)&1)==1 then
+      if k=='shard' then e.lane=v>>29==1 and -1 or v>>28==1 and 1 or nil
+      elseif ((v>>28)&1)==1 then
         e.power=true
         local lane=(v>>26)&3
         if lane>0 then e.lane=lane-2 end
@@ -193,6 +197,8 @@ function M.apply(m,el,w,d,e,f,g)
     for i=1,2 do
       local n=(g>>(5+7*(i-1)))&127
       local b=c.boards[i]
+      b.max=(g>>19) | (((w>>20)&1)<<11)
+      if b.max==0 then b.max=el.NUM.hp end
       b.chill,b.ward=n<=50 and n/10 or 0,max(0,n-50)/10
     end
     c.seeds={}

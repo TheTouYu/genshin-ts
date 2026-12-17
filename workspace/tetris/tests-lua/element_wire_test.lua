@@ -15,6 +15,14 @@ do
       local res=read(c,d,e,g,h)
       assert(res.health[1]==i and res.health[2]==1000-i and res.reason=='time' and res.winner==2 and res.board==1)
     end
+    for i=0,4095 do
+      local j=(i*733+4079)%4096
+      local c,d,e,g,h=pack({winner=1,reason='time',board=2,at=239.7,health={i,j}},{score1=8192,score2=999})
+      for _,v in ipairs{c,d,e,g,h} do assert(v<2^30 and v>=0) end
+      local t=read(c,d,e,g,h)
+      assert(t.health[1]==i and t.health[2]==j and t.winner==1 and t.board==2 and t.reason=='time')
+      assert(t.at==239.7 and t.score1==8192 and t.score2==999)
+    end
     assert(read(pack{winner=1,reason='health'}).health==nil)
   end
 end
@@ -24,6 +32,28 @@ local function bounded(...)
   for _,v in ipairs{...} do
     assert(type(v)=='number' and v%1==0 and v>=0 and v<2^30,'signed transport '..tostring(v))
   end
+end
+do
+  for count=1,4 do for goal=1,5 do
+    local g={}
+    for i=1,count do g[i]=i end
+    local fields={{groupIds=g},{groupIds={5}}}
+    local c=E.new(fields,{goal=goal})
+    local cap=goal==1 and 1000 or ({2000,3200,3600,4000})[count]
+    assert(E.new(fields,{deathmatch=true,goal=goal}).boards[1].max==1000)
+    assert(c.boards[1].max==cap and c.boards[2].hp==cap)
+    c.boards[1].hp=cap-1
+    c.boards[1].shield,c.boards[1].shieldEl,c.boards[1].superconduct=65,6,18
+    c.boards[2].chill,c.boards[1].ward=5,4.5
+    local m={}
+    EW.encode(c,{},function(w,d,e,f,g)
+      bounded(w,d or 0,e or 0,f or 0,g or 0)
+      EW.apply(m,E,w,d or 0,e or 0,f or 0,g or 0)
+    end)
+    local a,b=table.unpack(m.combat.boards)
+    assert(m.combat.goal==goal and a.max==cap and a.hp==cap-1 and b.max==cap and b.hp==cap)
+    assert(a.ward==4.5 and b.chill==5 and a.shield==65 and a.shieldEl==6 and a.superconduct==18)
+  end end
 end
 do
   -- 全宽，强弱/激化同在，第五组，满量附着，旧标删除、同格刷新与稀疏差量。
@@ -289,6 +319,7 @@ do
   for _,k in ipairs{'shot','shard','ember','arc','sprout'} do
     E.fx(c,k,2,.46,{row=20,col=16,fromRow=1,fromCol=1,fromBoard=k=='shard' and 1 or 2,el=4})
   end
+  for _,dir in ipairs{-1,1} do E.fx(c,'shard',2,.52,{row=20,col=1,fromRow=10,fromCol=1,fromBoard=1,lane=dir}) end
   c.boards[1].superconduct=18
   c.boards[1].chill=3;c.boards[2].ward=4
   EW.encode(c,base,push)
@@ -299,6 +330,7 @@ do
   for i,f in ipairs(c.fx) do
     local g=r.fx[i]
     assert(g.kind==f.kind and g.label==f.label and g.fromBoard==f.fromBoard and g.variant==f.variant)
+    if g.kind=='shard' then assert(g.lane==f.lane) end
   end
   local before=n
   for j=1,120 do E.tick(c,1/60);EW.encode(c,base,push) end
@@ -313,6 +345,11 @@ for id=1,5 do
   local a=l.host.engine
   local s=a._active
   local A,B=s.combat.boards[1],s.combat.boards[2]
+  local cap=id==1 and 1000 or 2000
+  for _,node in ipairs(l.nodes) do
+    local hp=node:getSnapshot().combat.boards[1]
+    assert(hp.hp==cap and hp.max==cap,'live capacity')
+  end
   A.hp,B.hp=420,680
   A.control,B.control=4.5,2
   A.damage,B.damage=320,580

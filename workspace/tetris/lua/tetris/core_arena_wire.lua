@@ -818,12 +818,25 @@ function M.new(spec)
 
   -- END：c = winner(2) | reason(3)<<2 | board(2)<<5 ; d = at10 ; e/f = 双方分数；g 两队行数各低10位再各高5位
   -- 低 7 位保留 v14 胜者、原因、棋盘。两份 END 都带最终生命，漏最后一帧也能看清胜负。
-  local function finalWord(c,h)
-    if not h then return c end
-    return c | (1<<27) | (clamp(h[1],0,1023)<<7) | (clamp(h[2],0,1023)<<17)
+  -- 兼容 1,000 血的旧末包。高生命局才用时刻字高四位，低 26 位保留十分秒。
+  local function finalWord(c,h,time)
+    if not h then return c,time end
+    local a,b=clamp(h[1],0,4095),clamp(h[2],0,4095)
+    c=c | (1<<27) | ((a&1023)<<7) | ((b&1023)<<17)
+    if a>=1024 or b>=1024 then
+      c=c | (1<<28)
+      time=math.min(time,0x3ffffff) | ((a>>10)<<26) | ((b>>10)<<28)
+    end
+    return c,time
   end
-  local function finalHp(c)
-    if (c & (1<<27))~=0 then return {(c>>7)&1023,(c>>17)&1023} end
+  local function finalHp(c,time)
+    if (c & (1<<27))==0 then return nil,time end
+    local a,b=(c>>7)&1023,(c>>17)&1023
+    if (c & (1<<28))~=0 then
+      a,b=a | (((time>>26)&3)<<10),b | (((time>>28)&3)<<10)
+      time=time&0x3ffffff
+    end
+    return {a,b},time
   end
   function W.packEnd(result, opts)
     result = result or {}
@@ -832,8 +845,8 @@ function M.new(spec)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local board = clamp(result.board or 0, 0, 3)
     local c = (winner & 3) | ((reason & 7) << 2) | ((board & 3) << 5)
-    c = finalWord(c, result.health)
-    local d = elapsed10(result.at)
+    local d
+    c,d = finalWord(c,result.health,elapsed10(result.at))
     local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
     local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
     local l1 = clamp(opts.lines1 or 0, 0, 0x7FFF)
@@ -846,12 +859,13 @@ function M.new(spec)
     local winner = c & 3
     local reason = (c >> 2) & 7
     local board = (c >> 5) & 3
+    local hp,at=finalHp(c,d)
     return {
       winner = (winner ~= 0) and winner or nil,
-      winnerRaw = winner, health = finalHp(c),
+      winnerRaw = winner, health = hp,
       reason = M.reasonName(reason), reasonCode = reason,
       board = (board ~= 0) and board or nil,
-      at = d / 10,
+      at = at / 10,
       score1 = e, score2 = f,
       lines1 = (g & 1023) | (((g >> 20) & 31) << 10),
       lines2 = ((g >> 10) & 1023) | (((g >> 25) & 31) << 10),
@@ -865,11 +879,11 @@ function M.new(spec)
     local winner = clamp(result.winner or 0, 0, 3)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local c = (winner & 3) | ((reason & 7) << 2) | ((clamp(result.board or 0, 0, 3)) << 5)
-    c = finalWord(c, result.health)
     local d = reason
     local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
     local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
-    local g = elapsed10(result.at)
+    local g
+    c,g = finalWord(c,result.health,elapsed10(result.at))
     return c, d, e, f, g
   end
   function W.unpackSettle(c, d, e, f, g)
@@ -879,10 +893,11 @@ function M.new(spec)
     if reason == 0 then reason = (c >> 2) & 7 end
     local winner = c & 3
     local board = (c >> 5) & 3
-    return { winner = (winner ~= 0) and winner or nil, winnerRaw = winner, health = finalHp(c),
+    local hp,at=finalHp(c,g)
+    return { winner = (winner ~= 0) and winner or nil, winnerRaw = winner, health = hp,
       reason = M.reasonName(reason), reasonCode = reason,
       board = (board ~= 0) and board or nil,
-      score1 = e, score2 = f, at = g / 10 }
+      score1 = e, score2 = f, at = at / 10 }
   end
 
   -- ===== 社交（court 53/54/69/70）=====

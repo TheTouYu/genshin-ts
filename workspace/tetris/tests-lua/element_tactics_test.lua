@@ -152,7 +152,12 @@ do
   put(c,1,20,3);E.land(c,1,20,3,I)
   assert(c.boards[2].chill==5)
   assert(not E.at(c.boards[1],20,5),'the half unit left after swirl expired after 18s')
-  E.clear(c,1,{20});assert(#c.shots==1 and c.shots[1].col==4)
+  local left=E.at(c.boards[1],20,3,I)
+  assert(E.units(left)==.75 and left.left==27 and not left.weak)
+  assert(E.at(c.boards[1],20,6,W).weak)
+  E.clear(c,1,{20})
+  assert(#c.shots==2 and c.shots[1].col==3 and c.shots[1].units==.75 and c.shots[2].col==4)
+  assert(not c.shots[3],'unreacted spread at col 6 cannot fire')
 end
 
 -- 燃烧按相邻实体传两步，遇断路、浇灭或原行消除时停止，不造无限火源。

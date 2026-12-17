@@ -1,5 +1,6 @@
 -- 本地整局试算。只给玩家发合法操作，AI 的搜索与动作来自正式 core_arena。
--- lua53 tools/element-playtest.lua [每组盘数，默认 8]。输出均值，不能推断真人操作水平。
+-- lua53 tools/element-playtest.lua [每组盘数] [限时样本初始血量] [两人组额外思考分秒]。
+-- 可选参数只用于对照数值，不改生产规则。输出均值，不能推断真人操作水平。
 local function mod(k) return require('lua.tetris.'..k) end
 local C,E,SM=mod('config'),mod('core_element'),mod('core_mp_skill')
 local P=mod('core_pieces').new{shapes=C.SHAPES,cols=10}
@@ -13,6 +14,8 @@ local function tally(reaction)
 end
 local count=assert(tonumber(arg[1] or 8))
 assert(count>0 and count%1==0)
+local compareHP,wait=tonumber(arg[2]),tonumber(arg[3]) or 0
+if compareHP then assert(compareHP>0 and compareHP%1==0) end
 -- 浅搜索。仅看这一块能填多少行、产生几处洞、能否贴上带图标的格子。
 local function plan(a,g,bonus,lane)
   local s,ab,p=a._active,a._board,g.piece
@@ -63,9 +66,13 @@ local function check(a)
   for i,b in ipairs(s.boards) do
     local seen={}
     for _,m in ipairs(s.combat.boards[i].marks) do
-      local k=m.row*64+m.col
+      local k=(m.row*64+m.col)*16+E.slot(m)
       assert(not seen[k] and m.left>0 and b.cells[m.row] and (b.cells[m.row][m.col] or 0)~=0,
         ('floating mark seed=%d t=%.2f b%d [%d,%d]'):format(s.seed,s.elapsed,i,m.row,m.col))
+      assert(E.units(m)>0,'empty aura')
+      if m.pulseAt then
+        assert(m.el==6 and E.at(s.combat.boards[i],m.row,m.col,1),'stranded pulse')
+      end
       seen[k]=true
     end
     for gid,p in pairs(b.pieces) do
@@ -79,9 +86,12 @@ local function match(o,n)
   local a=A.new(spec)
   local players={}
   for i=1,o.n do players[i]=i end
-  assert(a:begin{id=n%30+1,round=1,players=players,mode=o.mode,host=1,stage='RUN',seed=n*3571+831,matchSeconds=o.seconds})
+  assert(a:begin{id=n%30+1,round=1,players=players,mode=o.mode,host=1,stage='RUN',seed=n*3571+831,matchSeconds=o.seconds,goal=(n-1)%#E.GOALS+1})
   local s=a._active
   local c=s.combat
+  if compareHP and o.seconds>0 then
+    for _,b in ipairs(c.boards) do b.max,b.hp=compareHP,compareHP end
+  end
   local acts,last={},0
   local stats={chill=0,sproutRows=0,shards=0,reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0}
   for frame=1,6000 do
@@ -90,7 +100,7 @@ local function match(o,n)
         local h=acts[j]
         if not h or h.piece~=g.piece then
           h=plan(a,g,g.board==1 and o.bonus or 0,o.lane)
-          h.piece,h.next,h.count=g.piece,frame+o.delay,0
+          h.piece,h.next,h.count=g.piece,frame+o.delay+(o.n==2 and wait or 0),0
           acts[j]=h
         end
         if SM.canCast(g.skill) then a:input(g.rotationPlayer,'skill')
@@ -138,6 +148,23 @@ local function match(o,n)
   stats.win=s.result.winner==1 and 1 or 0
   stats.first=stats.first or s.elapsed
   stats.lines=s.result.lines[1]
+  local both=E.stats(c)
+  for b=1,2 do
+    assert(both[b][2]==s.result.lines[b],'scoreboard lines disagree')
+    assert(both[b][3]<=math.ceil(s.elapsed*10)+1)
+    assert(both[b][4]>=0 and both[b][5]>=0)
+  end
+  if stats.full==1 then
+    local life
+    for j=1,#E.GOALS do
+      local v=both[1][j]-both[2][j]
+      local team=v>0 and 1 or v<0 and 2 or 0
+      if j==1 then life=team end
+      if j==c.goal then assert(team==(s.result.winner or 0),'wrong timed goal') end
+      stats['tie'..j]=team==0 and 1 or 0
+      stats['flip'..j]=team~=0 and life~=0 and team~=life and 1 or 0
+    end
+  end
   stats.hp=c.boards[1].hp
   stats.foe=c.boards[2].hp
   return stats
@@ -154,6 +181,13 @@ local function series(label,n,mode,seconds,delay,bonus,lane)
   end
   line[#line+1]=('rows/Q=%.2f'):format(sum.seedRows/math.max(1,sum.q))
   print(table.concat(line,' '))
+  if sum.full>0 then
+    local metric={label..' timed n='..sum.full..' flip vs HP/tie'}
+    for j,name in ipairs(E.GOALS) do
+      metric[#metric+1]=name..'='..sum['flip'..j]..'/'..sum['tie'..j]
+    end
+    print(table.concat(metric,' '))
+  end
 end
 series('coop-align',2,0,240,8,0)
 series('coop-match',2,0,240,8,6)
