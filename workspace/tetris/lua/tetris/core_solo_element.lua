@@ -81,6 +81,8 @@ function M.new(games,load,cfg,pieces)
       end)
     end
     for i,s in ipairs(games) do
+      local charge=E.drainEnergy(c,i)
+      if onEnergy and charge>0 then onEnergy(i,charge) end
       if self.frozen(s) then
         s.softHeld=nil
         if s.das then s.das.dir=0 end

@@ -34,7 +34,7 @@ function M.new(env,arenaSpec,now,onEnd)
     a.single,a.myBoard,a.myGroup,a.effects=true,1,a.groups[1],fx.effects()
     a.padActions={'left','right','rot','soft','hard','hold','skill'}
     a.colorOf=function(v) return v end
-    if a.combat and a.combat.stop>0 then key=nil end
+    if a.combat and (a.combat.stop>0 or a.combat.boards[1].chill>0 or not a.myGroup.piece) then key=nil end
     local r=a.result
     if r then
       fx.playOver('duel')

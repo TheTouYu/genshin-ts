@@ -1663,6 +1663,19 @@ function M:step(dt, inputs)
   end
   if not st.result then tickAI(self, dt) end
   if not st.result then tickGravity(self, dt) end
+  if not st.result and st.combat then
+    for bi=1,2 do
+      local n=self._combat.drainEnergy(st.combat,bi)
+      if n>0 then
+        for _,gid in ipairs(st.boards[bi].groupIds) do
+          local g=st.groups[gid]
+          if g.active and not g.offline and not g.isAI then
+            self:setCharge(gid,(g.skill.charge or 0)+n)
+          end
+        end
+      end
+    end
+  end
   if not st.result and timedOut then
     if st.combat then self._combat.flush(st.combat) end
     if not checkHealth(self) then settleByTime(self) end

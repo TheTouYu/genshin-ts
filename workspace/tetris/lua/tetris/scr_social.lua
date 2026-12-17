@@ -423,6 +423,12 @@ M.new = function(spec)
   function S.aimCol() return st.aimCol end
 
   local actionAllowed
+  local function suspended(m)
+    local c=st.snap and st.snap.combat
+    local b=c and m and c.boards[m.myBoard]
+    local grp=b and m.myGroupId and st.snap.groups[m.myGroupId]
+    return b and (c.stop>0 or (b.chill or 0)>0 or (grp and not grp.piece))
+  end
 
   -- ===== 三态 =====
 
@@ -447,6 +453,7 @@ M.new = function(spec)
         st.press = id
         if act.hold then
           local m = model()
+          if suspended(m) then st.press=nil; return false end
           if not actionAllowed(m, act.action) then
             if m and m.spectator then hint('观战中不能操作') else hint('当前职责不能操作该键') end
             st.press = nil
@@ -891,9 +898,10 @@ M.new = function(spec)
     for i = 1, #heldIds do
       local id = heldIds[i]
       local act = (V and V.actionOf) and V.actionOf(id) or nil
+      local m=model()
       if not (act and act.type == 'input' and act.hold and M.REPEAT.ACTIONS[act.action]) then
         st.pressed[id], st.repeatAt[id] = nil, nil
-      elseif not actionAllowed(model(), act.action) then
+      elseif suspended(m) or not actionAllowed(m, act.action) then
         S.press(id, false)
       elseif t >= st.repeatAt[id] then
         emitInput(act.action)

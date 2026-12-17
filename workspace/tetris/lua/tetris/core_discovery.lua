@@ -4,15 +4,23 @@ local N={'雷','火','冰','草','岩','水','风'}
 local rules={
   vapor={'增幅伤害','水打火是 2 倍，火打水是 1.5 倍，余下半份水','水火相遇，蒸发让这次攻击更强',103103},
   melt={'增幅伤害','火打冰是 2 倍，冰打火是 1.5 倍，余下半份火','火冰相遇，融化让这次攻击更强',103103},
-  swirl={'向外传播','风把元素带到周围八格，还能再触发一轮反应','风把元素带到周围，试试让它连起来',103007},
-  conduct={'降低物抗','接下来 12 秒，消行造成的物理伤害提高一半','现在消行，对手会受到更多物理伤害',103085},
-  crystal={'获得护盾','护盾替你挡下伤害，对同种元素格外有效','结晶给你护盾，能抵挡伤害',103065},
-  quicken={'继续激化','6 秒内，再让草或雷碰到印记，能追加伤害','让草或雷再碰一次发亮的印记',103025},
-  overload={'引爆附着','引爆周围强附着，削弱护盾，方块还留在原位','引爆周围的附着，超载威力更大',103103},
+  swirl={'传播元素','吹向周围八格，浅印可再反应 22 秒，消行时不发射','浅印也能反应，再接一块试试',103007},
+  conduct={'降低物抗','接下来 18 秒，消行和碎冰的物理伤害提高一半','趁现在消行或碎冰，物理伤害更高',103085},
+  crystal={'获得护盾','护盾能拦下飞来的实格，对同种元素的保护更强','护盾能挡伤害，也能拦住超载碎块',103065},
+  quicken={'继续激化','印记保留 20 秒，接雷补能，接草回血，可多次触发','再接雷补能，接草回血',103025},
+  overload={'炸飞实格','把己方附近的表层方块炸到对面，已满的行照常消除','清掉己方凸起，还能干扰对手',103103},
+  freeze={'冻结敌盘','对手的块停住 3 秒，等出块也会暂停，解冻后免冻 4 秒','对手停住了，趁现在抢下一手',103010},
+  charged={'沿格充能','获得 6 点能量，沿相连实格每接一处水或雷再加 2 点','水雷之间留着实格，导电能补能',103046},
+  burn={'火势蔓延','第 4 秒和第 8 秒，火沿同一行各传一格。消行可发射','沿行传火，空格能截断火路',103009},
+  bloom={'留下草原核','18 秒后或消行时补一格。接雷追击，接火分打三列','等它补洞，或用雷和火提前引爆',103011},
+  aggravate={'追加充能','雷碰激化印，追加伤害并补 5 点能量，印记继续保留','激化印还在，还能再接雷',103046,'雷 + 激化印'},
+  spread={'回复生命','草碰激化印，追加伤害并回复 18 点生命，印记继续保留','激化印还在，还能再接草',103105,'草 + 激化印'},
+  shatter={'砸碎冰晶','用岩接触冰晶，或让任一格直落砸中它。超导能提高伤害','冰晶能被直落砸碎，试试先超导',103103,'岩 + 冰晶'},
+  hyper={'追踪目标','用雷触碰草原核，草弹优先追击对面能继续反应的列','一枚草弹优先追击能反应的列',103011,'雷 + 草原核'},
+  burgeon={'分列攻击','用火触碰草原核，打出三枚草弹，分别落在相邻三列','三枚草弹飞向相邻三列',103009,'火 + 草原核'},
 }
 function M.new(element)
-  local D={pages={},seen={},icons={},pending={}}
-  for _,p in ipairs(element.REACTIONS) do D.icons[p.icon]=p end
+  local D={pages={},seen={},pending={}}
   local function add(key,info)
     D.seen[key]=true
     D.pages[#D.pages+1]=info
@@ -20,15 +28,18 @@ function M.new(element)
   end
   local function learn(e,bi,solo)
     if e.kind=='reaction' and e.owner==bi then
-      local p=D.icons[e.icon]
+      local p=element.byIcon(e.icon,e.variant)
       if not p or D.seen[p.kind] then return end
       local r=rules[p.kind]
       local tip=solo and (p.kind=='conduct' and '对战中，超导能提升消行伤害' or
-        p.kind=='crystal' and '对战中，结晶护盾能抵挡攻击')
-      add(p.kind,{N[p.a]..' + '..N[p.b],p.label,r[1],r[2],brief=tip or r[3],pair=p,
+        p.kind=='crystal' and '对战中，结晶护盾能抵挡攻击' or
+        p.kind=='freeze' and '对战中冻住对方，练习时可试着碎冰' or
+        p.kind=='overload' and '试试炸掉顶上突出的实格' or
+        (p.kind=='hyper' or p.kind=='burgeon') and '练习中，草弹会转化为分数')
+      add(p.kind,{r[5] or N[p.a]..' + '..N[p.b],p.label,r[1],r[2],brief=tip or r[3],pair=p,
         art=r[4]})
-    elseif e.kind=='shot' and e.fromBoard==bi and not D.seen.shot then
-      add('shot',{'填满一行','同列飞出','命中对方','消掉图标还亮着的方块，元素会飞向对方同一列',
+    elseif e.kind=='shot' and not e.power and e.fromBoard==bi and not D.seen.shot then
+      add('shot',{'填满一行','同列飞出','命中对方','消掉带元素图标的方块，强附着会飞向对方同一列',
         brief=solo and '练习中，飞出的元素会转化为分数' or '消行把元素送到对面，瞄准同一列',
         el=e.el,art=103102})
     elseif e.kind=='rescue' and e.board==bi and not D.seen.rescue then

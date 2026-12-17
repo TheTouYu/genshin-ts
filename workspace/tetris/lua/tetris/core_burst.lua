@@ -13,6 +13,9 @@ end
 -- 三行最多需要 3*(宽-1) 颗。先抢救最满的行，同满度取低行，不制造新行。
 -- 同盘多组放大时预留各自的目的地，不能站进活动块。
 local function reserved(c,s,r,x)
+  for _,o in ipairs(c.sprouts) do
+    if o~=s and o.board==s.board and o.row==r and o.col==x then return true end
+  end
   for _,o in ipairs(c.seeds) do
     if o~=s and o.board==s.board and o.row==r and o.col==x then return true end
   end
@@ -28,7 +31,7 @@ local function aim(c,s,ab)
         if not goal and free(f,ab,y,x) and not reserved(c,s,y,x) then goal=x end
       end
     end
-    if goal and n<holes and n<=s.remaining then
+    if goal and n<holes and (not s.remaining or n<=s.remaining) then
       holes,row,col=n,y,goal
       if holes==1 then break end
     end
@@ -44,7 +47,34 @@ function M.cast(c,g)
 end
 
 -- 仅成功命中的一颗消耗预算。旧目标若已经被玩家占用，重新瞄准，不隔空改格。
+-- 原核优先补最接近消行的缺口。落地时重查活动块，失效就重选。
+local function grow(c,dt,ab,element,color,complete)
+  for i=#c.sprouts,1,-1 do
+    local s=c.sprouts[i]
+    local f=c.fields[s.board]
+    s.t=s.t+dt
+    if s.wait then s.wait=s.wait-dt end
+    if s.row and s.wait<=1e-7 then
+      if free(f,ab,s.row,s.col) and not reserved(c,s,s.row,s.col) then
+        f.cells[s.row][s.col]=color
+        s.done=true
+        local res=ab.collapse(f)
+        if res.cleared>0 then complete(f.groupIds[1] or s.board,res) end
+      else s.row=nil end
+    end
+    if s.done or s.t>=4 then table.remove(c.sprouts,i)
+    elseif not s.row then
+      s.row,s.col=aim(c,s,ab)
+      if s.row then
+        s.wait=element.NUM.sprout
+        element.fx(c,'sprout',s.board,s.wait,{fromBoard=s.board,fromRow=s.fromRow,fromCol=s.fromCol,
+          row=s.row,col=s.col,el=4})
+      end
+    end
+  end
+end
 function M.seeds(c,dt,ab,element,color,complete)
+  grow(c,dt,ab,element,color,complete)
   for i=#c.seeds,1,-1 do
     local s=c.seeds[i]
     local f=c.fields[s.board]

@@ -2,11 +2,14 @@
 local E=require('lua.tetris.core_element')
 local D=require('lua.tetris.core_discovery')
 local list={}
-for _,p in ipairs(E.REACTIONS) do
+local all={}
+for _,src in ipairs{E.REACTIONS,E.EXTRAS} do for _,p in ipairs(src) do all[#all+1]=p end end
+assert(#all==22)
+for _,p in ipairs(all) do
   for owner=1,2 do
     local book=D.new(E)
     local a={combat=E.new({}),myBoard=3-owner}
-    local e=E.fx(a.combat,'reaction',owner,.82,{owner=owner,icon=p.icon})
+    local e=E.fx(a.combat,'reaction',owner,.82,{owner=owner,icon=p.icon,variant=p.variant})
     assert(not book.tick(a,1) and #book.pages==0)
     a.spectator=true;a.myBoard=owner
     assert(not book.tick(a,1) and #book.pages==0)
@@ -22,15 +25,15 @@ end
 local book=D.new(E)
 local c=E.new({})
 local a={combat=c,myBoard=1}
-for _,p in ipairs(list) do E.fx(c,'reaction',2,.82,{icon=p.icon,owner=1}) end
+for _,p in ipairs(list) do E.fx(c,'reaction',2,.82,{icon=p.icon,variant=p.variant,owner=1}) end
 E.fx(c,'shot',2,.3,{fromBoard=1,el=3})
 E.fx(c,'rescue',1,1,{amount=350})
 c.stop=.5
 assert(not book.tick(a,1))
 c.stop=0
-for i=1,9 do
+for i=1,18 do
   assert(book.tick(a,.8) and book.current==i)
   book.tick(a,3.61)
 end
-assert(#book.pages==9 and #book.pending==0 and not book.current)
-print('discovery: 13 pairs, both owners, 7 reaction pages, 2 field lessons, spectating and replays OK')
+assert(#book.pages==18 and #book.pending==0 and not book.current)
+print('discovery: 17 pairs + 5 derivatives, both owners, 16 reaction pages, 2 field lessons, spectating and replays OK')

@@ -8,19 +8,23 @@ local function hp(b)
   return b.hp | (b.shield << 10) | (b.shieldEl << 17) | (q(b.superconduct,10) << 20)
 end
 local function readHp(b,w)
-  b.hp,b.shield,b.shieldEl,b.superconduct=w&1023,(w>>10)&127,(w>>17)&7,((w>>20)&127)/10
+  b.hp,b.shield,b.shieldEl,b.superconduct=w&1023,(w>>10)&127,(w>>17)&7,((w>>20)&1023)/10
 end
+-- 9 位地址 + 3 位元素 + 3 位形态 + 7 位半秒。头字附带 8 位包头，最大 30 位。
+local states={[3]='frozen',[4]='core',[5]='burn'}
+local styles={frozen=3,core=4,burn=5}
 local function markWords(c,bi,base,send)
   local b=c.boards[bi]
   if b.rev==base.rev then return end
   local changed,prev,nextMap={},base.marks or {},{}
   for _,m in ipairs(b.marks) do
     local key=(m.row-1)*16+m.col-1
-    local value=(m.el<<9) | (m.quick and 1<<12 or 0) | (m.weak and 1<<13 or 0)
-    local sig=value | (q(c.clock+m.left,10)<<14)
+    local style=styles[m.state] or (m.quick and 1 or m.weak and 2 or 0)
+    local value=(m.el<<9) | (style<<12)
+    local sig=value | (q(c.clock+m.left,10)<<15)
     nextMap[key]=sig
     if prev[key]~=sig then
-      changed[#changed+1]=key | value | (max(1,q(m.left,10))<<14)
+      changed[#changed+1]=key | value | (min(127,max(1,q(m.left,2)))<<15)
     end
   end
   for key in pairs(prev) do if not nextMap[key] then changed[#changed+1]=key end end
@@ -32,7 +36,10 @@ local function markWords(c,bi,base,send)
   base.rev,base.marks=b.rev,nextMap
 end
 local kinds={'shot','reaction','hit','heal','rescue','seed'}
+local paths={'shard','arc','ember','sprout'}
+local pathIndex={}
 local kindsByName={}
+for i,k in ipairs(paths) do pathIndex[k]=i-1; kindsByName[k]=7 end
 for i,k in ipairs(kinds) do kindsByName[k]=i end
 local function encodeFx(x)
   local v=kindsByName[x.kind] | ((x.board-1)<<3) | ((x.el or 0)<<4)
@@ -40,13 +47,14 @@ local function encodeFx(x)
     return v | ((x.amount or 0)<<7)
   end
   v=v | ((x.col-1)<<7) | ((x.row-1)<<11)
-  if x.kind=='shot' then
-    return v | ((x.fromCol-1)<<16) | ((x.fromRow-1)<<20)
+  if x.kind=='shot' or pathIndex[x.kind] then
+    return v | ((x.fromCol-1)<<16) | ((x.fromRow-1)<<20) | ((x.fromBoard==x.board and 1 or 0)<<25)
+      | ((pathIndex[x.kind] or 0)<<26) | (x.power and 1<<28 or 0)
   elseif x.kind=='seed' then
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
-    local variant=x.label=='超激化' and 1 or x.label=='蔓激化' and 2 or 0
-    return v | ((x.icon-103016)<<16) | (variant<<21) | ((x.owner-1)<<23)
+    local variant=x.variant or (x.label=='超激化' and 1 or x.label=='蔓激化' and 2 or 0)
+    return v | (((x.icon-103016)&31)<<16) | (variant<<21) | ((x.owner-1)<<23)
       | (x.secondary and 1<<24 or 0)
   end
 end
@@ -96,8 +104,17 @@ function M.encode(c,base,send)
   local function stable(h)
     return (hp(h)&0xfffff) | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<20)
   end
+  -- 每盘一个时间段，1..30 为禁锢，31..70 为保护，单位 0.1 秒。只在状态切换时补发。
+  local function ice(h)
+    if h.chill>0 then return min(30,max(1,q(h.chill,10))),1 end
+    if h.ward>0 then return 30+max(1,q(h.ward,10)),2 end
+    return 0,0
+  end
+  local at,ap=ice(a)
+  local bt,bp=ice(b)
+  side=side | (at<<5) | (bt<<12)
   local ha,hb=stable(a),stable(b)
-  local key=flags | (c.stop>0 and 1<<4 or 0)
+  local key=flags | (c.stop>0 and 1<<4 or 0) | (ap<<20) | (bp<<22)
   if base.key~=key or base.a~=ha or base.b~=hb then
     send(flags | (q(c.stop,100)<<4),hp(a),hp(b),remain,side)
     base.a,base.b,base.key=ha,hb,key
@@ -110,7 +127,7 @@ function M.encode(c,base,send)
   packEffects(c,base,send)
 end
 local function readFx(c,el,v,id)
-  local k=kinds[v&7]
+  local k=(v&7)==7 and paths[((v>>26)&3)+1] or kinds[v&7]
   if not k then return end
   local bi=((v>>3)&1)+1
   local e={id=id,kind=k,age=0,board=bi,el=(v>>4)&7,dur=.62}
@@ -119,18 +136,21 @@ local function readFx(c,el,v,id)
     if k=='rescue' then e.rows,e.dur=el.NUM.rows,1.1 end
   else
     e.col,e.row=((v>>7)&15)+1,((v>>11)&31)+1
-    if k=='shot' then
-      e.fromBoard,e.fromCol,e.fromRow,e.dur=3-bi,((v>>16)&15)+1,((v>>20)&31)+1,el.NUM.flight
+    if k=='shot' or pathIndex[k] then
+      e.fromBoard,e.fromCol,e.fromRow=((v>>25)&1)==1 and bi or 3-bi,((v>>16)&15)+1,((v>>20)&31)+1
+      if ((v>>28)&1)==1 then e.power=true end
+      e.dur=k=='shot' and el.NUM.flight or k=='shard' and el.NUM.debris or k=='sprout' and el.NUM.sprout or .46
     elseif k=='seed' then
       e.group,e.dur=(v>>16)&7,(v>>19)/100
       for _,s in ipairs(c.seeds) do
         if s.group==e.group then s.remaining=max(1,s.remaining-1) end
       end
     else
-      e.icon,e.owner,e.secondary,e.dur=103016+((v>>16)&31),((v>>23)&1)+1,((v>>24)&1)==1,.82
-      local variant=(v>>21)&3
-      for _,p in ipairs(el.REACTIONS) do if p.icon==e.icon then e.label=p.label; break end end
-      if variant==1 then e.label='超激化' elseif variant==2 then e.label='蔓激化' end
+      local off=(v>>16)&31
+      e.icon,e.owner,e.secondary,e.dur=off==31 and 103015 or 103016+off,((v>>23)&1)+1,((v>>24)&1)==1,.86
+      e.variant=(v>>21)&3
+      local p=el.byIcon(e.icon,e.variant)
+      e.label=p and p.label
     end
   end
   if #c.fx>=32 then table.remove(c.fx,1) end
@@ -138,12 +158,17 @@ local function readFx(c,el,v,id)
   c.serial=max(id,c.serial)
 end
 function M.apply(m,el,w,d,e,f,g)
-  if not m.combat then m.combat=el.new({}) end
+  if not m.combat then m.combat=el.new({}); m.combat.remote=true end
   local c=m.combat
   local sub=w&15
   if sub==9 then
     c.stop,c.caster,c.deathmatch=((w>>4)&127)/100,(w>>11)&7,((w>>14)&1)==1
     readHp(c.boards[1],d); readHp(c.boards[2],e)
+    for i=1,2 do
+      local n=(g>>(5+7*(i-1)))&127
+      local b=c.boards[i]
+      b.chill,b.ward=n<=30 and n/10 or 0,max(0,n-30)/10
+    end
     c.seeds={}
     for i=1,5 do
       if ((w>>(14+i))&1)==1 then
@@ -160,7 +185,10 @@ function M.apply(m,el,w,d,e,f,g)
       if element==0 then
         local _,idx=el.at(b,r,x)
         if idx then table.remove(b.marks,idx) end
-      else el.put(c,bi,r,x,element,((v>>14)&127)/10,((v>>12)&1)==1,((v>>13)&1)==1) end
+      else
+        local style=(v>>12)&7
+        el.put(c,bi,r,x,element,((v>>15)&127)/2,style==1,style==2,states[style])
+      end
     end
   elseif sub==11 then
     local words={d,e,f,g}
@@ -189,7 +217,7 @@ function M.tick(m,el,dt)
     local g=m.groups[o.group]
     local p=g and m.pieces[o.board][g.slot]
     local z=p and p.cells[1]
-    if z then
+    if z and c.boards[o.board].chill<=0 then
       local k=min(1,dt/max(.01,o.left))
       o.row=o.row+(z.row-o.row)*k
       o.col=o.col+(z.col-o.col)*k

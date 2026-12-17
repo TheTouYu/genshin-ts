@@ -7740,6 +7740,16 @@ function OnStart()
           g=s
           CORE.dispatch(events)
           g=old
+        end,function(i,points)
+          if i~=1 or not SK then return end
+          local got=SKILLS.addEnergy(SK,skRole(SK),points)
+          if got.added>0 then
+            FN.energyGainFx(i,got)
+            if got.full then
+              FN.chargeFullSfx(i)
+              if FN.chargeGuideCheck then pcall(FN.chargeGuideCheck,i) end
+            end
+          end
         end)
       end
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)

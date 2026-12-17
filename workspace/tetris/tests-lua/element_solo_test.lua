@@ -47,7 +47,7 @@ for players=1,2 do
   m.tick(.4)
   if players==1 then assert(s.score==score+12 and not m.remaining)
   else
-    assert(c.boards[2].hp==966 and c.boards[2].marks[1].left==5.8)
+    assert(c.boards[2].hp==966 and c.boards[2].marks[1].left==17.8)
     assert(m.remaining==239.6)
   end
   for j=1,2 do

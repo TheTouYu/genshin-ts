@@ -53,7 +53,7 @@ do
   assert(got.stop==.65 and got.caster==5 and got.deathmatch)
   assert(got.boards[2].shield==65 and got.boards[2].superconduct==12 and got.boards[2].shieldEl==6)
   assert(#got.boards[2].marks==16 and got.boards[2].marks[1].quick and got.boards[2].marks[2].weak)
-  assert(#got.fx==29)
+  assert(#got.fx==32 and got.fx[1].id==2)
   for i,e in ipairs(got.fx) do
     local v=c.fx[i]
     assert(e.el==v.el and e.label==v.label and e.icon==v.icon and e.row==v.row and e.col==v.col)
@@ -191,7 +191,7 @@ do
         assert(#r.marks==#t.marks, 'different aura count '..i)
         for _,m in ipairs(t.marks) do
           local n=E.at(r,m.row,m.col)
-          assert(n and n.el==m.el and n.weak==m.weak and n.quick==m.quick)
+          assert(n and n.el==m.el and n.weak==m.weak and n.quick==m.quick and n.state==m.state)
         end
       end
     end
@@ -229,4 +229,80 @@ do
     assert(node.stats.sendErrors==0 and node.stats.gap==0)
   end
 end
-print('element_wire: 30-bit deltas, complete rejoin, missing packet, 3-way freeze, chase and result OK')
+
+-- 同一冻结覆盖房主、镜像和中途加入的观众。对战时间前进，解冻不重放输入。
+for _,waiting in ipairs{false,true} do
+  local l=lab(240)
+  local st=l.host.engine._active
+  local c=st.combat
+  local g=st.groups[2]
+  if waiting then
+    assert(l.peer:input('hard'));l.run(12)
+    assert(g.entry and not g.piece)
+  end
+  local p=g.piece
+  local before=p and p.y or g.entry
+  local count=g.pieceCount
+  c.fields[2].cells[20][7]=cfg.SHAPES.I.color
+  E.put(c,2,20,7,3)
+  E.impact(c,2,7,6,32)
+  l.run(12)
+  local sent=l.peer.stats.inputsSent
+  for _,key in ipairs{'left','right','rot','soft','hard','hold'} do
+    local ok,why=l.peer:input(key);assert(not ok and why=='iced')
+  end
+  assert(sent==l.peer.stats.inputsSent)
+  assert(l.host:input('right'))
+  local watch=l.add(3)
+  l.run(60)
+  for _,node in ipairs(l.nodes) do
+    local snap=node:getSnapshot()
+    local b=snap.combat.boards[2]
+    assert(b.chill>1.65 and b.chill<1.95 and E.at(b,20,7).state=='frozen')
+    assert((snap.groups[2].piece==nil)==waiting)
+    if not waiting then assert(snap.groups[2].piece.y==before) end
+  end
+  l.run(108)
+  assert(g.pieceCount==count and g.piece==p and watch.synced)
+  assert(math.abs((p and p.y or g.entry)-before)<.02)
+  l.run(42)
+  for _,node in ipairs(l.nodes) do
+    local snap=node:getSnapshot()
+    assert(snap.groups[2].piece and snap.combat.boards[2].chill==0 and snap.combat.boards[2].ward>3)
+  end
+  assert(l.peer:input('hard'));l.run(6);assert(g.pieceCount==count+1)
+end
+-- 三种产物、五个分支和所有飞行动画，含对方盘内转向的草弹。
+do
+  local c=E.new({});local m={}
+  local base,n={},0
+  local function push(a,b,d,e,f)
+    bounded(a,b or 0,d or 0,e or 0,f or 0)
+    EW.apply(m,E,a,b or 0,d or 0,e or 0,f or 0)
+    n=n+1
+  end
+  for j,k in ipairs({'core','frozen','burn'}) do E.put(c,2,20,j,4,18,false,false,k) end
+  E.put(c,1,20,16,6,36)
+  for _,p in ipairs(E.EXTRAS) do
+    E.fx(c,'reaction',2,.86,{row=20,col=16,icon=p.icon,owner=1,el=p.a,label=p.label,variant=p.variant})
+  end
+  for _,k in ipairs{'shot','shard','ember','arc','sprout'} do
+    E.fx(c,k,2,.46,{row=20,col=16,fromRow=1,fromCol=1,fromBoard=k=='shard' and 1 or 2,el=4})
+  end
+  c.boards[1].superconduct=18
+  c.boards[1].chill=3;c.boards[2].ward=4
+  EW.encode(c,base,push)
+  local r=m.combat
+  assert(r.boards[1].superconduct==18 and r.boards[1].chill==3 and r.boards[2].ward==4)
+  assert(E.at(r.boards[1],20,16).left==36)
+  for i,k in ipairs({'core','frozen','burn'}) do assert(E.at(r.boards[2],20,i).state==k) end
+  for i,f in ipairs(c.fx) do
+    local g=r.fx[i]
+    assert(g.kind==f.kind and g.label==f.label and g.fromBoard==f.fromBoard and g.variant==f.variant)
+  end
+  local before=n
+  for j=1,120 do E.tick(c,1/60);EW.encode(c,base,push) end
+  assert(n==before)
+  EW.tick(m,E,20);assert(#r.sprouts==0 and #r.boards[2].marks==0 and #r.fx==0)
+end
+print('element_wire: 30-bit deltas, full rejoin, packet loss, burst, active + pending freeze, 5 variants, 5 paths, chase and result OK')

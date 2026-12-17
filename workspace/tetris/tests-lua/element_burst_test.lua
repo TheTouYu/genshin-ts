@@ -50,7 +50,7 @@ do
   assert(not ok and reason=='freeze')
   run(a,39)
   assert(c.stop==0 and s.clock.left==240 and s.elapsed==0 and g.skill.left==10)
-  assert(c.boards[1].marks[1].left==12 and s.groups[2].aiT==0 and not s.result)
+  assert(c.boards[1].marks[1].left==36 and s.groups[2].aiT==0 and not s.result)
   -- 技能期行动手可转、旋转手可移动。
   a:step(0,{{player=1,action='rot'},{player=2,action='left'}})
   assert(g.piece.rot==1 and g.piece.x==x-1)

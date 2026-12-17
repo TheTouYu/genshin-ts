@@ -50,24 +50,24 @@ for new=1,7 do for old=1,7 do
       E.impact(c,1,6,p.b,12); assert(b.shield==59 and b.hp==hp)
       E.impact(c,1,6,G,12); assert(b.shield==47 and b.hp==hp)
     elseif p.kind=='quicken' then
-      assert(left.quick and left.left==6)
+      assert(left.quick and left.left==20)
       E.tick(c,2)
       E.impact(c,1,4,T,6); E.impact(c,1,4,D,6)
       assert(fx(c,'reaction')[1].label=='超激化' and fx(c,'reaction')[2].label=='蔓激化')
-      assert(left.left==4 and c.boards[2].hp==hp-12 and b.hp==hp-56)
+      assert(left.left==18 and c.boards[2].hp==hp and b.hp==hp-56 and c.boards[2].energy==5)
     end
   else assert(#effects==0 and #b.marks==2 and c.boards[2].hp==hp) end
 end end
-assert(combos==26 and #E.REACTIONS==13)
+assert(combos==34 and #E.REACTIONS==17 and #E.EXTRAS==5)
 do
   local a,s,c=start()
   put(c,1,19,5,I);put(c,1,18,4)
   E.land(c,1,18,4,F)
   assert(#fx(c,'reaction')==0,'diagonal did not trigger')
   E.tick(c,4)
-  E.impact(c,1,4,F,3); E.impact(c,1,4,D,12)
-  assert(E.at(c.boards[1],18,4).left==8,'same keeps longer, unrelated cannot overwrite')
-  E.tick(c,8); assert(#c.boards[1].marks==0)
+  E.impact(c,1,4,F,3); E.impact(c,1,4,F,12)
+  assert(E.at(c.boards[1],18,4).left==32,'same keeps longer')
+  E.tick(c,32); assert(#c.boards[1].marks==0)
   put(c,1,20,4,W);put(c,1,19,3,I);put(c,1,19,4)
   E.land(c,1,19,4,F)
   assert(fx(c,'reaction')[1].label=='蒸发' and E.at(c.boards[1],19,3),'down before left')
@@ -82,12 +82,12 @@ for _,el in ipairs{A,I,F} do
   assert(c.fields[2].cells[19][7]~=0 and c.fields[2].cells[20][6]~=0)
   if el==A then
     assert(#fx(c,'reaction')==3 and E.at(b,20,8).quick and E.at(b,20,7).weak)
-    assert(b.superconduct==12 and not E.at(b,20,6))
+    assert(b.superconduct==18 and not E.at(b,20,6))
     E.clear(c,2,{20}); assert(#c.shots==0)
   elseif el==I then
     local before=b.hp
     E.clear(c,1,{19,20}); assert(before-b.hp==57)
-    E.tick(c,12); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==38)
+    E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==38)
   else assert(#b.marks==0 and b.shield==0 and b.hp==hp-22) end
 end
 -- 移行后只扫新接缝。附着跟实格落下并保持余量。
@@ -112,8 +112,8 @@ for rot=0,2,2 do
   assert(c.boards[2].hp==hp-16 and not c.fields[2].over and s.boards[2].garbage==0)
   a:step(.35); assert(#c.shots==1)
   a:step(.01); assert(#c.shots==0)
-  if rot==0 then assert(E.at(c.boards[2],20,4).left==12)
-  else assert(c.boards[2].superconduct==12 and c.boards[2].hp==hp-34) end
+  if rot==0 then assert(E.at(c.boards[2],20,4).left==36)
+  else assert(c.boards[2].superconduct==18 and c.boards[2].hp==hp-34) end
 end
 do
   local a,s,c=start()
@@ -166,4 +166,4 @@ do
   local w=mod('core_arena_wire').new{config=cfg}
   assert(w.unpackEnd(w.packEnd(s.result)).reason=='health')
 end
-print('element: 49 ordered pairs, 26 triggers, half-turn, rescue, same-column and HP OK')
+print('element: 49 ordered pairs, 34 triggers, half-turn, rescue, same-column and HP OK')

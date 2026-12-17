@@ -1300,6 +1300,24 @@ M.new = function(spec)
     local gate = code >= 1 and code <= 7
     local combat=(S.hostSnap or S.m or {}).combat
     if gate and combat and combat.stop>0 then return false,'freeze' end
+    if combat and code>=1 and code<=6 then
+      if S.phase==M.PHASE.HOST then
+        for _,grp in ipairs(S.hostSnap.groups) do
+          if inList(grp.players,me) then
+            if (combat.boards[grp.board].chill or 0)>0 then return false,'iced' end
+            if not grp.piece then return false,'no-piece' end
+            break
+          end
+        end
+      else
+        local grp=mirrorOwnGroup(me)
+        if grp then
+          if (combat.boards[grp.board].chill or 0)>0 then return false,'iced' end
+          local slots=S.m.pieces and S.m.pieces[grp.board]
+          if not (slots and slots[grp.slot]) then return false,'no-piece' end
+        end
+      end
+    end
     if gate and at + 1e-8 < (S.inputReady[code] or -1) then return false, 'cooldown' end
     if S.phase == M.PHASE.HOST then
       if not S.engine then return false, 'no-engine' end
