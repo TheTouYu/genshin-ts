@@ -473,6 +473,7 @@ trySpawnBoard = function(self, bi)
           local wasWaiting = g.waitingSpawn
           g.piece = piece
           g.pieceBag = spawnBag
+          if self._burst then self._burst.chase(st.combat,g,st.seed) end
           g.waitingSpawn = false
           g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
           if g.isAI then resetAIState(g) else g.aiT = 0 end
@@ -532,6 +533,11 @@ local function lockGroupInner(self, gid, opts)
   if not g or not g.piece then return end
   if not g.active or g.offline then return end
   local board = st.boards[g.board]
+  if g.tracker and not self._burst.attach(st.combat,g,AB) then
+    -- 极端封死的形状沿用待追击状态，下一块继承。不会消失或写过实体。
+    g.carry=true
+    self._burst.detach(st.combat,g)
+  end
   local function afterPlace(p)
     local first = p.cells[1]
     self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name])
@@ -665,6 +671,13 @@ local function castSkill(self, g)
     return false, 'not-ready'
   end
   local board = st.boards[g.board]
+  if st.combat then
+    if not SM.cast(skill) then return false, 'not-ready' end
+    if self._burst then self._burst.cast(st.combat,g) end
+    emit(self, { type='skill', board=g.board, group=g.id, cast=true, removed=0,
+      duration=skill.left, left=skill.left, cd=skill.cd, shifted={} })
+    return true
+  end
   local content = AB.contentRows(board)
   local want = (SM.NUM and SM.NUM.DELETE_ROWS) or 2
   local removed = math.min(#content, want)
@@ -689,6 +702,7 @@ local function doHold(self, g)
   local curBag = g.pieceBag or 0
   if g.holdName == nil then
     g.holdName, g.holdBag = curName, curBag
+    if self._burst then self._burst.hold(g) end
     AB.removePiece(board, gid)
     g.piece = nil
     g.canHold = false
@@ -707,6 +721,7 @@ local function doHold(self, g)
   end
   piece.y = piece.y + 1
   g.holdName, g.holdBag = curName, curBag
+  if self._burst then self._burst.hold(g) end
   AB.removePiece(board, gid)
   g.piece = nil
   g.canHold = false
@@ -768,6 +783,7 @@ local function applyAction(self, g, act, player, arg)
     end
     return false, 'supported'
   elseif act == 'hard' then
+    if g.tracker then self._burst.attach(st.combat,g,AB) end
     local dropped = AB.hardDrop(board, gid)
     if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
     if AB.canLock(board, gid) then
@@ -835,6 +851,7 @@ local function tickGravity(self, dt)
       local board = st.boards[g.board]
       local speed = (NUM.SPEED and NUM.SPEED[g.level]) or 30
       local interval = speed / 60
+      if st.combat and st.combat.deathmatch then interval=interval*.72 end
       if interval <= 0 then interval = 1 / 60 end
       g.gravityAcc = (g.gravityAcc or 0) + dt
       local guard = 0
@@ -909,13 +926,13 @@ local function aiEvalPlacement(stack, rows, cols, cells, x, y, bw)
     sim[r] = row
   end
   local lhSum = 0
-  for i = 1, 4 do
+  for i = 1, #cells do
     local br = y + cells[i][1] - 1
     local bc = x + cells[i][2] - 1
     sim[br][bc] = 2
     lhSum = lhSum + (rows - br + 1)
   end
-  local lh = lhSum / 4
+  local lh = lhSum / #cells
   local eroded, complete = 0, 0
   local r = rows
   while r >= 1 do
@@ -1005,7 +1022,7 @@ local function defaultAIPlan(self, g, board)
   for t = 0, 3 do
     if not ok then break end
     local wmin, wmax = 4, 1
-    for i = 1, 4 do
+    for i = 1, #cells do
       if cells[i][2] < wmin then wmin = cells[i][2] end
       if cells[i][2] > wmax then wmax = cells[i][2] end
     end
@@ -1124,6 +1141,7 @@ local function aiDoAction(self, g)
     return 'moved'
   end
   -- 已对齐：一次合法硬降（玩家同规则），按真实硬降距离计分
+  if g.tracker then self._burst.attach(self._active.combat,g,AB) end
   local dropped = AB.hardDrop(board, g.id)
   if dropped > 0 then
     stt.hardDropped = stt.hardDropped + dropped
@@ -1219,6 +1237,7 @@ function M.new(spec)
   A._board = AB
   A._skillModule = skillModule
   A._combat = spec.combat
+  A._burst = spec.combat and spec.burst
   A._num = resolveNum(spec.num)
   A._rngFactory = rngFactory
   A._rngs = spec.rngs
@@ -1316,7 +1335,7 @@ function M:begin(match)
         holdName = nil, holdBag = 0, canHold = true, pendingSpawn = nil,
         rng = rng, seed = gseed,
         skillLevel = skillLevel,
-        skill = self._skillModule.new(skillLevel, false),
+        skill = self._skillModule.new(skillLevel, false, self._combat~=nil),
         level = 1, score = 0, lines = 0, combo = 0, maxCombo = 0, b2b = false,
         pieceCount = 0, gravityAcc = 0, ldT = -1, ldResets = 0,
         aiT = 0, aiDelay = norm.aiDelay, aiPlanDone = false,
@@ -1529,6 +1548,7 @@ function M:input(player, action, arg, opts, round5)
   if not player or not st.playerGroup[player] then return false, 'not-in-match' end
   if st.result then return false, 'settled' end
   if st.stage ~= M.STAGE.RUN then return false, 'not-running' end
+  if st.combat and st.combat.stop>0 then return false, 'freeze' end
   local g = st.groups[st.playerGroup[player]]
   if g and g.offlineSet[player] then return false, 'offline' end
   self._inputQueue[#self._inputQueue + 1] = {
@@ -1538,6 +1558,22 @@ function M:input(player, action, arg, opts, round5)
   return true
 end
 
+-- 技能填洞不重置连消，不从自己补出的行回充。行数、伤害与跨盘飞弹照常生效。
+local function tickBurst(self,st,dt)
+  local c,ab=self._combat,self._board
+  self._burst.pursue(st.combat,dt,st.groups,ab)
+  self._burst.seeds(st.combat,dt,ab,c,self._pieces.colorOf('S'),function(gid,res)
+    local g=st.groups[gid]
+    local n=res.cleared
+    local gain=(self._num.SCORE[n] or 100*n)*g.level
+    g.score,g.lines=g.score+gain,g.lines+n
+    g.level=math.min(self._num.LEVEL_CAP,g.lines//self._num.LEVEL_UP_LINES+1)
+    c.clear(st.combat,g.board,res.rows)
+    emit(self,{type='clear',board=g.board,group=gid,n=n,rows=res.rows,score=gain,
+      lines=g.lines,level=g.level,combo=g.combo,b2b=false,skillExtra=0,seed=true})
+  end)
+end
+
 function M:step(dt, inputs)
   local st = self._active
   if not st then return false, 'no-match' end
@@ -1545,6 +1581,15 @@ function M:step(dt, inputs)
   if st.stage ~= M.STAGE.RUN then return false, 'not-running' end
   dt = tonumber(dt) or 0
   if dt ~= dt or dt < 0 then dt = 0 end
+  if st.combat and st.combat.stop>0 then
+    local skip=math.min(dt,st.combat.stop)
+    st.combat.stop=math.max(0,st.combat.stop-skip)
+    if st.combat.stop<1e-7 then st.combat.stop=0 end
+    self._inputQueue={}
+    dt=dt-skip
+    if dt<=1e-7 then return true end
+    inputs=nil
+  end
   if type(inputs) == 'table' then
     for i = 1, #inputs do
       local e = inputs[i]
@@ -1565,6 +1610,7 @@ function M:step(dt, inputs)
   end
   if st.combat then
     self._combat.tick(st.combat,dt)
+    if self._burst and not self._combat.loser(st.combat) then tickBurst(self,st,dt) end
     if checkHealth(self) then self._inputQueue = {}; return true end
   end
   local q = self._inputQueue
@@ -1572,6 +1618,7 @@ function M:step(dt, inputs)
   for i = 1, #q do
     processInput(self, q[i])
     if st.result then break end
+    if st.combat and st.combat.stop>0 and not timedOut then return true end
   end
   if not st.result then
     for i = 1, #st.groups do
@@ -1621,6 +1668,7 @@ function M:setOffline(player, offline)
     if offCount >= #g.players then
       g.active = false
       g.offline = true
+      if self._burst then self._burst.detach(st.combat,g) end
       if g.piece then
         AB.removePiece(st.boards[g.board], gid)
         g.piece = nil
@@ -1744,7 +1792,7 @@ function M:snapshot()
       combo = g.combo or 0, b2b = g.b2b and true or false,
       charge = g.skill and g.skill.charge or 0, chargeMax = maxCharge,
       cd = g.skill and g.skill.cd or 0,
-      cdMax = (SM.NUM and SM.NUM.CD) or 18,
+      cdMax = (st.combat and SM.NUM and SM.NUM.COMBAT_CD) or (SM.NUM and SM.NUM.CD) or 18,
       skillLeft = g.skill and g.skill.left or 0,
       skillDuration = g.skillLevel and SM.durationOf(g.skillLevel) or 0,
       skillState = sState, canSkill = canSkill,

@@ -68,9 +68,9 @@ function M.new(spec)
   function P.rotateCells(cells, n, dir)
     local out = {}
     if dir == -1 then
-      for i = 1, 4 do out[i] = { n + 1 - cells[i][2], cells[i][1] } end
+      for i = 1, #cells do out[i] = { n + 1 - cells[i][2], cells[i][1] } end
     else
-      for i = 1, 4 do out[i] = { cells[i][2], n + 1 - cells[i][1] } end
+      for i = 1, #cells do out[i] = { cells[i][2], n + 1 - cells[i][1] } end
     end
     return out
   end

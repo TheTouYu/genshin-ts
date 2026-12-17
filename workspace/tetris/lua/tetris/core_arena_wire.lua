@@ -334,6 +334,12 @@ function M.new(spec)
       local v = ((b.dr - 1) * 4) + (b.dc - 1)
       cellsBits = cellsBits | ((v & 15) << ((i - 1) * 4))
     end
+    -- 前两格不可能同时占盒内 (1,1)。深渊第五格用这段保留编码，
+    -- 原四格按形状和朝向重建，额外偏移可越过原盒边界（0..5），仍是 30 位。
+    local fifth=piece.boxCells and piece.boxCells[5]
+    if fifth then
+      cellsBits=0xC000 | ((fifth.dr or fifth[1]) << 11) | ((fifth.dc or fifth[2]) << 8)
+    end
     local x = clamp(tonumber(piece.x) or 1, 1, 16)
     local y = clamp(tonumber(piece.y) or 1, 1, 32)
     local rot = clamp(tonumber(piece.rot) or 0, 0, 3)
@@ -359,6 +365,18 @@ function M.new(spec)
       cells[i] = { col = x + dc - 1, row = y + dr - 1 }
     end
     local s = shapes[name]
+    if (word & 0xC0FF)==0xC000 and s and s.cells then
+      for i=1,5 do
+        local dr,dc
+        if i==5 then dr,dc=(word >> 11)&7,(word >> 8)&7
+        else
+          dr,dc=s.cells[i][1],s.cells[i][2]
+          for j=1,rot do dr,dc=dc,s.n+1-dr end
+        end
+        boxCells[i]={dr=dr,dc=dc}
+        cells[i]={col=x+dc-1,row=y+dr-1}
+      end
+    end
     return { name = name, n = s and s.n or 3, color = s and s.color or P.colors[ni] or 0,
       x = x, y = y, rot = rot, boxCells = boxCells, cells = cells }
   end

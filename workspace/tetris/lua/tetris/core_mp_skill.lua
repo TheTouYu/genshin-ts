@@ -45,6 +45,8 @@ M.VERSION = 'v1.0-mp-skill'
 M.NUM = {
   CHARGE_MAX   = 40,
   CD           = 18,
+  COMBAT_CD    = 12,
+  COMBAT_LOCK  = 2,
   TAKE_DUR     = { 10, 15, 20 },
   DUR_LV       = { 3, 5 },
   DUR_PER_LV   = 0.04,
@@ -187,7 +189,7 @@ end
 
 M.canCast = canCast
 
-function M.new(level, practice)
+function M.new(level, practice, combat)
   local lp = (practice == true)
   return {
     charge = lp and N.CHARGE_MAX or 0,
@@ -195,6 +197,7 @@ function M.new(level, practice)
     left = 0,
     level = levelOf(level),
     practice = lp,
+    combat = combat or nil,
   }
 end
 
@@ -202,9 +205,9 @@ function M.cast(state, g)
   if not canCast(state) then return false end
   local charge = numOr(state.charge, 0)
   state.charge = math.max(0, charge - N.CHARGE_MAX)
-  state.cd = N.CD
+  state.cd = state.combat and N.COMBAT_CD or N.CD
   state.left = durationOf(state.level)
-  if type(g) == 'table' then
+  if not state.combat and type(g) == 'table' then
     local removed = deleteRows(g.board, N.DELETE_ROWS)
     if removed > 0 then shiftPieceDown(g, removed) end
   end
@@ -233,7 +236,7 @@ function M.lock(state, lines)
   if type(state) ~= 'table' then return 0 end
   local n = math.floor(numOr(lines, 0))
   if n < 0 then n = 0 end
-  local gain = numOr(N.GAIN.lock, 0)
+  local gain = state.combat and N.COMBAT_LOCK or numOr(N.GAIN.lock, 0)
   if n > 0 then gain = gain + gainOfClear(n) end
   local charge = numOr(state.charge, 0) + gain
   if charge > N.CHARGE_MAX then charge = N.CHARGE_MAX end

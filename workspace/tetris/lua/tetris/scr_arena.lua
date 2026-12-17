@@ -809,8 +809,8 @@ M.new = function(spec)
   local function mirrorPieceRel(p)
     if type(p) ~= 'table' then return nil end
     local rel = {}
-    if type(p.boxCells) == 'table' and #p.boxCells == 4 then
-      for i = 1, 4 do
+    if type(p.boxCells) == 'table' and #p.boxCells >= 4 then
+      for i = 1, #p.boxCells do
         local b = p.boxCells[i]
         local dr = tonumber(b and (b.dr or b[1]))
         local dc = tonumber(b and (b.dc or b[2]))
@@ -826,7 +826,7 @@ M.new = function(spec)
         rel[i] = { row - (tonumber(p.y) or 1) + 1, col - (tonumber(p.x) or 1) + 1 }
       end
     end
-    if #rel ~= 4 then return nil end
+    if #rel ~= 4 and #rel ~= 5 then return nil end
     return rel
   end
 
@@ -2470,7 +2470,7 @@ M.new = function(spec)
     local cells = {}
     local box = piece.boxCells
     if not box then return nil end
-    for i = 1, 4 do
+    for i = 1, #box do
       local b = box[i]
       local dr = b and (b.dr or b[1]) or 1
       local dc = b and (b.dc or b[2]) or 1
