@@ -62,6 +62,54 @@ do
   run(a,550)
   assert(not a:snapshot().groups[1].fullControl)
 end
+-- 一次双消时，凹角上方的实格直接压下两格。不允许把临时碰撞当成最终位置。
+do
+  local a,s,c=start(opts(8,0))
+  local b=s.boards[1]
+  local p=piece(a,1,'L',4,4,1)
+  p.cells={{1,2},{2,2},{3,2},{3,3},{4,3}}
+  put(c,1,5,6)
+  for y=12,13 do for j=1,b.cols do put(c,1,y,j) end end
+  local out=a._board.collapse(b)
+  assert(not a._board.collides(b,1,p.cells,p.x,p.y),'embedded by two rows')
+  assert(p.y==6 and out.cleared==2 and b.cells[7][6]~=0)
+end
+-- 97248 帧 68.3s。冻结途中补齐第 12 行会把第 5 行第 6 列推到 L 的凹角。
+-- 两种补洞入口，同测瞄准前冻结、飞行途中冻结、解冻后再补。
+for _,sprout in ipairs{false,true} do for _,late in ipairs{false,true} do
+  local a,s,c=start(opts(8,0))
+  local b=s.boards[1]
+  local p=piece(a,1,'L',4,4,1)
+  p.cells={{1,2},{2,2},{3,2},{3,3},{4,3}}
+  put(c,1,5,6)
+  for j=1,b.cols-1 do put(c,1,12,j) end
+  local shot
+  if sprout then
+    shot={board=1,fromRow=20,fromCol=3,t=0}
+    c.sprouts[1]=shot
+  else shot=B.cast(c,s.groups[1]);c.stop=0 end
+  local cleared=0
+  local function advance(t)
+    B.seeds(c,t,a._board,E,cfg.SHAPES.S.color,function(_,res) cleared=cleared+res.cleared end)
+    assert(not a._board.collides(b,1,p.cells,p.x,p.y),'collision after grass fill')
+  end
+  if late then advance(.01);assert(shot.row==12) end
+  c.boards[1].chill=4.1
+  advance(.45)
+  assert(shot.row~=12 and cleared==0 and b.cells[12][b.cols]==0 and p.y==4)
+  -- 空位仍在时，解冻后可以补这一行。失败的尝试不能消耗草球。
+  if not sprout then assert(shot.remaining==3*(b.cols-1)) end
+  c.boards[1].chill=0
+  if sprout and shot.row then
+    -- 原核只有一颗。若改瞄了第 5 行，补上它后用下一颗试解冻的第 12 行。
+    assert(shot.row==5)
+    advance(.45)
+    assert(#c.sprouts==0 and cleared==0)
+    c.sprouts[1]={board=1,fromRow=20,fromCol=3,t=0}
+  end
+  advance(.45);advance(.45)
+  assert(cleared==1 and p.y==5 and b.cells[6][6]~=0)
+end end
 -- 稀疏盘、最满行抢救、目的地被占、无格可填、充能、重复施放。
 do
   local a,s,c=start()

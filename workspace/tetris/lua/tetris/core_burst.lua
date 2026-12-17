@@ -20,6 +20,26 @@ local function reserved(c,s,r,x)
     if o~=s and o.board==s.board and o.row==r and o.col==x then return true end
   end
 end
+-- 被冻结的活动块不跟随压行。补最后一格前，检查掉下来的一行是否会穿过它。
+-- 追上后粘住的第五格也占空间。未补满的行仍然可以正常收球。
+local function safeClear(c,bi,row)
+  if c.boards[bi].chill<=0 then return true end
+  local f=c.fields[bi]
+  for _,p in pairs(f.pieces) do
+    for _,v in ipairs(p.cells) do
+      local r,x=p.y+v[1]-1,p.x+v[2]-1
+      if r>1 and r<row and f.cells[r-1][x]~=0 then return false end
+    end
+  end
+  return true
+end
+local function canFill(c,s,ab,r,x)
+  local f=c.fields[s.board]
+  if not free(f,ab,r,x) or reserved(c,s,r,x) then return false end
+  if c.boards[s.board].chill<=0 then return true end
+  for j=1,f.cols do if j~=x and f.cells[r][j]==0 then return true end end
+  return safeClear(c,s.board,r)
+end
 local function aim(c,s,ab)
   local f=c.fields[s.board]
   local holes,row,col=f.cols
@@ -31,7 +51,7 @@ local function aim(c,s,ab)
         if not goal and free(f,ab,y,x) and not reserved(c,s,y,x) then goal=x end
       end
     end
-    if goal and n<holes and (not s.remaining or n<=s.remaining) then
+    if goal and n<holes and (not s.remaining or n<=s.remaining) and (n>1 or safeClear(c,s.board,y)) then
       holes,row,col=n,y,goal
       if holes==1 then break end
     end
@@ -55,7 +75,7 @@ local function grow(c,dt,ab,element,color,complete)
     s.t=s.t+dt
     if s.wait then s.wait=s.wait-dt end
     if s.row and s.wait<=1e-7 then
-      if free(f,ab,s.row,s.col) and not reserved(c,s,s.row,s.col) then
+      if canFill(c,s,ab,s.row,s.col) then
         f.cells[s.row][s.col]=color
         s.done=true
         local res=ab.collapse(f,nil,c.boards[s.board].chill>0)
@@ -83,7 +103,7 @@ function M.seeds(c,dt,ab,element,color,complete)
     if s.wait<=1e-7 and s.row then
       local r,x=s.row,s.col
       s.row,s.col=nil,nil
-      if free(f,ab,r,x) and not reserved(c,s,r,x) then
+      if canFill(c,s,ab,r,x) then
         f.cells[r][x]=color
         s.remaining=s.remaining-1
         local res=ab.collapse(f,nil,c.boards[s.board].chill>0)

@@ -402,6 +402,26 @@ function M.new(spec)
       end
       if done > 0 then shifted[#shifted + 1] = { group = ogid, rows = done } end
     end
+    -- 相邻多消时，实格可能直接从凹角上方落到活动块里。逐格尝试在中间一步
+    -- 遇阻，不代表原位仍然可站。仅在已经嵌入时，让所有活动块随原行整体平移。
+    -- 满行没有活动格，连通的四格/五格块不会横跨它，整段平移保留原相对位置。
+    if cleared>0 and not anchored then
+      for _,ogid in ipairs(others) do
+        local q=board.pieces[ogid]
+        if AB.collidesStack(board,q.cells,q.x,q.y) then
+          for _,s in ipairs(shifted) do board.pieces[s.group].y=board.pieces[s.group].y-s.rows end
+          shifted={}
+          for _,id in ipairs(others) do
+            local n=shifts[id]
+            if n>0 then
+              board.pieces[id].y=board.pieces[id].y+n
+              shifted[#shifted+1]={group=id,rows=n}
+            end
+          end
+          break
+        end
+      end
+    end
     return { cleared = cleared, rows = full, shifted = shifted, piece = p }
   end
 
