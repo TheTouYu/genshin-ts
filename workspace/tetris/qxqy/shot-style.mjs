@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// v3.0 美术风格验收出图：五种界面 × 两种画布。真实模拟器渲染（renderScenePng），不是截图。
-// 用法：node qxqy/shot-style.mjs [title|game|dual|settle|help|all] [前缀] [--fresh] [--out=目录]
+// 直接开局出图。默认内存构建当前 Lua，--saved 可检查已导出的同版本模拟器存档。
+// 用法：node qxqy/shot-style.mjs [title|game|dual|settle|help|charge|charge-mobile|all] [前缀] [--fresh] [--out=目录]
 // 产物：docs/<前缀>-<屏>.png   前缀默认 st
 // 判据：每张 >20KB；每个 textbox 的 textLayout.fits 必须为 true（框高 h>=1.45*size+4 硬判据）
+import assert from 'node:assert/strict'
+import { moduleFingerprint, buildTag } from './buildtag.mjs'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -19,7 +21,7 @@ const args = process.argv.slice(2)
 const outDir = resolve(root, args.find(a => a.startsWith('--out='))?.slice(6) || 'docs')
 const positional = args.filter(a => !a.startsWith('--'))
 let save
-if (args.includes('--fresh')) {
+if (!args.includes('--saved') || args.includes('--fresh')) {
   const { buildStudio } = await import('./build.mjs')
   const { studio } = buildStudio()
   save = JSON.parse(Buffer.from(studio.exportData('save').data, 'base64').toString('utf8'))
@@ -29,56 +31,59 @@ const assets = sharedImageAssets()
 const only = positional[0] || 'all'
 const prefix = positional[1] || 'st'
 const want = (n) => only === 'all' || only === n
+const {fp}=moduleFingerprint(root)
+console.log(buildTag(root),fp)
 let bad = 0
 
 function open(canvasId) {
   const s = createStudio(save, { workspacePath: root })
   s.playStart({ canvasId })
+  s.playServerSet('PlayerSelf','tetris_lobby_me',1)
+  s.playServerSet('PlayerSelf','tetris_seat',1)
   const step = (n) => { for (let i = 0; i < n; i++) s.playStep(1 / 30, { observe: false }) }
-  const key = (typeName) => s.playKey(typeName, { observe: false })
-  const press = (base) => { key(base + 'Down'); step(1); key(base + 'Up') }
   const get = () => s.playGet({ view: true })
-  const shot = (name, opts = {}) => {
-    const snap = get()
-    // 出图保真补丁：host-png 按 z 排序绘制，服务端 textbox（布局层）会被后来的实例压住；
-    // 真机/网页实际是「文字可见」。出图把 textbox 放到最后画 ⇒ 截图与用户所见一致。
-    const paint = flattenScenePaint(snap.scene)
-    const HUD = new Set(['hud', 'hudNext', 'best', 'hint', 'keyA', 'keyB', 'keyC'])
-    const isHud = (i) => opts.hud === true && HUD.has(i.name)
-    const ordered = [...paint.filter((i) => !isHud(i)), ...paint.filter(isHud)]
-    const img = renderPaintPng(ordered, snap.canvasWidth, snap.canvasHeight, assets)
-    const buf = Buffer.from(img.data, 'base64')
-    const file = join(outDir, `${prefix}-${name}.png`)
-    writeFileSync(file, buf)
-    console.log(`\n▶ ${file}  ${img.width}x${img.height}  ${(buf.length / 1024).toFixed(1)}KB`)
-    audit(snap.scene)
-    return snap
+  const flatten = list => list.flatMap(n => [n,...flatten(n.children || [])])
+  const find = name => flatten(s.playGet({inspect:true}).tree || []).find(n => n.name===name)
+  const click = name => {
+    const b=find('quick.'+name)?.box
+    assert(b, '未进入预期界面，缺少按钮 '+name)
+    for (const event of ['move','down','up']) {
+      s.playPointer(event,b.left+b.width/2,b.bottom+b.height/2,{observe:false})
+      step(1)
+    }
+    step(2)
   }
-  return { s, step, key, press, get, shot }
-}
-
-function enterGame(s,press,step,mode=1) {
+  const key = i => {
+    for (const suffix of ['Down','Up']) {
+      s.playKey('KeyboardCraftspersonKey'+i+suffix,{observe:false})
+      step(1)
+    }
+  }
   step(42)
-  press('KeyboardCraftspersonKey'+mode)
-  step(20)
-  for(const k of [41,38,39,36,37,41,14,12]) { press('KeyboardCraftspersonKey'+k); step(1) }
-  const find=nodes=>nodes.flatMap(n=>[n,...find(n.children||[])])
-  const start=find(s.playGet({inspect:true}).tree).find(n=>n.name==='guideBtnPrimaryHit')
-  if(!start?.box) throw new Error('缺少自由练习开局按钮')
-  const b=start.box
-  for(const event of ['move','down','up']) {
-    s.playPointer(event,b.left+b.width/2,b.bottom+b.height/2,{observe:false})
-    step(1)
+  for (let i=0; i<90 && !s.playGet().logs.some(row=>row.text.includes('art ready sheets=')); ++i) step(1)
+  assert(s.playGet().logs.some(row=>row.text.includes('fp='+fp)), '模拟器存档和源码指纹不符')
+  assert(find('quick.start'), '未进入直接开局首页')
+  async function shot(name) {
+    const snap=get()
+    const icons=snap.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false && n.imageId>=103000)
+    const tables=await assets.prepare(icons)
+    assert.deepEqual(tables.warnings,[],name+' 缺静态素材')
+    const img=renderPaintPng(flattenScenePaint(snap.scene),snap.canvasWidth,snap.canvasHeight,tables)
+    const buf=Buffer.from(img.data,'base64')
+    assert(buf.length>20480, '画面为空或不完整 '+name)
+    const file=join(outDir,prefix+'-'+name+'.png')
+    writeFileSync(file,buf)
+    console.log(canvasId,file,Math.round(buf.length/1024)+'KB',icons.length+' icons')
+    audit(snap.scene)
   }
-  step(110)
-  if(!s.playGet().logs.some(x=>x.text==='guide stage=1')) throw new Error('未进入正式局')
+  return {s,step,find,click,key,shot}
 }
 
 // 可读性审计：textLayout.fits=false ⇒ 渲染器整行不画/裁切；textWidth 超框 ⇒ 字被截
 function audit(scene) {
   const rows = []
   for (const n of scene.nodes || []) {
-    if (n.kind !== 'textbox' || !n.text) continue
+    if (n.visible===false || n.kind !== 'textbox' || !n.text) continue
     const tl = n.textLayout || {}
     const need = (n.fontSize || 0) * 1.45 + 4
     const fitsBad = tl.fits === false || (n.sourceHeight != null && n.sourceHeight < need)
@@ -92,91 +97,43 @@ function audit(scene) {
   if (rows.length) console.log(rows.join('\n'))
 }
 
-// ── ① 标题页（手机画布：1 号键进休闲前的展台）──────────────────────────────
-if (want('title')) {
-  const { step, shot, s } = open('mobile-16-9')
-  step(50)
-  shot('title')
-  s.playStop()
-}
-// ── ② 标题页（PC 画布：看大画布上的留白与卡片位置）──────────────────────────
-if (want('titlepc')) {
-  const { step, shot, s } = open('pc-16-9')
-  step(50)
-  shot('title-pc')
-  s.playStop()
-}
-// ── ③ 游戏内（休闲：随意落几块，看 HUD/棋盘/背景）────────────────────────────
-if (want('game')) {
-  const { step, press, shot, s } = open('pc-16-9')
-  enterGame(s,press,step)
-  step(90)                                     // 开局 3s：落几块
-  press('KeyboardJumpKey'); step(20)
-  press('KeyboardMoveRightKey'); step(6)
-  press('KeyboardJumpKey'); step(30)
-  shot('game', { hud: true })
-  s.playStop()
-}
-// ── ④ 游戏内（AI 对抗：双屏构图）──────────────────────────────────────────────
-if (want('dual')) {
-  const { step, press, shot, s } = open('pc-16-9')
-  enterGame(s,press,step,2)
-  step(80)
-  shot('dual', { hud: true })
-  s.playStop()
-}
-// ── ⑤ 结算页（顶死 → 结算层）─────────────────────────────────────────────────
-if (want('settle')) {
-  const { step, press, shot, get, s } = open('mobile-16-9')
-  enterGame(s,press,step)
-  const isOver = () => (get().scene.nodes || []).some((n) => n.text === '游戏结束')
-  let over = false
-  for (let i = 0; i < 90 && !over; i++) {
-    press('KeyboardJumpKey')
-    over = isOver()
-    if (!over) step(3)
-  }
-  console.log('  gameOver=', over)
-  step(60)
-  shot('settle')
-  s.playStop()
-}
-// ── ⑥ 说明页（H）────────────────────────────────────────────────────────────
-if (want('help')) {
-  const { step, press, shot, s } = open('pc-16-9')
-  press('KeyboardCraftspersonKey15')           // H
-  step(20)
-  shot('help')
-  s.playStop()
-}
-// ── ⑦ 第一次满充能引导（v6.65：双消攒满 → 模态）──────────────────────────────
-if (want('charge')) {
-  const { step, press, shot, s } = open('pc-16-9')
-  enterGame(s,press,step)
-  for (let i = 0; i < 2; i++) {
-    press('KeyboardCharacterSkill4Key')        // T：填满两行
-    step(6)
-    press('KeyboardJumpKey')                   // 硬降 → 双消 +22
-    step(14)
-  }
-  step(10)
-  shot('charge')
-  s.playStop()
-}
-
-// ── ⑧ 同一引导的手机画布（1280×720，看缩放后是否仍有留白/裁字）──────────────
-if (want('charge-mobile')) {
-  const { step, press, shot, s } = open('mobile-16-9')
-  enterGame(s,press,step)
-  for (let i = 0; i < 2; i++) {
-    press('KeyboardCharacterSkill4Key')
-    step(6)
-    press('KeyboardJumpKey')
-    step(14)
-  }
-  step(10)
-  shot('charge-mobile')
-  s.playStop()
+const pages=['title','titlepc','game','dual','settle','help','charge','charge-mobile']
+assert(only==='all'||pages.includes(only),'未知画面 '+only)
+for (const page of pages.filter(want)) {
+  const mobile=['title','settle','charge-mobile'].includes(page)
+  const {s,step,click,key,find,shot}=open(mobile?'mobile-16-9':'pc-16-9')
+  try {
+    if (page==='title'||page==='titlepc') step(8)
+    else if (page==='help') {
+      click('more');click('help')
+      assert(find('quick.forward'))
+    } else {
+      if (page==='dual') {click('more');click('ai')}
+      else click('start')
+      step(35)
+      for (const action of ['rot','right','hard']) click(action)
+      step(31)
+      assert(find('quick.hard') && find('usheart'),'首块后未进入正式局')
+      if (page==='dual') assert(find('themheart'))
+      if (page==='settle') {
+        for (let i=0;i<32 && find('quick.hard');++i) {key(41);step(5)}
+        step(14)
+        assert(find('quick.again'),'生命耗尽后缺少重开按钮')
+      } else if (page.startsWith('charge')) {
+        for (let i=0;i<3 && !find('readyLight1');++i) {key(27);step(16)}
+        assert(find('readyLight1'),'未满充能')
+      } else {
+        for (const dx of [0,3,-3,1,-2,3]) {
+          for (let i=0;i<Math.abs(dx);i++) click(dx>0?'right':'left')
+          click('hard')
+        }
+        step(8)
+        assert(find('quick.hard') && find('usheart'))
+      }
+    }
+    assert.deepEqual(s.playGet().logs.filter(n=>/error|stack traceback|attempt to |module FAIL|session fail|invalid argument/i.test(n.text)),[])
+    await shot(page==='titlepc'?'title-pc':page)
+  } finally {s.playStop()}
 }
 
 console.log(bad ? `\n✗ 文本判据失败 ${bad} 条` : '\n✓ 全部 textbox 通过框高/宽度判据')
