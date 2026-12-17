@@ -1,0 +1,158 @@
+-- 本地整局试算。只给玩家发合法操作，AI 的搜索与动作来自正式 core_arena。
+-- lua53 tools/element-playtest.lua [每组盘数，默认 8]。输出均值，不能推断真人操作水平。
+local function mod(k) return require('lua.tetris.'..k) end
+local C,E,SM=mod('config'),mod('core_element'),mod('core_mp_skill')
+local P=mod('core_pieces').new{shapes=C.SHAPES,cols=10}
+local spec={pieces=P,arenaBoard=mod('core_arena_board'),boardModule=mod('core_board'),
+  rngModule=mod('core_rng'),skill=SM,combat=E,burst=mod('core_burst'),num=C.NUM,
+  bag=C.BAG,garbageColor=C.COL_GRAY}
+local A=mod('core_arena')
+local count=assert(tonumber(arg[1] or 8))
+assert(count>0 and count%1==0)
+-- 浅搜索。仅看这一块能填多少行、产生几处洞、能否贴上带图标的格子。
+local function plan(a,g,bonus,lane)
+  local s,ab,p=a._active,a._board,g.piece
+  local b=s.boards[g.board]
+  local c=s.combat.boards[g.board]
+  local _,slot,total=ab.slotX(b,g.id,p.n)
+  local lo,hi=(slot-1)*b.cols/total,slot*b.cols/total
+  local best,bestScore={x=p.x,rot=0},-math.huge
+  local cells=p.cells
+  for rot=0,3 do
+    for x=-2,b.cols do
+      if not ab.collides(b,g.id,cells,x,p.y) then
+        local y=ab.landingY(b,g.id,cells,x,p.y)
+        local marked=E.adjacent(c,y+cells[1][1]-1,x+cells[1][2]-1,E.ELEMENT[p.name])
+        local value=(marked and bonus or 0) - (math.abs(x-p.x)+rot)*.1
+        local filled={}
+        for _,v in ipairs(cells) do
+          local r,j=y+v[1]-1,x+v[2]-1
+          if lane and (j<=lo or j>hi) then value=value-9 end
+          if r>=1 then
+            b.cells[r][j]=p.color
+            filled[r]=true
+            value=value-(b.rows-r)*.65
+          end
+        end
+        for r in pairs(filled) do
+          local full=true
+          for j=1,b.cols do if b.cells[r][j]==0 then full=false;break end end
+          if full then value=value+8 end
+        end
+        for _,v in ipairs(cells) do
+          local r,j=y+v[1]-1,x+v[2]-1
+          if b.cells[r+1] and b.cells[r+1][j]==0 then value=value-7 end
+        end
+        for _,v in ipairs(cells) do
+          local r,j=y+v[1]-1,x+v[2]-1
+          if r>=1 then b.cells[r][j]=0 end
+        end
+        if value>bestScore then best,bestScore={x=x,rot=rot},value end
+      end
+    end
+    cells=P.rotateCells(cells,p.n,1)
+  end
+  return best
+end
+local function check(a)
+  local s=a._active
+  for i,b in ipairs(s.boards) do
+    local seen={}
+    for _,m in ipairs(s.combat.boards[i].marks) do
+      local k=m.row*64+m.col
+      assert(not seen[k] and m.left>0 and b.cells[m.row] and (b.cells[m.row][m.col] or 0)~=0,
+        ('floating mark seed=%d t=%.2f b%d [%d,%d]'):format(s.seed,s.elapsed,i,m.row,m.col))
+      seen[k]=true
+    end
+    for gid,p in pairs(b.pieces) do
+      assert(not a._board.collides(b,gid,p.cells,p.x,p.y),
+        ('overlap seed=%d t=%.2f b%d g%d %s'):format(s.seed,s.elapsed,i,gid,p.name))
+      assert(#p.cells==4 or #p.cells==5)
+    end
+  end
+end
+local function match(o,n)
+  local a=A.new(spec)
+  local players={}
+  for i=1,o.n do players[i]=i end
+  assert(a:begin{id=n%30+1,round=1,players=players,mode=o.mode,host=1,stage='RUN',seed=n*3571+831,matchSeconds=o.seconds})
+  local s=a._active
+  local c=s.combat
+  local acts,last={},0
+  local stats={reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0}
+  for frame=1,6000 do
+    if c.stop==0 and frame%2==0 then
+      for j,g in ipairs(s.groups) do if not g.isAI and g.piece then
+        local h=acts[j]
+        if not h or h.piece~=g.piece then
+          h=plan(a,g,g.board==1 and o.bonus or 0,o.lane)
+          h.piece,h.next,h.count=g.piece,frame+o.delay,0
+          acts[j]=h
+        end
+        if SM.canCast(g.skill) then a:input(g.rotationPlayer,'skill')
+        elseif frame>=h.next then
+          h.count=h.count+1
+          if h.rot>0 then
+            a:input(g.rotationPlayer,'rot'); h.rot=h.rot-1
+          elseif h.x~=g.piece.x and h.count<9 then
+            a:input(g.actionPlayer,g.piece.x<h.x and 'right' or 'left')
+          else a:input(g.actionPlayer,'hard') end
+        end
+      end end
+    end
+    a:step(.1)
+    for _,e in ipairs(c.fx) do
+      if e.id>last and ((e.kind=='reaction' and e.owner==1) or e.fromBoard==1 or e.kind=='rescue' and e.board==1) then
+        if e.kind=='reaction' then
+          stats.reaction=stats.reaction+1
+          if not stats.first then stats.first=s.elapsed end
+          if s.elapsed<=30 then stats.early=1 end
+        elseif e.kind=='shot' then stats.shots=stats.shots+1
+        elseif e.kind=='rescue' then stats.rescue=stats.rescue+1 end
+      end
+    end
+    last=c.serial
+    for _,e in ipairs(a:drainEvents()) do if e.board==1 then
+      if e.type=='clear' and e.seed then stats.seedRows=stats.seedRows+e.n end
+      if e.type=='skill' and e.cast then stats.q=stats.q+1 end
+      if e.type=='lock' and #e.cells==5 then stats.fifth=stats.fifth+1 end
+    end end
+    check(a)
+    if s.result then break end
+  end
+  assert(s.result,'no settlement '..n)
+  assert(stats.seedRows<=stats.q*3)
+  if s.result.reason=='health' then assert(c.boards[1].hp==0 or c.boards[2].hp==0) end
+  stats.time=s.elapsed
+  stats.full=s.result.reason=='time' and 1 or 0
+  stats.win=s.result.winner==1 and 1 or 0
+  stats.first=stats.first or s.elapsed
+  stats.lines=s.result.lines[1]
+  stats.hp=c.boards[1].hp
+  stats.foe=c.boards[2].hp
+  return stats
+end
+local function series(label,n,mode,seconds,delay,bonus,lane)
+  local sum={}
+  for i=1,count do
+    local stats=match({n=n,mode=mode,seconds=seconds,delay=delay,bonus=bonus,lane=lane},i)
+    for k,v in pairs(stats) do sum[k]=(sum[k] or 0)+v end
+  end
+  local line={label..' n='..count}
+  for _,k in ipairs{'time','full','win','lines','hp','foe','early','first','reaction','shots','rescue','q','fifth'} do
+    line[#line+1]=('%s=%.2f'):format(k,sum[k]/count)
+  end
+  line[#line+1]=('rows/Q=%.2f'):format(sum.seedRows/math.max(1,sum.q))
+  print(table.concat(line,' '))
+end
+series('coop-align',2,0,240,8,0)
+series('coop-match',2,0,240,8,6)
+series('coop-slow ',2,0,240,16,2)
+series('pvp-basic ',2,1,240,8,0)
+series('pvp-match ',2,1,240,8,6)
+series('pvp-8p    ',8,1,240,8,4)
+series('coop-8p   ',8,0,240,8,4)
+series('coop-zones',8,0,240,8,4,true)
+series('pvp-zones ',8,1,240,8,4,true)
+series('abyss-coop',2,0,0,8,6)
+series('abyss-8p  ',8,1,0,8,4)

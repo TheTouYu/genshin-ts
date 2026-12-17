@@ -71,8 +71,8 @@ do
   E.tick(c,12);EW.encode(c,base,apply);assert(#got.boards[2].marks==0)
 end
 -- 实际房主/镜像协议，中继故意丢一包，后入场观战者一并恢复。
-local function lab(seconds)
-  local match={id=3,round=1,mode=1,host=1,players={1,2},stage='RUN',matchSeconds=seconds}
+local function lab(seconds,players,mode)
+  local match={id=3,round=1,mode=mode or 1,host=1,players=players or {1,2},stage='RUN',matchSeconds=seconds}
   local L={now=0,nodes={},packets=0,queue={},drop=false,logs={}}
   function L.add(id)
     local node=C.new{selfId=id,config=cfg,arena=mod('core_arena'),arenaSpec=spec(),
@@ -111,6 +111,7 @@ local function lab(seconds)
     for _,line in ipairs(L.logs) do assert(not line:find('error') and not line:find('fail'),line) end
   end
   L.host=L.add(1);L.peer=L.add(2)
+  for i=3,#match.players do L.add(i) end
   L.run(40)
   assert(L.peer.synced and L.peer:getSnapshot().combat)
   return L
@@ -168,6 +169,62 @@ do
   for _,node in ipairs(l.nodes) do
     local z=node:getSnapshot()
     assert(#z.groups[1].piece.cells==5 and #z.groups[1].ghost.cells==5 and #z.combat.pursuit==0)
+  end
+end
+-- 八人合作基线：房主和七个独立镜像，按 200ms 轮转输入。
+-- 连开 4 个 Q 时以每段时停结束为下一起点，确保 4 组草球同时存在。
+do
+  local l=lab(240,{1,2,3,4,5,6,7,8},0)
+  local a=l.host.engine
+  local function check(casts)
+    local actual=a._active.combat
+    for i=2,8 do
+      local z=l.nodes[i]:getSnapshot()
+      assert(l.nodes[i].synced and z and z.combat and #z.groups==5)
+      local c=z.combat
+      if casts then assert(#c.seeds==casts and c.stop>.60 and c.caster==casts) end
+      for b=1,2 do
+        local r,t=c.boards[b],actual.boards[b]
+        assert(r.hp==t.hp and r.shield==t.shield and r.shieldEl==t.shieldEl)
+        assert(#r.marks==#t.marks, 'different aura count '..i)
+        for _,m in ipairs(t.marks) do
+          local n=E.at(r,m.row,m.col)
+          assert(n and n.el==m.el and n.weak==m.weak and n.quick==m.quick)
+        end
+      end
+    end
+  end
+  local function drive(frames,cap,total)
+    local h0,out0=l.host.stats.packetsSent,l.packets
+    for j=1,frames do
+      for i,node in ipairs(l.nodes) do
+        local op=i%2==0 and 'rot' or j%6==0 and 'hard' or j%2==1 and 'left' or 'right'
+        node:input(op)
+      end
+      l.run(12)
+    end
+    local host=l.host.stats.packetsSent-h0
+    local t=frames/5
+    local forward=host*7+l.packets-out0-host
+    print(('element_wire coop8 %.1fs host %.2f pkt/s  relay %.2f pkt/s'):format(t,host/t,forward/t))
+    assert(host/t<=cap and forward/t<=total)
+    check()
+  end
+  drive(15,65,520)
+  for i=1,4 do a:setCharge(i,40) end
+  l.run(10)
+  for i=1,4 do
+    assert(l.nodes[2*i]:input('skill'))
+    l.run(1)
+    check(i)
+    l.run(42)
+  end
+  drive(10,130,1000)
+  l.run(330)
+  check()
+  for _,node in ipairs(l.nodes) do
+    assert(#node:getSnapshot().combat.seeds==0)
+    assert(node.stats.sendErrors==0 and node.stats.gap==0)
   end
 end
 print('element_wire: 30-bit deltas, complete rejoin, missing packet, 3-way freeze, chase and result OK')

@@ -127,6 +127,17 @@ function M.attach(c,g,ab)
   M.detach(c,g)
   return true
 end
+function M.seal(c,g)
+  local o,p=g.tracker,g.piece
+  local best
+  -- 只在落锁、上下左右全封死时合并。保留第一格的元素，优先贴住来向一侧。
+  for i=2,4 do
+    local v=p.cells[i]
+    local w=(o.row-p.y-v[1]+1)^2+(o.col-p.x-v[2]+1)^2
+    if not best or w<best then best,p.corrupt=w,i end
+  end
+  M.detach(c,g)
+end
 function M.pursue(c,dt,groups,ab)
   for _,g in ipairs(groups) do
     local o,p=g.tracker,g.piece

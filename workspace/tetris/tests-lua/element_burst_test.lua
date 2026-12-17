@@ -151,4 +151,31 @@ do
   end
   assert(count>total,'immediate hard drop cannot dodge')
 end
+do
+  local a,s,c=start(opts(8,240,0))
+  assert(a:input(1,'hard'));a:step(0)
+  assert(s.groups[1].skill.charge==3 and s.groups[2].skill.charge==0)
+end
+do
+  local a,s,c=start(opts(2,0))
+  local g=s.groups[1]
+  piece(a,1,'O',4,19)
+  for _,x in ipairs{3,6} do put(c,1,19,x);put(c,1,20,x) end
+  put(c,1,18,4);put(c,1,18,5)
+  g.pieceCount=2;B.chase(c,g,234)
+  assert(g.tracker and not B.attach(c,g,a._board))
+  g.tracker.row,g.tracker.col=19,9
+  assert(a:input(1,'hard'));a:step(0)
+  assert(not g.carry and s.boards[1].cells[19][5]==cfg.COL_GRAY)
+  assert(s.boards[1].cells[19][6]==cfg.SHAPES.S.color and E.at(c.boards[1],19,4))
+end
+do
+  local a,s,c=start(opts(2,240))
+  for i=1,2 do
+    c.boards[i].hp=1
+    c.shots[i]={board=i,col=1,el=2,left=7,due=.1}
+  end
+  a:step(.1)
+  assert(s.result and s.result.draw and not s.result.winner and s.result.reason=='draw')
+end
 print('element_burst: freeze, 3-line assistance, 2-group safety, hold, hard and 224 fifth-cell rotations OK')

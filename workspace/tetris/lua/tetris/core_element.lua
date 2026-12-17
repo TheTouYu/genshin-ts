@@ -278,6 +278,7 @@ function M.rescue(c,bi)
   return true
 end
 function M.loser(c)
+  if not c.practice and c.boards[1].hp<=0 and c.boards[2].hp<=0 then return 0 end
   for i,b in ipairs(c.boards) do if b.hp<=0 and not (i==2 and c.practice) then return i end end
 end
 function M.flush(c)

@@ -387,6 +387,11 @@ local function checkHealth(self)
   local st = self._active
   local loser = st.combat and self._combat.loser(st.combat)
   if not loser or st.result then return false end
+  if loser==0 then
+    st.boards[1].over, st.boards[2].over = true, true
+    settle(self, {reason=M.REASON.DRAW})
+    return true
+  end
   st.boards[loser].over = true
   settle(self, { winner = 3-loser, loserTeam = loser, reason = M.REASON.HEALTH, board = loser })
   return true
@@ -473,7 +478,7 @@ trySpawnBoard = function(self, bi)
           local wasWaiting = g.waitingSpawn
           g.piece = piece
           g.pieceBag = spawnBag
-          if self._burst then self._burst.chase(st.combat,g,st.seed) end
+          if self._burst then self._burst.chase(st.combat,g,st.abyssSeed) end
           g.waitingSpawn = false
           g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
           if g.isAI then resetAIState(g) else g.aiT = 0 end
@@ -534,9 +539,8 @@ local function lockGroupInner(self, gid, opts)
   if not g.active or g.offline then return end
   local board = st.boards[g.board]
   if g.tracker and not self._burst.attach(st.combat,g,AB) then
-    -- 极端封死的形状沿用待追击状态，下一块继承。不会消失或写过实体。
-    g.carry=true
-    self._burst.detach(st.combat,g)
+    -- 共盘出现完全封闭的洞时，在被追的块上就地污染一格，不吞邻块、不改追下一块。
+    self._burst.seal(st.combat,g)
   end
   local function afterPlace(p)
     local first = p.cells[1]
@@ -577,7 +581,7 @@ local function lockGroupInner(self, gid, opts)
   end
   local extra = 0
   if g.skill and self._skillModule then
-    extra = self._skillModule.lock(g.skill, cleared) or 0
+    extra = self._skillModule.lock(g.skill, cleared, #board.groupIds) or 0
   end
   if g.isAI or st.combat then extra = 0 end
   emit(self, { type = 'lock', board = g.board, group = gid, name = res.piece and res.piece.name,
@@ -1373,7 +1377,7 @@ function M:begin(match)
     boardGroups = boardGroupIds,
     clock = { left = limit > 0 and limit or 0, limit = limit > 0 and limit or 0 },
     elapsed = 0, seq = 0, eventSeq = 0,
-    result = nil, seed = seedBase,
+    result = nil, seed = seedBase, abyssSeed = seedBase + norm.id*1697 + norm.round*4877,
   }
   if self._combat then st.combat = self._combat.new(boards, {deathmatch=limit==0}) end
   self._active = st

@@ -20,7 +20,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -260,6 +260,10 @@ export function run({client,frame,ctl,has}) {
     x.shot('13-castAI')
     assert(ctl(x,'bloomName'))
     press('MoveLeft')
+    assert(ctl(x,'efx_cast')&&ctl(x,'vine1_line1'),'do not reclaim controls during burst freeze')
+    x.step(12)
+    assert(!ctl(x,'efx_cast')&&ctl(x,'vine1_line1'),'the vine survives the freeze')
+    press('MoveLeft')
     assert(!ctl(x,'bloomName')&&!ctl(x,'vine1_line1'))
     click(x,'back');click(x,'quit')
     click(x,'start')
@@ -491,6 +495,80 @@ export function run({client,frame,ctl,has}) {
     x.step(6)
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
+  }
+  if(test==='burst'){
+    const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
+    const players=[1,5],roster=[1,5,8],watch=[8]
+    frame(clients,{roster,players,watch,stage:3})
+    let messages=0
+    const tick=(n=1)=>{
+      for(let j=0;j<n;j++){
+        for(const u of [r,w])for(const v of u.recv())if([30,31].includes(v[2]))h.send(v)
+        h.step()
+        for(const v of h.recv())if([32,33,36,20].includes(v[2])){
+          messages++
+          for(const u of [r,w])u.send(v)
+        }
+        r.step();w.step()
+      }
+    }
+    const key=(x,k)=>{
+      const b='KeyboardCraftspersonKey'+k
+      x.c.playKey(b+'Down',{observe:false});tick()
+      x.c.playKey(b+'Up',{observe:false});tick(5)
+    }
+    tick(30)
+    for(const x of clients)x.check()
+    assert(exists(h,'hard')&&!exists(h,'rot')&&exists(r,'rot')&&!exists(r,'hard'))
+    // Play the opening bag, without setting energy, board or skill state on any client.
+    for(const [idx,actions] of ['','www','ddd','wd','aaa','waaa','dddd','wdd','dddd','waaaa','wa','dddd','waaa'].entries()){
+      for(const k of actions)key(k==='w'?r:h,({w:36,a:38,d:39})[k])
+      key(h,41)
+      if(idx===1){
+        assert(has(h,'结晶')&&has(r,'结晶')&&has(w,'结晶'),'real contact needs no clear')
+        h.shot('23-contact')
+      }
+      if(idx===5)r.shot('24-swirl')
+      if(idx===9)w.shot('25-shot')
+    }
+    tick(18)
+    for(const x of clients)x.check()
+    assert(ctl(r,'readyLight1'),'charge from play')
+    key(r,12)
+    const pose=x=>{
+      const parts=x.controls().filter(n=>/^g[12]_piece[1-5]$/.test(n.name))
+      assert.equal(parts.length,8,'both tetrominoes visible on '+x.id)
+      for(const p of parts)assert(Number.isFinite(p.box?.left)&&Number.isFinite(p.box?.bottom))
+      const time=x.scene().find(n=>n.name==='remaining')?.text
+      assert.match(time,/^\d:\d\d$/)
+      return [time,...parts.map(n=>[n.name,n.box.left,n.box.bottom])]
+    }
+    const start=clients.map(pose)
+    for(const x of clients){
+      assert(ctl(x,'efx_cast')&&ctl(x,'efx_s1_1')&&ctl(x,'efx_v1_stem1'),'freeze, spheres & vine '+x.id)
+      x.shot('26-freeze-'+x.id)
+    }
+    key(h,41)
+    assert.deepEqual(clients.map(pose),start,'freeze all views')
+    tick(19)
+    for(const x of [h,r])assert(exists(x,'left')&&exists(x,'rot')&&exists(x,'skill'))
+    assert(!exists(w,'left')&&!exists(w,'rot'))
+    key(r,39)
+    key(h,36)
+    tick(28)
+    for(const x of clients){
+      assert(!ctl(x,'efx_cast')&&ctl(x,'efx_v1_stem1'),'vine remains on '+x.id)
+      assert.notEqual(x.scene().find(n=>n.name==='remaining')?.text,start[clients.indexOf(x)][0],'clock resumed on '+x.id)
+      x.shot('27-sustain-'+x.id)
+    }
+    tick(190)
+    for(const x of clients){
+      assert(ctl(x,'efx_v1_stem1')&&!ctl(x,'efx_s1_1'),'after automatic fills '+x.id)
+    }
+    tick(68)
+    assert(!exists(h,'rot')&&!exists(r,'left'),'split controls after cast')
+    console.log('13 real locks to charge, role swap, freeze and recovery, relayed',messages)
+    for(const x of clients){x.check();assert(!ctl(x,'efx_v1_stem1'));x.c.playStop()}
   }
   if(test==='lessons'){
     const h=client(1,pc),x=client(5,mobile),pair=[h,x],players=[1,5]

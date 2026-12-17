@@ -47,6 +47,7 @@ M.NUM = {
   CD           = 18,
   COMBAT_CD    = 12,
   COMBAT_LOCK  = 2,
+  WIDE_LOCK    = 3,
   TAKE_DUR     = { 10, 15, 20 },
   DUR_LV       = { 3, 5 },
   DUR_PER_LV   = 0.04,
@@ -232,11 +233,11 @@ function M.tick(state, dt)
   end
 end
 
-function M.lock(state, lines)
+function M.lock(state, lines, groups)
   if type(state) ~= 'table' then return 0 end
   local n = math.floor(numOr(lines, 0))
   if n < 0 then n = 0 end
-  local gain = state.combat and N.COMBAT_LOCK or numOr(N.GAIN.lock, 0)
+  local gain = state.combat and ((groups or 1)>1 and N.WIDE_LOCK or N.COMBAT_LOCK) or numOr(N.GAIN.lock, 0)
   if n > 0 then gain = gain + gainOfClear(n) end
   local charge = numOr(state.charge, 0) + gain
   if charge > N.CHARGE_MAX then charge = N.CHARGE_MAX end

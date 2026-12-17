@@ -346,7 +346,7 @@ function M.new(spec)
       local br = p.y + cells[i][1] - 1
       local bc = p.x + cells[i][2] - 1
       if br >= 1 and br <= board.rows and bc >= 1 and bc <= board.cols then
-        board.cells[br][bc] = i==5 and GARBAGE or p.color
+        board.cells[br][bc] = (i==5 or i==p.corrupt) and GARBAGE or p.color
       end
     end
     board.pieces[gid] = nil
