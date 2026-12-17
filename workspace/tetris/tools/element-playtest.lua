@@ -1,5 +1,6 @@
 -- 本地整局试算。只给玩家发合法操作，AI 的搜索与动作来自正式 core_arena。
 -- lua53 tools/element-playtest.lua [每组盘数] [限时样本初始血量] [两人组额外思考分秒]。
+-- lua53 tools/element-playtest.lua --abyss 起始局号 局数　交替测试八人合作和对抗，检查深渊附块和补格时的碰撞。
 -- 可选参数只用于对照数值，不改生产规则。输出均值，不能推断真人操作水平。
 local function mod(k) return require('lua.tetris.'..k) end
 local C,E,SM=mod('config'),mod('core_element'),mod('core_mp_skill')
@@ -12,9 +13,14 @@ local reactions={}
 local function tally(reaction)
   reactions[reaction]=(reactions[reaction] or 0)+1
 end
-local count=assert(tonumber(arg[1] or 8))
-assert(count>0 and count%1==0)
-local compareHP,wait=tonumber(arg[2]),tonumber(arg[3]) or 0
+local count,compareHP,wait,first
+if arg[1]=='--abyss' then
+  first,count,wait=tonumber(arg[2]),tonumber(arg[3]),0
+  assert(first and first>=1 and first%1==0,'--abyss requires a positive first index')
+else
+  count,compareHP,wait=tonumber(arg[1] or 8),tonumber(arg[2]),tonumber(arg[3]) or 0
+end
+assert(count and count>0 and count%1==0,'expected a positive count')
 if compareHP then assert(compareHP>0 and compareHP%1==0) end
 -- 浅搜索。仅看这一块能填多少行、产生几处洞、能否贴上带图标的格子。
 local function plan(a,g,bonus,lane)
@@ -168,6 +174,14 @@ local function match(o,n)
   stats.hp=c.boards[1].hp
   stats.foe=c.boards[2].hp
   return stats
+end
+if first then
+  for n=first,first+count-1 do
+    local st=match({n=8,mode=(n//2)%2,seconds=0,delay=4+2*(n%6),bonus=n%8,lane=n%2==1},n)
+    if n%16==0 then print(n,st.time,st.fifth,st.shards) end
+  end
+  print('PASS '..count..' abyss seeds',first,first+count-1)
+  return
 end
 local function series(label,n,mode,seconds,delay,bonus,lane)
   local sum={}
