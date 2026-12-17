@@ -1,4 +1,4 @@
--- 棋盘常态只加一枚原生贴图。颜色底不跟着元素量变化。
+-- 图标表述附着和产物。实体保留浅色底，透明度随剩余量变化。
 local M={}
 local min,max,floor=math.min,math.max,math.floor
 local function native(rect,k,x,y,d,id,a)
@@ -15,18 +15,40 @@ function M.icon(rect,k,x,y,d,el,opacity)
   if el then native(rect,k,x,y,d,103007+el,opacity) end
 end
 function M.marks(rect,k,pos,d,bd,b,el)
+  -- 空位不绘制。单附着仍只用一个控件，共存才按固定槽位排列，避免重连后互换。
+  local groups,cells={},{}
   for _,m in ipairs(b.marks) do
     local r,x=m.row,m.col
     if bd.cells[r] and (bd.cells[r][x] or 0)~=0 then
+      local key=r*32+x
+      if not groups[key] then groups[key]={};cells[#cells+1]=groups[key] end
+      local list=groups[key]
+      list[#list+1]=m
+    end
+  end
+  for _,list in ipairs(cells) do
+    local n=#list
+    if n>1 then table.sort(list,function(a,b) return el.slot(a)>el.slot(b) end) end
+    for i,m in ipairs(list) do
+      local r,x=m.row,m.col
       local u,v=pos(x,r)
-      local id=k..'mark'..x..'_'..r
+      local id=k..'mark'..x..'_'..r..(i==1 and '' or '_'..i)
       local mark=products[m.state] or m.quick and 103025
-      local opacity=alpha(m,el.life(m))
-      if mark then
-        native(rect,id,u,v,d*.98,mark,opacity)
-      else
-        M.icon(rect,id,u,v,d*.88,m.el,opacity)
+      local size=mark and .98 or .88
+      if n==2 then
+        local offset=i==1 and -.195 or .195
+        u,v=u+offset*d,v+offset*d
+        size=.64
+      elseif n>2 then
+        local cols=n<=4 and 2 or 3
+        local rows=math.ceil(n/cols)
+        u=u+((i-1)%cols-(cols-1)/2)*d/cols
+        v=v+((i-1)//cols-(rows-1)/2)*d/rows
+        size=1.06/max(cols,rows)
       end
+      local opacity=alpha(m,el.life(m))
+      if mark then native(rect,id,u,v,d*size,mark,opacity)
+      else M.icon(rect,id,u,v,d*size,m.el,opacity) end
     end
   end
 end
@@ -38,8 +60,8 @@ function M.plan(rect,k,pos,d,bd,b,name,el)
   for x=1,bd.cols do
     for y,row in ipairs(bd.cells) do
       if row[x]~=0 then
-        local m=el.at(b,y,x)
-        if y>1 and m and m.left>.8 and el.match(element,m) then
+        local m=el.adjacent(b,y-1,x,element)
+        if y>1 and m and m.left>.8 then
           local u,v=pos(x,y)
           for side=-1,1,2 do
             rect(k..'clue'..x..'_'..side,u+side*.12*d,v-.72*d,.38*d,3.5,0xfff49d11,false,nil,side*38)
@@ -68,26 +90,28 @@ function M.target(rect,k,pos,d,bd,x,y,element,el)
     end
   end
 end
--- 统一队伍面板，盾、减抗仅在有效时出现。
-function M.hp(v,k,x,y,tag,score,b,col)
+-- 生命和本局目标不互相遮挡。盾值只在还有盾时显示，短时状态单独一层。
+function M.hp(v,k,x,y,tag,score,b,col,goal)
   local T,text,pill,rect=v.T,v.text,v.pill,v.rect
-  T.panel(k,x,y,264,76,18)
-  text(k..'tag',x-77,y-14,82,tag,22,col)
+  T.panel(k,x,y,270,80,18)
+  text(k..'tag',x-86,y-16,82,tag,22,col)
   local chill=(b.chill or 0)>0
+  local shield=b.shield>0
+  local showHP=goal==1 and not chill
   if chill then
-    native(rect,k..'frozen',x-12,y-14,31,103010)
-    text(k..'iced',x+56,y-14,113,'冻结 '..math.ceil(b.chill)..'秒',22,0xff086a98)
-  else text(k..'score',x+46,y-14,138,score,min(25,210/#score),col) end
+    native(rect,k..'frozen',x-7,y-16,30,103010)
+    text(k..'iced',x+62,y-16,113,'冻结 '..math.ceil(b.chill)..'秒',22,0xff086a98)
+  else
+    local value=showHP and (b.hp..' / '..b.max) or score
+    text(k..'score',x+41,y-16,160,value,min(25,242/max(1,#value)),col)
+  end
   local fraction=max(0,min(1,b.hp/max(1,b.max)))
   local bar=fraction>.5 and 0xff13b579 or fraction>.25 and 0xffea991d or 0xffe45346
-  local shield=b.shield>0
-  local under=b.superconduct>0
-  local protected=(b.ward or 0)>0
-  local w=193-(under and 31 or 0)-(protected and 31 or 0)
-  local u=x-82+w/2
-  local h=y+15
-  local sh=v.C.shields[b.shieldEl]
-  native(rect,k..'heart',x-101,h,28,shield and sh or 103102)
+  local left=x-(showHP and 85 or 25)
+  local right=x+(shield and 50 or 111)
+  local u,w,h=(left+right)/2,right-left,y+15
+  native(rect,k..'heart',x-105,h,29,103102)
+  if not showHP then text(k..'life',x-59,h,62,b.hp,21,0xff164941) end
   pill(k..'track',u,h,w+1,16,0xffd9e8e4)
   if fraction>0 then
     local width=max(14,w*fraction)
@@ -95,10 +119,21 @@ function M.hp(v,k,x,y,tag,score,b,col)
     if width>20 then rect(k..'shine',u+(width-w)/2,h-3,width-11,3,0x55ffffff) end
   end
   if shield then
-    local sw=max(5,w*min(1,b.shield/v.el.NUM.shield))
+    local sw=max(4,w*min(1,b.shield/v.el.NUM.shield))
     rect(k..'shield',u+(sw-w)/2,h+11,sw,5,v.C.shieldTints[b.shieldEl] or 0xff4f9ced)
+    native(rect,k..'guard',x+70,h,31,v.C.shields[b.shieldEl] or 103065)
+    text(k..'guardValue',x+99,h,43,b.shield,21,0xff125682)
   end
-  if protected then native(rect,k..'ward',x+(under and 70 or 101),h,29,103070) end
-  if under then native(rect,k..'crack',x+101,h,29,103085) end
+  local under,protected=b.superconduct>0,(b.ward or 0)>0
+  if under or protected then
+    local both=under and protected
+    local function status(id,cx,image,label,color)
+      pill(k..id..'Badge',cx,y+61,129,32,0xfafffcf2)
+      native(rect,k..id,cx-46,y+61,26,image)
+      text(k..id..'Text',cx+13,y+61,94,label,18,color)
+    end
+    if protected then status('ward',x+(both and -67 or 0),103070,'减冻 '..math.ceil(b.ward)..'秒',0xff146d94) end
+    if under then status('crack',x+(both and 67 or 0),103085,'物伤 +50%',0xffa53624) end
+  end
 end
 return M

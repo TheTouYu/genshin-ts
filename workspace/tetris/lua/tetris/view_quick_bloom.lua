@@ -21,13 +21,22 @@ local function energyTick(q,g,model,key,dt)
     if gain>1 or (row and value==max) then
       -- Merge confirmations that arrive before the first particle lands.
       e.delta=(e.delta and e.age<.30 and e.delta or 0)+gain
-      e.row,e.age=row or 18,0
+      e.row,e.age,e.volt=row or 18,0,false
     elseif not e.age or e.age>=.46 or not e.delta then
       e.age,e.delta=0,nil
     end
     e.start,e.target=e.shown,value
   end
   if e.age then
+    -- 镜像的技能量和反应可能相差一帧，不能只在加点当帧查一次。
+    if e.delta and e.age<.3 and not e.volt then
+      for _,fx in ipairs(model.combat and model.combat.fx or {}) do
+        if fx.kind=='reaction' and fx.icon==103020 and fx.owner==g.board and fx.age<.4 then
+          e.volt=true
+          break
+        end
+      end
+    end
     local delay=e.delta and .30 or 0
     local u=clamp((e.age-delay)/.16)
     e.shown=e.start+(e.target-e.start)*u*(2-u)
@@ -58,7 +67,7 @@ function M.collect(e,rect,text,T,f,x,y,r,other)
     return ox+(ex-ox)*u,oy+(y-oy)*u-4*u*(1-u)*lift
   end
   if age<=.42 then
-    for j=1,4 do
+    for j=1,(e.volt and 2 or 4) do
       local k='pollen'..j
       local u=clamp((age-(j-1)*.04)/.30)
       local px,py=point(u)

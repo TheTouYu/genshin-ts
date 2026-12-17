@@ -30,6 +30,130 @@ function roomTrial(client,frame,mode,swap=false) {
   return {clients,host,guest,watcher,room,trace,run,press,check}
 }
 
+// T at the centre, I/O against the right wall, hold S and turn water over the T.
+// There is no state injection. Frame 180 is counted from the first thunder hit.
+export function voltTrial({client,frame,ctl,has},interrupt=false){
+  const {clients,host,guest,watcher,trace,run,press,check}=roomTrial(client,frame,1)
+  const nodes=(x,re)=>x.scene().filter(n=>re.test(n.name))
+  const active=()=>nodes(guest,/^g2_el$/)[0]?.imageId
+  const marks=x=>nodes(x,/^b2mark/).map(n=>[n.name,n.imageId]).sort()
+  const feedback=x=>nodes(x,/^efx_.*(value|effect|name)$|^gain$/).map(n=>[n.name,n.text])
+  const lock=(keys,id)=>{
+    for(const key of keys)press(guest,key)
+    assert.equal(active(),id)
+    press(guest,'x')
+    assert(!ctl(guest,'g2_piece1'))
+    run(21)
+  }
+  run(30);check()
+  lock('',103008)
+  lock('ddd',103010)
+  lock('ddd',103012)
+  for(const key of 'fwwa')press(guest,key)
+  assert.equal(active(),103013)
+  assert(ctl(guest,'g2_aimedgeX1'),'forecast charged')
+  press(guest,'x')
+  check()
+  for(const x of clients){
+    console.log('charged',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
+    assert(has(x,'感电'))
+    assert(nodes(x,/^efx_\d+_volt\dgem$/).length>=2,'particles '+x.id)
+    assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-22'),'electro damage')
+    assert(marks(x).some(([name,id])=>id===103013&&marks(x).some(([k,j])=>k===name+'_2'&&j===103008)),'coexistence '+x.id)
+    x.shot('46-charged-'+x.id)
+  }
+  run(7)
+  assert.equal(nodes(guest,/^gain$/)[0]?.text,'+8','lock and electro both credited')
+  guest.shot('47-collect')
+  run(18)
+  check()
+  if(!interrupt){
+    run(143)
+    assert(marks(guest).some(([_,id])=>id===103013),'time for next piece')
+    run(12)
+    for(const x of clients){
+      assert(has(x,'再放电')&&nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-14'),'second hit '+x.id+' '+JSON.stringify(feedback(x)))
+      assert(!marks(x).some(([_,id])=>id===103013||id===103008),'spent pair')
+    }
+    watcher.shot('48-pulse')
+  } else {
+    assert.equal(active(),103009)
+    for(const k of 'wwa')press(guest,k)
+    assert(ctl(guest,'g2_aimedgeX1'),'fire can reach charged pair')
+    guest.shot('49-aim-fire')
+    press(guest,'x');run(4);check()
+    for(const x of clients){
+      console.log('chain',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
+      const labels=nodes(x,/^efx_\d+_name$/).sort((a,b)=>Number(a.name.split('_')[1])-Number(b.name.split('_')[1])).map(n=>n.text)
+      assert.deepEqual(labels,['超载','蒸发'])
+      assert(!marks(x).some(([_,id])=>id===103008))
+      assert(marks(x).some(([_,id])=>id===103013))
+      assert.equal(nodes(x,/^efx_\d+_head$/).length,2)
+      assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-40'))
+      x.shot('50-chain-'+x.id)
+    }
+    run(17)
+    for(const x of clients)assert.equal(nodes(x,/^b1c\d+_\d+$/).length,2)
+    host.shot('51-landed')
+    run(135)
+    for(const x of clients)assert(!has(x,'再放电'),'consumed thunder cannot pulse')
+  }
+  console.log('electro trial',interrupt,trace.packets,'packets')
+  check()
+  for(const x of clients)x.c.playStop()
+}
+
+// Two executions from the same first bag. The piece below the Hydro mark is
+// ordinary. The Dendro side is enough to access its Cryo neighbour.
+export function pairTrial({client,frame,ctl,has},branch){
+  const {clients,guest,trace,run,press,check}=roomTrial(client,frame,1)
+  const lock=(keys,el)=>{
+    for(const k of keys)press(guest,k)
+    assert.equal(guest.scene().find(n=>n.name==='g2_el')?.imageId,el)
+    press(guest,'x')
+    assert(!ctl(guest,'g2_piece1'))
+    run(21)
+  }
+  const labels=x=>x.scene().filter(n=>/^efx_\d+_name$/.test(n.name)).sort((a,b)=>Number(a.name.split('_')[1])-Number(b.name.split('_')[1])).map(n=>n.text)
+  run(30)
+  if(branch==='shield'){
+    lock('',103008)
+    for(const k of 'fwww')press(guest,k)
+    assert(ctl(guest,'g2_aimedgeX1'),'geo on electro')
+    press(guest,'x')
+    for(const x of clients){
+      const key=(x===guest?'us':'them')+'guardValue'
+      assert.equal(x.scene().find(n=>n.name===key)?.text,'65')
+      assert(has(x,'结晶')&&has(x,'护盾 65'))
+      x.shot('56-shield-'+x.id)
+    }
+  } else {
+    lock('aaa',103008)
+    lock('fdddd',103012)
+    lock('',103011)
+    lock('fd',103010)
+    for(const k of 'fwwaa')press(guest,k)
+    assert(ctl(guest,'g2_aimedgeX1'),'water on the dendro side')
+    const late=branch==='mixed'
+    if(late)run(235)
+    const marks=x=>x.scene().filter(n=>/^b2mark/.test(n.name)).map(n=>[n.name,n.imageId])
+    console.log('ice and grass',JSON.stringify(marks(guest)))
+    assert(ctl(guest,'b2mark5_19')&&ctl(guest,'b2mark5_18'))
+    guest.shot('57-aim-'+branch)
+    press(guest,'x');run(5);check()
+    for(const x of clients){
+      console.log('mixed',x.id,labels(x),JSON.stringify(marks(x)))
+      assert.deepEqual(labels(x),late?['冻结','绽放']:['冻结'])
+      assert(ctl(x,(x===guest?'them':'us')+'iced'))
+      assert.equal(marks(x).some(([k,id])=>id===103026),late)
+      x.shot('58-'+branch+'-'+x.id)
+    }
+  }
+  check()
+  console.log('contact trial',branch,trace.packets,'packets')
+  for(const x of clients)x.c.playStop()
+}
+
 // Real direct-play controls. Round 1, group two has T I O S J Z L. No board or skill edits.
 export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   const {clients,host,guest,trace,run,press,check}=roomTrial(client,frame,1)
@@ -168,10 +292,10 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   const enemy=guest.controls().find(n=>n.name==='g2_piece1').box.left
   press(guest,'d')
   assert(guest.controls().find(n=>n.name==='g2_piece1').box.left>enemy)
-  run(38)
+  run(98)
   assert.deepEqual(clients.map(pose),start,'frozen too short')
   run(8);check()
-  assert(!ctl(host,'usiced')&&ctl(host,'usward'),'immunity')
+  assert(!ctl(host,'usiced')&&ctl(host,'usward'),'reduced freeze window')
   if(pending){
     assert(!ctl(host,'g1_piece1'),'entry interval was consumed while frozen')
     run(22)
@@ -225,6 +349,7 @@ export function challengeIce({client,ctl,has},mobile) {
   x.step(20);x.check()
   assert.deepEqual(opponent(),frozen)
   assert.notEqual(timer(),clock)
+  x.step(60);assert(ctl(x,'themiced'),'freeze ended before fifth second')
   x.step(50)
   assert(ctl(x,'themward'))
   x.shot('45-recover')
@@ -262,12 +387,14 @@ export function finishMatch({client,frame,ctl,has},versus) {
   run(4)
   frame(clients,{...room,stage:4});run(3);check()
   const value=(u,n)=>u.scene().find(v=>v.name===n)?.text
-  const report=(u,reverse=false)=>(reverse?[2,1]:[1,2]).map(i=>[value(u,'life'+i),value(u,'total'+i)])
+  const report=(u,reverse=false)=>(reverse?[2,1]:[1,2]).map(i=>[value(u,'life'+i),value(u,'total'+i),...[2,3,4,5].map(j=>value(u,'stat'+j+'_'+i))])
   const actual=report(host)
   for(const u of clients){
     assert(button(u,'exit'))
     if(u!==watcher)assert(button(u,'again'))
     assert.deepEqual(report(u,versus&&u===guest),actual,'winner perspective '+u.id)
+    assert(actual.flat().every(n=>typeof n==='string'&&n.length),'five complete metrics')
+    assert(has(u,'本局比生命 · 生命耗尽'))
     u.shot(name+'-end-'+u.id)
   }
   assert.equal(actual[0][1],'得分 '+end[7])

@@ -163,13 +163,50 @@ for _,watch in ipairs{true,false} do
     extra.icon,extra.label,extra.secondary,extra.col=103025,'激化',true,8
     c.fx={swirl,extra}
     local chain=frame(v)
-    assert(chain.efx_1_name.text=='扩散' and not chain.efx_2_name and chain.efx_2_icon.image.s==103025)
+    assert(chain.efx_1_name.text=='扩散' and chain.efx_2_name.text=='激化' and chain.efx_2_icon.image.s==103025)
+    assert(chain.efx_1_icon.x<chain.efx_2_icon.x and chain.efx_2_then)
     -- A marked end cell alone cannot predict where the horizontal piece ends.
     me.piece={cells={{col=4,row=12},{col=5,row=12},{col=6,row=12},{col=7,row=12}}}
     local mark=frame(v).efx_1_icon
     for _,cell in ipairs(me.piece.cells) do
       local x,y=field.pos(cell.col,cell.row)
       assert(math.abs(mark.x-x)>(mark.w+field.d)/2 or math.abs(mark.y-y)>(mark.h+field.d)/2)
+    end
+    local charge=event(5,own,'reaction')
+    charge.icon,charge.el,charge.owner,charge.label,charge.benefit=103020,1,own,'感电',6
+    v.headers={[1]={x=437,y=61},[2]={x=1180,y=61}}
+    c.fx={charge}
+    for _,dt in ipairs{0,.21,.35,.41,.50} do
+      charge.age=dt
+      local evt=frame(v)
+      assert(evt.efx_5_volt1spark.image.s==103008 and evt.efx_5_volt3gem)
+      if not watch then
+        local other=v.fields[3-own]
+        for z=1,3 do
+          local node=evt['efx_5_volt'..z..'gem']
+          if math.abs(node.x-other.x)<other.w*.5 then
+            assert(node.y>other.y+20*other.d,'particles over moving piece')
+          end
+        end
+      end
+    end
+    charge.age=.73
+    assert(frame(v).efx_5_voltland and not frame(v).efx_5_volt1spark)
+    local fire,electro=event(1,own,'hit'),event(2,own,'hit')
+    fire.amount,electro.amount,electro.el=12,22,1
+    electro.blocked=65
+    c.fx={fire,electro}
+    local numbers=frame(v)
+    assert(numbers.efx_1_value.text=='-12' and numbers.efx_2_value.text=='-22')
+    assert(numbers.efx_1_value.color~=numbers.efx_2_value.color and numbers.efx_2_guardvalue.text=='盾 -65')
+    assert(numbers.efx_1_value.y~=numbers.efx_2_value.y)
+    c.fx={event(8,3-own,'reaction'),event(9,3-own,'reaction'),event(10,3-own,'reaction')}
+    for i,name in ipairs{'扩散','蔓激化','超绽放'} do c.fx[i].label=name end
+    local many=frame(v)
+    for i=8,10 do
+      local n=many['efx_'..i..'_name']
+      local f=v.fields[3-own]
+      assert(n and math.abs(n.x-f.x)+n.w/2<=f.w/2+.001,'three reactions on mirror')
     end
     c.fx={event(1,own,'hit',-1),event(2,3-own,'seed',2),event(3,own,'unknown')}
     assert(select(2,frame(v))==0)

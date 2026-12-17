@@ -206,6 +206,7 @@ local function fly(v,e,f,rank,volley)
     if destX<ox then lift=lift*.64 end
     if shard then
       d=(from.d*(1-t)+f.d*t)*.95+7*sin(pi*t)
+      lift=clamp(lift+(e.lane or 0)*29,-max(0,845-max(oy,destY)),max(0,min(destY,oy)-114))
     elseif e.lane then
       -- 烈绽放三条弧线中段错开，终点收束到三列各自对应的格心。
       local lane=destX<ox and -e.lane or e.lane
@@ -253,7 +254,18 @@ local function labelSlot(v,e,f,x,y,w,d,size,band)
   local margin=(f.w-w)/2
   local u=clamp(x,f.x-margin,f.x+margin)
   local top=f.y+d*.55+size+band
-  local h=max(top,y-d*(.86+.3*e.age/e.dur))
+  local h=max(top,y-d*(1.23+.3*e.age/e.dur))
+  local board=v.a.boards and v.a.boards[e.board]
+  if board and board.cells then
+    local first=e.row
+    for dy,cells in ipairs(board.cells) do
+      if dy>=first then break end
+      for dx,color in ipairs(cells) do
+        if color~=0 and abs(dx-e.col)*f.d<=w*.5+f.d then first=dy;break end
+      end
+    end
+    h=min(h,max(top,f.y+f.d*(first-1)-d*.58-36))
+  end
   -- Check all four moving cells. A straight piece may extend three columns
   -- from its marked end. Preserve a little space above it for the group flag.
   local function free(cx,cy)
@@ -279,25 +291,113 @@ local function labelSlot(v,e,f,x,y,w,d,size,band)
   end
   return u,h
 end
-local function reaction(v,e,f,band)
+-- 雷微粒从反应的真实格心出发。自己的充能飞向技能，观众和对手看归属方队牌。
+-- 不在表现层加能量，最后的技能数字仍以实际充能变化为准。
+local function sparks(v,e,f,light)
+  if e.icon~=103020 or not e.owner then return end
+  local own=e.owner==v.own and not v.a.spectator
+  local skill=own and v.skill
+  local to=skill or v.headers and v.headers[e.owner]
+  if not to or e.age>.8 then return end
+  local x,y=f.pos(e.col,e.row)
+  local sx,sy=to.x,to.y
+  if skill then sx=sx+(sx<x and 1 or -1)*skill.r*.82 else sy=sy+22 end
+  local amount=e.benefit or 0
+  local n=light and 1 or amount<=2 and 2 or 3
+  local tintA=v.C and v.C.volt or {0xab64ff,0x7026e0,0xf7cfff}
+  local root='efx_'..e.id..'_volt'
+  for i=1,n do
+    local k=root..i
+    local t=clamp((e.age-.055*(i-1))/.52,0,1)
+    if t<1 then
+      local bend=sin(t*pi)
+      local side=i-(n+1)/2
+      local u=t*t*(3-2*t)
+      local tx=x+(sx-x)*u+side*48*bend
+      local h=min(154,max(34,abs(sx-x)*.2))
+      local ty=y+(sy-y)*u-bend*(h+side*39)
+      local other=skill and e.board==e.owner and v.fields[3-e.owner]
+      if other and sx>other.x and x<other.x-other.w/2 then
+        -- 先沿敌盘下缘走，到右侧再折向大招。微粒错开，不从对方活动块上穿过。
+        local edge=other.x+other.w/2+35
+        local bottom=other.y+20*other.d+66+side*22
+        if u<.69 then
+          local p=u/.69
+          tx=x+(edge-x)*p
+          ty=bottom+(y-bottom)*(1-p)^5
+        else
+          local p=(u-.69)/.31
+          tx=edge+(sx-edge)*p*(2-p)
+          ty=bottom+(sy-bottom)*p*p
+        end
+      end
+      ty=clamp(ty,28,858)
+      local d=(light and 15 or 21)+5*bend
+      v.rect(k..'mist',tx,ty,d*1.62,d*1.62,tint(tintA[1],.35),true)
+      v.rect(k..'rim',tx,ty,d,d,tint(tintA[2],.97),true)
+      v.rect(k..'gem',tx,ty,d*.73,d*.73,tint(tintA[3],1),true)
+      if not light then
+        if i==1 then icon(v,k..'spark',tx,ty,d*.91,103008,1)
+        else v.T.star(k..'spark',tx,ty,d*.79,0xffffffff) end
+      end
+    end
+  end
+  if e.age>.46 and e.age<.78 then
+    local pulse=sin((e.age-.46)/.32*pi)
+    v.T.star(root..'land',sx,sy,18+30*pulse,tint(tintA[1],pulse))
+  end
+end
+local function outcome(v,e)
+  local n=e.benefit or 0
+  if e.icon==103020 then return n==2 and '再放电' or '充能' end
+  if e.icon==103021 and n>0 then return '炸飞 '..n..' 格' end
+  if e.icon==103024 or e.icon==103027 then return n==2 and '伤害 ×2' or n==1 and '伤害 ×1.5' or nil end
+  if e.icon==103028 then return '物伤 +50%' end
+  if e.icon==103022 and e.variant~=1 and n>0 then return '冻结 '..n..' 秒' end
+  if e.icon and e.icon>=103016 and e.icon<=103019 then return '护盾 '..(v.el and v.el.NUM.shield or 65) end
+end
+-- 同一轮的主反应和后续并排，先结算的先出现。同种只显示一次，窄盘按宽度收拢。
+local function reaction(v,e,f,band,chain)
   local k,t='efx_'..e.id..'_',e.age/e.dur
   local x,y=f.pos(e.col,e.row)
   local fade=min(1,4*(1-t))
-  local d=min(80,f.d*2.7)
-  v.T.star(k..'flash',x,y,f.d*(1.55-t),tint(0xffb934,fade*(e.row<=2 and .46 or 1)))
+  local flash=fade*max(.09,1-t*2.4)
+  v.T.star(k..'flash',x,y,f.d*(1.55-t),tint(0xffb934,flash*(e.row<=2 and .46 or 1)))
   if not band then
-    icon(v,k..'icon',x,y,f.d*1.25,e.icon,fade)
+    icon(v,k..'icon',x,y,f.d*1.45,e.icon,fade)
     return
   end
-  local size=min(31,max(22,f.d*.92))
-  local w=size*3+12
-  local u,h=labelSlot(v,e,f,x,y,w,d,size,band)
-  local c=ink[e.el] or 0x235d55
-  local yy=h-d*.55-size*.5
-  v.rect(k..'paper',u,yy,w,size*1.55,tint(0xfffcf2,.93*fade),true)
-  v.text(k..'name',u,yy,w,e.label,size,tint(c,fade),'toast')
-  icon(v,k..'icon',u,h,d*(1+.1*sin(t*pi)),e.icon,fade)
+  local n=#chain
+  local spacing=min(122,(f.w-4)/n)
+  local d=min(n==1 and 102 or 84,f.d*3.55,spacing*.89)
+  local size=min(32,max(21,f.d*.97),(spacing-9)/3)
+  local w=size*3+7
+  local u,h=labelSlot(v,e,f,x,y,min(f.w,w+(n-1)*spacing),d,size,band)
+  for i,other in ipairs(chain) do
+    local key='efx_'..other.id..'_'
+    local a=u+(i-(n+1)*.5)*spacing
+    local yy=h-d*.55-size*.5
+    local c=ink[other.el] or 0x235d55
+    local appear=i==1 and 1 or clamp((e.age-(i-2)*.12)/.16,0,1)
+    local weight=fade*appear
+    if i>1 then
+      local xx,xy=f.pos(other.col,other.row)
+      v.T.star(key..'flash',xx,xy,f.d*(1.5-t),tint(0xffb934,flash))
+      v.text(key..'then',a-spacing*.5,h,36,'›',26,tint(0xae6715,weight),'toast')
+    end
+    local b=min(spacing-2,w)
+    v.rect(key..'paper',a,yy,b,size*1.53,tint(0xfffcf2,.94*weight),true)
+    v.text(key..'name',a,yy,b,other.label,size,tint(c,weight),'toast')
+    icon(v,key..'icon',a,h,d*(.88+.12*appear+.065*sin(t*pi)),other.icon,weight)
+    local detail=n==1 and outcome(v,other)
+    if detail and h+d*.58+32<f.y+20*f.d then
+      local cy=h+d*.57+14
+      v.rect(key..'effectPlate',a,cy,122,34,tint(0xfffcf2,.95*weight),true)
+      v.text(key..'effect',a,cy,121,detail,19,tint(c,weight),'toast')
+    end
+  end
 end
+
 
 local function rescue(v,e,f)
   local k,t='efx_'..e.id..'_',e.age/e.dur
@@ -310,22 +410,33 @@ local function rescue(v,e,f)
   local cost=(e.amount or 0)>0 and ' -'..math.floor(e.amount+.5) or ''
   v.text(k..'save',f.x,f.y+76,f.w,'触顶'..cost,25,tint(0xba3915,1-t*t),'toast')
 end
-local function value(v,p,f,heal)
+local function value(v,p,f,kind,row)
   local e=p.event
-  local k,t='efx_'..e.id..'_',e.age/e.dur
-  local x=f.x+(heal and -1 or 1)*(f.w/2-49)
-  local y=f.y+33-12*t
+  local heal,guard=kind=='heal',kind=='guard'
+  local k,t='efx_'..e.id..(guard and '_guard' or '_'),e.age/e.dur
+  local x=f.x+((heal or guard) and -1 or 1)*(f.w/2-50)
+  local y=f.y+33-11*t+43*(row-1)
   local fade=min(1,(1-t)*3)
-  v.rect(k..'plate',x,y,96,42,tint(0xffffff,.88*fade),true)
-  v.text(k..'value',x,y,96,(heal and '+' or '-')..math.floor(p.amount+.5),
-    25,tint(heal and 0x087d47 or 0xc73023,fade),'toast')
+  local c=guard and 0x1565a0 or heal and 0x087d47 or ink[e.el] or 0x9e3621
+  local label=(guard and '盾 -' or heal and '+' or '-')..math.floor(p.amount+.5)
+  v.rect(k..'plate',x,y,98,41,tint(0xffffff,.92*fade),true)
+  v.text(k..'value',x,y,98,label,guard and 21 or #label>5 and 23 or 29,tint(c,fade),'toast')
 end
--- Keep each board's newest damage and heal. Add simultaneous hits, without
--- letting a fully shielded hit erase the number. Preserve the initial swirl
--- when its secondary reactions are added later in the same tick.
+-- 只叠加同刻、同种伤害。护盾吸收另计，不能覆盖有效伤害，满血不会凭空冒绿字。
+local function sum(n,kind,e,amount)
+  if not amount or amount<=0 then return end
+  local p=n[kind]
+  if not p then n[kind]={event=e,amount=amount}
+  elseif math.abs(e.age-p.event.age)<.001 then
+    if kind=='hit' and e.el~=p.event.el then
+      local second=n.extra
+      if not second then n.extra={event=e,amount=amount}
+      elseif second.event.el==e.el then second.amount=second.amount+amount end
+    else p.amount=p.amount+amount end
+  end
+end
 local function feedback(v,events)
-  local flights,flashes={},{}
-  local named={{},{}}
+  local flights,named={},{{chain={}},{chain={}}}
   for i=#events,1,-1 do
     local e=events[i]
     local b,kind=e.board,e.kind
@@ -335,36 +446,39 @@ local function feedback(v,events)
       if kind=='shot' or kind=='seed' or kind=='shard' or kind=='arc' or kind=='sprout' or kind=='ember' then
         if #flights<32 then flights[#flights+1]=e end
       elseif kind=='reaction' then
-        if not n.reaction or (n.reaction.secondary and not e.secondary and n.reaction.age==e.age) then
-          n.reaction=e
+        if e.icon==103020 then n.volt=n.volt or e end
+        if not n.age then n.age=e.age end
+        if e.age-n.age<.13 then
+          local list=n.chain
+          for j,prev in ipairs(list) do
+            if e.label==prev.label then table.remove(list,j) break end
+          end
+          table.insert(list,1,e)
+          if #list>3 then list[4]=nil end
         end
-        if #flashes<8 then flashes[#flashes+1]=e end
-      elseif kind=='rescue' then
-        n.rescue=n.rescue or e
-      elseif (kind=='heal' or kind=='hit') and (e.amount or 0)>0 then
-        local p=n[kind]
-        if not p then n[kind]={event=e,amount=e.amount}
-        elseif p.event.age==e.age then p.amount=p.amount+e.amount end
+      elseif kind=='rescue' then n.rescue=n.rescue or e
+      elseif kind=='hit' or kind=='heal' then
+        sum(n,kind,e,e.amount)
+        if kind=='hit' then sum(n,'guard',e,e.blocked) end
       end
     end
   end
   for i,e in ipairs(flights) do fly(v,e,v.fields[e.board],i,#flights>3) end
-  local room=8-(named[1].reaction and 1 or 0)-(named[2].reaction and 1 or 0)
-  for _,e in ipairs(flashes) do
-    if room>0 and named[e.board].reaction~=e then
-      reaction(v,e,v.fields[e.board])
-      room=room-1
-    end
-  end
   for b,n in ipairs(named) do
     local f=v.fields[b]
+    local crowded=#flights>10
+    local second=not n.rescue and (n.extra or n.guard and n.heal)
     if n.rescue then rescue(v,n.rescue,f) end
-    if n.reaction then
-      local band=n.rescue and 115 or (n.hit or n.heal) and 64 or 18
-      reaction(v,n.reaction,f,band)
+    if n.chain[1] then
+      local band=n.rescue and 115 or second and 107 or (n.hit or n.heal or n.guard) and 64 or 18
+      if crowded then n.chain[3],n.chain[2]=nil,nil end
+      reaction(v,n.chain[1],f,band,n.chain)
     end
-    if n.hit then value(v,n.hit,f,false) end
-    if n.heal then value(v,n.heal,f,true) end
+    if n.volt then sparks(v,n.volt,f,crowded) end
+    if n.hit then value(v,n.hit,f,'hit',1) end
+    if n.extra and second then value(v,n.extra,f,'hit',2) end
+    if n.heal then value(v,n.heal,f,'heal',1) end
+    if n.guard and (not n.heal or second) then value(v,n.guard,f,'guard',n.heal and 2 or 1) end
   end
 end
 function M.draw(v)

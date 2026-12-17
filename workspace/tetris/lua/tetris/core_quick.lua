@@ -4,7 +4,7 @@ local M={}
 local TAG=15108
 local function key(m) return m and m.id*32+m.round end
 function M.new(env,room,now,pid)
-  local Q={page='home',faces={},seed=1,seen={},count=0}
+  local Q={page='home',faces={},seed=1,seen={},count=0,soloGoal=1,goal=1,aiUnlocked=false}
   local cfg=env.config
   local puzzle=env.load('core_opening')
   local lastRoster,leader,nextSeed
@@ -117,6 +117,19 @@ function M.new(env,room,now,pid)
     Q.choice,Q.id,Q.deadline,Q.last,Q.stable,Q.piece,Q.round=nil,nil,nil,nil,nil,nil,nil
     Q.sent,Q.pending,Q.readyAt,Q.waiting=nil,nil,nil,nil
     Q.wantedPace,Q.deathmatch,Q.canSetPace=nil,false,false
+    Q.goal,Q.wantedGoal=1,nil
+  end
+  function Q.pickGoal()
+    if Q.page=='more' then
+      Q.soloGoal=Q.soloGoal%5+1
+      return
+    end
+    if Q.page~='vote' or not Q.canSetPace or Q.deathmatch then return end
+    local id=Q.goal%5+1
+    if room.match() then
+      if not room.setGoal(id) then return end
+    else Q.wantedGoal=id end
+    Q.goal,Q.stable=id,nil
   end
   function Q.togglePace()
     if Q.page~='vote' or not Q.canSetPace then return end
@@ -160,7 +173,17 @@ function M.new(env,room,now,pid)
         if env.sound then env.sound('drop') end
       end}
   end
+  function Q.recordCasual(count)
+    if Q.mode=='casual' and (count or 0)>0 and not Q.aiUnlocked then
+      Q.aiUnlocked,Q.lockHint=true,nil
+      return true
+    end
+  end
   function Q.localGame(mode)
+    if mode=='deathmatch' and not Q.aiUnlocked then
+      Q.lockHint=now()+2
+      return false
+    end
     Q.mode=mode
     if not Q.seen.solo then Q.opening() end
     Q.page='single'
@@ -235,7 +258,12 @@ function M.new(env,room,now,pid)
       Q.id=key(m)
       if Q.wantedPace~=nil and Q.canSetPace and (m.matchSeconds==0)~=Q.wantedPace then room.togglePace() end
       Q.wantedPace,Q.deathmatch=nil,m.matchSeconds==0
-    else Q.deathmatch=Q.wantedPace or false end
+      if Q.wantedGoal and Q.canSetPace and not Q.deathmatch then room.setGoal(Q.wantedGoal) end
+      Q.goal,Q.wantedGoal=m.goal or 1,nil
+    else
+      Q.deathmatch=Q.wantedPace or false
+      Q.goal=Q.wantedGoal or 1
+    end
     Q.deadline=Q.deadline or now()+30
     Q.left=math.max(0,math.ceil(Q.deadline-now()))
     local n=m and #m.players or 0

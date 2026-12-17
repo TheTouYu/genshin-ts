@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {exerciseTactics,challengeIce,finishMatch} from './element-duel.mjs'
+import {exerciseTactics,challengeIce,finishMatch,voltTrial,pairTrial} from './element-duel.mjs'
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -512,6 +512,8 @@ export function run({client,frame,ctl,has}) {
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
   }
+  if(['mixed','fresh','shield'].includes(test))pairTrial({client,frame,ctl,has},test)
+  if(test==='volts'||test==='combo')voltTrial({client,frame,ctl,has},test==='combo')
   if(test==='finish')for(const versus of [true,false])finishMatch({client,frame,ctl,has},versus)
   if(test==='ice')for(const touch of [false,true])challengeIce({client,ctl,has},touch)
   if(test==='hyper'||test==='burgeon'||test==='grow')exerciseTactics({client,frame,ctl,has},false,test)
@@ -627,13 +629,90 @@ export function run({client,frame,ctl,has}) {
     click(x,'dismiss');assert(exists(x,'again'))
     for(const u of pair)u.c.playStop()
   }
+  if(test==='goals'){
+    const labels=['生命','消行','控制','伤害','治疗']
+    const a=client(1,mobile),b=client(5,pc),w=client(8,mobile),all=[a,b,w]
+    const room={mode:1,roster:[1,5,8],players:[1,5],watch:[8]}
+    frame(all,{})
+    syncPortraits(all)
+    click(a,'goal');assert(has(a,'目标 · 比消行'))
+    click(a,'versus')
+    frame(all,{stage:1,mode:1,players:[1]})
+    click(b,'versus')
+    click(w,'watch')
+    frame(all,{...room,stage:1})
+    let last
+    for(const id of [1,2,3,4,0,1]){
+      if(last){if(id===3)a.key(14);else click(a,'goal')}
+      const preview=a.recv().findLast(p=>p[2]===54&&p[3]===693)
+      assert(preview&&(preview[4]>>>26)===id,'missing host goal '+id+' '+JSON.stringify(preview))
+      assert(has(a,'目标 · 比'+labels[id]))
+      for(const x of [b,w]){
+        assert(!exists(x,'goal'),'read-only guest goal')
+        const deliver=v=>x.send([1,0,70,1,v[3],v[4],0,0,0,0])
+        deliver(preview)
+        if(last)deliver(last)
+        x.step(2);x.check()
+        assert(has(x,'本局比'+labels[id]),'preview '+x.id+' '+labels[id])
+      }
+      last=preview
+    }
+    a.shot('52-host-goal')
+    b.shot('52-guest-goal')
+    frame(all,{...room,stage:3})
+    for(let i=0;i<30;i++){
+      for(const u of [b,w])for(const p of u.recv())if([30,31].includes(p[2]))a.send(p)
+      a.step()
+      for(const p of a.recv())if([32,33,36].includes(p[2]))for(const u of [b,w])u.send(p)
+      b.step();w.step()
+    }
+    for(const x of all){
+      x.check()
+      assert.equal(x.scene().find(n=>n.name==='uslife')?.text,'2000')
+      assert.equal(x.scene().find(n=>n.name==='themlife')?.text,'2000')
+      assert(has(x,'比消行')&&has(x,'0行')&&ctl(x,'uslife')&&ctl(x,'themlife'),'HUD '+x.id+' '+x.scene().map(n=>n.text).filter(Boolean))
+      x.shot('53-lines-'+x.id)
+      x.c.playStop()
+    }
+    const x=client(1,pc)
+    click(x,'more')
+    for(const [i,label] of labels.entries()){
+      if(i===2)x.key(36)
+      else if(i)click(x,'goal')
+      assert(has(x,'目标 · 比'+label))
+    }
+    x.shot('54-solo-heal')
+    click(x,'ai')
+    for(const key of [36,39,41])x.key(key)
+    x.step(48);x.check()
+    assert(has(x,'比治疗')&&ctl(x,'uslife')&&exists(x,'hard'))
+    x.shot('55-heal')
+    x.c.playStop()
+  }
   if(test==='elements'){
     const x=client(1,mobile)
+    assert(has(x,'休闲模式')&&has(x,'AI 对决')&&exists(x,'deathmatch'))
+    x.shot('12-locked')
+    click(x,'deathmatch')
+    assert(exists(x,'start')&&has(x,'先去休闲模式落一块吧'))
     click(x,'more')
     x.shot('14-challenges')
     click(x,'deathmatch')
+    assert(exists(x,'ai')&&!exists(x,'hard'),'lock applies to all single abyss shortcuts')
+    click(x,'close');click(x,'start')
     for(const k of [36,39,41])x.key(k)
     x.step(48)
+    assert(exists(x,'hard')&&!ctl(x,'duelOpen'),'tutorial is not a casual lock')
+    click(x,'back');click(x,'quit')
+    assert(ctl(x,'lockPlate'),'early exit without placing a piece must not unlock')
+    click(x,'start');x.step(10);click(x,'hard');x.step(3)
+    assert(ctl(x,'duelOpen'),'first real casual lock')
+    x.shot('13-unlock-notice')
+    click(x,'back');click(x,'quit')
+    assert(!ctl(x,'lockPlate')&&has(x,'深渊追击 · 不限时'))
+    x.shot('13-unlocked')
+    click(x,'deathmatch')
+    x.step(5)
     x.check()
     assert(has(x,'死斗')&&exists(x,'hard')&&ctl(x,'g1_el'),'local survival match')
     cleanPad(x)

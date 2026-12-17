@@ -253,7 +253,7 @@ function M.draw(q,env,v)
           end
           icon('reaction',1185,301,80,p.icon)
           star('dust',1099,359,20)
-          text('duration',1185,435,190,'冻结 3 秒',28,0xff116998)
+          text('duration',1185,435,190,'冻结 5 秒',28,0xff116998)
         elseif kind=='burn' or kind=='charged' or kind=='burgeon' or kind=='hyper' then
           local volley=kind=='burgeon' or kind=='hyper'
           local el=kind=='charged' and 1 or kind=='burn' and 2 or 4

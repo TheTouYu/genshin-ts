@@ -6,7 +6,7 @@ local M={}
 -- 满充光点、消行、落地与技能演出都需要连续帧。
 local function soloStamp(q,o)
   local a=q.arena
-  if (a.combat and (#a.combat.fx>0 or #a.combat.seeds>0 or a.combat.stop>0 or q.reactionHint)) or q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
+  if q.unlockUntil or (a.combat and (#a.combat.fx>0 or #a.combat.seeds>0 or a.combat.stop>0 or q.reactionHint)) or q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
   local g=a.myGroup
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
@@ -17,7 +17,8 @@ local function soloStamp(q,o)
     for _,b in ipairs(a.combat.boards) do
       parts[#parts+1]=b.rev
       parts[#parts+1]=math.ceil(b.chill or 0)
-      parts[#parts+1]=(b.ward or 0)>0 and 1 or 0
+      parts[#parts+1]=math.ceil(b.ward or 0)
+      if a.combat.goal==3 then parts[#parts+1]=math.floor((b.control or 0)*10+.5) end
       for _,m in ipairs(b.marks) do parts[#parts+1]=math.floor(m.left*2) end
     end
   end
@@ -75,7 +76,14 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   end
   local function localModel(dt)
     if q.panel then dt=0 end
-    if not duel then return env.localModel(dt) end
+    if not duel then
+      local model=env.localModel(dt)
+      if q.recordCasual(model.placed) then
+        q.unlockUntil=now()+2.4
+        if env.log then env.log('quick unlock abyss after casual lock') end
+      end
+      return model
+    end
     local model,result=duel.model(dt)
     if result then q.localEnd=result end
     return model
@@ -120,6 +128,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='deathmatch' then q.begin='deathmatch'
     elseif k=='pace' then q.togglePace()
+    elseif k=='goal' then q.pickGoal()
     elseif k=='lesson' and q.page=='soloPlay' and book.current then
       openPanel('help')
       q.panelIndex=3+book.current
@@ -218,14 +227,14 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if phase=='up' then return true end
     if p=='home' then
       if q.depart then return true end
-      if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') end
+      if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') elseif a=='mode3' then action('deathmatch') end
     elseif p=='more' then
       if a=='back' then action('close')
       elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai')
-      elseif a=='mode2' then action('deathmatch') end
+      elseif a=='mode2' then action('deathmatch') elseif a=='rot' or a=='mode3' then action('goal') end
     elseif p=='vote' then
       if a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
-      elseif a=='mode3' then action('watch') elseif a=='rot' then action('pace') end
+      elseif a=='mode3' then action('watch') elseif a=='rot' then action('pace') elseif a=='hold' then action('goal') end
     elseif p=='multi' or p=='single' then
       if a=='confirm' then a='hard' end
       if controls[a] then action(a) end
@@ -268,6 +277,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if pulses then pulses.show(nil) end
       return false
     end
+    if q.lockHint and now()>=q.lockHint then q.lockHint=nil end
+    if q.unlockUntil and (now()>=q.unlockUntil or not running) then q.unlockUntil=nil end
     if q.begin then
       q.localGame(q.begin)
       q.begin=nil
@@ -282,7 +293,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         if q.mode=='deathmatch' then
           duel=env.load('scr_deathmatch').new(env,arenaSpec,now,onEnd)
         end
-        launch(q.mode)
+        launch(q.mode,q.soloGoal)
         p='soloPlay'
         q.arena=localModel(dt)
       else p='single' end
@@ -340,7 +351,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
       stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
-        tostring(room.frame()),tostring(q.deathmatch),tostring(q.canSetPace),tostring(q.result),tostring(q.localEnd)},':')
+        tostring(room.frame()),tostring(q.deathmatch),tostring(q.canSetPace),q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end
       end

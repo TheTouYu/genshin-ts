@@ -165,7 +165,22 @@ function M.new(env)
             rect(k..i..j,x-72+10*j,y+(i-1.5)*14,29,7,color,false,nil,j*45)
           end end
         end
-        text(k..'Label',tx,y,b-8,label,font or 31,color)
+        if k=='deathmatch' and page=='home' then
+          local cool=q.aiUnlocked and purple or 0xff506470
+          local ax,ay=x-90,y-14
+          if q.aiUnlocked then
+            rect('duelVoid',ax,ay,24,24,purple,false,nil,45)
+            rect('duelStar',ax,ay,11,11,0xffd7adfa,false,nil,45)
+          else
+            rect('lockHandle',ax,ay-6,20,20,cool,true)
+            rect('lockInner',ax,ay-6,11,11,paper,true)
+            rect('lockPlate',ax,ay+5,25,17,cool)
+            rect('keyhole',ax,ay+4,6,6,paper,true)
+          end
+          text(k..'Label',tx+16,y-15,b-65,label,font,cool)
+          local tip=q.aiUnlocked and '深渊追击 · 不限时' or q.lockHint and '先去休闲模式落一块吧' or '休闲模式落下首块后解锁'
+          text('duelHint',x,y+21,b-26,tip,23,cool)
+        else text(k..'Label',tx,y,b-8,label,font or 31,color) end
       end
       keycap(k,x,y+d/2+6)
       hit(k,x,y-(held and 3 or 0),b+8,d+8,hold)
@@ -379,8 +394,9 @@ function M.new(env)
         out=controls
       end
       if q.depart then pill('leaving',800,620,331,85,paper) text('departing',800,620,301,'正在退出',36) return end
-      button('start',800,620,433,110,'开始游戏',true,47)
-      button('more',800,756,239,70,'更多',false,32)
+      button('start',800,523,427,102,'休闲模式',true,45)
+      button('deathmatch',800,654,427,102,'AI 对决',false,36)
+      button('more',800,776,224,66,'更多',false,30)
       if q.count>=2 or m then button('online',1360,789,288,71,'多人游戏',false,30) end
     end
     local function more()
@@ -389,9 +405,12 @@ function M.new(env)
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
-      text('challenge',1013,304,345,'挑战 AI',40)
-      button('ai',1013,394,302,70,'限时 4 分钟',true,29)
-      button('deathmatch',1013,478,302,65,'深渊死斗 · 不限时',false,26)
+      text('challenge',1013,299,345,'挑战 AI',33)
+      button('goal',1013,355,302,44,'目标 · 比'..EL.GOALS[q.soloGoal or 1],false,24)
+      T.arrow('goalTip',1121,355,1,17,gold)
+      button('ai',1013,418,302,54,'限时 4 分钟',true,27)
+      button('deathmatch',1013,482,302,49,q.aiUnlocked and '深渊死斗 · 不限时'
+        or q.lockHint and '休闲落一块后解锁' or '深渊死斗 · 未解锁',false,24)
       for i,k in ipairs{'roster','help'} do
         local x=i==1 and 576 or 1024
         T.panel(k,x,642,400,134,19)
@@ -434,8 +453,14 @@ function M.new(env)
         text('paceMode',440,632,278,pace,27,ink)
       end
       button('watch',800,632,274,62,'仅观战',sel==2,31)
-      T.rim('paceRule',1156,632,364,58)
-      text('paceHelp',1156,632,344,q.deathmatch and '深渊方块会追上你' or '时间到，先比剩余生命',24,ink)
+      local goalName=EL.GOALS[q.goal or 1]
+      if q.canSetPace and not q.deathmatch then
+        button('goal',1156,632,344,62,'目标 · 比'..goalName,false,28)
+        T.arrow('goalTip',1281,632,1,19,gold)
+      else
+        T.rim('paceRule',1156,632,364,58)
+        text('paceHelp',1156,632,344,q.deathmatch and '深渊方块会追上你' or '本局比'..goalName,25,ink)
+      end
       for i=1,n do
         local v=q.members[i]
         local x=800+(i-(n+1)/2)*(n>6 and 174 or 188)
@@ -558,7 +583,7 @@ function M.new(env)
       local solo=a.single and not a.boards[2]
       local team=not a.single and m and m.me or {}
       local fields={}
-      local vfx={a=a,fields=fields,own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL}
+      local vfx={a=a,fields=fields,headers={},own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL}
       -- The roster is authoritative even while GROUP packets arrive out of order.
       local sides={{},{}}
       if spec then
@@ -797,11 +822,15 @@ function M.new(env)
           end
         end
       end
+      local activeGoal=combat and not solo and (combat.deathmatch and 1 or EL.goal(combat.goal))
+      local tally=activeGoal and EL.stats(combat)
       local function score(k,x,tag,b)
         local col=b==own and ink or purple
-        local value=amount(a.teams[b].score or 0)
+        local value=tally and EL.format(activeGoal,tally[b][activeGoal]) or amount(a.teams[b].score or 0)
         if combat and combat.boards[b] then
-          EV.hp(vfx,k,solo and 207 or x,solo and 157 or 64,solo and '我方' or tag,value,combat.boards[b],col)
+          local hx,hy=solo and 207 or x,solo and 157 or 64
+          vfx.headers[b]={x=hx,y=hy}
+          EV.hp(vfx,k,hx,hy,tag,value,combat.boards[b],col,activeGoal)
         elseif solo then
           T.panel(k,207,176,249,128,20)
           text(k..'tag',207,142,210,tag,23)
@@ -814,10 +843,20 @@ function M.new(env)
       end
       score('us',spec and 457 or 264,solo and '得分' or spec and '青队' or '我方',own)
       if not solo then score('them',spec and 1140 or 1295,coop and 'AI' or spec and '紫队' or '对方',3-own) end
+      if q.unlockUntil and solo then
+        T.rim('newMode',207,266,265,50)
+        T.diamond('unlockGem',107,266,20,purple)
+        text('duelOpen',219,266,216,'已解锁 AI 对决',24,purple)
+      end
       if not a.single or (a.clock and not solo) then
         local t=math.max(0,math.ceil(a.clock and a.clock.left or 0))
-        T.rim('clock',800,65,183,58)
-        text('remaining',800,65,164,combat and combat.deathmatch and '死斗' or string.format('%d:%02d',t//60,t%60),33)
+        local goal=activeGoal and not combat.deathmatch
+        T.rim('clock',800,65,goal and 273 or 183,60)
+        if goal then
+          text('currentGoal',740,65,117,'比'..EL.GOALS[activeGoal],27,teal)
+          rect('goalBar',801,65,2,29,gold)
+        end
+        text('remaining',goal and 860 or 800,65,goal and 108 or 164,combat and combat.deathmatch and '死斗' or string.format('%d:%02d',t//60,t%60),32)
       end
       if spec then
         T.rim('view',149,65,187,58)
@@ -931,16 +970,37 @@ function M.new(env)
       local title=res.title or res.draw and '平局' or (not res.winner and '本局结束' or res.winner==0 and '平局'
         or q.spectator and (res.winner==1 and '青队获胜' or '紫队获胜')
         or res.winner==mine and '我们赢了！' or '对方获胜')
-      T.frame('prize',800,409,990,504,paper,teal,true)
+      local tableView=res.tally and res.health
+      local ty=tableView and 157 or 235
+      T.frame('prize',800,tableView and 392 or 409,990,tableView and 634 or 504,paper,teal,true)
       for i=-1,1,2 do
-        T.flourish('outcomeTip'..i,800+i*236,235,i,1)
+        T.flourish('outcomeTip'..i,800+i*236,ty,i,1)
         for j,v in ipairs{{469,86,27},{425,129,16},{366,111,17},{291,99,29},{567,196,23}} do
           T.star('confetti'..i..'_'..j,800+i*v[1],v[2],v[3],0xfffff7ac)
         end
       end
-      text('outcome',800,235,429,title,61,teal)
-      rect('sep',800,307,730,2,gold)
-      T.diamond('separator',800,307,14,teal)
+      text('outcome',800,ty,429,title,tableView and 54 or 61,teal)
+      local sep=tableView and 241 or 307
+      rect('sep',800,sep,730,2,gold)
+      T.diamond('separator',800,sep,14,teal)
+      if tableView then
+        local goal=res.deathmatch and 1 or EL.goal(res.goal)
+        local label=res.deathmatch and '深渊死斗' or '本局比'..EL.GOALS[goal]
+        if res.reason=='health' then label=label..' · 生命耗尽'
+        elseif res.reason=='offline' then label=label..' · 离线结束'
+        elseif res.reason=='time' then label=label..' · 时间到' end
+        text('winRule',800,209,596,label,24,ink)
+        for j,name in ipairs(EL.GOALS) do
+          local ry=352+(j-1)*48
+          local lit=j==goal
+          if lit then
+            pill('goalRow',800,ry,768,46,0xffffe5a1)
+            T.diamond('winMark',470,ry,16,gold)
+            T.diamond('winMarkR',1130,ry,16,gold)
+          elseif j%2==0 then pill('statRow'..j,800,ry,768,44,0xffe6f3eb) end
+          text('metric'..j,800,ry,184,({ '剩余生命','消除行数','控制时长','造成伤害','恢复生命' })[j],24,lit and 0xff88440a or ink)
+        end
+      end
       if localEnd and not res.health then
         text('points',800,408,564,amount(scores[1]),81)
         text('lines',800,525,544,'消除 '..res.lines..' 行',33)
@@ -955,25 +1015,37 @@ function M.new(env)
           local side=(localEnd or m.mode==0) and t==2 and 'AI'
             or q.spectator and (i==1 and '青队' or '紫队') or (i==1 and '我方' or '对方')
           local col=i==1 and ink or purple
-          text('team'..i,x,354,290,side,27,col)
-          if res.health then
-            local heart=rect('finalHeart'..i,x-91,416,57,57,white)
-            heart.image={s=103102,source='StaticReference'}
-            text('life'..i,x+39,414,188,tostring(res.health[t]),55,col)
-            text('total'..i,x,478,362,'得分 '..amount(scores[t]),26,col)
-          else text('total'..i,x,433,362,amount(scores[t]),63,col) end
+          if tableView then
+            text('team'..i,x,272,290,side,28,col)
+            text('total'..i,x,306,300,'得分 '..amount(scores[t]),20,0xff486b68)
+            local goal=res.deathmatch and 1 or EL.goal(res.goal)
+            for j,value in ipairs(res.tally[t]) do
+              local label=EL.format(j,value)
+              local ry=352+(j-1)*48
+              text(j==1 and 'life'..i or 'stat'..j..'_'..i,x,ry,191,label,j==goal and 31 or 26,col)
+            end
+          else
+            text('team'..i,x,354,290,side,27,col)
+            if res.health then
+              local heart=rect('finalHeart'..i,x-91,416,57,57,white)
+              heart.image={s=103102,source='StaticReference'}
+              text('life'..i,x+39,414,188,tostring(res.health[t]),55,col)
+              text('total'..i,x,478,362,'得分 '..amount(scores[t]),26,col)
+            else text('total'..i,x,433,362,amount(scores[t]),63,col) end
+          end
           for j,id in ipairs(list) do
             local u=(#list>4 and 800 or x)+(j-(#list+1)/2)*107
-            portrait('result'..id,q.faces[id] or 8,u,549,39,352)
-            text('resultName'..id,u,615,106,q.name(id),21)
+            portrait('result'..id,q.faces[id] or 8,u,tableView and 613 or 549,tableView and 36 or 39,352)
+            text('resultName'..id,u,tableView and 669 or 615,106,q.name(id),21)
           end
         end
-        text('vs',800,res.health and 416 or 433,96,'VS',42,gold)
-        if localEnd then text('lines',800,565,544,'消除 '..res.lines..' 行',30) end
+        text('vs',800,tableView and 287 or res.health and 416 or 433,96,'VS',tableView and 34 or 42,gold)
+        if localEnd and not tableView then text('lines',800,565,544,'消除 '..res.lines..' 行',30) end
       end
-      if q.lessons and #q.lessons>0 then button('help',433,758,204,77,'玩法说明') end
-      button('again',800,758,380,102,'再来一局',true,42)
-      button('exit',1167,758,204,77,'退出')
+      local controlsY=tableView and 789 or 758
+      if q.lessons and #q.lessons>0 then button('help',433,controlsY,204,77,'玩法说明') end
+      button('again',800,controlsY,380,102,'再来一局',true,42)
+      button('exit',1167,controlsY,204,77,'退出')
     end
     if warm=='loading' then
       rect('dawn',800,450,w/s+12,h/s+12,0xffe0f4ee)
@@ -1012,11 +1084,11 @@ function M.new(env)
 end
 -- Translate a read-only solo board into the same view contract as the network arena.
 function M.single(games,board,skill,fb)
-  local a={single=true,mode=0,myBoard=1,boards={},teams={},groups={},
+  local a={single=true,mode=0,myBoard=1,placed=games[1].pieceCount or 0,boards={},teams={},groups={},
     padActions={'left','right','rot','soft','hard','hold','skill'},colorOf=function(c) return c end}
   for i,game in ipairs(games) do
     a.boards[i]={cells=game.board,cols=#game.board[1]}
-    a.teams[i]={score=game.score or 0}
+    a.teams[i]={score=game.score or 0,lines=game.lines or 0}
     local g={id=i,board=i,nextName=game.nextName,holdName=game.st and game.st.name}
     if game.piece then
       local p=game.piece
