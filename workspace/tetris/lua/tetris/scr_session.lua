@@ -204,9 +204,10 @@ function M.new(env)
   }
   net = load('scr_arena').new { arena=load('core_arena'), wire=load('core_arena_wire'),
     selfId=pid, isSpectator=room.isSpectator, now=now, log=log, send=env.send, config=cfg,
-    onSocialWire=social.ingestWire,
+    onSocialWire=social.ingestWire, elementWire=load('core_element_wire'),
     onEnd=function() arenaFx.playOver(arenaKey or roundKeyOf()) end,
     arenaSpec={ arenaBoard=load('core_arena_board'), boardModule=load('core_board'),
+      combat=load('core_element'), burst=load('core_burst'),
       pieces=load('core_pieces').new{shapes=cfg.SHAPES,cols=cfg.COLS},
       rngModule=load('core_rng'), skill=mpSkill, num=cfg.NUM,
       bag=cfg.BAG, garbageColor=cfg.COL_GRAY },

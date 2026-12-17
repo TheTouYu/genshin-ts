@@ -138,10 +138,12 @@ M.new = function(spec)
   for k, v in pairs(M.DEFAULTS) do opts[k] = v end
   if type(spec.opts) == 'table' then for k, v in pairs(spec.opts) do opts[k] = v end end
   local chargeMax = tonumber(opts.chargeMax) or 40
+  local EL=spec.arenaSpec and spec.arenaSpec.combat
+  local EW=EL and spec.elementWire
   local skillCdMax = 18
   if type(spec.arenaSpec) == 'table' and type(spec.arenaSpec.skill) == 'table'
       and type(spec.arenaSpec.skill.NUM) == 'table' then
-    skillCdMax = tonumber(spec.arenaSpec.skill.NUM.CD) or skillCdMax
+    skillCdMax = tonumber(EL and spec.arenaSpec.skill.NUM.COMBAT_CD or spec.arenaSpec.skill.NUM.CD) or skillCdMax
   end
   -- v6.91 镜像本地预检 / 静默锁元数据重建用（缺省 nil 则只禁用对应表现，不影响同步）
   local piecesMod = type(spec.arenaSpec) == 'table' and spec.arenaSpec.pieces or nil
@@ -417,6 +419,7 @@ M.new = function(spec)
   end
 
   local function resetRoundState()
+    S.elementBase,S.elementQueue={},{}
     S.inputReady = {}
     S.hostSnap = nil
     S.endSeen = false
@@ -1295,6 +1298,8 @@ M.new = function(spec)
     -- 所有设备的七个游戏动作汇入这里。抬键、观战和网络控制包不参与。
     local at = now()
     local gate = code >= 1 and code <= 7
+    local combat=(S.hostSnap or S.m or {}).combat
+    if gate and combat and combat.stop>0 then return false,'freeze' end
     if gate and at + 1e-8 < (S.inputReady[code] or -1) then return false, 'cooldown' end
     if S.phase == M.PHASE.HOST then
       if not S.engine then return false, 'no-engine' end
@@ -1644,6 +1649,8 @@ M.new = function(spec)
     elseif sub == W.SUB.CLOCK then
       local cl = W.unpackClockSub(c)
       m.clock.left = cl.left; m.clock.limit = cl.limit; m.clock.pending = nil
+    elseif EW and sub>=9 and sub<=12 then
+      EW.apply(m,EL,c,d,e,f,g)
     elseif sub == W.SUB.EVENT then
       local ev = W.unpackEventSub(c, d, e, f, g)
       ev.round = S.match and S.match.round; ev.at = t
@@ -1950,6 +1957,10 @@ M.new = function(spec)
       end
     end
     -- SYNC_DONE 连发两次：单包丢失不会让 staging 永远悬空（第二次在已同步时是幂等 no-op）
+    if EW and snap.combat then
+      S.elementBase,S.elementQueue={},{}
+      EW.encode(snap.combat,S.elementBase,function(c,d,e,f,g) add(W.KIND.STATE,c,d,e,f,g) end)
+    end
     add(W.KIND.STATE, W.SUB.SYNC_DONE, 0, 0, 0, 0)
     add(W.KIND.STATE, W.SUB.SYNC_DONE, 0, 0, 0, 0)
     pk[#pk].sameSeq = true -- 第二份 DONE 复用第一份序号（丢第一份→第二份 last+1 直接提交；两份都到→第二份 stale 丢）
@@ -2152,6 +2163,21 @@ M.new = function(spec)
 
     -- 3) 差量：仅当没有在途 FULL 且事件队列已清空；类别轮转公平（rows→clock→piece→ghost→group）。
     --    被预算拒绝时不更新基线，下一轮按最新快照重发；不积压旧队列。
+    if EW and snap.combat and not S.fullActive then
+      local q=S.elementQueue
+      if #q==0 or S.endSeen then
+        EW.encode(snap.combat,S.elementBase,function(c,d,e,f,g)
+          q[#q+1]={c,d or 0,e or 0,f or 0,g or 0}
+        end)
+      end
+      -- 施放消息优先。大规模压行仍走现成的令牌桶，余包保序续发。
+      local n=S.endSeen and #q or math.min(3,#q)
+      for i=1,n do
+        local p=q[1]
+        if not emitPacedState(t,W.KIND.STATE,m.id,m.round,p[1],p[2],p[3],p[4],p[5]) then break end
+        table.remove(q,1)
+      end
+    end
     if not S.fullActive and pendingEv == 0 then
       local byBoard, piecesBySlot = analyzeSnap(snap)
 
@@ -2405,6 +2431,7 @@ M.new = function(spec)
   -- ===== 镜像 tick =====
   local function mirrorTick(dt, t)
     if not S.match or not S.started or S.orphan then return end
+    if EW and not S.endSeen then EW.tick(S.m,EL,dt) end
     local maxBackoff = tonumber(opts.resyncMax) or 3.0
     local baseEvery = tonumber(opts.resyncEvery) or 0.4
     local function noteSent(prev, wait)
@@ -2549,7 +2576,7 @@ M.new = function(spec)
       host = match and match.host or 0,
       players = match and match.players or {}, names = match and match.names or {},
       ready = match and match.ready or {}, left = match and match.left or 0,
-      clock = clock, boards = boards, groups = groups, teams = teams,
+      combat=m.combat, clock = clock, boards = boards, groups = groups, teams = teams,
       result = result, events = m.events or {},
       eventSeq = m.eventSeq or 0, version = 0, seq = 0,
     }
@@ -2565,7 +2592,7 @@ M.new = function(spec)
         matchId = match.id, round = match.round, mode = match.mode, stage = match.stage,
         host = match.host, players = match.players, names = match.names, ready = match.ready,
         left = match.left, clock = snap.clock, boards = snap.boards, groups = snap.groups,
-        teams = snap.teams, events = snap.events,
+        combat = snap.combat, teams = snap.teams, events = snap.events,
         result = S.endResult or snap.result,
         version = snap.version, seq = snap.seq, eventSeq = snap.eventSeq,
       }
