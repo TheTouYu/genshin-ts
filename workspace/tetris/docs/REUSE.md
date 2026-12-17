@@ -7,13 +7,17 @@
 
 ## 元素对战与深渊死斗
 
-进入当前玩法先从[试玩规则](multiplayer-rules-v1.md)、[元素表](element-reactions-v1.md)和[首轮复盘](retro-v800-20261217.md)核对目标。以下命令无需写真实地图。模拟器命令沿用本机 `QXQY_SIMULATOR`。
+进入当前玩法先从[试玩规则](multiplayer-rules-v1.md)、[元素表](element-reactions-v1.md)和[连携复盘](retro-v810-20261217.md)核对目标。以下命令无需写真实地图。模拟器命令沿用本机 `QXQY_SIMULATOR`。
 
 | 检验目标 | 入口 | 复测要点 |
 | --- | --- | --- |
-| 反应和压行 | `node qxqy/run-l0.mjs element_` | [13 对组合与衰减](../tests-lua/element_test.lua)、[单人多消原行号](../tests-lua/element_solo_test.lua)、[按键与 AI 间隔](../tests-lua/element_pace_test.lua)、[草球与追踪](../tests-lua/element_burst_test.lua) |
+| 反应和压行 | `node qxqy/run-l0.mjs element_` | [17 对组合与衰减](../tests-lua/element_test.lua)、[5 种后续、实体与对方冻结](../tests-lua/element_tactics_test.lua)、[单人多消原行号](../tests-lua/element_solo_test.lua)、[按键与 AI 间隔](../tests-lua/element_pace_test.lua)、[草球与追踪](../tests-lua/element_burst_test.lua) |
 | 联机与显示 | `lua53 tests-lua/element_wire_test.lua` | [迟入、丢包和八端负载](../tests-lua/element_wire_test.lua)及[协议](room-wire-v14.md)。[画面](../tests-lua/element_view_test.lua)、[动效](../tests-lua/element_fx_test.lua)、[发现记录](../tests-lua/element_discovery_test.lua)也在 L0 内 |
-| 合作大招 | `node qxqy/v14-entry.mjs --quick --suite=burst --out=.scratch/v8/burst` | [直接开局回放](../qxqy/quick-play.mjs)以真实按键完成 13 次落锁，三端查时停及藤蔓消退。另以 `--suite=elements` 检查死斗、局内生命与结算，`--suite=lessons` 检查 9 个发现页。各套输出目录分开 |
+| 生命胜负与结算视角 | `node qxqy/v14-entry.mjs --quick --suite=finish --out=.scratch/v810/finish` | [合作及对抗](../qxqy/element-duel.mjs)让房主通过真实操作耗尽生命。队友或对手、房主、观众按同一队序核对分数和血量。对抗样例里较低分的一队获胜。点退出回单人，留房者回投票 |
+| 单人抢先手 | `node qxqy/v14-entry.mjs --quick --suite=ice --out=.scratch/v810/ice` | [首局七手](element-reactions-v1.md#先用单人局试冻结)从更多进入限时挑战，过首块。键盘与触控分别检查第六手冻结 AI、第七手碎冰、恢复移动 |
+| 对方活动块与出块等待 | `node qxqy/v14-entry.mjs --quick --suite=active --out=.scratch/v810/active` | [三端回放](../qxqy/element-duel.mjs)仅通过键位操作制造冻结，同时检查受控方、出手方与观战。改用 `--suite=waiting` 和单独的输出目录，验证对方空档里暂停出块、解冻不重放操作 |
+| 选择草原核分支和超载 | `node qxqy/v14-entry.mjs --quick --suite=hyper --out=.scratch/v810/hyper` | 从同一套起手生成原核，接雷追击后由对手打出超载，三端查实格入盘。改用 `--suite=burgeon` 检查接火三路飞行。用 `--suite=grow` 从同一落点等 18 秒，扣除自然落地的 Z，三端都只增加第 5 列底格。首局序列见[两种摆法](element-reactions-v1.md#复现同一手的不同选择) |
+| 合作大招 | `node qxqy/v14-entry.mjs --quick --suite=burst --out=.scratch/v8/burst` | [直接开局回放](../qxqy/quick-play.mjs)以真实按键完成 13 次落锁，三端查时停及藤蔓消退。另以 `--suite=elements` 检查死斗、局内生命与结算，`--suite=lessons` 检查 18 个发现页。各套输出目录分开 |
 | 实际画布 | `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/v8/style` | [风格出图](../qxqy/shot-style.mjs)内存构建当前源码，正式盘先过首块并查生命控件，解析静态 ID。8 张有手机和 PC，超宽屏另跑 `--quick --suite=switch` |
 | 数值比较 | `lua53 tools/element-playtest.lua 32` | [固定策略跑局](../tools/element-playtest.lua)每种情境 32 局。关注首反应时间、草球实际补行、救场次数与分区策略差异。数值是模型样本 |
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {exerciseTactics} from './element-duel.mjs'
+import {exerciseTactics,challengeIce,finishMatch} from './element-duel.mjs'
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -512,7 +512,9 @@ export function run({client,frame,ctl,has}) {
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
   }
-  if(test==='hyper'||test==='burgeon')exerciseTactics({client,frame,ctl,has},false,test)
+  if(test==='finish')for(const versus of [true,false])finishMatch({client,frame,ctl,has},versus)
+  if(test==='ice')for(const touch of [false,true])challengeIce({client,ctl,has},touch)
+  if(test==='hyper'||test==='burgeon'||test==='grow')exerciseTactics({client,frame,ctl,has},false,test)
   if(test==='active'||test==='waiting')exerciseTactics({client,frame,ctl,has},test==='waiting')
   if(test==='burst'){
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
