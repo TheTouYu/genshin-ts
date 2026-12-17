@@ -1128,8 +1128,8 @@ M.new = function(spec)
   -- 接受两种来源并归一化：
   --   · arena copyResult / snap.result：{winner=1|2|nil, reason='topout'|'time'|'offline'|'draw', draw, scores={[1],[2]}, lines={[1],[2]}, clockLeft, at, board, loserTeam}
   --   · sync net:result()：{winner, reason, draw, score1, score2, lines1, lines2, clockLeft, at, ...}
-  -- 也接受数字 reason（1 topout / 2 time / 3 offline / 4 draw）。
-  local REASON_BY_CODE = { [1] = 'topout', [2] = 'time', [3] = 'offline', [4] = 'draw' }
+  -- 也接受数字 reason（1 topout / 2 time / 3 offline / 4 draw / 5 health）。
+  local REASON_BY_CODE = { [1] = 'topout', [2] = 'time', [3] = 'offline', [4] = 'draw', [5] = 'health' }
   local function normalizeResult(raw)
     if type(raw) ~= 'table' then return nil end
     local function num(...)

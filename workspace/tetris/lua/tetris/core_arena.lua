@@ -1,6 +1,7 @@
 --[[==========================================================================
  tetris/core_arena.lua —— v14 多方块双盘比赛运行时（纯逻辑：主机权威、单房单场）
  ----------------------------------------------------------------------------
+ v8 注入 combat 后以生命判负，落定接触在移行前，清顶免发弹，旧版推行仅供未注入的历史用例。
  规则真源：docs/room-v14-20261214.md §4 与 docs/multiplayer-rules-v1.md v13 §3（§0/§2/§4/§7）。
 本模块只负责「一场比赛」：分组/岗位、两盘活动块、重力/锁定、消行与垃圾行、共享技能、
 合作 AI、离线接管、RUN 时钟与胜负。不做网络/房间/邀请/观战/界面；不 require、不碰引擎全局。
@@ -80,7 +81,7 @@ M.STAGE = { PLAY = 'PLAY', RUN = 'RUN', SETTLE = 'SETTLE' }
 M.ROLE = { ACTION = 'action', ROTATE = 'rotate', DOUBLE = 'double', SINGLE = 'single' }
 M.STATE = { CHARGING = 'charging', READY = 'ready', TAKE = 'take', CD = 'cd', OFFLINE = 'offline' }
 M.GROUP_STATE = { ACTIVE = 'active', WAIT = 'wait', OFFLINE = 'offline' }
-M.REASON = { TOPOUT = 'topout', TIME = 'time', OFFLINE = 'offline', DRAW = 'draw' }
+M.REASON = { HEALTH = 'health', TOPOUT = 'topout', TIME = 'time', OFFLINE = 'offline', DRAW = 'draw' }
 
 local DEFAULT_NUM = {
   SPEED = { 30, 26, 23, 20, 18, 15, 14, 12, 10, 9, 8, 7 },
@@ -382,6 +383,15 @@ settle = function(self, res)
   emit(self, { type = 'result', result = copyResult(res) })
 end
 
+local function checkHealth(self)
+  local st = self._active
+  local loser = st.combat and self._combat.loser(st.combat)
+  if not loser or st.result then return false end
+  st.boards[loser].over = true
+  settle(self, { winner = 3-loser, loserTeam = loser, reason = M.REASON.HEALTH, board = loser })
+  return true
+end
+
 settleTopout = function(self, bi, gid)
   local st = self._active
   if not st or st.result then return end
@@ -398,7 +408,9 @@ settleByTime = function(self)
   if not st or st.result then return end
   local scores, lines = teamTotals(st)
   local winner
-  if scores[1] > scores[2] then winner = 1
+  local hp = st.combat and st.combat.boards
+  if hp and hp[1].hp ~= hp[2].hp then winner = hp[1].hp > hp[2].hp and 1 or 2
+  elseif scores[1] > scores[2] then winner = 1
   elseif scores[2] > scores[1] then winner = 2
   elseif lines[1] > lines[2] then winner = 1
   elseif lines[2] > lines[1] then winner = 2
@@ -452,6 +464,11 @@ trySpawnBoard = function(self, bi)
       if name ~= nil then
         local spawnBag = override and (override.bag or 0) or (g.nextBag or 0)
         local piece, why = AB.spawn(board, gid, name)
+        if why == 'stack' and st.combat then
+          self._combat.rescue(st.combat, bi)
+          if checkHealth(self) then return false end
+          piece, why = AB.spawn(board, gid, name)
+        end
         if why == 'ok' then
           local wasWaiting = g.waitingSpawn
           g.piece = piece
@@ -515,7 +532,11 @@ local function lockGroupInner(self, gid, opts)
   if not g or not g.piece then return end
   if not g.active or g.offline then return end
   local board = st.boards[g.board]
-  local res = AB.settleLock(board, gid)
+  local function afterPlace(p)
+    local first = p.cells[1]
+    self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name])
+  end
+  local res = AB.settleLock(board, gid, st.combat and afterPlace)
   if not res then return end
   g.piece = nil
   if g.isAI then
@@ -552,7 +573,7 @@ local function lockGroupInner(self, gid, opts)
   if g.skill and self._skillModule then
     extra = self._skillModule.lock(g.skill, cleared) or 0
   end
-  if g.isAI then extra = 0 end
+  if g.isAI or st.combat then extra = 0 end
   emit(self, { type = 'lock', board = g.board, group = gid, name = res.piece and res.piece.name,
     cells = (res.piece and AB.pieceCells(res.piece)) or {}, cleared = cleared,
     hard = (opts and opts.hard) and true or false, embedded = (opts and opts.embedded) and true or false,
@@ -563,6 +584,11 @@ local function lockGroupInner(self, gid, opts)
       b2b = b2bApplied, skillExtra = extra })
   end
   -- 干燥垃圾：按盘共享；阈值 = DRYNESS_N[段] × 该盘组数（R6）
+  if st.combat then
+    self._combat.clear(st.combat, g.board, res.rows)
+    if not checkHealth(self) then trySpawnBoard(self, g.board) end
+    return
+  end
   local groupCount = math.max(1, #board.groupIds)
   local boardLevel = 1
   for _, ogid in ipairs(board.groupIds) do
@@ -1192,6 +1218,7 @@ function M.new(spec)
   A._pieces = P
   A._board = AB
   A._skillModule = skillModule
+  A._combat = spec.combat
   A._num = resolveNum(spec.num)
   A._rngFactory = rngFactory
   A._rngs = spec.rngs
@@ -1329,6 +1356,7 @@ function M:begin(match)
     elapsed = 0, seq = 0, eventSeq = 0,
     result = nil, seed = seedBase,
   }
+  if self._combat then st.combat = self._combat.new(boards, {deathmatch=limit==0}) end
   self._active = st
   self._inputQueue = {}
   self._events = {}
@@ -1451,6 +1479,10 @@ function M:setBoardCells(boardIdx, cells)
     if type(src) ~= 'table' then return false, 'bad-cells' end
     for c = 1, board.cols do board.cells[r][c] = src[c] or 0 end
   end
+  if st.combat then
+    local b=st.combat.boards[board.index]
+    b.marks,b.rev={},b.rev+1
+  end
   return true
 end
 
@@ -1531,6 +1563,10 @@ function M:step(dt, inputs)
       timedOut = true
     end
   end
+  if st.combat then
+    self._combat.tick(st.combat,dt)
+    if checkHealth(self) then self._inputQueue = {}; return true end
+  end
   local q = self._inputQueue
   self._inputQueue = {}
   for i = 1, #q do
@@ -1552,7 +1588,10 @@ function M:step(dt, inputs)
   end
   if not st.result then tickAI(self, dt) end
   if not st.result then tickGravity(self, dt) end
-  if not st.result and timedOut then settleByTime(self) end
+  if not st.result and timedOut then
+    if st.combat then self._combat.flush(st.combat) end
+    if not checkHealth(self) then settleByTime(self) end
+  end
   if not st.result then
     trySpawnBoard(self, 1)
     if not st.result then trySpawnBoard(self, 2) end
@@ -1646,6 +1685,7 @@ function M:snapshot()
   local SM = self._skillModule
   local maxCharge = (SM.NUM and SM.NUM.CHARGE_MAX) or 40
   local out = {
+    combat = st.combat and self._combat.snapshot(st.combat) or nil,
     version = 1, seq = st.seq or 0, matchId = st.id, round = st.round,
     mode = st.mode, stage = st.stage, host = st.host,
     players = copyArray(st.players), names = copyMap(st.names), ready = copyMap(st.ready),

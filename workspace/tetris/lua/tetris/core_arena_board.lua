@@ -337,7 +337,7 @@ function M.new(spec)
   end
 
   -- R3：合并、消行、其它活动块下移。返回 {cleared, rows（消行前满行号）, shifted, piece}。
-  function AB.settleLock(board, gid)
+  function AB.settleLock(board, gid, afterPlace)
     local p = board.pieces[gid]
     if not p then return nil end
     local cells = p.cells
@@ -349,6 +349,12 @@ function M.new(spec)
       end
     end
     board.pieces[gid] = nil
+    if afterPlace then afterPlace(p) end
+    return AB.collapse(board,p)
+  end
+
+  -- 逐颗草球与落块共用压行和同盘其余活动块的位移检查。
+  function AB.collapse(board,p)
     local full = {}
     for r = 1, board.rows do
       local isFull = true

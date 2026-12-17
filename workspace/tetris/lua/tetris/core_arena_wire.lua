@@ -70,8 +70,8 @@ M.ACT_ALIAS = { rotate = 'rot', skill1 = 'skill', skill2 = 'skill', skillP2 = 's
 M.RESYNC_REASON = { start = 1, gap = 2, timeout = 3, manual = 4, reconnect = 5 }
 
 -- 结束原因码（与服务端 SETTLE 约定一致）
-M.REASON = { topout = 1, time = 2, offline = 3, draw = 4 }
-M.REASON_NAME = { [1] = 'topout', [2] = 'time', [3] = 'offline', [4] = 'draw' }
+M.REASON = { topout = 1, time = 2, offline = 3, draw = 4, health = 5 }
+M.REASON_NAME = { [1] = 'topout', [2] = 'time', [3] = 'offline', [4] = 'draw', [5] = 'health' }
 
 -- 事件类型（core_arena 的 snapshot.events 字符串 → 线码）
 M.EV = { clear = 1, garbage = 2, skill = 3, skill_end = 4, topout = 5, hold = 6,
