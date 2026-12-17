@@ -683,7 +683,13 @@ function M.new(env)
         local pos=board('b'..b,cx,top,d,20,bd.cols,bd.cells,color,false)
         fields[b]={pos=pos,x=cx,y=top,d=d,w=d*bd.cols}
         local health=combat and combat.boards[b]
-        if health then EV.marks(rect,'b'..b,pos,d,bd,health,EL) end
+        local icy=health and (health.chill or 0)>0
+        if health then
+          EV.marks(rect,'b'..b,pos,d,bd,health,EL)
+          if not spec and not icy and b==own and a.myGroup and not a.myGroup.piece then
+            EV.plan(rect,'b'..b,pos,d,bd,health,a.myGroup.nextName,EL)
+          end
+        end
         for _,g in ipairs(a.groups) do
           if g.board==b and g.piece and g.piece.cells then
             local mine=g==a.myGroup and not spec
@@ -712,9 +718,10 @@ function M.new(env)
                 local x,y=pos(c.col or c[1],r)
                 x0,x1,y0,y1=math.min(x0,x),math.max(x1,x),math.min(y0,y),math.max(y1,y)
                 if not origin then origin=rect(k..'shiftPiece',x,y,1,1,0) end
-                if mine then rect(k..'rim'..i,x,y,d+1,d+1,0xffffcb56) end
+                if mine or icy then rect(k..'rim'..i,x,y,d+1,d+1,icy and 0xff25c8ee or 0xffffcb56) end
                 local color=i==5 and cfg.COL_GRAY or a.colorOf(g.piece.color or g.piece.name)
                 gem(k..'piece'..i,x,y,d-2,color or teal,true)
+                if icy then EV.ice(rect,k..i,x,y,d-1) end
                 if i==1 and el then EV.icon(rect,k..'el',x,y,d*.88,el) end
               end
             end
@@ -839,7 +846,14 @@ function M.new(env)
       end
       local function preview(k,x,y,label,name)
         T.panel(k,x,y,split and 206 or 153,112,17)
-        text(k..'tag',x,y-33,149,label,21)
+        local pending=k=='preview' and combat and name and not g.piece
+        local icy=pending and (combat.boards[own].chill or 0)>0
+        if pending then
+          local color=icy and 0xff47cbe6 or 0xffffbb35
+          for i=-1,1,2 do T.diamond(k..'cue'..i,x+54*i,y-33,11,color) end
+          rect(k..'shine',x,y+51,108,4,color,true)
+        end
+        text(k..'tag',x,y-33,149,icy and '冻结中' or label,21,icy and 0xff086a98 or ink)
         shape(k..'tet',name,x,y+16,24)
       end
       -- Full control gets two previews ABOVE the two rows of input. A pair's

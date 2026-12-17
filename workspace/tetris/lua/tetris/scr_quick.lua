@@ -16,6 +16,8 @@ local function soloStamp(q,o)
     if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
     for _,b in ipairs(a.combat.boards) do
       parts[#parts+1]=b.rev
+      parts[#parts+1]=math.ceil(b.chill or 0)
+      parts[#parts+1]=(b.ward or 0)>0 and 1 or 0
       for _,m in ipairs(b.marks) do parts[#parts+1]=math.floor(m.left*2) end
     end
   end

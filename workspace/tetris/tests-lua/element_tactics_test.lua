@@ -245,4 +245,56 @@ for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','l
     else assert(stack[20][5]==0 and stack[4][5]==0) end
   end
 end
+-- 倒 T 接触点比本次落块的顶面低两行，仍要发射该块的表层。
+do
+  local a,s,c=start()
+  put(c,1,19,4,F)
+  piece(a,1,'T',3,1,2)
+  a:step(0,{{player=1,action='hard'}})
+  local o=c.shots[1]
+  assert(o and o.kind=='shard' and o.fromRow==17 and o.fromCol==4)
+  assert(c.fields[1].cells[17][4]==0 and c.fields[1].cells[18][4]~=0)
+  a:step(.52)
+  assert(c.fields[2].cells[20][4]==cfg.SHAPES.T.color)
+end
+-- 正常落下时，刚合成的产物露在新块顶面，原行一旦完成仍按消行结算。
+for _,mode in ipairs{'frozen','quick','core'} do
+  local a,s,c=start()
+  local orig=mode=='frozen' and W or mode=='quick' and D or W
+  local name=mode=='frozen' and 'I' or mode=='quick' and 'T' or 'S'
+  local p=piece(a,1,name,4,1,2)
+  local x=p.x+p.cells[1][2]-1
+  put(c,1,20,x,orig)
+  a:step(0,{{player=1,action='hard'}})
+  local m=c.boards[1].marks[1]
+  assert(m and m.col==x and m.row<20 and (m.state or (m.quick and 'quick'))==mode)
+  for r=1,m.row-1 do assert(c.fields[1].cells[r][x]==0) end
+  assert(not E.at(c.boards[1],20,x))
+end
+do
+  local a,s,c=start()
+  local g=s.groups[2]
+  local y=g.piece.y
+  for x=1,9 do put(c,2,20,x) end
+  react(c,1,20,7,W,I);a:setCharge(2,40)
+  a:step(0,{{player=2,action='skill'}})
+  run(a,39+24)
+  assert(c.boards[2].chill>0 and g.lines==1 and g.piece.y==y,'frozen piece moved with seed clear')
+end
+-- 按开局最大共盘组数缩放，双方相同。防护先抵消原值，不能影响触顶。
+for n=1,4 do
+  local players={}
+  for i=1,2*n do players[i]=i end
+  local a,s,c=start{id=1,round=1,mode=0,host=1,players=players,stage='RUN'}
+  assert(#s.boards[1].groupIds==n)
+  local scale=3/(n+2)
+  for bi=1,2 do
+    local b=c.boards[bi]
+    E.impact(c,bi,3,F,36)
+    local hit=math.floor(12*scale+.5)
+    assert(b.hp==1000-hit and fx(c,'hit')[bi].amount==hit)
+    b.shield=60
+    assert(E.rescue(c,bi) and b.shield==60 and b.hp==1000-hit-math.floor(350*scale+.5))
+  end
+end
 print('element_tactics: cadence, active/pending enemy freeze, AI, immunity, shatter, charge, fire, swirl, five bloom paths and eight shard cases OK')

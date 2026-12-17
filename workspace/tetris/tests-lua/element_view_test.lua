@@ -60,4 +60,38 @@ for name,el in pairs(E.ELEMENT) do
   assert(t.b1mark2_20.color>t.b1mark3_20.color and t.b1mark3_20.color>t.b1mark4_20.color)
   assert(t.usheart.image.s==103102 and t.themheart.image.s==103102)
 end
+do
+  local a,s,c=start()
+  for x=1,8 do put(c,1,20,x) end
+  E.put(c,1,20,1,4,18,false,false,'core')
+  E.put(c,1,20,2,3,20,false,false,'frozen')
+  E.put(c,1,20,3,2,20,false,false,'burn')
+  E.put(c,1,20,4,4,20,true)
+  E.put(c,1,20,5,6,22,false,true)
+  E.put(c,1,20,6,6,2,false,true)
+  local z=a:snapshot()
+  z.single,z.myBoard,z.myGroup=true,1,z.groups[1]
+  z.padActions={'hard','left','rot','soft','right','hold','skill'}
+  z.colorOf=function(t)return t end
+  z.myGroup.nextName='T'
+  local b=z.combat.boards[1]
+  local function painted()
+    local t={}
+    for _,n in ipairs(render({page='soloPlay',arena=z},{W=1280,H=720,mobile=true})) do
+      assert(not t[n.key],n.key);t[n.key]=n
+    end
+    return t
+  end
+  b.chill=3;local t=painted()
+  assert(t.usiced and t.usfrozen and not t.usscore and t.g1_1frost and t.g1_piece1)
+  assert(t.b1mark1_20.image.s==103026 and t.b1mark2_20.image.s==103022)
+  assert(t.b1mark3_20.image.s==103015 and t.b1mark4_20.image.s==103025)
+  assert(t.b1mark5_20.color>t.b1mark6_20.color)
+  z.myGroup.piece=nil;t=painted()
+  assert(t.previewshine and t.usiced and not t.g1_piece1 and not t.b1clue1_1)
+  b.chill,b.ward=0,4;t=painted()
+  assert(t.usward and t.usscore and t.previewshine and not t.usiced)
+  local clues=0;for name in pairs(t) do if name:match('^b1clue') then clues=clues+1 end end
+  assert(clues==6 and t.b1clue1_1)
+end
 print('element_view: native 32 ID readback, source cache, 7 marks, active and preview anchors, fixed pastel OK')

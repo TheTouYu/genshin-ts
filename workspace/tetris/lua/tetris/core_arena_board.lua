@@ -355,7 +355,7 @@ function M.new(spec)
   end
 
   -- 逐颗草球与落块共用压行和同盘其余活动块的位移检查。
-  function AB.collapse(board,p)
+  function AB.collapse(board,p,anchored)
     local full = {}
     for r = 1, board.rows do
       local isFull = true
@@ -388,7 +388,7 @@ function M.new(spec)
     local shifted = {}
     for i = 1, #others do
       local ogid = others[i]
-      local steps = shifts[ogid] or 0
+      local steps = (not anchored and shifts[ogid]) or 0
       local done = 0
       if steps > 0 then
         for _ = 1, steps do

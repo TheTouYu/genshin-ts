@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {exerciseTactics} from './element-duel.mjs'
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
@@ -13,6 +14,16 @@ export function run({client,frame,ctl,has}) {
   }
   const soundCount=(x,id)=>x.c.playGet().audio.recent.filter(e=>Number(e.audioId)===id).length
   const exists=(x,id)=>ctl(x,'quick.'+id)
+  // Wait for an actual piece in the current control tree. At 30 Hz the preview is 24 frames.
+  const readyPiece=(x,step=(n)=>x.step(n),budget=30)=>{
+    for(let i=0;i<=budget;i+=3){
+      if(ctl(x,'g1_piece1'))return i
+      if(exists(x,'again'))return -1
+      step(3)
+    }
+    x.check()
+    assert.fail('no active player piece after preview '+x.id+' '+x.logs().slice(-5))
+  }
   const vfx=(x,id)=>x.c.playGet().effects.filter(e=>e.animationId===id)
   function checkVfx(x,id,count){
     const list=vfx(x,id)
@@ -20,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -161,6 +172,10 @@ export function run({client,frame,ctl,has}) {
     x.key(41)
     assert.equal(drops(),first,'double tap locked next piece')
     x.step(6);x.key(41)
+    assert.equal(drops(),first,'queued an attack in the preview interval')
+    assert(ctl(x,'previewshine')&&!ctl(x,'g1_piece1'))
+    readyPiece(x)
+    x.key(41)
     assert.equal(drops(),first+1,'drop lock did not expire')
     console.log('sound',sound().join(','))
     x.step(10)
@@ -397,7 +412,7 @@ export function run({client,frame,ctl,has}) {
     relay(clients,30)
     for(let n=0;n<3;n++){
       for(const i of [0,2,4])click(clients[i],'hard')
-      relay(clients,14)
+      relay(clients,30)
     }
     clients.forEach((x,i)=>{x.check();assert(has(x,'我'));checkKeys(x,i%2===1)})
     h.shot('six-coop')
@@ -443,6 +458,7 @@ export function run({client,frame,ctl,has}) {
     for(const dx of [0,3,-3,1,-2,3,-3,2,0,-2,2,3,-1]){
       for(let i=0;i<Math.abs(dx);i++)click(x,dx>0?'right':'left')
       click(x,'hard')
+      readyPiece(x)
     }
     x.step(10)
     x.shot('02-locked')
@@ -487,7 +503,7 @@ export function run({client,frame,ctl,has}) {
     click(x,'back');click(x,'quit')
     assert(exists(x,'start'))
     click(x,'start')
-    for(let i=0; i<18&&exists(x,'hard'); ++i){x.key(41);x.step(5)}
+    for(let i=0; i<30&&exists(x,'hard'); ++i){if(readyPiece(x)<0)break;x.key(41);x.step(5)}
     x.step(14)
     assert(exists(x,'again'),'local top-out did not produce the results screen')
     x.shot('09-local')
@@ -496,6 +512,8 @@ export function run({client,frame,ctl,has}) {
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
   }
+  if(test==='hyper'||test==='burgeon')exerciseTactics({client,frame,ctl,has},false,test)
+  if(test==='active'||test==='waiting')exerciseTactics({client,frame,ctl,has},test==='waiting')
   if(test==='burst'){
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
     const players=[1,5],roster=[1,5,8],watch=[8]
@@ -530,6 +548,8 @@ export function run({client,frame,ctl,has}) {
       }
       if(idx===5)r.shot('24-swirl')
       if(idx===9)w.shot('25-shot')
+      assert(!ctl(h,'g1_piece1')&&ctl(h,'previewshine'),'did not lock piece '+idx)
+      readyPiece(h,tick)
     }
     tick(18)
     for(const x of clients)x.check()
@@ -584,19 +604,21 @@ export function run({client,frame,ctl,has}) {
     // Replay real sub-11 payloads on the guest. No extra in-game buttons or save variables.
     let serial=200
     const fire=word=>{x.send([1,++seq,32,1,1,11|(1<<4)|(++serial<<7),word,0,0,0]);x.step(2);x.check()}
-    const react=icon=>fire(2|8|(2<<4)|(5<<7)|(12<<11)|((icon-103016)<<16)|(1<<23))
+    const react=(icon,variant=0)=>fire(2|8|(2<<4)|(5<<7)|(12<<11)|(((icon-103016)&31)<<16)|(variant<<21)|(1<<23))
     react(103024)
     assert(has(x,'融化')&&!ctl(x,'lessonText'))
     x.shot('20-trigger')
     x.step(26);assert(x.scene().some(n=>n.name==='lessonText'&&n.text?.includes('融化')))
     x.shot('21-found')
-    for(const id of [103027,103030,103028,103019,103025,103021])react(id)
+    for(const id of [103027,103030,103028,103019,103025,103021,103022,103020,103015,103026])react(id)
+    for(const [id,v] of [[103022,1],[103025,1],[103025,2],[103026,1],[103026,2]])react(id,v)
     fire(1|(3<<4)|(4<<7)|(15<<11)|(4<<16)|(19<<20))
     fire(5|8|(350<<7))
     frame(pair,{players,stage:4,mode:1})
     x.step(3);click(x,'help')
-    for(const [j,name] of ['融化','蒸发','扩散','超导','结晶','激化','超载','同列飞出','消耗生命'].entries()){
+    for(const [j,name] of ['融化','蒸发','扩散','超导','结晶','激化','超载','冻结','感电','燃烧','绽放','碎冰','超激化','蔓激化','超绽放','烈绽放','同列飞出','消耗生命'].entries()){
       click(x,'pick'+(j+4));assert(has(x,name),name)
+      assert(has(x,(j+4)+' / 21'))
       x.shot('22-'+(j+4))
     }
     click(x,'forward');assert(has(x,'消行'))
@@ -614,7 +636,9 @@ export function run({client,frame,ctl,has}) {
     assert(has(x,'死斗')&&exists(x,'hard')&&ctl(x,'g1_el'),'local survival match')
     cleanPad(x)
     click(x,'hard')
-    x.step(9);x.key(41);x.step(10)
+    assert(!ctl(x,'g1_piece1')&&ctl(x,'previewshine'),'real entry interval')
+    x.step(9);x.key(41);assert(!ctl(x,'g1_piece1'),'no key buffer')
+    readyPiece(x);x.key(41);readyPiece(x);x.step(10)
     assert(ctl(x,'efx_dark1'),'third piece tracked')
     x.shot('15-chase')
     x.key(36);x.key(39);x.step(36)
@@ -720,6 +744,7 @@ export function run({client,frame,ctl,has}) {
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
     const players=[1,5,3,4,6,7],roster=[...players,8],watch=[8]
     let sent=0,skillFixture=false
+    const patched=new Set()
     const tick=(n=1)=>{for(let i=0;i<n;i++){
       for(const x of clients){
         for(const v of x.recv()){
@@ -728,7 +753,7 @@ export function run({client,frame,ctl,has}) {
             r.send(v)
             // Synthetic simultaneous 6 s effects in A on the left and B on the right.
             const group=v[2]===32&&(v[5]&15)===3&&[1,4].includes((v[5]>>>24)&63)
-            if(group&&skillFixture){v[8]=(60<<9)|60;v[5]|=1<<14}
+            if(group&&skillFixture){patched.add((v[5]>>>24)&63);v[8]=(60<<9)|60;v[5]|=1<<14}
             w.send(v)
           }
           if(v[2]===54&&v[3]===15109&&x===w){
@@ -775,7 +800,7 @@ export function run({client,frame,ctl,has}) {
     for(const dir of ['right','left','left','right','right','left']){
       click(h,dir)
       click(h,'hard')
-      tick(14)
+      tick(28)
     }
     tick(20)
     h.shot('07-six')
@@ -806,6 +831,12 @@ export function run({client,frame,ctl,has}) {
     tick(50)
     assert(!has(h,'小鹿为你加油')&&!has(r,'小鹿为你加油'))
     console.log('cheer: pair received, cooldown, expired')
+    // Unchanged groups need not send a delta. Ask for one real FULL before checking the spectator fixture.
+    patched.clear()
+    h.send([8,511,31,1,1,4,0,0,0,0])
+    for(let j=0;j<36&&patched.size<2;j++)tick()
+    assert.deepEqual([...patched].sort(),[1,4])
+    tick(5)
     w.shot('watch-skills')
     assert(ctl(w,'fan1time')&&ctl(w,'fan4time'),'two concurrent skill states')
     assert(!ctl(w,'fan1role1'),'no divided roles during shared control')

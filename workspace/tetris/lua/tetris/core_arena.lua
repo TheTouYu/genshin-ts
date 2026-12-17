@@ -1584,7 +1584,7 @@ end
 local function tickBurst(self,st,dt)
   local c,ab=self._combat,self._board
   self._burst.pursue(st.combat,dt,st.groups,ab)
-  self._burst.seeds(st.combat,dt,ab,c,self._pieces.colorOf('S'),function(gid,res)
+  self._burst.seeds(st.combat,dt,ab,c,self._pieces.colorOf('S'),function(gid,res,fromCore)
     local g=st.groups[gid]
     local n=res.cleared
     local gain=(self._num.SCORE[n] or 100*n)*g.level
@@ -1592,7 +1592,7 @@ local function tickBurst(self,st,dt)
     g.level=math.min(self._num.LEVEL_CAP,g.lines//self._num.LEVEL_UP_LINES+1)
     c.clear(st.combat,g.board,res.rows)
     emit(self,{type='clear',board=g.board,group=gid,n=n,rows=res.rows,score=gain,
-      lines=g.lines,level=g.level,combo=g.combo,b2b=false,skillExtra=0,seed=true})
+      lines=g.lines,level=g.level,combo=g.combo,b2b=false,skillExtra=0,seed=true,sprout=fromCore})
   end)
 end
 

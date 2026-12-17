@@ -43,7 +43,7 @@ function M.new(element)
         brief=solo and '练习中，飞出的元素会转化为分数' or '消行把元素送到对面，瞄准同一列',
         el=e.el,art=103102})
     elseif e.kind=='rescue' and e.board==bi and not D.seen.rescue then
-      add('rescue',{'触顶','消耗生命','腾出空间','触顶消耗 '..element.NUM.top..' 点生命，清掉顶部 '..element.NUM.rows..' 行。生命耗尽就落败',
+      add('rescue',{'触顶','消耗生命','腾出空间','触顶消耗生命，清掉顶部 '..element.NUM.rows..' 行。生命耗尽就落败',
         brief='触顶会消耗生命，趁现在整理盘面',art=103102})
     end
   end

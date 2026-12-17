@@ -116,7 +116,13 @@ for (const page of pages.filter(want)) {
       assert(find('quick.hard') && find('usheart'),'首块后未进入正式局')
       if (page==='dual') assert(find('themheart'))
       if (page==='settle') {
-        for (let i=0;i<32 && find('quick.hard');++i) {key(41);step(5)}
+        for (let i=0;i<32 && find('quick.hard');++i) {
+          for (let wait=0;wait<10 && !find('g1_piece1') && find('quick.hard');wait++) step(3)
+          if (!find('quick.hard')) break
+          assert(find('g1_piece1'),'出块间隔后仍没有活动块')
+          key(41)
+          step(20)
+        }
         step(14)
         assert(find('quick.again'),'生命耗尽后缺少重开按钮')
       } else if (page.startsWith('charge')) {

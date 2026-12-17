@@ -126,7 +126,7 @@ for _,watch in ipairs{true,false} do
     local seed=frame(v).efx_9_head
     assert(seed.image.s=='circle' and near(seed,field.pos(7,14)))
     for i,id in ipairs{103027,103024,103028,103025,103021,103029,103030,103031,103032,
-                        103016,103017,103018,103019} do
+                        103016,103017,103018,103019,103015,103020,103022,103026} do
       local e=event(8,own,'reaction')
       e.icon,e.label=id,'蔓激化'
       e.col,e.row=i%2==0 and 1 or 10,i%3==1 and 1 or 20
@@ -199,6 +199,14 @@ for _,watch in ipairs{true,false} do
     local _,worst=frame(v)
     peak=math.max(peak,worst)
     assert(worst<=300,worst)
+    for _,kind in ipairs{'shard','arc','ember','sprout','shot'} do
+      for _,e in ipairs(c.fx) do
+        if e.kind=='seed' or e.lane then e.kind=kind;e.lane=0 end
+      end
+      local _,busy=frame(v)
+      peak=math.max(peak,busy)
+      assert(busy<=300,kind..' peak '..busy)
+    end
   end
 end
 local volley=setup(true,1)
@@ -221,4 +229,4 @@ for _,shot in ipairs(events) do
 end
 local crossing=frame(volley)
 assert(math.abs(crossing.efx_1_head.y-crossing.efx_17_head.y)>crossing.efx_1_head.h)
-print('element FX: player / mirrored / spectator, 7 shots, 13 reactions, idle 0, stress peak '..peak..' PASS')
+print('element FX: player / mirrored / spectator, 7 shots, 17 reaction icons + growth/debris/arc, idle 0, stress peak '..peak..' PASS')

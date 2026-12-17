@@ -162,7 +162,9 @@ end
 
 local function fly(v,e,f,rank,volley)
   local k,t='efx_'..e.id..'_',e.age/e.dur
-  local seed=e.kind=='seed'
+  local seed=e.kind=='seed' or e.kind=='sprout'
+  local shard=e.kind=='shard'
+  local arc=e.kind=='arc' or e.kind=='ember'
   local from=v.fields[e.fromBoard or e.board]
   local destX,destY=f.pos(e.col,e.row)
   local ox,oy
@@ -177,18 +179,43 @@ local function fly(v,e,f,rank,volley)
     end
     ox,oy=rack(v,e.board,e.group,slot,max(1,count),1)
   else return end
-  local el=seed and 4 or e.el
+  local el=seed and 4 or shard and 2 or e.el
   local d=seed and min(24,f.d) or min(48,max(42,f.d*1.38))
   local lift=max(0,min(190,abs(destX-ox)*.35,min(destY,oy)-114))
+  if arc then
+    if rank>2 and volley then
+      stroke(v,k..'arc',ox,oy,destX,destY,3,tint(rays[el],1-t*t))
+      return
+    end
+    local px,py=ox,oy
+    for j=1,4 do
+      local u=j/4
+      local dx=j==4 and 0 or (j%2==0 and 1 or -1)*f.d*.16
+      local x=ox+(destX-ox)*u+(destX==ox and dx or 0)
+      local y=oy+(destY-oy)*u+(destX==ox and 0 or dx)
+      stroke(v,k..'arc'..j,px,py,x,y,4,tint(rays[el],1-t*t))
+      px,py=x,y
+    end
+    v.T.star(k..'spark',px,py,f.d*(1-t),0xffffe9a3)
+    return
+  end
   -- Adjacent columns fly in parallel. Leave room for each mark and separate
   -- the opposing arcs where they cross in the center gutter.
   if not seed then
     if volley then d=min(f.d,from.d)*.92 end
     if destX<ox then lift=lift*.64 end
+    if shard then
+      d=(from.d*(1-t)+f.d*t)*.95+7*sin(pi*t)
+    elseif e.lane then
+      -- 烈绽放三条弧线中段错开，终点收束到三列各自对应的格心。
+      local lane=destX<ox and -e.lane or e.lane
+      lift=clamp(lift+lane*60,-max(0,845-max(oy,destY)),max(0,min(destY,oy)-114))
+      d=min(d,34,f.d*.9+(1-t)*27)
+    end
   end
   local function point(u) return ox+(destX-ox)*u,oy+(destY-oy)*u-4*lift*u*(1-u) end
   local x,y=point(t)
-  if rank<=2 then
+  if rank<=2 or (e.lane and rank==3 and not volley) then
     local px,py=x,y
     for i=1,6 do
       local u,w=point(max(0,t-i*.085))
@@ -200,7 +227,17 @@ local function fly(v,e,f,rank,volley)
   end
   -- Keep every projectile in the combat queue (32). Under load remove
   -- highlights first, so even two full 16-column volleys retain their aim.
-  if seed then
+  if shard then
+    local tilt=-t*270
+    if rank>2 and volley then
+      v.rect(k..'head',x,y,d,d,0xffff8b39,false,nil,tilt)
+      return
+    end
+    if not volley then v.rect(k..'flare',x,y,d*1.6,d*1.6,0x62ff943a,true) end
+    v.rect(k..'head',x,y,d,d,0xffeb6934,false,nil,tilt)
+    v.rect(k..'cut',x,y,d*.76,d*.76,0xffffaf47,false,nil,tilt)
+    v.rect(k..'core',x,y,d*.44,d*.44,0xffffe994,false,nil,tilt)
+  elseif seed then
     if rank<=2 then pearl(v,k..'head',x,y,d)
     else
       if rank<=4 then v.rect(k..'headrim',x,y,d,d,0xff518923,true) end
@@ -295,7 +332,7 @@ local function feedback(v,events)
     local f=v.fields[b]
     if f and e.age>=0 and e.age<e.dur then
       local n=named[b]
-      if kind=='shot' or kind=='seed' then
+      if kind=='shot' or kind=='seed' or kind=='shard' or kind=='arc' or kind=='sprout' or kind=='ember' then
         if #flights<32 then flights[#flights+1]=e end
       elseif kind=='reaction' then
         if not n.reaction or (n.reaction.secondary and not e.secondary and n.reaction.age==e.age) then

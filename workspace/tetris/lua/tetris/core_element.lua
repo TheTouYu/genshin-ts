@@ -114,6 +114,13 @@ function M.put(c,bi,r,x,el,left,quick,weak,state)
   changed(b)
   return m
 end
+-- 多组共盘时吸收集中攻击与顶出失误。同盘每多一组，有效生命增加三分之一。
+function M.grouped(c,amount)
+  local a,b=c.fields[1],c.fields[2]
+  local n=max(a and a.groupIds and #a.groupIds or 1,b and b.groupIds and #b.groupIds or 1)
+  if n<=1 or amount<=0 then return amount end
+  return max(1,floor(amount*3/(n+2)+.5))
+end
 -- 管理对盘伤害的唯一入口。额外破盾不会溢出到生命。同属性盾用一半盾值挡住一击。
 local function damage(c,bi,amount,el,breaker)
   if bi==2 and c.practice then
@@ -130,7 +137,7 @@ local function damage(c,bi,amount,el,breaker)
     if b.shield==0 then b.shieldEl=0 end
     amount=amount-absorbed
   end
-  b.hp=max(0,b.hp-amount)
+  b.hp=max(0,b.hp-M.grouped(c,amount))
   changed(b)
   M.fx(c,'hit',bi,0.62,{amount=original-b.hp,el=el})
 end
@@ -160,12 +167,12 @@ local function aimRow(c,to,x,kind,rows)
   if kind=='shard' then return top and max(1,top-1) or rows end
   return top or rows
 end
-local function launch(c,kind,from,r,x,to,col,el,left,power,color)
+local function launch(c,kind,from,r,x,to,col,el,left,power,color,lane)
   local dst=c.fields[to]
   local dur=kind=='shard' and N.debris or N.flight
   local e=M.fx(c,kind,to,dur,{fromBoard=from,fromRow=r,fromCol=x,
     row=aimRow(c,to,col,kind,(dst or c.fields[from]).rows),
-    col=col,el=el,left=left,due=c.clock+dur,power=power,color=color})
+    col=col,el=el,left=left,due=c.clock+dur,power=power,color=color,lane=lane})
   c.shots[#c.shots+1]=e
 end
 local function fire(c,bi,m)
@@ -195,7 +202,7 @@ local function bloomShots(c,owner,bi,r,x,guided)
     launch(c,'shot',bi,r,x,to,col or middle,D,N.spread,36)
   else
     middle=max(2,min(cols-1,middle))
-    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,10) end
+    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,10,nil,j-middle) end
   end
 end
 local function sprout(c,bi,m)
@@ -208,7 +215,14 @@ local function holes(f,y)
   for _,v in ipairs(f.cells[y]) do if v==0 then n=n+1 end end
   return n
 end
-local function blast(c,owner,bi,r,x)
+local function partOf(p,y,j)
+  if not p then return false end
+  for _,v in ipairs(p.cells) do
+    if p.y+v[1]-1==y and p.x+v[2]-1==j then return true end
+  end
+  return false
+end
+local function blast(c,owner,bi,r,x,landing)
   local f,dest=c.fields[owner],c.fields[3-owner]
   if not f then return end
   local cx=M.mapColumn(x,c.fields[bi].cols,f.cols)
@@ -216,7 +230,7 @@ local function blast(c,owner,bi,r,x)
   for _,offset in ipairs({0,-1,1}) do
     local j=cx+offset
     local y=first(c,owner,j)
-    if y and (bi~=owner or math.abs(r-y)<=1) and holes(f,y)>0 then
+    if y and (bi~=owner or math.abs(r-y)<=1 or partOf(landing,y,j)) and holes(f,y)>0 then
       local m=at(c.boards[owner],y,j)
       if not m or m.weak then
         local color=f.cells[y][j]
@@ -322,7 +336,7 @@ end
 local function physical(enemy,base)
   return enemy.superconduct>0 and base*3//2 or base
 end
-resolve=function(c,owner,bi,el,m,p,base,secondary)
+resolve=function(c,owner,bi,el,m,p,base,secondary,landing)
   local b,r,x,kind=c.boards[bi],m.row,m.col,p.kind
   local foe=3-owner
   local enemy=c.boards[foe]
@@ -361,7 +375,7 @@ resolve=function(c,owner,bi,el,m,p,base,secondary)
       end
     end
     attr,amount,breaker=F,base+10+min(n,2)*6,24
-    blast(c,owner,bi,r,x)
+    blast(c,owner,bi,r,x,landing)
   elseif kind=='freeze' then
     -- 获益归触发者。即使飞弹落在对方盘，也始终冻结对手，连击不续控。
     if enemy.chill<=0 and enemy.ward<=0 then
@@ -390,6 +404,26 @@ resolve=function(c,owner,bi,el,m,p,base,secondary)
   if kind=='swirl' and not secondary then swirl(c,owner,bi,r,x,p.b) end
 end
 
+-- 产物向光生长到刚落下的块顶面，优先同列。旧位置能直接接到、即将消行时不搬。
+local function surface(c,bi,target,p)
+  local b,f=c.boards[bi],c.fields[bi]
+  local r,x=target.row,target.col
+  local mark=at(b,r,x)
+  if not mark or not (mark.quick or mark.state=='core' or mark.state=='frozen') then return end
+  if first(c,bi,x)==r or holes(f,r)==0 then return end
+  local best,ny,nx
+  for i=1,min(4,#p.cells) do
+    local v=p.cells[i]
+    local y,j=p.y+v[1]-1,p.x+v[2]-1
+    local dist=math.abs(j-x)*8+math.abs(y-r)
+    if i~=p.corrupt and (not best or dist<best) and first(c,bi,j)==y
+        and holes(f,y)>0 and not at(b,y,j) then
+      best,ny,nx=dist,y,j
+    end
+  end
+  if ny then mark.row,mark.col=ny,nx;changed(b) end
+end
+
 -- 接触只算落定瞬间。先判已经存在的冰晶，不能在同一落点刚结冰就碎掉。
 function M.land(c,bi,r,x,el,p,hard)
   if not el or not occupied(c,bi,r,x) then return end
@@ -404,7 +438,12 @@ function M.land(c,bi,r,x,el,p,hard)
     end
   end
   local target=adj(b,r,x,el)
-  if target then resolve(c,bi,bi,el,target,M.match(el,target),N.attack)
+  if target then
+    local reaction=M.match(el,target)
+    resolve(c,bi,bi,el,target,reaction,N.attack,false,p)
+    if p and (reaction.kind=='bloom' or reaction.kind=='quicken' or reaction.kind=='freeze') then
+      surface(c,bi,target,p)
+    end
   else M.put(c,bi,r,x,el) end
 end
 
@@ -460,7 +499,7 @@ function M.clear(c,bi,rows)
 end
 function M.rescue(c,bi)
   local b,f=c.boards[bi],c.fields[bi]
-  local cost=min(N.top,b.hp)
+  local cost=min(M.grouped(c,N.top),b.hp)
   b.hp=b.hp-cost
   changed(b)
   M.fx(c,'rescue',bi,1.1,{amount=cost,rows=N.rows})

@@ -38,7 +38,7 @@ function M.draw(q,env,v)
   local function nameplate(k,x,y,w,label)
     T.rim(k,x,y,w,63)
     for j=-1,1,2 do T.diamond(k..'cap'..j,x+j*w/2,y,13,gold) end
-    text(k..'name',x,y,w-12,label,34)
+    text(k..'name',x,y,w-12,label,math.min(34,math.floor((w-16)*3/#label)))
   end
   local function flower(k,x,y,a)
     for i=1,5 do
@@ -215,25 +215,79 @@ function M.draw(q,env,v)
       local n=rect(k,x,y,d,d,0xffffffff)
       n.image={s=id,source='StaticReference'}
     end
-    local function gem(k,x,y,d,el)
+    local function gem(k,x,y,d,el,product)
       local name=({'T','Z','I','S','O','J','L'})[el]
       v.gem(k,x,y,d,env.config.SHAPES[name].color,true)
-      icon(k..'Icon',x,y,math.min(80,d*.88),103007+el)
+      icon(k..'Icon',x,y,math.min(80,d*.88),product or 103007+el)
     end
     local p=row.pair
     if p then
       gem('upper',415,286,89,p.a)
-      gem('lower',415,440,89,p.b)
+      local product=(p.variant or 0)>0 and p.icon or nil
+      gem('lower',415,440,89,p.b,product)
       for i=-1,1,2 do rect('down'..i,415+i*8,362,26,7,gold,false,nil,i*38) end
       grid('meet',800,6,6)
       gem('above',800,319,85,p.a)
-      gem('below',800,407,85,p.b)
+      gem('below',800,407,85,p.b,product)
       rect('outshine',1185,356,223,223,0x2bffd565,true)
-      star('burst',1109,313,29)
-      star('dust',1253,425,19)
-      icon('reaction',1160,342,116,p.icon)
-      local mark=p.kind=='crystal' and C.shields[p.b] or row.art
-      icon('reward',1249,402,76,mark)
+      local function output()
+        -- 右幅画的是操作后盘面，产物、来弹和护盾各有不同去向。
+        local kind=p.kind
+        local col=env.config.SHAPES
+        local function tile(k,x,y,shape,d)
+          v.gem('result'..k,x,y,d or 50,col[shape].color,true)
+        end
+        if kind=='overload' then
+          for i=-1,1 do
+            if i~=0 then tile('base'..i,1185+i*66,428,'T',59) end
+          end
+          for j=1,4 do rect('ember'..j,1185+9*j,400-j*22,31-j*3,28,0x8aff9d30,true) end
+          tile('launch',1230,290,'Z',57)
+          icon('reaction',1117,334,80,p.icon)
+          star('burst',1185,403,27)
+        elseif kind=='freeze' then
+          for i=1,4 do
+            local x=1185+(i-2.5)*52
+            tile(i,x,374,'I')
+            rect('shine'..i,x,356,43,6,0xaaffffff)
+          end
+          icon('reaction',1185,301,80,p.icon)
+          star('dust',1099,359,20)
+          text('duration',1185,435,190,'冻结 3 秒',28,0xff116998)
+        elseif kind=='burn' or kind=='charged' or kind=='burgeon' or kind=='hyper' then
+          local volley=kind=='burgeon' or kind=='hyper'
+          local el=kind=='charged' and 1 or kind=='burn' and 2 or 4
+          for i=-1,1 do
+            local x=1185+i*73
+            tile(i,x,416,i==0 and 'J' or 'T',65)
+            if kind~='hyper' or i==0 then
+              local y=volley and 328 or 416
+              if volley then
+                rect('trail'..i,x,361,9,58,0x8fc1e55a,true)
+              elseif i~=0 then
+                rect('trace'..i,x-35*i,416,37,9,kind=='charged' and 0xffb563e4 or 0xffff832e,true)
+              end
+              icon('shot'..i,x,y,55,103007+el)
+            end
+          end
+          if not volley then icon('reaction',1185,307,80,p.icon)
+          elseif kind=='hyper' then icon('target',1185,416,56,103008) end
+          star('dust',1234,289,21)
+        elseif kind=='bloom' or kind=='quicken' then
+          tile('bud',1185,366,'S',99)
+          icon('reaction',1185,366,80,p.icon)
+          icon('first',1094,289,61,103008)
+          icon('second',1276,289,61,kind=='bloom' and 103009 or 103011)
+          star('burst',1131,422,32)
+        else
+          star('burst',1109,313,29)
+          star('dust',1253,425,19)
+          icon('reaction',1160,342,80,p.icon)
+          local mark=p.kind=='crystal' and C.shields[p.b] or row.art
+          icon('reward',1249,402,76,mark)
+        end
+      end
+      output()
     elseif row.el then
       for i=-2,2 do
         if i==0 then gem('fire',415,361,48,row.el)
@@ -263,11 +317,14 @@ function M.draw(q,env,v)
   end
   line(647,row[4],index==1 and 408 or index>=4 and 868 or 634)
   local count=3+#learned
-  local spread=math.max(238,76+(count-1)*36)
+  local window=math.min(12,count)
+  local first=math.max(1,math.min(index-5,count-window+1))
+  local spread=math.max(238,76+(window-1)*36)
+  if count>window then text('pageCount',800,802,152,index..' / '..count,20,C.teal) end
   v.button('previous',800-spread,752,74,74,'←',false,39)
   v.button('forward',800+spread,752,74,74,'→',false,39)
-  for i=1,count do
-    local x=800+(i-(count+1)*.5)*72
+  for i=first,first+window-1 do
+    local x=800+(i-first-(window-1)*.5)*72
     T.diamond('page'..i,x,752,i==index and 31 or 23,i==index and C.teal or paper)
     v.hit('pick'..i,x,752,64,70)
   end

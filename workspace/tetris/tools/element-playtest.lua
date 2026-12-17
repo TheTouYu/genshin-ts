@@ -7,6 +7,10 @@ local spec={pieces=P,arenaBoard=mod('core_arena_board'),boardModule=mod('core_bo
   rngModule=mod('core_rng'),skill=SM,combat=E,burst=mod('core_burst'),num=C.NUM,
   bag=C.BAG,garbageColor=C.COL_GRAY}
 local A=mod('core_arena')
+local reactions={}
+local function tally(reaction)
+  reactions[reaction]=(reactions[reaction] or 0)+1
+end
 local count=assert(tonumber(arg[1] or 8))
 assert(count>0 and count%1==0)
 -- 浅搜索。仅看这一块能填多少行、产生几处洞、能否贴上带图标的格子。
@@ -79,10 +83,10 @@ local function match(o,n)
   local s=a._active
   local c=s.combat
   local acts,last={},0
-  local stats={reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0}
+  local stats={chill=0,sproutRows=0,shards=0,reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0}
   for frame=1,6000 do
     if c.stop==0 and frame%2==0 then
-      for j,g in ipairs(s.groups) do if not g.isAI and g.piece then
+      for j,g in ipairs(s.groups) do if not g.isAI and g.piece and c.boards[g.board].chill==0 then
         local h=acts[j]
         if not h or h.piece~=g.piece then
           h=plan(a,g,g.board==1 and o.bonus or 0,o.lane)
@@ -100,20 +104,26 @@ local function match(o,n)
         end
       end end
     end
+    if c.stop==0 and c.boards[1].chill>0 then stats.chill=stats.chill+.1 end
     a:step(.1)
     for _,e in ipairs(c.fx) do
       if e.id>last and ((e.kind=='reaction' and e.owner==1) or e.fromBoard==1 or e.kind=='rescue' and e.board==1) then
         if e.kind=='reaction' then
           stats.reaction=stats.reaction+1
+          tally(e.label)
           if not stats.first then stats.first=s.elapsed end
           if s.elapsed<=30 then stats.early=1 end
+        elseif e.kind=='shard' then stats.shards=stats.shards+1
         elseif e.kind=='shot' then stats.shots=stats.shots+1
         elseif e.kind=='rescue' then stats.rescue=stats.rescue+1 end
       end
     end
     last=c.serial
     for _,e in ipairs(a:drainEvents()) do if e.board==1 then
-      if e.type=='clear' and e.seed then stats.seedRows=stats.seedRows+e.n end
+      if e.type=='clear' and e.seed then
+        if e.sprout then stats.sproutRows=stats.sproutRows+e.n
+        else stats.seedRows=stats.seedRows+e.n end
+      end
       if e.type=='skill' and e.cast then stats.q=stats.q+1 end
       if e.type=='lock' and #e.cells==5 then stats.fifth=stats.fifth+1 end
     end end
@@ -139,7 +149,7 @@ local function series(label,n,mode,seconds,delay,bonus,lane)
     for k,v in pairs(stats) do sum[k]=(sum[k] or 0)+v end
   end
   local line={label..' n='..count}
-  for _,k in ipairs{'time','full','win','lines','hp','foe','early','first','reaction','shots','rescue','q','fifth'} do
+  for _,k in ipairs{'time','full','win','lines','hp','foe','early','first','reaction','shots','rescue','q','fifth','shards','chill','sproutRows'} do
     line[#line+1]=('%s=%.2f'):format(k,sum[k]/count)
   end
   line[#line+1]=('rows/Q=%.2f'):format(sum.seedRows/math.max(1,sum.q))
@@ -156,3 +166,12 @@ series('coop-zones',8,0,240,8,4,true)
 series('pvp-zones ',8,1,240,8,4,true)
 series('abyss-coop',2,0,0,8,6)
 series('abyss-8p  ',8,1,0,8,4)
+local groups={}
+for _,set in ipairs{E.REACTIONS,E.EXTRAS} do
+  for _,p in ipairs(set) do
+    if not groups[p.kind] then
+      groups[p.kind]=true
+      print(('reaction %-10s %d'):format(p.kind,reactions[p.label] or 0))
+    end
+  end
+end

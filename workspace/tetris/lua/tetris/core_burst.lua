@@ -58,8 +58,8 @@ local function grow(c,dt,ab,element,color,complete)
       if free(f,ab,s.row,s.col) and not reserved(c,s,s.row,s.col) then
         f.cells[s.row][s.col]=color
         s.done=true
-        local res=ab.collapse(f)
-        if res.cleared>0 then complete(f.groupIds[1] or s.board,res) end
+        local res=ab.collapse(f,nil,c.boards[s.board].chill>0)
+        if res.cleared>0 then complete(f.groupIds[1] or s.board,res,true) end
       else s.row=nil end
     end
     if s.done or s.t>=4 then table.remove(c.sprouts,i)
@@ -86,7 +86,7 @@ function M.seeds(c,dt,ab,element,color,complete)
       if free(f,ab,r,x) and not reserved(c,s,r,x) then
         f.cells[r][x]=color
         s.remaining=s.remaining-1
-        local res=ab.collapse(f)
+        local res=ab.collapse(f,nil,c.boards[s.board].chill>0)
         if res.cleared>0 then
           s.lines=s.lines+res.cleared
           complete(s.group,res)

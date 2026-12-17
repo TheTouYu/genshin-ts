@@ -49,7 +49,7 @@ local function encodeFx(x)
   v=v | ((x.col-1)<<7) | ((x.row-1)<<11)
   if x.kind=='shot' or pathIndex[x.kind] then
     return v | ((x.fromCol-1)<<16) | ((x.fromRow-1)<<20) | ((x.fromBoard==x.board and 1 or 0)<<25)
-      | ((pathIndex[x.kind] or 0)<<26) | (x.power and 1<<28 or 0)
+      | ((pathIndex[x.kind] or (x.lane and x.lane+2) or 0)<<26) | (x.power and 1<<28 or 0)
   elseif x.kind=='seed' then
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
@@ -138,7 +138,11 @@ local function readFx(c,el,v,id)
     e.col,e.row=((v>>7)&15)+1,((v>>11)&31)+1
     if k=='shot' or pathIndex[k] then
       e.fromBoard,e.fromCol,e.fromRow=((v>>25)&1)==1 and bi or 3-bi,((v>>16)&15)+1,((v>>20)&31)+1
-      if ((v>>28)&1)==1 then e.power=true end
+      if ((v>>28)&1)==1 then
+        e.power=true
+        local lane=(v>>26)&3
+        if lane>0 then e.lane=lane-2 end
+      end
       e.dur=k=='shot' and el.NUM.flight or k=='shard' and el.NUM.debris or k=='sprout' and el.NUM.sprout or .46
     elseif k=='seed' then
       e.group,e.dur=(v>>16)&7,(v>>19)/100
