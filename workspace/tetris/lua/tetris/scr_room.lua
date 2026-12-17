@@ -367,7 +367,7 @@ M.new = function(spec)
   -- 预览只在房主有改动后发；给迟到/丢包的队友补发，正式开局停止。
   local function publishPace(now)
     local word = match.id | (match.round << 5) | ((match.matchSeconds == 0 and 1 or 0) << 10)
-      | (match.paceRev << 11)
+      | (match.paceRev << 11) | (((match.goal or 1)-1)<<26)
     match.paceSent = now
     S.send(C.PACE.SEND, C.PACE.TAG, word)
   end
@@ -416,8 +416,9 @@ M.new = function(spec)
       -- 同场重开只换轮次。离场、换房主或新开一场均不能继承旧房主的选择。
       if prior and prior.id == match.id and prior.host == match.host then
         match.matchSeconds, match.paceRev, match.paceSent = prior.matchSeconds, prior.paceRev, prior.paceSent
+        match.goal = prior.goal or 1
       else
-        match.matchSeconds, match.paceRev = C.PACE.TIMED, 0
+        match.matchSeconds, match.paceRev, match.goal = C.PACE.TIMED, 0, 1
       end
       if match.host == selfPid and match.paceRev > 0 and (f.stage == ST.VOTE or f.stage == ST.PLAY)
         and (stageChanged or #match.players ~= #prior.players or now - (match.paceSent or 0) >= C.PACE.REPEAT) then
@@ -846,9 +847,10 @@ M.new = function(spec)
       if not match or from ~= match.host or pkt.a ~= from or word <= 0 or word > 0x7fffffff
         or (match.stageNo ~= ST.VOTE and match.stageNo ~= ST.PLAY)
         or (word & 31) ~= match.id or ((word >> 5) & 31) ~= match.round
-        or (word >> 11) <= match.paceRev then return false end
+        or (word >> 26)>4 or ((word >> 11)&32767) <= match.paceRev then return false end
       local previous = match.matchSeconds
-      match.paceRev = word >> 11
+      match.paceRev = (word >> 11)&32767
+      match.goal = (word >> 26)+1
       match.matchSeconds = (word & 1024) ~= 0 and 0 or C.PACE.TIMED
       if previous ~= match.matchSeconds and match.stageNo == ST.PLAY and match.isPlayer then
         setNotice('start', copyOr('room.notice.startFmt', '进入 60 秒准备闸'), { ttl = 3 })
@@ -1157,6 +1159,7 @@ M.new = function(spec)
     local draw = (w == 0) or (raw.draw == true)
     return {
       winner = w, draw = draw, reason = reason, health = raw.health,
+      goal=raw.goal, tally=raw.tally, deathmatch=raw.deathmatch,
       scores = { s1, s2 }, lines = { l1, l2 },
       clockLeft = num(raw.clockLeft), at = num(raw.at),
       board = num(raw.board), loserTeam = num(raw.loserTeam),
@@ -1435,15 +1438,26 @@ M.new = function(spec)
     return ok
   end
 
+  -- 预览走已有时长通道，低 11 位不变。仅本场房主投票期可以改目标。
+  function S.setGoal(id)
+    if not match or match.stageNo~=ST.VOTE or selfPid~=match.host or not inMatchAsPlayer()
+      or match.matchSeconds==0 or not id or id%1~=0 or id<1 or id>5 or match.paceRev>=32767 then return false end
+    if match.goal==id then return true end
+    match.goal,match.paceRev=id,match.paceRev+1
+    publishPace(nowFn())
+    emitChange()
+    return true
+  end
   function S.togglePace()
     if not match or match.stageNo ~= ST.VOTE or selfPid ~= match.host or not inMatchAsPlayer() then
       return false
     end
+    if match.paceRev>=32767 then return false end
     match.matchSeconds = match.matchSeconds == 0 and C.PACE.TIMED or 0
     match.paceRev = match.paceRev + 1
     publishPace(nowFn())
     setNotice('pace', match.matchSeconds == 0 and '死斗 · 不限时，深渊追击，生命耗尽落败'
-      or '限时 4 分钟 · 到时先比生命，再比得分', { ttl = 3 })
+      or '限时 4 分钟 · 到时按本局目标判胜', { ttl = 3 })
     return true
   end
 

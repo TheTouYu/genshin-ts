@@ -543,8 +543,8 @@ function M.new(env)
       guideScreen(solo,dt,o)
     else view.draw(nil,{},false) end
     if quick then
-      return quick.tick(dt,o,localMode,localRunning,function(mode)
-        if mode~='deathmatch' then env.start(mode) end
+      return quick.tick(dt,o,localMode,localRunning,function(mode,goal)
+        if mode~='deathmatch' then env.start(mode,goal) end
         S.soloStarted()
       end)
     end

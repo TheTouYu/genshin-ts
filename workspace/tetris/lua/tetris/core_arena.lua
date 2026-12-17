@@ -270,7 +270,7 @@ local function validateMatch(match, self)
   return {
     id = id, round = round, mode = mode, host = host, players = plist, levels = levels,
     names = copyMap(match.names), ready = copyMap(match.ready), left = match.left,
-    stage = stage, matchSeconds = limit, aiLevel = aiLevel,
+    stage = stage, matchSeconds = limit, aiLevel = aiLevel, goal = match.goal,
     aiDelay = aiDelay, seed = match.seed,
   }
 end
@@ -347,6 +347,8 @@ local function copyResult(res)
     board = res.board, loserTeam = res.loserTeam, group = res.group,
     at = res.at, clockLeft = res.clockLeft,
   }
+  out.goal,out.deathmatch=res.goal,res.deathmatch
+  if res.tally then out.tally={copyArray(res.tally[1]),copyArray(res.tally[2])} end
   out.scores = { [1] = res.scores and res.scores[1] or 0, [2] = res.scores and res.scores[2] or 0 }
   out.lines = { [1] = res.lines and res.lines[1] or 0, [2] = res.lines and res.lines[2] or 0 }
   return out
@@ -370,6 +372,11 @@ settle = function(self, res)
   local st = self._active
   if not st or st.result then return end
   local scores, lines = teamTotals(st)
+  if st.combat then
+    st.combat.finished=true
+    res.goal,res.deathmatch=st.combat.goal,st.combat.deathmatch
+    res.tally=self._combat.stats(st.combat,lines)
+  end
   res.scores = scores
   res.lines = lines
   res.at = st.elapsed or 0
@@ -413,8 +420,7 @@ settleByTime = function(self)
   if not st or st.result then return end
   local scores, lines = teamTotals(st)
   local winner
-  local hp = st.combat and st.combat.boards
-  if hp and hp[1].hp ~= hp[2].hp then winner = hp[1].hp > hp[2].hp and 1 or 2
+  if st.combat then winner=self._combat.winner(st.combat,lines)
   elseif scores[1] > scores[2] then winner = 1
   elseif scores[2] > scores[1] then winner = 2
   elseif lines[1] > lines[2] then winner = 1
@@ -556,7 +562,7 @@ local function lockGroupInner(self, gid, opts)
   end
   local function afterPlace(p)
     local first = p.cells[1]
-    self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name],p,opts and opts.hard and not opts.soft)
+    self._combat.land(st.combat, g.board, p.y+first[1]-1, p.x+first[2]-1, self._combat.ELEMENT[p.name],p,opts and opts.hard and not opts.soft,g.id)
   end
   local res = AB.settleLock(board, gid, st.combat and afterPlace)
   if not res then return end
@@ -1396,7 +1402,7 @@ function M:begin(match)
     elapsed = 0, seq = 0, eventSeq = 0,
     result = nil, seed = seedBase, abyssSeed = seedBase + norm.id*1697 + norm.round*4877,
   }
-  if self._combat then st.combat = self._combat.new(boards, {deathmatch=limit==0}) end
+  if self._combat then st.combat = self._combat.new(boards, {deathmatch=limit==0,goal=norm.goal}) end
   self._active = st
   self._inputQueue = {}
   self._events = {}
@@ -1621,6 +1627,7 @@ function M:step(dt, inputs)
     end
   end
   st.seq = (st.seq or 0) + 1
+  if st.combat and st.clock.limit>0 then dt=math.min(dt,st.clock.left) end
   st.elapsed = (st.elapsed or 0) + dt
   local timedOut = false
   if (st.clock.limit or 0) > 0 then

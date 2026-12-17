@@ -7,7 +7,7 @@ local function rowsBefore(removed)
   return rows
 end
 M.rowsBefore=rowsBefore
-function M.new(games,load,cfg,pieces)
+function M.new(games,load,cfg,pieces,goal)
   local E,B=load('core_element'),load('core_burst')
   local AB=load('core_arena_board').new{pieces=pieces,boardModule=load('core_board'),
     garbageColor=cfg.COL_GRAY,rows=cfg.ROWS}
@@ -17,7 +17,7 @@ function M.new(games,load,cfg,pieces)
     f.cells=s.board
     fields[i]=f
   end
-  local c=E.new(fields,{practice=not games[2]})
+  local c=E.new(fields,{practice=not games[2],goal=goal})
   local self={state=c,remaining=games[2] and load('core_room').PACE.TIMED or nil}
   local function bind()
     for i,s in ipairs(games) do
@@ -39,7 +39,7 @@ function M.new(games,load,cfg,pieces)
   function self.land(s,p)
     bind()
     local first=p.cells[1]
-    E.land(c,s.elementSide,p.y+first[1]-1,p.x+first[2]-1,E.ELEMENT[p.name],p,s.hardDrop)
+    E.land(c,s.elementSide,p.y+first[1]-1,p.x+first[2]-1,E.ELEMENT[p.name],p,s.hardDrop,s.elementSide)
   end
   function self.clear(s,removed)
     E.clear(c,s.elementSide,rowsBefore(removed))
@@ -61,7 +61,11 @@ function M.new(games,load,cfg,pieces)
       if not s.board[m.row] or (s.board[m.row][m.col] or 0)==0 then table.remove(b.marks,i) end
     end
   end
+  function self.tally()
+    return E.stats(c,{games[1].lines,games[2] and games[2].lines or 0})
+  end
   function self.tick(dt,clearFx,onSpawn,onEnergy)
+    if self.remaining then dt=math.min(dt,self.remaining) end
     self.paused=c.stop>0
     if self.paused then
       c.stop=math.max(0,c.stop-dt)
@@ -105,11 +109,8 @@ function M.new(games,load,cfg,pieces)
     local lost=E.loser(c)
     if lost then return lost end
     if self.remaining==0 then
-      local a,b=games[1],games[2]
-      local diff=c.boards[1].hp-c.boards[2].hp
-      if diff==0 then diff=a.score-b.score end
-      if diff==0 then diff=a.lines-b.lines end
-      return diff==0 and 0 or diff>0 and 2 or 1
+      local winner=E.winner(c,{games[1].lines,games[2].lines})
+      return winner and 3-winner or 0
     end
   end
   for i,s in ipairs(games) do s.elementSide=i; s.elementFight=self; s.entry=nil end

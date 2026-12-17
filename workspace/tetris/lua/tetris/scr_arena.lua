@@ -382,6 +382,7 @@ M.new = function(spec)
       stage = tostring(m.stage or 'RUN'),
       timeout = tonumber(m.timeout),
     }
+    out.goal=m.goal
     if m.matchSeconds ~= nil then out.matchSeconds = tonumber(m.matchSeconds) end
     if type(m.levels) == 'table' then out.levels = m.levels end
     if type(m.groups) == 'table' then out.groups = m.groups end
@@ -393,6 +394,7 @@ M.new = function(spec)
     local arg = { id = m.id, round = m.round, mode = m.mode, host = m.host,
       players = copyList(m.players), names = m.names, ready = m.ready,
       left = m.left, stage = 'RUN' }
+    arg.goal=m.goal
     if m.matchSeconds ~= nil then arg.matchSeconds = m.matchSeconds end
     if m.levels ~= nil then arg.levels = m.levels end
     if m.timeout ~= nil then arg.timeout = m.timeout end
@@ -1563,6 +1565,14 @@ M.new = function(spec)
     return true
   end
 
+  -- 房主终局前的最后一包统计与 END 共用队伍顺序，旁观镜像不按本机视角改写。
+  local function finalStats(r,snap)
+    local c=snap and snap.combat
+    if not c or not EL then return end
+    r.goal,r.deathmatch=c.goal,c.deathmatch
+    r.tally=EL.stats(c,r.lines1 and {r.lines1,r.lines2})
+    if r.health then r.tally[1][1],r.tally[2][1]=r.health[1],r.health[2] end
+  end
   local function normalizeResult(raw, snap)
     if not raw then return nil end
     local r = { winner = raw.winner, reason = raw.reason, draw = raw.draw, board = raw.board,
@@ -1581,6 +1591,7 @@ M.new = function(spec)
       r.health={b[1].hp,b[2].hp}
     end
     r.score1, r.score2, r.lines1, r.lines2 = s1, s2, l1, l2
+    finalStats(r,snap)
     return r
   end
 
@@ -1673,6 +1684,7 @@ M.new = function(spec)
       m.clock.left = cl.left; m.clock.limit = cl.limit; m.clock.pending = nil
     elseif EW and sub>=9 and sub<=13 then
       EW.apply(m,EL,c,d,e,f,g)
+      if sub==13 and S.endResult then finalStats(S.endResult,m) end
     elseif sub == W.SUB.EVENT then
       local ev = W.unpackEventSub(c, d, e, f, g)
       ev.round = S.match and S.match.round; ev.at = t
@@ -1748,6 +1760,7 @@ M.new = function(spec)
       S.endSeq = seq
       S.lastHostPacketT = t
       local res = W.unpackEnd(c, d, e, f, g)
+      finalStats(res,S.mPending or S.m)
       res.round = S.match.round
       S.endSeen = true
       if S.m then S.m.result = res end -- v6.92：END 可能早于首个 FULL 到达（S.m 尚为 nil）
@@ -1794,6 +1807,7 @@ M.new = function(spec)
       if S.match.stage ~= 'RUN' and S.match.stage ~= 'SETTLE' then return false, 'bad-stage' end
       if S.endSeen then S.stats.settleDup = S.stats.settleDup + 1; return false, 'dup-settle' end
       local res = W.unpackSettle(c, d, e, f, g)
+      finalStats(res,S.mPending or S.m)
       res.round = m.round
       S.endSeen = true; S.endResult = res; S.endAnnounced = true
       if S.m then S.m.result = res end

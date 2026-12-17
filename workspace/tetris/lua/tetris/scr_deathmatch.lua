@@ -41,7 +41,7 @@ function M.new(env,arenaSpec,now,onEnd)
       onEnd(true)
       return a,{title=r.draw and '平局' or r.winner==1 and '你赢了！' or '挑战结束',
         scores={a.teams[1].score,a.teams[2].score},lines=a.teams[1].lines,reason=r.reason,
-        health={a.combat.boards[1].hp,a.combat.boards[2].hp}}
+        tally=r.tally,goal=r.goal,deathmatch=true,health={a.combat.boards[1].hp,a.combat.boards[2].hp}}
     end
     return a
   end

@@ -10,6 +10,32 @@ local function game()
   s.core=state
   return s
 end
+-- 五种限时目标只看一项。分数不破平，提前归零不能凭领先的目标翻盘。
+for goal=1,5 do
+  for _,mode in ipairs{'decide','tie','ko'} do
+    local games={game(),game()}
+    local s=M.new(games,load,C,P,goal)
+    local a,b=s.state.boards[1],s.state.boards[2]
+    games[1].score=2000;games[2].score=50
+    a.hp,b.hp=420,680
+    games[1].lines,games[2].lines=24,15
+    a.control,b.control=5,3
+    a.damage,b.damage=320,580
+    a.healing,b.healing=26,16
+    if mode=='tie' then
+      if goal==1 then b.hp=a.hp
+      elseif goal==2 then games[2].lines=24
+      elseif goal==3 then b.control=5
+      elseif goal==4 then b.damage=320
+      else b.healing=26 end
+    elseif mode=='ko' then a.hp=0 end
+    s.remaining=.05
+    local lost=s.tick(.07)
+    assert(lost==(mode=='ko' and 1 or mode=='tie' and 0 or ({1,2,2,1,2})[goal]))
+    assert(s.tally()[1][2]==24)
+    s.release()
+  end
+end
 -- 穷举四行及以内的所有原始行组合。主机和单机的压行返回值语义不同。
 local cases=0
 local function explore(rows,from)

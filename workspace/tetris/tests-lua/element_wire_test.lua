@@ -71,8 +71,8 @@ do
   E.tick(c,12);EW.encode(c,base,apply);assert(#got.boards[2].marks==0)
 end
 -- 实际房主/镜像协议，中继故意丢一包，后入场观战者一并恢复。
-local function lab(seconds,players,mode)
-  local match={id=3,round=1,mode=mode or 1,host=1,players=players or {1,2},stage='RUN',matchSeconds=seconds}
+local function lab(seconds,players,mode,goal)
+  local match={id=3,round=1,goal=goal,mode=mode or 1,host=1,players=players or {1,2},stage='RUN',matchSeconds=seconds}
   local L={now=0,nodes={},packets=0,queue={},drop=false,logs={}}
   function L.add(id)
     local node=C.new{selfId=id,config=cfg,arena=mod('core_arena'),arenaSpec=spec(),
@@ -304,5 +304,59 @@ do
   for j=1,120 do E.tick(c,1/60);EW.encode(c,base,push) end
   assert(n==before)
   EW.tick(m,E,20);assert(#r.sprouts==0 and #r.boards[2].marks==0 and #r.fx==0)
+end
+-- 房主 / 对手 / 只看比赛的第三人，以各自镜像收到的终局结果对照同一份统计。
+for id=1,5 do
+  local l=lab(240,nil,nil,id)
+  local watch=l.add(3);l.run(28)
+  assert(watch:isSpectator() and watch.synced)
+  local a=l.host.engine
+  local s=a._active
+  local A,B=s.combat.boards[1],s.combat.boards[2]
+  A.hp,B.hp=420,680
+  A.control,B.control=4.5,2
+  A.damage,B.damage=320,580
+  A.healing,B.healing=87,62
+  A.cleared,B.cleared=24,15
+  s.groups[1].score,s.groups[2].score=0,99999
+  s.groups[1].lines,s.groups[2].lines=24,15
+  a:setClock(.1,240)
+  l.run(16)
+  for i,node in ipairs(l.nodes) do
+    local res=node:result()
+    assert(res and res.tally and res.goal==id,'missing final goal '..i)
+    assert(res.winner==({2,1,1,2,1})[id] and res.reason=='time')
+    assert(table.concat(res.tally[1],',')=='420,24,45,320,87',table.concat(res.tally[1],','))
+    assert(table.concat(res.tally[2],',')=='680,15,20,580,62')
+  end
+end
+-- 同格双附着丢包恢复、迟到观众、第二跳归属与充能，以房主实际消息为准。
+do
+  local l=lab(240)
+  local a=l.host.engine
+  local c=a._active.combat
+  c.fields[1].cells[20][4]=cfg.SHAPES.S.color
+  E.put(c,1,20,4,6)
+  E.apply(c,1,20,4,{el=1,owner=1})
+  l.drop=true
+  l.run(50)
+  assert(l.peer.stats.gap==1 and l.peer.synced)
+  local watch=l.add(3);l.run(30)
+  for _,node in ipairs(l.nodes) do
+    local z=node:getSnapshot().combat
+    local b=z.boards[1]
+    assert(E.at(b,20,4,6) and E.at(b,20,4,1))
+    assert(b.damage==22 and z.boards[2].hp==978)
+  end
+  l.run(290)
+  for _,node in ipairs(l.nodes) do
+    local snap=node:getSnapshot()
+    local z=snap.combat
+    assert(z.boards[1].damage==36 and z.boards[2].hp==964 and #z.boards[1].marks==0)
+    local pulse
+    for _,ev in ipairs(z.fx) do if ev.kind=='reaction' then pulse=ev end end
+    assert(pulse and pulse.label=='感电' and pulse.benefit==2)
+    assert(snap.groups[1].charge==8)
+  end
 end
 print('element_wire: 30-bit deltas, full rejoin, packet loss, burst, active + pending freeze, 5 variants, 5 paths, chase and result OK')

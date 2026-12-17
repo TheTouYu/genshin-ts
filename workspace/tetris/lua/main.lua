@@ -2063,7 +2063,9 @@ showGameOver = function(overTitle)
     local fight=G[1].elementFight
     local b=fight and fight.state.boards
     FN.session.localEnd{title=overTitle or '本局结束',scores={G[1].score or 0,G[2] and G[2].score},
-      health=G[2] and b and {b[1].hp,b[2].hp},lines=G[1].lines or 0}
+      health=G[2] and b and {b[1].hp,b[2].hp},lines=G[1].lines or 0,
+      tally=G[2] and fight and fight.tally(),goal=fight and fight.state.goal,
+      reason=G[2] and fight and ((b[1].hp==0 or b[2].hp==0) and 'health' or 'time')}
     return
   end
   print('guide gameover score=' .. g.score .. ' lines=' .. g.lines)
@@ -7878,7 +7880,7 @@ function OnStart()
       end
       FN.syncStage()
     end,
-    start=function(mode)
+    start=function(mode,goal)
       if G[1].elementFight then G[1].elementFight.release() end
       FN.directSwitch=true
       MODE=mode
@@ -7886,7 +7888,7 @@ function OnStart()
       FN.startingFormal=true
       startIfWaiting()
       FN.startingFormal=false
-      loadModule('core_solo_element').new(G,loadModule,CFG,CORE.pieces)
+      loadModule('core_solo_element').new(G,loadModule,CFG,CORE.pieces,goal)
       FN.directSwitch=nil
     end,
   }
