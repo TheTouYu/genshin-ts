@@ -96,6 +96,20 @@ local stats = {
 -- 直接观测重力源 core_state.tickGravity：记录每次调用的 tickCount 增量与 y 变化（测试内包一层，不改生产代码）
 local coreMod = g1.core
 assert(type(coreMod) == 'table' and type(coreMod.tickGravity) == 'function', 'g1.core.tickGravity missing')
+-- 草球补行也会压实棋盘，并同步下移悬空的方块。逐帧独立计数，防止它掩盖真实重力。
+local fight = g1.elementFight
+local tickBattle = fight.tick
+local shifted, frozen, seedLines, shifts, violations = 0, 0, 0, 0, 0
+fight.tick = function(dt, fx)
+  local p, y, wait, old = g1.piece, g1.piece and g1.piece.y, fight.state.stop, g1.lines
+  local out = tickBattle(dt, fx)
+  if wait > 0 then frozen = frozen + 1 end
+  local lines = g1.lines-old
+  shifted = p and p == g1.piece and p.y-y or 0
+  if shifted < 0 or shifted > lines or (wait > 0 and lines ~= 0) then violations=violations+1 end
+  seedLines, shifts = seedLines+lines, shifts+shifted
+  return out
+end
 local origTickGravity = coreMod.tickGravity
 local callLog, callStart = {}, 0
 coreMod.tickGravity = function(s, d2, ...)
@@ -133,7 +147,7 @@ for i = 1, MAX_FRAMES do
     if p and cur and cur.ref == p then
       local last = cur.yPath[#cur.yPath]
       if last ~= nil and p.y ~= last then
-        local dy = p.y - last
+        local dy = p.y - last - shifted
         cur.yPath[#cur.yPath + 1] = p.y
         if dy > 0 then
           if phase == 'thinking' then
@@ -273,8 +287,10 @@ local gCallsThink = stats.gCallsSlice + stats.gCallsWait + stats.gCallsOther
 local gTicksThink = stats.gTicksSlice + stats.gTicksWait + stats.gTicksOther
 local gYFallsThink = stats.gYFallsSlice + stats.gYFallsWait + stats.gYFallsOther
 -- 接管生效首帧（Q 生效/切态发生在该帧模拟之后）尚未进入 takeover 分支，其后每个 thinking 帧恰好一次
-ok(gCallsThink == stats.thinkingFrames - 1 and gTicksThink == gCallsThink,
-  'gravity: 除接管生效首帧外每个 thinking 帧恰好调用一次 core.tickGravity（每次 tickCount+1，无漏帧无重复）',
+ok(frozen == 39 and seedLines == 3 and shifts == 3 and violations == 0,
+  'burst: 39 帧时停，草球补足 3 行且只有压实会下移悬空块', frozen..'/'..seedLines..'/'..shifts..'/'..violations)
+ok(gCallsThink == stats.thinkingFrames - 1 - frozen and gTicksThink == gCallsThink,
+  'gravity: 除静止的首帧和时停外每个 thinking 帧恰好调用一次 core.tickGravity（每次 tickCount+1，无漏帧无重复）',
   gCallsThink .. ' calls vs ' .. stats.thinkingFrames .. ' thinkingFrames')
 ok(stats.gCallsSlice >= 1 and stats.gTicksSlice >= 1 and stats.gYFallsSlice >= 1,
   'gravity: 搜索分片帧内 tickGravity 被调用、tickCount 增长且产生实际下落',
@@ -282,8 +298,8 @@ ok(stats.gCallsSlice >= 1 and stats.gTicksSlice >= 1 and stats.gYFallsSlice >= 1
 ok(stats.gCallsWait >= 10 and stats.gYFallsWait >= 10,
   'gravity: 等待段内 tickCount 增长且多次实际下落',
   string.format('calls=%d ticks=%d yFalls=%d', stats.gCallsWait, stats.gTicksWait, stats.gYFallsWait))
-ok(math.abs(gTicksThink - stats.thinkingFrames) <= 2,
-  'gravity: 思考期 tickCount 总增量 == thinking 帧数（STEP=1/60、dt=1/60，容浮点 ±2）',
+ok(math.abs(gTicksThink - (stats.thinkingFrames-frozen)) <= 2,
+  'gravity: 思考期 tickCount 总增量 == 未时停的 thinking 帧数（STEP=1/60、dt=1/60，容浮点 ±2）',
   gTicksThink .. ' ticks vs ' .. stats.thinkingFrames .. ' frames')
 ok(gYFallsThink == thinkFalls + stats.spawnGravityFalls,
   'gravity: 思考期 y 上升 = 逐块记录的下落 + 新块出生当帧就被重力推一格（均在 tickGravity 调用内，无墙踢/软降混入）',
@@ -312,7 +328,7 @@ ok(stats.endLogs == 1, 'end: 技能结束日志恰好 1 次', stats.endLogs)
 ok(#e.errors == 0, 'end: 全程无脚本错误', #e.errors)
 ok(stats.locks >= 8, 'end: 接管期间落锁块数 >= 8（持续正常出块，不是卡住）', stats.locks)
 local linesDelta, scoreDelta = g1.lines, g1.score
-ok(stats.clearEvents >= 2 and stats.clearedLines == linesDelta, 'rules: clear 日志消行总和 == lines（计分口径一致）',
+ok(stats.clearEvents >= 2 and stats.clearedLines + seedLines == linesDelta, 'rules: 真实落块消行与草球补行之和 == lines（计分口径一致）',
   stats.clearEvents .. ' events, sum=' .. stats.clearedLines .. ' lines=' .. linesDelta)
 ok(linesDelta >= 3, 'rules: 接管期间正常消行 >= 3', linesDelta)
 ok(scoreDelta > 0, 'rules: 接管期间得分正常增加', scoreDelta)

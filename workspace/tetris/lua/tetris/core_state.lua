@@ -137,7 +137,8 @@ function M.new(spec)
     ev[#ev + 1] = { kind = 'spawn', name = name, bag = nameBag, x = s.piece.x, y = s.piece.y,
       holdswap = (overrideName ~= nil) and true or false }
     s.ld.t, s.ld.resets, s.lastRot = -1, 0, false
-    if collides(s, s.piece.cells, s.piece.x, s.piece.y) then
+    if collides(s, s.piece.cells, s.piece.x, s.piece.y)
+        and not (s.elementFight and s.elementFight.rescue(s)) then
       s.gameOver = true
       ev[#ev + 1] = { kind = 'gameover', score = s.score }
     end
@@ -169,10 +170,12 @@ function M.new(spec)
       hard = s.hardDrop == true, moved = s.pieceMoved == true, rotated = s.pieceRotated == true }
 
     -- v6 天赋落块结算：必须在 clearLines 之前（main.lua:1296-1303）
+    if s.elementFight then s.elementFight.land(s,piece) end
     if hooks.onLock then hooks.onLock(s, piece, ev) end
 
     s.piece = nil                        -- 锁定即离场；后续 spawn 换新块
     local cleared, removed = B.clearRows(s.board)
+    if cleared>0 and s.elementFight then s.elementFight.clear(s,removed) end
     local gain, b2bApplied = 0, false
     if cleared > 0 then
       s.flashT = NUM.FLASH[cleared] or NUM.FLASH[4]
@@ -213,7 +216,7 @@ function M.new(spec)
 
     -- 机制A 干燥垃圾（main.lua:1305-1322）：**落盘必须在 spawn 之前**——否则新块已经落位，
     -- 垃圾行挤进来的"顶死"就漏判了。垫行本身由接线方做（要跨盘、过技能冻结、可能抬块）。
-    do
+    if not s.elementFight then
       local seg = s.level >= 9 and 3 or s.level >= 5 and 2 or 1
       local N = NUM.DRYNESS_N[seg] or 14
       if cleared > 0 then

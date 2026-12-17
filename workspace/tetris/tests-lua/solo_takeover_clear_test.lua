@@ -75,6 +75,10 @@ ok((SK.tal.nahida.seedT or 0) > 10, 'setup: 4s 后蕴种印仍在持续', SK.tal
 -- ---- 场景 1：Q 代打期间，AI 落块消行（盘底有一个 2 格缺口，上一行有一个标记格）----
 local GARBAGE_C, MARK_C, O_C = 4294287420, 4293939290, 4294300220
 local function fillGapRow20()
+  -- 换成完全指定的残局时，同时清掉旧盘上正在飞的草球与附着。
+  -- 否则自动补洞会抢在 O 块之前消行；两者并存由 solo_takeover_gravity_test 全程覆盖。
+  local c = g1.elementFight.state
+  c.seeds, c.boards[1].marks, c.shots, c.bonus = {}, {}, {}, 0
   for c = 1, 10 do g1.board[20][c] = (c == 7 or c == 8) and 0 or GARBAGE_C end
 end
 for r = 1, 20 do for c = 1, 10 do g1.board[r][c] = 0 end end

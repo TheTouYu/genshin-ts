@@ -1,0 +1,102 @@
+-- 单机继续复用 core_state 的输入、连消、成就及纳西妲接管。只共用战斗规则。
+local M={}
+local function rowsBefore(removed)
+  -- core_board 从下往上边移边记，第二个 20 对应原 19。还原压行前的升序行号。
+  local rows={}
+  for i=#removed,1,-1 do rows[#rows+1]=removed[i]-i+1 end
+  return rows
+end
+M.rowsBefore=rowsBefore
+function M.new(games,load,cfg,pieces)
+  local E,B=load('core_element'),load('core_burst')
+  local AB=load('core_arena_board').new{pieces=pieces,boardModule=load('core_board'),
+    garbageColor=cfg.COL_GRAY,rows=cfg.ROWS}
+  local fields={}
+  for i,s in ipairs(games) do
+    local f=AB.newBoard{index=i,cols=#s.board[1],rows=#s.board}
+    f.cells=s.board
+    fields[i]=f
+  end
+  local c=E.new(fields,{practice=not games[2]})
+  local self={state=c,remaining=games[2] and load('core_room').PACE.TIMED or nil}
+  local function bind()
+    for i,s in ipairs(games) do
+      local f=fields[i]
+      f.cells=s.board
+      f.pieces[i]=s.piece
+    end
+  end
+  function self.release()
+    for _,s in ipairs(games) do s.elementFight=nil; s.elementSide=nil end
+  end
+  function self.rescue(s)
+    bind()
+    return E.rescue(c,s.elementSide)
+  end
+  function self.land(s,p)
+    bind()
+    local first=p.cells[1]
+    E.land(c,s.elementSide,p.y+first[1]-1,p.x+first[2]-1,E.ELEMENT[p.name])
+  end
+  function self.clear(s,removed)
+    E.clear(c,s.elementSide,rowsBefore(removed))
+  end
+  function self.cast(s,grass)
+    if grass then B.cast(c,{id=s.elementSide,board=s.elementSide})
+    else c.stop,c.caster=c.stopTotal,s.elementSide end
+    for _,game in ipairs(games) do
+      game.softHeld=nil
+      if game.das then game.das.dir=0 end
+    end
+  end
+  -- 技能和天赋对底部/顶部的直接改盘不等同主动消行，不为清空的格子发弹。
+  function self.shift(s,dr)
+    local b=c.boards[s.elementSide]
+    for i=#b.marks,1,-1 do
+      local m=b.marks[i]
+      m.row=m.row+dr
+      if not s.board[m.row] or (s.board[m.row][m.col] or 0)==0 then table.remove(b.marks,i) end
+    end
+  end
+  function self.tick(dt,clearFx)
+    self.paused=c.stop>0
+    if self.paused then
+      c.stop=math.max(0,c.stop-dt)
+      if c.stop<1e-7 then c.stop=0 end
+      return
+    end
+    bind()
+    E.tick(c,dt)
+    if not E.loser(c) then
+      B.seeds(c,dt,AB,E,pieces.colorOf('S'),function(bi,res)
+        E.clear(c,bi,res.rows)
+        local s,n=games[bi],res.cleared
+        s.score=s.score+(cfg.NUM.SCORE[n] or 100*n)*s.level
+        s.lines=s.lines+n
+        s.level=math.min(cfg.NUM.LEVEL_CAP,1+s.lines//cfg.NUM.LEVEL_UP_LINES)
+        if clearFx then clearFx(bi,n,res.rows) end
+      end)
+    end
+    if c.practice and c.bonus and c.bonus>0 then
+      games[1].score=games[1].score+c.bonus
+      c.bonus=0
+    end
+    if self.remaining then
+      self.remaining=math.max(0,self.remaining-dt)
+      if self.remaining==0 then E.flush(c) end
+    end
+    local lost=E.loser(c)
+    if lost then return lost end
+    if self.remaining==0 then
+      local a,b=games[1],games[2]
+      local diff=c.boards[1].hp-c.boards[2].hp
+      if diff==0 then diff=a.score-b.score end
+      if diff==0 then diff=a.lines-b.lines end
+      return diff==0 and 0 or diff>0 and 2 or 1
+    end
+  end
+  for i,s in ipairs(games) do s.elementSide=i; s.elementFight=self end
+  bind()
+  return self
+end
+return M

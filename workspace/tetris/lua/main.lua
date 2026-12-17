@@ -817,7 +817,7 @@ CORE.onClearEvent = function(e)
     bannerTimer = 1.8
     print('copy levelup lv=' .. g.level)
   end
-  if cleared >= 2 and G[2] then             -- T7 垃圾行：2/3/4 消送对方 1/2/4 行（B2B 再 +1）
+  if cleared >= 2 and G[2] and not g.elementFight then             -- T7 垃圾行：2/3/4 消送对方 1/2/4 行（B2B 再 +1）
     local other = (g == G[1]) and G[2] or G[1]
     raiseGarbage(other, NUM.GARBAGE[cleared] + (b2bApplied and 1 or 0))
     if not FN.quickLive() then sfx(SFX.garbageSend, true) end
@@ -3740,6 +3740,9 @@ FN.dispatchEffect = function(g0, ev)
       if g0.board[r] and g0.board[r][col] ~= 0 and hit < n then g0.board[r][col] = 0; hit = hit + 1 end
     end
   end
+  if g0.elementFight then
+    g0.elementFight.shift(g0,kind=='clear-top' and -n or kind=='clear-bottom' and n or 0)
+  end
   print('talent fx kind=' .. tostring(kind) .. ' n=' .. n)
   if ev.anchor then print(tostring(ev.anchor)) end   -- 天赋专属锚（设计书 §6.6：一行日志独立证明该天赋触发）
   if FN.renderAll then pcall(FN.renderAll, g0) end
@@ -4257,6 +4260,7 @@ FN.skillCastOn = function(slot, seat)
   local pr = (SKILLS.params and SKILLS.params(sk, role)) or {}
   local eff = tostring(res.effect or ''):gsub('_', '-')
   local isTake = (eff == 'ai-takeover')
+  if g.elementFight then g.elementFight.cast(g,role=='nahida') end
   -- v6.38：纳西妲代打的施放反馈只有「淡绿滤镜 + 一声轻响」（见下面 takeTint），
   -- 不再走 skillFeedback —— 那里的名卡 / 环波 / 描边 / 边缘光 / 两行文案是用户点名「太丑、俗气」的东西。
   if not isTake then
@@ -7722,8 +7726,26 @@ function OnStart()
     pulses=RENDER_M.pulses(PT,CFG.QUICK.motion),
     onReadHelp=function() FN.achPost(FN.achId.HELP,1,true) end,
     localModel=function(dt)
+      local fight=G[1].elementFight
+      local lost
+      if fight then
+        lost=fight.tick(dt,function(bi,n,rows)
+          FN.playFx.update(0,{{type='clear',board=bi,n=n,rows=rows,seed=true}})
+        end)
+      end
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)
-      FN.playFx.update(dt)
+      if fight then
+        model.combat,model.paused=fight.state,fight.paused
+        if fight.remaining then model.clock={left=fight.remaining} end
+        if lost and not MODE_OVER and not G[1].gameOver then
+          g=G[1]
+          g.gameOver=true
+          updateBest()
+          sfx(SFX.over,true)
+          showGameOver(lost==0 and '平局' or lost==2 and '你赢了！' or '本局结束')
+        end
+      end
+      FN.playFx.update(model.paused and 0 or dt)
       model.effects=FN.playFx.effects()
       return model
     end,
@@ -7758,6 +7780,7 @@ function OnStart()
     overlay=FN.overlayOpen,
     epoch=FN.layerEpoch,
     leaveSolo=function()
+      if G[1].elementFight then G[1].elementFight.release() end
       -- 只有服务器确认本人成为选手/观战者才关结算；收到或拒绝邀请绝不拆页面。
       if helpOpen then closeHelp() end
       if ROSTER and ROSTER.on then FN.rosterToggle() end
@@ -7836,12 +7859,14 @@ function OnStart()
       FN.syncStage()
     end,
     start=function(mode)
+      if G[1].elementFight then G[1].elementFight.release() end
       FN.directSwitch=true
       MODE=mode
       FN.enterMode()
       FN.startingFormal=true
       startIfWaiting()
       FN.startingFormal=false
+      loadModule('core_solo_element').new(G,loadModule,CFG,CORE.pieces)
       FN.directSwitch=nil
     end,
   }
@@ -7991,6 +8016,7 @@ function OnStart()
   --   mode1..mode4 → menuSelectMode(i)（仍带 keyConsumedFrame 同帧让位）
   -- 双屏路由（routePlayer）与 coop 过滤（coopAllowed）都还在 act/doPlay 里，按 keyName 判定不变。
   FN.quickInput=function(k,down)
+    if down and G[1].elementFight and G[1].elementFight.state.stop>0 then return end
     if guideStage~=1 or MODE_OVER or G[1].gameOver then return end
     local key=({left=38,right=39,soft=37,rot=36,hard=41,hold=14})[k]
     g=G[1]

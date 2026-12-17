@@ -89,6 +89,10 @@ function M.put(c,bi,r,x,el,left,quick,weak)
 end
 -- 管理对盘伤害的唯一入口。额外破盾不会溢出到生命。同属性盾用一半盾值挡住一击。
 local function damage(c,bi,amount,el,breaker)
+  if bi==2 and c.practice then
+    if el~=0 then c.bonus=(c.bonus or 0)+amount end
+    return
+  end
   local b=c.boards[bi]
   if b.hp==0 or amount<=0 then return end
   local original=b.hp

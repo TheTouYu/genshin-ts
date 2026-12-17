@@ -12,6 +12,13 @@ local function soloStamp(q,o)
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
     q.pressed or '',q.hover or '',q.confirmLeave and 1 or 0,g.charge or 0,
     math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or ''}
+  if a.combat then
+    if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
+    for _,b in ipairs(a.combat.boards) do
+      parts[#parts+1]=b.rev
+      for _,m in ipairs(b.marks) do parts[#parts+1]=math.floor(m.left*2) end
+    end
+  end
   for i,bd in ipairs(a.boards) do
     parts[#parts+1]=a.teams[i].score
     for _,row in ipairs(bd.cells) do parts[#parts+1]=table.concat(row,',') end
@@ -144,6 +151,8 @@ function M.new(env,room,view,social,court,now,pid)
       end
       return true
     end
+    if (p=='soloPlay' or p=='arena') and q.arena and q.arena.combat and q.arena.combat.stop>0
+        and phase~='up' and (controls[a] or a=='skill1' or a=='skill2') then return true end
     if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
       local cmd=a=='skill1' and 'skill' or a
       if controls[cmd] and phase~='up' and (p=='arena' or p=='soloPlay') then
@@ -306,7 +315,7 @@ function M.new(env,room,view,social,court,now,pid)
     end
     q.stamp=stamp
     draw(page,render(q,o,action,press))
-    return p~='soloPlay'
+    return p~='soloPlay' or q.arena.paused==true or q.localEnd~=nil
   end
   return S
 end
