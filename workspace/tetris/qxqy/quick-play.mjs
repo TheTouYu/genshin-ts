@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -628,6 +628,73 @@ export function run({client,frame,ctl,has}) {
     click(x,'forward');assert(has(x,'消行'))
     click(x,'dismiss');assert(exists(x,'again'))
     for(const u of pair)u.c.playStop()
+  }
+  if(test==='rounds'){
+    // Home to natural elimination to a rematch. Keep the challenge mode on restart.
+    for(const mode of ['solo','ai','deathmatch']){
+      const x=client(1,mode==='solo'?pc:mobile)
+      const button=k=>x.click('quick.'+k)
+      const holdKey=(k,frames)=>{
+        const key='KeyboardCraftspersonKey'+k
+        x.c.playKey(key+'Down',{observe:false});x.step(frames)
+        x.c.playKey(key+'Up',{observe:false});x.step(3)
+      }
+      const tutorial=()=>{
+        for(const k of [36,39,41])x.key(k)
+        assert(has(x,'四消'))
+        x.step(48)
+        assert(exists(x,'hard')&&!ctl(x,'duelOpen'))
+      }
+      if(mode==='deathmatch'){
+        button('start');tutorial()
+        button('hard');x.step(3)
+        assert(ctl(x,'duelOpen'))
+        button('back');button('quit')
+        button('deathmatch')
+      }else{
+        if(mode==='solo')button('start')
+        else {button('more');button('goal');button('ai')}
+        tutorial()
+      }
+      const inGame=()=>{
+        x.check()
+        assert(ctl(x,'g1_piece1')&&exists(x,'hard')&&exists(x,'hold'))
+        if(mode==='ai')assert(has(x,'比消行')&&has(x,'2000'))
+        if(mode==='deathmatch')assert(has(x,'死斗')&&!has(x,'比消行'))
+      }
+      x.step(8);inGame()
+      button('hold')
+      assert(ctl(x,'savetet1'))
+      const position=()=>x.controls().find(n=>n.name==='g1_piece1').box
+      let p=position()
+      holdKey(38,21);assert(position().left<p.left)
+      p=position();holdKey(37,13);assert(position().bottom<p.bottom)
+      x.key(36);x.key(41);x.step(5)
+      assert(!ctl(x,'g1_piece1')&&ctl(x,'previewshine'))
+      x.shot(mode+'-wait')
+      x.key(41)
+      for(let i=1;i<=52&&!exists(x,'again');i++){
+        if(readyPiece(x,undefined,210)<0)break
+        if(i%7===2)x.key(36)
+        if(i===5)holdKey(39,11)
+        x.key(41);x.step(6)
+        if(i===8||i===15)x.shot(mode+'-move-'+i)
+      }
+      x.step(6);x.check()
+      assert(exists(x,'again')&&exists(x,'exit'))
+      if(mode!=='solo'){
+        for(const label of ['剩余生命','消除行数','控制时长','造成伤害','恢复生命','生命耗尽'])assert(has(x,label),label)
+        if(mode==='ai')assert(has(x,'本局比消行'))
+      }
+      x.shot(mode+'-end')
+      button('help');assert(exists(x,'dismiss'))
+      button('dismiss');button('again');x.step(7);inGame()
+      x.shot(mode+'-again')
+      button('back');button('quit')
+      assert(exists(x,'start'))
+      if(mode!=='ai')assert(!ctl(x,'lockPlate'),'casual progress must survive a rematch')
+      x.check();x.c.playStop()
+    }
   }
   if(test==='goals'){
     const labels=['生命','消行','控制','伤害','治疗']

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>方块大战 · 试玩图册</title>
+<style>
+*{box-sizing:border-box}
+html{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;color:#193d39;background:#f7f5e9;--ink:#154a43;--gold:#9c702e;--fine:#d9d7c5;--muted:#516d65}
+body{margin:0;min-height:100vh;background:radial-gradient(90% 45% at 16% 0,#e0f1e7,transparent),radial-gradient(36% 50% at 100% 100%,#e6ead4,transparent)}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:transparent;padding:0}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #228475;outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}
+button:hover:not(:disabled){color:#945b12}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#165f54;color:#fff}
+a{color:#165f54}
+h1,h2,p,figure{margin:0}
+h1,h2{font-family:"Songti SC","SimSun",serif;line-height:1.38;letter-spacing:.03em}
+p{line-height:1.85}
+main{width:min(95%,1540px);margin:auto;padding:22px 0}
+header,.line,.brand,nav,.views,.controls,.move,.end,.noteHead{display:flex;align-items:center}
+header,.line,.controls,.end,.noteHead{justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #becfc1;padding-bottom:16px;gap:20px}
+.brand{gap:12px;flex-shrink:0}
+.sigil{width:37px;height:37px;display:grid;grid-template-columns:1fr 1fr;gap:2px;transform:rotate(45deg) scale(.81)}
+.sigil i{background:#166c59;border-radius:2px 6px}
+.sigil i:nth-child(2){background:#dbab4e}
+.sigil i:last-child{background:#58a47e}
+.brand b{color:var(--ink);font-family:"SimSun",serif;font-size:23px;letter-spacing:2px}
+.brand small{display:block;color:#53786e;letter-spacing:.12em;font-size:11px;margin-top:3px}
+nav{gap:5px;flex-wrap:wrap;justify-content:center}
+nav button{padding:9px 15px;border-radius:22px;white-space:nowrap;font-size:15px;font-weight:600}
+nav small{font-size:11px;font-family:Georgia,serif;opacity:.74;margin-right:6px}
+#notes,.quiet{padding:8px 16px;border:1px solid #8daea0;border-radius:24px;font-size:14px;color:var(--ink);white-space:nowrap}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--gold);font-weight:600}
+.pageTitle{padding:17px 1px 13px}
+h1{font-size:clamp(26px,2.5vw,39px);color:var(--ink);margin-top:6px}
+.views{gap:5px;padding:4px;border-radius:24px;background:#e3eadd}
+.views button{font-size:14px;padding:7px 15px;border-radius:24px}
+.views button[aria-pressed=true]{background:#fffdf5;color:var(--ink);box-shadow:0 1px 5px #093d2520}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,25%,380px);gap:clamp(22px,2.2vw,40px)}
+#frame{position:relative;width:100%;display:block;border-radius:14px;overflow:hidden;cursor:zoom-in;box-shadow:0 9px 26px #10393112,0 0 0 1px #174e3920;background:#dceee5}
+img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+figcaption,.end{color:var(--muted);font-size:12px}
+figcaption{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 2px 15px}
+.controls{padding:13px 0;border-top:1px solid var(--fine)}
+.move{flex-wrap:wrap;gap:6px}
+.move button{padding:8px 13px;font-size:14px;background:#fdfdf4;border:1px solid #d6decc;border-radius:8px}
+.move button[aria-pressed=true]{border-color:#165f54;background:#165f54;color:white}
+.arr{font-size:25px;min-width:38px;height:38px;background:#fffcf4;border:1px solid #b3cab6;border-radius:50%;line-height:1}
+aside{padding:8px 0}
+#stepnum{font:italic 19px Georgia,serif;color:var(--gold);letter-spacing:.06em;display:flex;gap:15px;align-items:center}
+#stepnum:after{content:"";height:1px;background:linear-gradient(to right,#c2a068,transparent);flex:1}
+h2{font-size:clamp(22px,1.65vw,29px);color:var(--ink);margin:14px 0 8px}
+#note{font-size:clamp(15px,1.12vw,18px);color:#264b46}
+.recipe{border-top:1px solid var(--fine);padding-top:19px;margin-top:22px}
+.recipe strong{font-size:16px;line-height:1.8;display:block;margin:8px 0 4px;font-family:Consolas,"Microsoft YaHei UI",monospace;overflow-wrap:anywhere}
+#hint,#ask{font-size:14px;color:var(--muted)}
+.ask{margin-top:20px;border-left:3px solid #c59b5d;padding:1px 0 1px 15px}
+#ask{margin-top:4px;color:#315247}
+.end{margin-top:8px;border-top:1px solid var(--fine);padding:15px 0;line-height:1.8;flex-wrap:wrap}
+.end span:last-child{font-family:Consolas,monospace}
+dialog{color:inherit;border:1px solid var(--fine);border-radius:16px;background:#fffcf4;box-shadow:0 8px 80px #082b2250;padding:22px;width:min(540px,94vw)}
+dialog::backdrop{background:#092a27cc}
+#large{border:none;background:transparent;padding:0;width:min(98vw,170vh);max-width:99vw;max-height:99vh;box-shadow:none;border-radius:0}
+#large img{max-height:90vh;cursor:zoom-out}
+#large .line{color:white;font-size:14px;margin:6px 0 10px}
+#large button{color:#fff;border-color:#fff}
+.noteHead h2{margin:0}
+textarea{resize:vertical;display:block;width:100%;border:1px solid #b1c7ba;padding:14px 16px;line-height:1.9;font:15px/1.8 "Microsoft YaHei UI",sans-serif;color:var(--ink);background:white;border-radius:8px}
+#notebook p{font-size:13px;margin:12px 0;color:var(--muted)}
+#notebook .line{margin-top:12px}
+#saved{font-size:13px}
+#copy{border-radius:25px;padding:9px 24px;background:#155d53;color:#fff}
+#copy:hover{background:#0a493e}
+@media(min-width:1150px) and (max-height:850px){main{max-width:1320px;padding-top:12px}
+header{padding-bottom:9px}
+.pageTitle{padding:10px 0 12px}
+h1{font-size:29px}
+aside{padding:0}
+.recipe,.ask{margin-top:12px}
+.recipe{padding-top:12px}
+.controls{padding:8px 0}
+figcaption{padding:7px 0}
+.end{margin-top:6px;padding:9px 0}
+}
+@media(max-width:1150px){nav button{padding:8px 11px}
+nav small{display:none}
+.layout{gap:22px}
+.controls{gap:7px}
+.move button{padding:7px 9px;font-size:13px}
+.views button{padding:6px 12px}
+.pageTitle{padding:15px 0}
+#notes{padding:8px 12px}
+header{gap:8px}
+.recipe{margin-top:14px;padding-top:12px}
+}
+@media(max-width:950px){.layout{display:block}
+main{width:92%}
+header{flex-wrap:wrap;padding-bottom:8px}
+nav{order:3;width:100%;gap:6px;justify-content:flex-start}
+nav small{display:inline}
+.move{justify-content:center}
+aside{padding-top:12px}
+#hint,#ask{font-size:15px}
+.end{display:block}
+.end span{display:block}
+.views{flex-shrink:0}
+}
+@media(max-width:660px){main{padding-top:14px}
+.brand b{font-size:21px}
+.pageTitle{align-items:flex-start;flex-direction:column;gap:9px;padding:12px 0 9px}
+h1{font-size:25px}
+.eyebrow{font-size:11px}
+.views{padding:2px}
+.views button{padding:5px 14px;font-size:13px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding-top:5px}
+nav button{font-size:14px;padding:7px 8px}
+#frame{border-radius:8px}
+figcaption{padding:7px 0;font-size:11px}
+.controls{padding:10px 0 4px}
+.arr{min-width:32px;height:32px;font-size:20px}
+.move{gap:4px;display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+.move button{padding:6px 1px;white-space:nowrap;font-size:12px}
+h2{margin:7px 0}
+.recipe,.ask{margin-top:12px}
+#stepnum{font-size:16px}
+#large .line{font-size:12px}
+}
+</style>
+<body>
+<main>
+<header><div class="brand"><div class="sigil" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><b>方块大战</b><small>试玩图册　<span id="release"></span></small></div></div><nav aria-label="试玩主题"></nav><button id="notes">记下反馈</button></header>
+<div class="line pageTitle"><div><div id="chapter" class="eyebrow"></div><h1></h1></div><div aria-label="切换视角" class="views"></div></div>
+<div class="layout"><section aria-label="模拟器画面">
+<figure><button id="frame" aria-label="放大本帧"><img id="shot" alt=""></button><figcaption><span id="capture"></span><span>点图放大　·　← → 切换</span></figcaption></figure>
+<div class="controls"><button class="arr" id="prev" aria-label="上一步">‹</button><div class="move" aria-label="切换步骤"></div><button class="arr" id="next" aria-label="下一步">›</button></div>
+</section>
+<aside aria-live="polite"><div id="stepnum"></div><h2 id="st"></h2><p id="note"></p><div class="recipe"><span class="eyebrow">自己试一手</span><strong id="recipe"></strong><p id="hint"></p></div><div class="ask"><span class="eyebrow">试玩时留意</span><p id="ask"></p></div></aside>
+</div>
+<div class="end"><span>A 左移　D 右移　W 旋转　F 存取　X 直落　/ 等下一块　·　起手不同就按元素图标找落点</span><span id="version"></span></div>
+</main>
+<dialog id="large"><div class="line"><span id="largeTitle"></span><button class="quiet" id="closeImg">关闭</button></div><img alt="" id="full"></dialog>
+<dialog id="notebook"><div class="noteHead"><h2>记下这一手</h2><button id="closeNotes" class="quiet">关闭</button></div><p>每个步骤单独保留草稿，关闭网页后清空。可以复制到自己的反馈记录，图册不会发送任何内容。</p><textarea id="draft" aria-label="反馈草稿" rows="8"></textarea><div class="line"><span role="status" id="saved"></span><button id="copy">复制反馈</button></div></dialog>
+<script type="application/json" id="data">__HERE__</script>
+<script>
+'use strict'
+const {chapters,assets,version,fp}=JSON.parse(document.getElementById('data').textContent)
+const $=s=>document.querySelector(s),txt=(s,v)=>{$(s).textContent=v},n=i=>String(i+1).padStart(2,'0')
+let c=0,s=0,r=0
+const drafts=new Map(),current=()=>chapters[c].steps[s],key=()=>[c,s,r].join('.')
+function buttons(target,items,pick,action,numbered=false) {
+ const group=$(target),focus=group.contains(document.activeElement)
+ group.replaceChildren()
+ items.forEach((name,id)=>{
+ const b=document.createElement('button')
+ if(numbered){const mark=document.createElement('small');mark.textContent=n(id);b.append(mark)}
+ b.append(name);b.setAttribute('aria-pressed',String(id===pick));b.onclick=()=>action(id);group.append(b)
+ })
+ if(focus)group.children[pick].focus({preventScroll:true})
+}
+function chapter(i){c=i;s=r=0;draw()}
+function step(i){if(i<0||i>=chapters[c].steps.length)return;s=i;if(r>=current().views.length)r=0;draw()}
+function draw(){
+ const a=chapters[c],t=current(),v=t.views[r]
+ buttons('nav',chapters.map(u=>u.tab),c,chapter,true)
+ buttons('.views',t.views.map(u=>u.role),r,i=>{r=i;draw()})
+ buttons('.move',a.steps.map(u=>u.label),s,step)
+ txt('#chapter','第 '+n(c)+' 章　 /　'+a.tab+'　·　模拟器回放')
+ txt('h1',a.title);txt('#st',t.title);txt('#note',t.note);txt('#recipe',a.recipe);txt('#ask',a.ask);txt('#hint',a.hint)
+ txt('#stepnum',n(s)+' / '+n(a.steps.length-1));txt('#capture',v.role+'　·　'+v.canvas)
+ $('#shot').alt=t.title+'，'+v.role+'的回放画面';$('#shot').src=assets[v.id];$('#shot').title=v.source
+ $('#prev').disabled=s===0;$('#next').disabled=s===a.steps.length-1
+ if($('#large').open)fillLarge()
+ if(!location.search)history.replaceState(null,'','#'+[c+1,s+1,r+1].join('-'))
+}
+function fillLarge(){txt('#largeTitle',tName());$('#full').src=$('#shot').src;$('#full').alt=$('#shot').alt}
+function tName(){const a=chapters[c],t=current();return a.tab+'　/　'+t.label+'　·　'+t.views[r].role}
+$('#frame').onclick=()=>{fillLarge();$('#large').showModal()}
+$('#closeImg').onclick=$('#full').onclick=()=>$('#large').close()
+$('#prev').onclick=()=>step(s-1);$('#next').onclick=()=>step(s+1)
+$('#notes').onclick=()=>{
+ const draft=$('#draft')
+ txt('#saved','当前草稿仅在此页保留')
+ draft.value=drafts.get(key())??['方块大战 '+version.split(' ')[0]+'　'+tName(),'测试模式与设备　','我做了什么　','我看到了什么　','希望怎么改　','','观察提示　'+chapters[c].ask].join('\n')
+ $('#notebook').showModal();draft.focus();const p=draft.value.indexOf('\n我做了什么');draft.setSelectionRange(Math.max(0,p),Math.max(0,p))
+}
+$('#draft').oninput=()=>{drafts.set(key(),$('#draft').value);txt('#saved','已在本页暂存')}
+$('#closeNotes').onclick=()=>$('#notebook').close()
+$('#copy').onclick=async()=>{
+ try {await navigator.clipboard.writeText($('#draft').value);txt('#saved','已复制，可以粘贴到反馈记录里')}
+ catch(e){$('#draft').select();txt('#saved','已选中草稿，按 Ctrl+C 复制')}
+}
+document.addEventListener('keydown',e=>{
+ if($('#notebook').open||e.altKey||e.metaKey||e.ctrlKey)return
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(s+(e.key==='ArrowRight'?1:-1))}
+ if(/^[1-6]$/.test(e.key))chapter(Number(e.key)-1)
+})
+const [ci,si,ri]=location.hash.slice(1).split('-').map(k=>Number(k)-1)
+if(Number.isInteger(ci)&&chapters[ci]){c=ci;if(Number.isInteger(si)&&chapters[c].steps[si]){s=si;if(Number.isInteger(ri)&&current().views[ri])r=ri}}
+txt('#release',version.split(' ')[0].toUpperCase())
+txt('#version',version+'  /  '+fp)
+draw()
+</script>
+</body></html>
