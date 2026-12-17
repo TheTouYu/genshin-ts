@@ -389,8 +389,9 @@ function M.new(env)
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
-      text('challenge',1013,346,345,'挑战 AI',42)
-      button('ai',1013,453,278,75,'开始对战',true,29)
+      text('challenge',1013,304,345,'挑战 AI',40)
+      button('ai',1013,394,302,70,'限时 4 分钟',true,29)
+      button('deathmatch',1013,478,302,65,'深渊死斗 · 不限时',false,26)
       for i,k in ipairs{'roster','help'} do
         local x=i==1 and 576 or 1024
         T.panel(k,x,642,400,134,19)
@@ -424,7 +425,17 @@ function M.new(env)
         T.diamond(k..'tip',x,557,23,teal)
         hit(k,x,355,540,414)
       end
+      local pace=q.deathmatch and '死斗 · 不限时' or '限时 4 分钟'
+      if q.canSetPace then
+        button('pace',440,632,316,62,pace,true,28)
+        T.arrow('paceTip',562,632,1,19,teal)
+      else
+        T.rim('paceInfo',440,632,316,58)
+        text('paceMode',440,632,278,pace,27,ink)
+      end
       button('watch',800,632,274,62,'仅观战',sel==2,31)
+      T.rim('paceRule',1156,632,364,58)
+      text('paceHelp',1156,632,344,q.deathmatch and '深渊方块会追上你' or '时间到，先比剩余生命',24,ink)
       for i=1,n do
         local v=q.members[i]
         local x=800+(i-(n+1)/2)*(n>6 and 174 or 188)
@@ -894,7 +905,7 @@ function M.new(env)
     local function result()
       local localEnd=q.localEnd
       local res=localEnd or q.result or {}
-      local mine=m and m.me and m.me.team or 1
+      local mine=(localEnd or q.spectator) and 1 or m and m.me and m.me.team or 1
       local scores=res.scores or {}
       local title=res.title or res.draw and '平局' or (not res.winner and '本局结束' or res.winner==0 and '平局'
         or q.spectator and (res.winner==1 and '青队获胜' or '紫队获胜')
@@ -909,7 +920,7 @@ function M.new(env)
       text('outcome',800,235,429,title,61,teal)
       rect('sep',800,307,730,2,gold)
       T.diamond('separator',800,307,14,teal)
-      if localEnd then
+      if localEnd and not res.health then
         text('points',800,408,564,amount(scores[1]),81)
         text('lines',800,525,544,'消除 '..res.lines..' 行',33)
       else
@@ -917,16 +928,27 @@ function M.new(env)
           local t=i==1 and mine or 3-mine
           local x=i==1 and 570 or 1030
           local list={}
-          for _,id in ipairs(m.players) do if m.assignments[id].team==t then list[#list+1]=id end end
-          text('team'..i,x,361,290,(m.mode==0 and t==2) and 'AI' or q.spectator and (i==1 and '青队' or '紫队') or (i==1 and '我方' or '对方'),26)
-          text('total'..i,x,433,362,amount(scores[t]),63,i==1 and ink or purple)
+          if not localEnd then
+            for _,id in ipairs(m.players) do if m.assignments[id].team==t then list[#list+1]=id end end
+          end
+          local side=(localEnd or m.mode==0) and t==2 and 'AI'
+            or q.spectator and (i==1 and '青队' or '紫队') or (i==1 and '我方' or '对方')
+          local col=i==1 and ink or purple
+          text('team'..i,x,354,290,side,27,col)
+          if res.health then
+            local heart=rect('finalHeart'..i,x-91,416,57,57,white)
+            heart.image={s=103102,source='StaticReference'}
+            text('life'..i,x+39,414,188,tostring(res.health[t]),55,col)
+            text('total'..i,x,478,362,'得分 '..amount(scores[t]),26,col)
+          else text('total'..i,x,433,362,amount(scores[t]),63,col) end
           for j,id in ipairs(list) do
             local u=(#list>4 and 800 or x)+(j-(#list+1)/2)*107
             portrait('result'..id,q.faces[id] or 8,u,549,39,352)
             text('resultName'..id,u,615,106,q.name(id),21)
           end
         end
-        text('vs',800,433,96,'VS',42,gold)
+        text('vs',800,res.health and 416 or 433,96,'VS',42,gold)
+        if localEnd then text('lines',800,565,544,'消除 '..res.lines..' 行',30) end
       end
       button('again',800,758,380,102,'再来一局',true,42)
       button('exit',1167,758,204,77,'退出')

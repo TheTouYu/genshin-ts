@@ -817,6 +817,14 @@ function M.new(spec)
   end
 
   -- END：c = winner(2) | reason(3)<<2 | board(2)<<5 ; d = at10 ; e/f = 双方分数；g 两队行数各低10位再各高5位
+  -- 低 7 位保留 v14 胜者、原因、棋盘。两份 END 都带最终生命，漏最后一帧也能看清胜负。
+  local function finalWord(c,h)
+    if not h then return c end
+    return c | (1<<27) | (clamp(h[1],0,1023)<<7) | (clamp(h[2],0,1023)<<17)
+  end
+  local function finalHp(c)
+    if (c & (1<<27))~=0 then return {(c>>7)&1023,(c>>17)&1023} end
+  end
   function W.packEnd(result, opts)
     result = result or {}
     opts = opts or {}
@@ -824,6 +832,7 @@ function M.new(spec)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local board = clamp(result.board or 0, 0, 3)
     local c = (winner & 3) | ((reason & 7) << 2) | ((board & 3) << 5)
+    c = finalWord(c, result.health)
     local d = elapsed10(result.at)
     local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
     local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
@@ -839,7 +848,7 @@ function M.new(spec)
     local board = (c >> 5) & 3
     return {
       winner = (winner ~= 0) and winner or nil,
-      winnerRaw = winner,
+      winnerRaw = winner, health = finalHp(c),
       reason = M.reasonName(reason), reasonCode = reason,
       board = (board ~= 0) and board or nil,
       at = d / 10,
@@ -856,6 +865,7 @@ function M.new(spec)
     local winner = clamp(result.winner or 0, 0, 3)
     local reason = M.reasonCode(result.reason or (winner == 0 and 'draw' or 'topout'))
     local c = (winner & 3) | ((reason & 7) << 2) | ((clamp(result.board or 0, 0, 3)) << 5)
+    c = finalWord(c, result.health)
     local d = reason
     local e = clamp(result.score1 or opts.score1 or 0, 0, M.MAX_30)
     local f = clamp(result.score2 or opts.score2 or 0, 0, M.MAX_30)
@@ -869,7 +879,7 @@ function M.new(spec)
     if reason == 0 then reason = (c >> 2) & 7 end
     local winner = c & 3
     local board = (c >> 5) & 3
-    return { winner = (winner ~= 0) and winner or nil, winnerRaw = winner,
+    return { winner = (winner ~= 0) and winner or nil, winnerRaw = winner, health = finalHp(c),
       reason = M.reasonName(reason), reasonCode = reason,
       board = (board ~= 0) and board or nil,
       score1 = e, score2 = f, at = g / 10 }

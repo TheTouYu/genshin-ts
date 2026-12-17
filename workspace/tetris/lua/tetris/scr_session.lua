@@ -202,17 +202,19 @@ function M.new(env)
       if kind == 'exitSpectate' then room.exitSpectate() else room.leaveMatch() end
     end,
   }
+  local arenaSpec={ arenaBoard=load('core_arena_board'), boardModule=load('core_board'),
+      combat=load('core_element'), burst=load('core_burst'),
+      pieces=load('core_pieces').new{shapes=cfg.SHAPES,cols=cfg.COLS},
+      rngModule=load('core_rng'), skill=mpSkill, num=cfg.NUM,
+      bag=cfg.BAG, garbageColor=cfg.COL_GRAY }
   net = load('scr_arena').new { arena=load('core_arena'), wire=load('core_arena_wire'),
     selfId=pid, isSpectator=room.isSpectator, now=now, log=log, send=env.send, config=cfg,
     onSocialWire=social.ingestWire, elementWire=load('core_element_wire'),
     onEnd=function() arenaFx.playOver(arenaKey or roundKeyOf()) end,
-    arenaSpec={ arenaBoard=load('core_arena_board'), boardModule=load('core_board'),
-      combat=load('core_element'), burst=load('core_burst'),
-      pieces=load('core_pieces').new{shapes=cfg.SHAPES,cols=cfg.COLS},
-      rngModule=load('core_rng'), skill=mpSkill, num=cfg.NUM,
-      bag=cfg.BAG, garbageColor=cfg.COL_GRAY },
+    arenaSpec=arenaSpec,
   }
-  local quick=env.direct and load("scr_quick").new(env,room,view,social,court,now,pid)
+  local quick=env.direct and load("scr_quick").new(env,room,view,social,court,now,pid,
+    arenaSpec,function(done) S.soloEnded(done) end)
   room.open()
   function S.warm()
     if quick then
@@ -542,7 +544,7 @@ function M.new(env)
     else view.draw(nil,{},false) end
     if quick then
       return quick.tick(dt,o,localMode,localRunning,function(mode)
-        env.start(mode)
+        if mode~='deathmatch' then env.start(mode) end
         S.soloStarted()
       end)
     end

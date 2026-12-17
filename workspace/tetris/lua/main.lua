@@ -2048,7 +2048,7 @@ showGameOver = function(overTitle)
   end
   if G[2] and g == G[1] then
     MODE_OVER = true
-    print('battle lose')                 -- v2-plan T6 验收锚（结算页照常弹，标题保持「游戏结束」）
+    if overTitle~='你赢了！' then print(overTitle=='平局' and 'battle draw' or 'battle lose') end                 -- v2-plan T6 验收锚（结算页照常弹，标题保持「游戏结束」）
   end
   bannerTimer = 0
   g.settleOpen = false
@@ -2060,7 +2060,10 @@ showGameOver = function(overTitle)
   if HUD_INST.hideStats then HUD_INST.hideStats() end
   if FN.session then FN.session.soloEnded(true) end
   if FN.quickLive() then
-    FN.session.localEnd{title=overTitle or '本局结束',scores={G[1].score or 0},lines=G[1].lines or 0}
+    local fight=G[1].elementFight
+    local b=fight and fight.state.boards
+    FN.session.localEnd{title=overTitle or '本局结束',scores={G[1].score or 0,G[2] and G[2].score},
+      health=G[2] and b and {b[1].hp,b[2].hp},lines=G[1].lines or 0}
     return
   end
   print('guide gameover score=' .. g.score .. ' lines=' .. g.lines)
@@ -7742,6 +7745,7 @@ function OnStart()
           g.gameOver=true
           updateBest()
           sfx(SFX.over,true)
+          if lost==2 then print('battle win') end
           showGameOver(lost==0 and '平局' or lost==2 and '你赢了！' or '本局结束')
         end
       end

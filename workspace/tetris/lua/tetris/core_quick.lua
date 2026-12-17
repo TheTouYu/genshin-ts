@@ -116,6 +116,19 @@ function M.new(env,room,now,pid)
   local function reset()
     Q.choice,Q.id,Q.deadline,Q.last,Q.stable,Q.piece,Q.round=nil,nil,nil,nil,nil,nil,nil
     Q.sent,Q.pending,Q.readyAt,Q.waiting=nil,nil,nil,nil
+    Q.wantedPace,Q.deathmatch,Q.canSetPace=nil,false,false
+  end
+  function Q.togglePace()
+    if Q.page~='vote' or not Q.canSetPace then return end
+    local m=room.match()
+    if m then
+      if not room.togglePace() then return end
+      Q.deathmatch=m.matchSeconds==0
+    else
+      Q.wantedPace=not Q.deathmatch
+      Q.deathmatch=Q.wantedPace
+    end
+    Q.stable=nil
   end
   function Q.select(v)
     if Q.page~='vote' or v==Q.choice then return end
@@ -217,7 +230,12 @@ function M.new(env,room,now,pid)
     -- An acknowledged transition can advance immediately. Only retries wait.
     local state=m and (m.isPlayer and 'player' or watch and 'watch' or 'join') or 'idle'
     if state~=Q.ack then Q.ack,Q.last,Q.sent=state,nil,nil end
-    if m then Q.id=key(m) end
+    Q.canSetPace=not m or (m.isPlayer and m.host==pid())
+    if m then
+      Q.id=key(m)
+      if Q.wantedPace~=nil and Q.canSetPace and (m.matchSeconds==0)~=Q.wantedPace then room.togglePace() end
+      Q.wantedPace,Q.deathmatch=nil,m.matchSeconds==0
+    else Q.deathmatch=Q.wantedPace or false end
     Q.deadline=Q.deadline or now()+30
     Q.left=math.max(0,math.ceil(Q.deadline-now()))
     local n=m and #m.players or 0
@@ -241,7 +259,7 @@ function M.new(env,room,now,pid)
     if m and m.host==pid() and m.isPlayer and n>=2 and Q.choice and Q.choice<2 then
       local a,b=m.votes.coop,m.votes.pvp
       local quorum=n+#m.spectators>=math.min(Q.count,8) or Q.left==0
-      local sig=a..'/'..b..'/'..n..'/'..Q.count..'/'..Q.choice
+      local sig=a..'/'..b..'/'..n..'/'..Q.count..'/'..Q.choice..'/'..tostring(m.matchSeconds)
       if a+b<n or not quorum or m.mode~=(b>a and 1 or 0) then Q.stable=nil
       elseif Q.stable~=sig then Q.stable,Q.since=sig,now()
       elseif now()-Q.since>=1.15 then

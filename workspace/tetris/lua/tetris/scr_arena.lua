@@ -1558,6 +1558,10 @@ M.new = function(spec)
       l1 = tonumber(snap.teams[1] and snap.teams[1].lines) or 0
       l2 = tonumber(snap.teams[2] and snap.teams[2].lines) or 0
     end
+    if snap and snap.combat then
+      local b=snap.combat.boards
+      r.health={b[1].hp,b[2].hp}
+    end
     r.score1, r.score2, r.lines1, r.lines2 = s1, s2, l1, l2
     return r
   end
@@ -1860,7 +1864,7 @@ M.new = function(spec)
   local function emitEnd(t)
     if not S.endResult then return false end
     local r = S.endResult
-    local ec, ed, ee, ef, eg = W.packEnd({ winner = r.winner, reason = r.reason, board = r.board, at = r.at },
+    local ec, ed, ee, ef, eg = W.packEnd({ winner = r.winner, reason = r.reason, board = r.board, at = r.at, health = r.health },
       { score1 = r.score1 or 0, score2 = r.score2 or 0, lines1 = r.lines1 or 0, lines2 = r.lines2 or 0 })
     local ok = emitState(W.KIND.ENDPKT, S.match.id, S.match.round, ec, ed, ee, ef, eg)
     if ok then
@@ -1873,7 +1877,7 @@ M.new = function(spec)
 
   local function emitSettle(t)
     local r = S.endResult or { winner = 0, reason = 'draw', at = 0 }
-    local sc, sd, se, sf, sg = W.packSettle({ winner = r.winner, reason = r.reason, board = r.board, at = r.at },
+    local sc, sd, se, sf, sg = W.packSettle({ winner = r.winner, reason = r.reason, board = r.board, at = r.at, health = r.health },
       { score1 = r.score1 or 0, score2 = r.score2 or 0 })
     local ok = emitOther(W.KIND.SETTLE, S.match.id, S.match.round, sc, sd, se, sf, sg)
     if ok then

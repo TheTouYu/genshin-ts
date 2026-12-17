@@ -5,6 +5,19 @@ local function spec()
     arenaBoard=mod('core_arena_board'),rngModule=mod('core_rng'),skill=mod('core_mp_skill'),
     num=cfg.NUM,bag=cfg.BAG,garbageColor=cfg.COL_GRAY,combat=E,burst=mod('core_burst'),seed=347}
 end
+do
+  local W=mod('core_arena_wire').new{config=cfg}
+  for _,f in ipairs{'End','Settle'} do
+    local pack,read=W['pack'..f],W['unpack'..f]
+    for i=0,1000 do
+      local c,d,e,g,h=pack{winner=2,reason='time',board=1,at=240,health={i,1000-i}}
+      assert(c<2^30)
+      local res=read(c,d,e,g,h)
+      assert(res.health[1]==i and res.health[2]==1000-i and res.reason=='time' and res.winner==2 and res.board==1)
+    end
+    assert(read(pack{winner=1,reason='health'}).health==nil)
+  end
+end
 local EW=mod('core_element_wire')
 local C=mod('scr_arena')
 local function bounded(...)
@@ -139,6 +152,7 @@ do
   for _,node in ipairs(l.nodes) do
     assert(node:getSnapshot().combat.boards[2].hp==0)
     assert(node:result().reason=='health' and node:result().winner==1)
+    assert(node:result().health[1]==c.boards[1].hp and node:result().health[2]==0)
   end
 end
 do

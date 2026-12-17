@@ -1156,7 +1156,7 @@ M.new = function(spec)
     if type(reason) ~= 'string' then reason = '' end
     local draw = (w == 0) or (raw.draw == true)
     return {
-      winner = w, draw = draw, reason = reason,
+      winner = w, draw = draw, reason = reason, health = raw.health,
       scores = { s1, s2 }, lines = { l1, l2 },
       clockLeft = num(raw.clockLeft), at = num(raw.at),
       board = num(raw.board), loserTeam = num(raw.loserTeam),

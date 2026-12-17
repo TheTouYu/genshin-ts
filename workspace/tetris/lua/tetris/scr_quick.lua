@@ -55,7 +55,7 @@ local function sample(frames,dt,mode,held,skipped,log)
   end
 end
 
-function M.new(env,room,view,social,court,now,pid)
+function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
   local render=env.load('view_quick').new(env)
@@ -64,6 +64,18 @@ function M.new(env,room,view,social,court,now,pid)
   local bloom=env.load('view_quick_bloom')
   local skillCues=(env.audio or env.load('audio')).skillCues(env.sound)
   local pulses=env.pulses
+  local duel
+  local function play(k,down)
+    if duel then return duel.press(k,down) end
+    return env.play(k,down)
+  end
+  local function localModel(dt)
+    if q.panel then dt=0 end
+    if not duel then return env.localModel(dt) end
+    local model,result=duel.model(dt)
+    if result then q.localEnd=result end
+    return model
+  end
   local function draw(page,nodes)
     view.draw(page,nodes,true)
     if pulses then pulses.show(page,nodes.motion) end
@@ -78,7 +90,7 @@ function M.new(env,room,view,social,court,now,pid)
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then
-      for key in pairs(held) do env.play(key,false) end
+      for key in pairs(held) do play(key,false) end
     end
   end
   local S={packet=q.packet}
@@ -86,7 +98,7 @@ function M.new(env,room,view,social,court,now,pid)
   local dropAt=-1
   local function acceptDrop()
     if now()<dropAt then return false end
-    dropAt=now()+(q.page=='arena' and .2 or env.config.QUICK.hardGap)
+    dropAt=now()+((q.page=='arena' or duel) and .2 or env.config.QUICK.hardGap)
     return true
   end
   local function action(k)
@@ -102,6 +114,8 @@ function M.new(env,room,view,social,court,now,pid)
       return
     end
     if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
+    elseif k=='deathmatch' then q.begin='deathmatch'
+    elseif k=='pace' then q.togglePace()
     elseif k=='more' then q.page='more'
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
@@ -121,7 +135,7 @@ function M.new(env,room,view,social,court,now,pid)
       if q.page=='single' or q.page=='multi' then
         if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
       elseif q.page=='arena' then social.activate('arena.'..k)
-      elseif q.page=='soloPlay' then env.play(k,true) end
+      elseif q.page=='soloPlay' then play(k,true) end
     end
   end
   local function press(k,down,hold)
@@ -133,7 +147,7 @@ function M.new(env,room,view,social,court,now,pid)
     elseif q.pressed==k then q.keyLight=.12 end
     if held[k] then
       if q.page=='arena' then social.press('arena.'..k,down)
-      elseif q.page=='soloPlay' then env.play(k,down) end
+      elseif q.page=='soloPlay' then play(k,down) end
     end
   end
   function S.key(a,key,phase)
@@ -171,6 +185,11 @@ function M.new(env,room,view,social,court,now,pid)
         return true
       end
       if a=='back' and phase~='up' then action(q.confirmLeave and 'quit' or 'back') end
+      if duel then
+        local cmd=a=='skill1' and 'skill' or a
+        if controls[cmd] then play(cmd,phase~='up') end
+        return true
+      end
       return not (controls[a] or a=='skill1' or a=='skill2' or a=='skillSwitch' or a=='debugEnergy' or a=='debugFill')
     end
     if p=='arena' then
@@ -195,10 +214,11 @@ function M.new(env,room,view,social,court,now,pid)
       if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') end
     elseif p=='more' then
       if a=='back' then action('close')
-      elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai') end
+      elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai')
+      elseif a=='mode2' then action('deathmatch') end
     elseif p=='vote' then
       if a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
-      elseif a=='mode3' then action('watch') end
+      elseif a=='mode3' then action('watch') elseif a=='rot' then action('pace') end
     elseif p=='multi' or p=='single' then
       if a=='confirm' then a='hard' end
       if controls[a] then action(a) end
@@ -224,11 +244,12 @@ function M.new(env,room,view,social,court,now,pid)
       local again=q.finish=='again'
       q.localEnd,q.finish,q.confirmLeave=nil,nil,nil
       -- Direct screens never relinquish the foreground to the legacy menu.
-      env.leaveSolo()
+      if duel then duel.exit(); duel=nil else env.leaveSolo() end
       q.page,q.pressed,q.hover,q.bloom='home',nil,nil,nil
       running=false
       if again then q.begin=q.mode end
     end
+    if duel and not running and not q.localEnd then duel.exit(); duel=nil end
     o.pad=env.isPad and env.isPad()
     if not S.prepare(o) then return true end
     if q.keyLight then
@@ -247,13 +268,16 @@ function M.new(env,room,view,social,court,now,pid)
     local opening=q.page=='single'
     local p=q.update(dt,room.match(),room.isSpectator(),running or opening or q.localEnd)
     if q.localEnd then p='result'
-    elseif running then p='soloPlay' q.arena=env.localModel(dt)
+    elseif running then p='soloPlay' q.arena=localModel(dt)
     elseif opening then
       if not q.piece or q.piece.tick(dt) then
         q.piece=nil
+        if q.mode=='deathmatch' then
+          duel=env.load('scr_deathmatch').new(env,arenaSpec,now,onEnd)
+        end
         launch(q.mode)
         p='soloPlay'
-        q.arena=env.localModel(dt)
+        q.arena=localModel(dt)
       else p='single' end
     elseif p=='arena' then
       q.arena=social.model()
@@ -300,14 +324,14 @@ function M.new(env,room,view,social,court,now,pid)
     -- Static pages have no per-frame Lua allocation / sorting cost.
     local stamp
     if p=='soloPlay' or p=='arena' then
-      if p=='soloPlay' then stamp=soloStamp(q,o) end
+      if p=='soloPlay' and not duel then stamp=soloStamp(q,o) end
       local skip=stamp~=nil and stamp==q.stamp and view.page()==page
       sample(frames,dt,p,q.pressed=='left' or q.pressed=='right',skip,env.log)
       if skip then return false end
     else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
       stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
-        tostring(room.frame()),tostring(q.result),tostring(q.localEnd)},':')
+        tostring(room.frame()),tostring(q.deathmatch),tostring(q.canSetPace),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end
       end
@@ -315,7 +339,7 @@ function M.new(env,room,view,social,court,now,pid)
     end
     q.stamp=stamp
     draw(page,render(q,o,action,press))
-    return p~='soloPlay' or q.arena.paused==true or q.localEnd~=nil
+    return p~='soloPlay' or duel~=nil or q.arena.paused==true or q.localEnd~=nil
   end
   return S
 end

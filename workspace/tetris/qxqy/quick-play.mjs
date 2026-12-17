@@ -20,7 +20,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -491,6 +491,59 @@ export function run({client,frame,ctl,has}) {
     x.step(6)
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
+  }
+  if(test==='elements'){
+    const x=client(1,mobile)
+    click(x,'more')
+    x.shot('14-challenges')
+    click(x,'deathmatch')
+    for(const k of [36,39,41])x.key(k)
+    x.step(48)
+    x.check()
+    assert(has(x,'死斗')&&exists(x,'hard')&&ctl(x,'g1_el'),'local survival match')
+    cleanPad(x)
+    click(x,'hard')
+    x.step(9);x.key(41);x.step(10)
+    assert(ctl(x,'efx_dark1'),'third piece tracked')
+    x.shot('15-chase')
+    x.key(36);x.key(39);x.step(36)
+    assert(ctl(x,'g1_rim5'),'attached to moving piece')
+    x.shot('16-attached')
+    click(x,'back');click(x,'quit')
+    assert(exists(x,'start'))
+    x.c.playStop()
+    const a=client(1,mobile),b=client(5,pc),pair=[a,b],players=[1,5]
+    frame(pair,{})
+    syncPortraits(pair)
+    assert(exists(a,'pace')&&has(a,'限时 4 分钟'))
+    click(a,'pace')
+    click(a,'versus')
+    frame(pair,{players:[1],stage:1,mode:1})
+    assert(!exists(b,'pace'),'guest cannot change host setting')
+    click(b,'versus')
+    frame(pair,{players,stage:1,mode:1})
+    const preview=a.recv().findLast(p=>p[2]===54&&p[3]===693)
+    assert(preview&&(preview[4]&1024),'host pace preview')
+    b.send([1,0,70,1,preview[3],preview[4],0,0,0,0])
+    for(const u of pair){u.step(3);u.check();assert(has(u,'死斗 · 不限时'));u.shot('17-vote-'+u.id)}
+    frame(pair,{players,stage:3,mode:1})
+    for(let i=0;i<24;i++){
+      for(const v of b.recv())if([30,31].includes(v[2]))a.send(v)
+      for(const v of a.recv())if([32,33,36].includes(v[2]))b.send(v)
+      for(const u of pair)u.step()
+    }
+    for(const u of pair){
+      u.check()
+      assert(has(u,'死斗')&&ctl(u,'usheart')&&ctl(u,'themheart'),'host and mirror health, no clock '+u.id)
+      u.shot('18-duel-'+u.id)
+    }
+    // SETTLE alone survives a lost final STATE. The team with fewer points wins on health.
+    frame(pair,{players,stage:4,mode:1})
+    b.send([1,2,20,1,1,(1<<27)|(123<<7)|(2<<5)|(5<<2)|1,5,710,1210,1234])
+    b.step(3);b.check()
+    assert(has(b,'对方获胜')&&has(b,'123')&&has(b,'0')&&has(b,'得分 1,210'),'HP beats score '+JSON.stringify(b.scene().map(n=>n.text).filter(Boolean)))
+    b.shot('19-health')
+    for(const u of pair)u.c.playStop()
   }
   if(!test||test==='multi'){
     const a=client(1,mobile),b=client(5,pc),pair=[a,b],players=[1,5]
