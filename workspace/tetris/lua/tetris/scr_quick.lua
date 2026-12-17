@@ -58,6 +58,8 @@ end
 function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
+  local book=env.load('core_discovery').new(env.load('core_element'))
+  q.lessons=book.pages
   local render=env.load('view_quick').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
   local held={left=true,right=true,soft=true}
@@ -81,7 +83,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if pulses then pulses.show(page,nodes.motion) end
   end
   local function pageStep(delta)
-    local size=q.panel=='help' and 3 or #env.config.QUICK.skillRoles
+    local size=q.panel=='help' and 3+#q.lessons or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
     q.profileDetails=false
   end
@@ -110,12 +112,15 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if k=='dismiss' then q.panel=nil
       elseif k=='details' then q.profileDetails=not q.profileDetails
       elseif k=='previous' or k=='forward' then pageStep(k=='previous' and -1 or 1)
-      elseif k:match('^pick%d$') then q.panelIndex=tonumber(k:sub(-1)) q.profileDetails=false end
+      elseif k:match('^pick%d+$') then q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false end
       return
     end
     if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='deathmatch' then q.begin='deathmatch'
     elseif k=='pace' then q.togglePace()
+    elseif k=='lesson' and q.page=='soloPlay' and book.current then
+      openPanel('help')
+      q.panelIndex=3+book.current
     elseif k=='more' then q.page='more'
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
@@ -308,7 +313,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       end
       return true
     end
-    skillCues((p=='soloPlay' or p=='arena') and q.arena or nil)
+    local arena=(p=='soloPlay' or p=='arena') and q.arena
+    q.reactionHint=book.tick(arena,dt)
+    skillCues(arena or nil)
     bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart then

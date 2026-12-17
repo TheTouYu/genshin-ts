@@ -264,7 +264,7 @@ function M.new(env)
     end
     local combat=(page=='arena' or page=='soloPlay') and q.arena and q.arena.combat
     local function gem(k,x,y,d,col,rich)
-      local tone=(combat and pastel or map)[col]
+      local tone=((combat or q.panel=='help' and q.panelIndex>3) and pastel or map)[col]
       if not tone then rect(k,x,y,d,d,col) return end
       -- Facets use the same sampled colors for falling, stored and locked pieces.
       rect(k,x,y,d,d,tone[3])
@@ -896,11 +896,18 @@ function M.new(env)
       if combat then
         EFX.draw(vfx)
         if q.reactionHint then
-          pill('lesson',800,869,650,45,paper)
-          text('lessonText',800,869,626,q.reactionHint,22,ink,'toast')
+          pill('lesson',800,871,756,46,paper)
+          text('lessonText',800,871,713,q.reactionHint,22,ink,'toast')
+          if a.single then
+            T.arrow('lessonTip',1152,871,1,17,teal)
+            hit('lesson',800,871,756,54)
+          end
         end
       end
-      if q.confirmLeave then button('quit',1477,160,187,64,'确认退出',true,24) end
+      if q.confirmLeave then
+        button('quit',1477,160,187,64,'确认退出',true,24)
+        if a.single then button('help',1477,241,187,64,'玩法说明',false,24) end
+      end
     end
     local function result()
       local localEnd=q.localEnd
@@ -950,6 +957,7 @@ function M.new(env)
         text('vs',800,res.health and 416 or 433,96,'VS',42,gold)
         if localEnd then text('lines',800,565,544,'消除 '..res.lines..' 行',30) end
       end
+      if q.lessons and #q.lessons>0 then button('help',433,758,204,77,'玩法说明') end
       button('again',800,758,380,102,'再来一局',true,42)
       button('exit',1167,758,204,77,'退出')
     end

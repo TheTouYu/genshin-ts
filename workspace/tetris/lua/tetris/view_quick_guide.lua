@@ -73,7 +73,12 @@ function M.draw(q,env,v)
     nameplate('identity',413,530,323,info.name..(soon and '' or '   Lv.'..data.lv))
     if q.profileDetails then
       text('skillName',1026,243,640,info.skill,48)
-      for i,tip in ipairs(info.tips) do
+      local tips=index==1 and {
+        '草元素球寻找空格，最多帮你消三行。',
+        '单人可接管落子，操作方块就能收回。',
+        '双人共操时开放全部按键，联机冷却 12 秒。',
+      } or info.tips
+      for i,tip in ipairs(tips) do
         local y=272+i*58
         T.diamond('tipMark'..i,711,y,12,info.color2)
         text('idea'..i,1040,y,622,tip,26)
@@ -92,7 +97,7 @@ function M.draw(q,env,v)
       T.flourish('eLeaf',755,410,1,1.15)
       star('eGlint',901,237,28)
       text('skillName',1140,278,421,info.skill,55,0xff17563d)
-      text('ability',1140,355,451,index==1 and '充能满后，替你自动落子' or info.skillDesc,index==3 and 22 or 30)
+      text('ability',1140,355,451,index==1 and '草元素球自动补齐空格' or info.skillDesc,index==3 and 22 or 30)
       if soon then
         T.panel('soon',1028,483,353,74,15)
         text('availability',1028,483,322,'敬请期待',30)
@@ -112,7 +117,7 @@ function M.draw(q,env,v)
     T.rim('details',1330,274,43,43)
     text('info',1330,274,42,q.profileDetails and '×' or 'i',29)
     v.hit('details',1330,274,74,74)
-    line(606,q.profileDetails and '点击头像可切换角色' or soon and '当前可使用纳西妲' or '操作方块即可收回控制',401)
+    line(606,q.profileDetails and '点击头像可切换角色' or soon and '当前可使用纳西妲' or '单人自动落子，合作共享按键',508)
     pill('row',800,741,1010,145,0xfff8eedb)
     for i=-1,1,2 do T.diamond('rowcap'..i,800+i*462,741,12,gold) end
     for i=1,#C.skillRoles do
@@ -131,10 +136,12 @@ function M.draw(q,env,v)
     {'存取','加速','直落','存取可交换方块，直落会立即锁定'},
     {'移动','旋转','配合','两人控制同一块，按头像旁的分工操作'},
   }
-  local row=steps[index]
-  local function grid(k,x,w,h)
-    for i=0,h do rect(k..'h'..i,x,363+(i-h*.5)*39,w*39,1.8,C.grid) end
-    for i=0,w do rect(k..'v'..i,x+(i-w*.5)*39,363,1.8,h*39,C.grid) end
+  local learned=q.lessons or {}
+  local row=steps[index] or learned[index-3]
+  local function grid(k,x,w,h,pitch)
+    local d=pitch or 39
+    for i=0,h do rect(k..'h'..i,x,363+(i-h*.5)*d,w*d,1.8,C.grid) end
+    for i=0,w do rect(k..'v'..i,x+(i-w*.5)*d,363,1.8,h*d,C.grid) end
   end
   for i=1,3 do
     local x,k=800+(i-2)*385,'step'..i
@@ -194,7 +201,7 @@ function M.draw(q,env,v)
         rect('arrow'..i..k..j,x+j*19,(i==1 and 410 or 311)+26*k,54,12,C.teal,false,nil,j*42)
       end end
     end
-  else
+  elseif index==3 then
     v.portrait('player',1,415,314,76,360)
     v.portrait('partner',2,800,314,76,360)
     T.arrow('move',415,438,1,106,C.teal,true)
@@ -203,12 +210,64 @@ function M.draw(q,env,v)
     v.shape('shared','T',1185,370,64)
     star('joint',1185,274,44)
     T.check('done',1263,447,62)
+  else
+    local function icon(k,x,y,d,id)
+      local n=rect(k,x,y,d,d,0xffffffff)
+      n.image={s=id,source='StaticReference'}
+    end
+    local function gem(k,x,y,d,el)
+      local name=({'T','Z','I','S','O','J','L'})[el]
+      v.gem(k,x,y,d,env.config.SHAPES[name].color,true)
+      icon(k..'Icon',x,y,math.min(80,d*.88),103007+el)
+    end
+    local p=row.pair
+    if p then
+      gem('upper',415,286,89,p.a)
+      gem('lower',415,440,89,p.b)
+      for i=-1,1,2 do rect('down'..i,415+i*8,362,26,7,gold,false,nil,i*38) end
+      grid('meet',800,6,6)
+      gem('above',800,319,85,p.a)
+      gem('below',800,407,85,p.b)
+      rect('outshine',1185,356,223,223,0x2bffd565,true)
+      star('burst',1109,313,29)
+      star('dust',1253,425,19)
+      icon('reaction',1160,342,116,p.icon)
+      local mark=p.kind=='crystal' and C.shields[p.b] or row.art
+      icon('reward',1249,402,76,mark)
+    elseif row.el then
+      for i=-2,2 do
+        if i==0 then gem('fire',415,361,48,row.el)
+        else v.gem('side'..i,415+50*i,361,48,C.colors[2+i+2],true) end
+      end
+      for i=1,4 do rect('ray'..i,800,317+i*26,45-i*8,56,0x38f1b63a,true) end
+      icon('aim',800,298,80,103007+row.el)
+      icon('target',1185,361,102,row.art)
+      star('hit',1231,322,41)
+    else
+      local num=env.load('core_element').NUM
+      local rows=num.rows+3
+      local d=256/rows
+      grid('before',415,6,rows,d)
+      grid('after',1185,6,rows,d)
+      for j=1,rows do for i=0,5 do
+        if j>({4,6,0,2,1,8})[i+1] then
+          local col=C.colors[1+(i+j)%7]
+          local dx,y=d*(i-2.5),363+(j-.5-rows/2)*d
+          v.gem('stack'..i..j,415+dx,y,d-2,col,true)
+          if j>num.rows then v.gem('rest'..i..j,1185+dx,y,d-2,col,true) end
+        end
+      end end
+      icon('cost',800,333,98,row.art)
+      text('loss',800,420,225,'−'..num.top,45,0xffcf4d36)
+    end
   end
-  line(647,row[4],index==1 and 408 or 634)
-  v.button('previous',562,752,74,74,'←',false,39)
-  v.button('forward',1038,752,74,74,'→',false,39)
-  for i=1,3 do
-    local x=800+(i-2)*72
+  line(647,row[4],index==1 and 408 or index>=4 and 868 or 634)
+  local count=3+#learned
+  local spread=math.max(238,76+(count-1)*36)
+  v.button('previous',800-spread,752,74,74,'←',false,39)
+  v.button('forward',800+spread,752,74,74,'→',false,39)
+  for i=1,count do
+    local x=800+(i-(count+1)*.5)*72
     T.diamond('page'..i,x,752,i==index and 31 or 23,i==index and C.teal or paper)
     v.hit('pick'..i,x,752,64,70)
   end

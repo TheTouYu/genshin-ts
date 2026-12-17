@@ -20,7 +20,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -491,6 +491,39 @@ export function run({client,frame,ctl,has}) {
     x.step(6)
     assert(exists(x,'hard')&&exists(x,'back'))
     x.c.playStop()
+  }
+  if(test==='lessons'){
+    const h=client(1,pc),x=client(5,mobile),pair=[h,x],players=[1,5]
+    frame(pair,{players,stage:3,mode:1})
+    let seq=0
+    for(let i=0;i<28;i++){
+      for(const v of x.recv())if([30,31].includes(v[2]))h.send(v)
+      for(const v of h.recv())if([32,33].includes(v[2])){seq=v[1];x.send(v)}
+      h.step();x.step()
+    }
+    x.check()
+    assert(seq&&ctl(x,'usheart')&&!exists(x,'lesson'))
+    // Replay real sub-11 payloads on the guest. No extra in-game buttons or save variables.
+    let serial=200
+    const fire=word=>{x.send([1,++seq,32,1,1,11|(1<<4)|(++serial<<7),word,0,0,0]);x.step(2);x.check()}
+    const react=icon=>fire(2|8|(2<<4)|(5<<7)|(12<<11)|((icon-103016)<<16)|(1<<23))
+    react(103024)
+    assert(has(x,'融化')&&!ctl(x,'lessonText'))
+    x.shot('20-trigger')
+    x.step(26);assert(x.scene().some(n=>n.name==='lessonText'&&n.text?.includes('融化')))
+    x.shot('21-found')
+    for(const id of [103027,103030,103028,103019,103025,103021])react(id)
+    fire(1|(3<<4)|(4<<7)|(15<<11)|(4<<16)|(19<<20))
+    fire(5|8|(350<<7))
+    frame(pair,{players,stage:4,mode:1})
+    x.step(3);click(x,'help')
+    for(const [j,name] of ['融化','蒸发','扩散','超导','结晶','激化','超载','同列飞出','消耗生命'].entries()){
+      click(x,'pick'+(j+4));assert(has(x,name),name)
+      x.shot('22-'+(j+4))
+    }
+    click(x,'forward');assert(has(x,'消行'))
+    click(x,'dismiss');assert(exists(x,'again'))
+    for(const u of pair)u.c.playStop()
   }
   if(test==='elements'){
     const x=client(1,mobile)
