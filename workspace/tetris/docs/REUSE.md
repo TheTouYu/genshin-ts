@@ -5,6 +5,18 @@
 > 最近校验：2026-12-17
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 元素对战与深渊死斗
+
+进入当前玩法先从[试玩规则](multiplayer-rules-v1.md)、[元素表](element-reactions-v1.md)和[首轮复盘](retro-v800-20261217.md)核对目标。以下命令无需写真实地图。模拟器命令沿用本机 `QXQY_SIMULATOR`。
+
+| 检验目标 | 入口 | 复测要点 |
+| --- | --- | --- |
+| 反应和压行 | `node qxqy/run-l0.mjs element_` | [13 对组合与衰减](../tests-lua/element_test.lua)、[单人多消原行号](../tests-lua/element_solo_test.lua)、[按键与 AI 间隔](../tests-lua/element_pace_test.lua)、[草球与追踪](../tests-lua/element_burst_test.lua) |
+| 联机与显示 | `lua53 tests-lua/element_wire_test.lua` | [迟入、丢包和八端负载](../tests-lua/element_wire_test.lua)及[协议](room-wire-v14.md)。[画面](../tests-lua/element_view_test.lua)、[动效](../tests-lua/element_fx_test.lua)、[发现记录](../tests-lua/element_discovery_test.lua)也在 L0 内 |
+| 合作大招 | `node qxqy/v14-entry.mjs --quick --suite=burst --out=.scratch/v8/burst` | [直接开局回放](../qxqy/quick-play.mjs)以真实按键完成 13 次落锁，三端查时停及藤蔓消退。另以 `--suite=elements` 检查死斗、局内生命与结算，`--suite=lessons` 检查 9 个发现页。各套输出目录分开 |
+| 实际画布 | `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/v8/style` | [风格出图](../qxqy/shot-style.mjs)内存构建当前源码，正式盘先过首块并查生命控件，解析静态 ID。8 张有手机和 PC，超宽屏另跑 `--quick --suite=switch` |
+| 数值比较 | `lua53 tools/element-playtest.lua 32` | [固定策略跑局](../tools/element-playtest.lua)每种情境 32 局。关注首反应时间、草球实际补行、救场次数与分区策略差异。数值是模型样本 |
+
 ## 直接开局与高精度拟合
 
 [三千控件拟合](quick-play.md#三千控件拟合)沿用 v7.08 预载口径，增加低贡献笔触重分配、标题留白、晶石轮廓和两张卡片的人脸对照。

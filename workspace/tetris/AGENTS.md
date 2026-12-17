@@ -13,7 +13,7 @@
 | 形态 | 千星沙箱 2D UI 俄罗斯方块：纯 Lua 客户端（服务端控件 n1 承载）+ 服务端结算/成就节点图 |
 | 入口 | `lua/main.lua`、`lua/tetris/`、`server-v14/`；查可复用工具、测试及证据先看 `docs/REUSE.md` |
 | 版本 | 源码看 `BUILD_TAG`；已部署、保存后 SHA、真机实跑与待验项分开看 `docs/HANDOFF-multiplayer-20261205.md` 首节 |
-| 设计真源 | `docs/multiplayer-rules-v1.md` v14，按 `docs/room-v14-20261214.md` 单房单局修订；同房只开一场多人 |
+| 设计真源 | `docs/multiplayer-rules-v1.md` 首节与 `docs/element-reactions-v1.md`。房间沿用 v14，按 `docs/room-v14-20261214.md` 单房单局修订 |
 
 ## 1. 干扰源红名单（**不是本工程，禁止当基准**）
 
@@ -36,7 +36,7 @@
 - **唯一合法基准 = 现场生成**：`node qxqy/shot-style.mjs game cur` / `dual cur` → `docs/cur-game.png` / `docs/cur-dual.png`。
 - **禁止**用 `docs/shots/**` 下的历史截图当基准（它们没有版本标记，会漂）。
 - 出图时必须写清：**哪个画布 / 哪一版 / 谁生成的命令**。
-- 当前风格：草绿浅底 + 白棋面 + 浅蓝网格 + 青色外框；左下真实 Q 技能区（`view_skill` 的 `纳西妲 Lv1 · 就绪`）；右上 `结算·剩 m:ss / 回主页 / 说明`；左上 `角色`。
+- 直接开局画面用 `view_quick.lua`、`view_element.lua` 和 `view_element_fx.lua`。辨认正式盘看生命条、浅色格和原生附着图标。多人时停与观战联动跑 `node qxqy/v14-entry.mjs --quick --suite=burst --out=.scratch/<任务>/burst`。
 
 ## 3. 验证分级（改完必须说清跑到第几级）
 
@@ -45,7 +45,7 @@
 | **L0** headless | `node qxqy/run-l0.mjs` | 约 9s（2026-12-15） | 纯逻辑/几何/层序/文案/契约，含随机对局与引擎→视图 |
 | **L1** 主页双人入口 | `node qxqy/v14-entry.mjs --dock` | 内存构建 | 先开窗后进人、到齐再开、重开与邀请目标；不写设备包 |
 | **L1** 模拟器用例 | `set QXQY_SIMULATOR=<simRoot>` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量约 **96 用例 / ~850s**（2026-12-08 记录） | 模拟器真实引擎行为（输入/模式/结算/双盘）；**不执行真实服务端节点图** |
-| **L2** 出图 | `node qxqy/shot-style.mjs all` | ~16s | 视觉与裁字（`textLayout.fits`） |
+| **L2** 出图 | `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/<任务>/style` | 8 张 | 源码指纹、真实首块、原生 ID 和裁字。更多现役场景看 `docs/REUSE.md` |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
 
 - **L0 是代码/界面改动的默认闸门**：改代码先过 L0；改渲染/布局/技能区再加 L2 出图；动到引擎调用才需 L3。**只改文档/登记表不跑套件**，按根 AGENTS 做静态核对。
@@ -67,7 +67,7 @@ lua/tetris/render.lua     描述 → 控件的唯一转换器（层序靠创建�
 lua/tetris/view_*.lua     纯描述视图（返回 node 数组，不碰引擎）：棋盘/预览/HUD/技能/结算/标题/说明…
 lua/tetris/core_*.lua     零引擎纯逻辑（board/pieces/rng/state/effects/skills/progress/roster/takeover/ai）
 lua/tetris/config.lua     数值与配色的唯一来源（COLS/CELL/PITCH、COL_*、MODE_THEME、TPL_GUIDS）
-lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三态 ready/take/cd + 20 点进度环）
+lua/tetris/view_skill.lua 旧版技能区。现役界面从 view_quick.lua 进入，技能逻辑看 core_mp_skill.lua 和 core_burst.lua
 ```
 
 - **新逻辑先进 `core_*` 或 `view_*`，不要继续堆 `main.lua`**（200 local 已是硬限）。
@@ -81,7 +81,8 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
 | 文档总目录（现役 vs 历史） | `docs/INDEX.md` |
 | 复用工具、回归用例、实验收尾 | `docs/REUSE.md` |
 | v14 线协议、成员与参赛者、同步诊断 | `docs/room-wire-v14.md` |
-| 多人玩法/开局流程（现役设计真源） | `docs/multiplayer-rules-v1.md`（v14；单房单局细节见 room-v14-20261214.md） |
+| 多人玩法/开局流程 | `docs/multiplayer-rules-v1.md` 首节覆盖旧版冲突条目，协议见 `docs/room-wire-v14.md` |
+| 元素对战和复测 | `docs/element-reactions-v1.md`、`docs/retro-v800-20261217.md` |
 | 交接与下一步 | `docs/HANDOFF-multiplayer-20261205.md` |
 | 容量现状与扩展边界 | `docs/multiplayer-capacity-20261214.md` |
 | 模块契约与分层判据 | `docs/ARCH.md` |
@@ -107,7 +108,7 @@ lua/tetris/view_skill.lua ★ 技能区（官方 Q 图标四叉树拟合 + 三�
    **主动停下来交接**（HANDOFF 写清现状 + 状态 JSON + 给用户一句可粘贴的启动语），不要硬撑。
    理由：上下文越长越容易幻觉出更多 bug，而且非常贵；交接的成本远低于返工。
 
-## 7. 证据边界（最近校验 2026-12-15）
+## 7. 证据边界（最近校验 2026-12-17）
 
 - 版本、地图散列与日志编号只在 HANDOFF 顶部维护。四图是原结算 + 大厅 A + 对局 B + 时钟 C；根节点数不是编辑器展开数。编辑器保存后还要复查挂载、变量和成就，不能复用写回时的散列。
 - 每房至多一场多人局，最多八位参赛者。其他在线成员可独立单机或观战。`members` 是成员，`players` 是参赛者，`FN.SHELL.room` 是旧单机门闩。模拟器转发测试不执行真实服务端图；比赛包速率、日志 f6 与实际被踢原因分开验证。

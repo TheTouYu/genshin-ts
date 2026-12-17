@@ -22,3 +22,8 @@
 - 提交：见本条所在提交。
 - 遗留：**技能体检 FAIL——6 个被路由的全局技能在本机不存在**（`bilibili-learn` / `isolated-model-evaluator` / `oneshot-prompt-builder` / `pkc-project-operator` / `qxqy-simulator` / `task-command-center`；`~/.agents/skills` 目录不存在，Win11 未迁移）⇒ 路由表 6 行悬空，PKC 录入与「派独立模型」在 Win11 走不了。处置待用户裁决（迁移全局技能 / 标 Linux-only）。另：DSH 技能发现不完整——`composite-docs-*`、`genshin-ts-project-adapter` 在项目里存在，却未列入本会话的可用技能。
 - 下次重点：全局技能迁移后复跑 `node scripts/py.mjs scripts/skills-health.py`；根文件余量再低于 300 B 时继续下沉而不是硬塞。
+
+## 2026-12-17 方块大战直接开局
+
+- 仅核对 `workspace/tetris/AGENTS.md` 的视觉和玩法入口。旧出图流程在等待 `guideBtnPrimaryHit`，与现行首页不符。24f8cae6 改为点首页、完成首块、核对生命和图片内容，8 张风格图通过。分工和观战用 `--quick --suite=burst`。
+- 工程范围内注入文件无缺失引用。全库扫描 28 个文件仍有一项 `scripts/AGENTS.md` 的新工程产物路径提示，未改该目录。Win11 技能检查 37 项全部可解析，零同名双实体。修订见本条所在提交。
