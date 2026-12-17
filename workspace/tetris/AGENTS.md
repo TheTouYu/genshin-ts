@@ -43,7 +43,7 @@
 | 级 | 命令（Win11 实测） | 耗时 | 抓什么 |
 |---|---|---|---|
 | **L0** headless | `node qxqy/run-l0.mjs` | 约 9s（2026-12-15） | 纯逻辑/几何/层序/文案/契约，含随机对局与引擎→视图 |
-| **L1** 主页双人入口 | `node qxqy/v14-entry.mjs --dock` | 内存构建 | 先开窗后进人、到齐再开、重开与邀请目标；不写设备包 |
+| **L1** 直接开局 | `node qxqy/v14-entry.mjs --quick --suite=multi --out=.scratch/<任务>/multi` | 内存构建 | 双端按键与共同消行。改用 `six` 查观战、`goals` 查目标、`rounds` 查单人重开，各用独立目录。独立 `--dock` 等旧大厅回放的适用范围见 `docs/REUSE.md` |
 | **L1** 模拟器用例 | `set QXQY_SIMULATOR=<simRoot>` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量约 **96 用例 / ~850s**（2026-12-08 记录） | 模拟器真实引擎行为（输入/模式/结算/双盘）；**不执行真实服务端节点图** |
 | **L2** 出图 | `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/<任务>/style` | 8 张 | 源码指纹、真实首块、原生 ID 和裁字。更多现役场景看 `docs/REUSE.md` |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
@@ -108,7 +108,7 @@ lua/tetris/view_skill.lua 旧版技能区。现役界面从 view_quick.lua 进�
    **主动停下来交接**（HANDOFF 写清现状 + 状态 JSON + 给用户一句可粘贴的启动语），不要硬撑。
    理由：上下文越长越容易幻觉出更多 bug，而且非常贵；交接的成本远低于返工。
 
-## 7. 证据边界（最近校验 2026-12-17）
+## 7. 证据边界（最近校验 2026-12-18）
 
 - 版本、地图散列与日志编号只在 HANDOFF 顶部维护。四图是原结算 + 大厅 A + 对局 B + 时钟 C；根节点数不是编辑器展开数。编辑器保存后还要复查挂载、变量和成就，不能复用写回时的散列。
 - 每房至多一场多人局，最多八位参赛者。其他在线成员可独立单机或观战。`members` 是成员，`players` 是参赛者，`FN.SHELL.room` 是旧单机门闩。模拟器转发测试不执行真实服务端图；比赛包速率、日志 f6 与实际被踢原因分开验证。
