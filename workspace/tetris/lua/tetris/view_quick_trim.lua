@@ -2,6 +2,7 @@
 local M={}
 local ok,bottom=pcall(function() return Enum.ImageFillVerticalType.Bottom end)
 local origin=ok and bottom or 'Bottom'
+local radial,top=pcall(function() return Enum.ImageFillRadialType.Top end)
 function M.new(C,rect,pill)
   local T={}
   local dark,teal,gold,white=C.ink,C.teal,0xffc68725,0xffffffff
@@ -173,13 +174,36 @@ function M.new(C,rect,pill)
     -- Only the reservoir gets a vertical clip. Large fitted ellipses would
     -- otherwise turn green in a single jump when the level reaches the center.
     local diameter=(r-5)*2
-    rect(k..'empty',x,y,diameter,diameter,0xff446156,true)
-    local water=rect(k..'water',x,y,diameter,diameter,0xff4d9a0b,true)
+    rect(k..'empty',x,y,diameter,diameter,0xff144438,true)
+    local water=rect(k..'water',x,y,diameter,diameter,0xff60b519,true)
     water.fill={mode='v',type=origin,amount=frac}
+    if frac>0 and frac<1 then
+      local w=diameter*math.sqrt(4*frac*(1-frac))
+      local level=y+diameter*(.5-frac)
+      rect(k..'surface',x,level,w,7,0x9bedff4f,true)
+      rect(k..'light',x,level,w,2,0xfffffe9b,true)
+    end
     if T.emblem then T.emblem(k,x,y,r)
     else T.insignia(k,x,y,scale,art) end
     T.diamond(k..'shoe',x,y+r-1,r*.24,teal)
     T.star(k..'spark',x+r*.8,y-r*.58,r*.32,white)
+  end
+  function T.arc(k,x,y,r,value,color)
+    local node=rect(k,x,y,2*r,2*r,color,true)
+    node.image.s='ring'
+    node.fill={mode='r360',type=radial and top or 'Top',amount=math.min(1,math.max(0,value))}
+  end
+  function T.leaf(k,x,y,d,angle)
+    rect(k..'edge',x,y,d+3,d*.54,0xfffff9a2,true,nil,angle)
+    rect(k,x,y,d,d*.42,0xff8fce18,true,nil,angle)
+    rect(k..'stem',x,y,d,2,0xfff6ff91,true,nil,angle)
+  end
+  function T.heart(k,x,y,d)
+    for j=-1,1,2 do
+      rect(k..'lobe'..j,x+j*d*.215,y-d*.15,d*.58,d*.58,0xffff8530,true)
+    end
+    line(k..'tip',x,y+d*.045,d*.60,d*.60,0xffff8530,45)
+    rect(k..'shine',x-d*.25,y-d*.26,d*.24,d*.11,white,true,nil,36)
   end
   function T.insignia(k,x,y,scale,art)
     for i,a in ipairs(art.skill) do

@@ -136,7 +136,7 @@ function M.new(env)
     return true
   end
   room = load('scr_room').new { core=wire, view=roomView,
-    selfNo=pid, now=now, send=send, log=log, name=env.name,
+    selfNo=pid, now=now, send=send, log=log, name=env.name, serverNames=env.direct,
     onExit=closeRoom, onReturnSolo=closeRoom, onSoloStart=closeRoom,
     blocksSolo=true, onMinimize=function() minimized, visible = true, false end,
     -- 发送「立即加入」还没有得到确认，暂不拆掉单机盘/结算。
@@ -222,6 +222,11 @@ function M.new(env)
   function S.direct() return quick~=nil end
   function S.localEnd(result) if quick then quick.done(result) end end
 
+  function S.onNickname(id,str)
+    if type(id)=='table' then id=id.value or id.intValue end
+    if type(str)=='table' then str=str.value or str.stringValue or str.strValue end
+    return room.setServerName(id,str)
+  end
   function S.onPacket(pkt)
     if quick and quick.packet(pkt) then return end
     if pkt.kind == wire.PACE.RECV and pkt.b == wire.PACE.TAG then

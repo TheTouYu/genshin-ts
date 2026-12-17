@@ -59,11 +59,17 @@ export function run({client,frame,ctl,has}) {
     const before=sounds().length
     x.c.playKey('KeyboardCharacterSkill4KeyDown',{observe:false})
     x.step();x.c.playKey('KeyboardCharacterSkill4KeyUp',{observe:false})
-    x.key(41);x.step(10);x.check()
+    x.key(41);x.step(5)
+    assert(ctl(x,'pollen1core'),'no flight after double')
+    x.shot('charge-flight')
+    x.step(5);x.check()
     const drop=sounds().slice(before)
     console.log('double rows',checkVfx(x,10001148,2).map(e=>e.matrix.ty))
     console.log('double clear',drop)
     assert.deepEqual(drop.filter(id=>[50941,30119,50938,40001].includes(id)),[50941,30119,50938])
+    x.step(5)
+    assert(x.scene().some(n=>n.name==='gain'&&n.text==='+35'),'actual award includes the lock')
+    x.shot('charge-receipt')
     x.key(27);x.key(27);x.key(27)
     assert.equal(soundCount(x,50416),1,'repeated charge')
     const ring=checkVfx(x,10001012,1)[0]
@@ -76,7 +82,10 @@ export function run({client,frame,ctl,has}) {
     x.key(27);x.key(27)
     assert.equal(soundCount(x,50416),2,'recharge after cast')
     assert.equal(soundCount(x,50939),0)
-    x.step(570);x.check()
+    x.step(397)
+    assert(ctl(x,'coolTimer')&&ctl(x,'coolArc'))
+    x.shot('cooldown')
+    x.step(173);x.check()
     console.log('skill cycle',sounds().join(','))
     assert.equal(soundCount(x,50939),1,'one ready sound on cooldown end')
     assert(checkVfx(x,10001012,1)[0].generation>ring.generation)
@@ -240,6 +249,8 @@ export function run({client,frame,ctl,has}) {
     x.key(27);x.key(27)
     assert.equal(soundCount(x,50416),1,'one full charge sound for the player')
     assert.equal(soundCount(x,50939),0,'full and ready played together')
+    checkVfx(x,10001012,1)
+    x.step(15) // the surface catches up after contact
     x.shot('13-ready')
     assert(!ctl(x,'bloomName')&&ctl(x,'readyLight1'))
     x.key(12)
@@ -438,10 +449,13 @@ export function run({client,frame,ctl,has}) {
     assert.equal(start.fillVerticalType,'Bottom')
     assert(start.fillAmount>0&&start.fillAmount<1)
     x.key(27)
+    assert.equal(energy().fillAmount,start.fillAmount,'water rose before contact')
+    x.step(15)
     assert(energy().fillAmount>start.fillAmount)
     console.log('charge level',start.fillAmount,energy().fillAmount)
     x.shot('02-charge')
     x.key(27)
+    x.step(15)
     assert.equal(energy().fillAmount,1)
     assert(ctl(x,'readyLight1')&&!ctl(x,'bloomName'))
     assert.equal(soundCount(x,50416),1)
@@ -449,7 +463,7 @@ export function run({client,frame,ctl,has}) {
     assert.equal(soundCount(x,50072),1)
     for(let i=1;i<=8;i++){
       x.step(5)
-      assert(ctl(x,'bloomName')&&ctl(x,'vine1_line1'))
+      assert(ctl(x,'bloomName')&&ctl(x,'vine1_line1')&&ctl(x,'activeTimer')&&ctl(x,'activeArc'))
       x.shot('13-cast-'+i)
     }
     assert(x.logs().some(t=>t.includes('skill cast slot=1')&&t.includes('ok=true')))
@@ -541,11 +555,22 @@ export function run({client,frame,ctl,has}) {
   if(!test||test==='six'){
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
     const players=[1,5,3,4,6,7],roster=[...players,8],watch=[8]
+    let sent=0,skillFixture=false
     const tick=(n=1)=>{for(let i=0;i<n;i++){
       for(const x of clients){
         for(const v of x.recv()){
           if([30,31].includes(v[2])&&x!==h)h.send(v)
-          if(v[2]>=32&&v[2]<=37&&x===h){r.send(v);w.send(v)}
+          if(v[2]>=32&&v[2]<=37&&x===h){
+            r.send(v)
+            // Synthetic simultaneous 6 s effects in A on the left and B on the right.
+            const group=v[2]===32&&(v[5]&15)===3&&[1,4].includes((v[5]>>>24)&63)
+            if(group&&skillFixture){v[8]=(60<<9)|60;v[5]|=1<<14}
+            w.send(v)
+          }
+          if(v[2]===54&&v[3]===15109&&x===w){
+            sent++
+            for(const y of [h,r])y.send([8,0,70,8,v[3],v[4],0,0,0,0])
+          }
           if(v[2]===54&&v[3]===15108&&x===h)for(const y of [r,w])y.send([1,0,70,1,v[3],v[4],0,0,0,0])
         }
         x.step()
@@ -557,6 +582,19 @@ export function run({client,frame,ctl,has}) {
     click(h,'versus')
     click(w,'watch')
     frame(clients,{roster,players,watch,stage:1,mode:1,coop:1,pvp:5})
+    const mockNames={1:'阿白',5:'小雨',3:'阿青',4:'小满',6:'桃子',7:'木木',8:'小鹿'}
+    assert(has(h,'P5') && has(w,'P1'))
+    const oldFaces=h.controls().filter(n=>n.name.includes('Portrait@')).map(n=>n.name).sort()
+    for(const x of clients){
+      const req=x.c.playGet().server.inbound.filter(p=>p.name==='tetris_mp_msg'&&Number(p.values[2])===39)
+      assert(req.length>0 && req.length<=2,JSON.stringify(req))
+      for(const id of roster.slice().reverse()) x.c.playServerSend('tetris_lobby_name',[id,mockNames[id]])
+      x.c.playServerSend('tetris_lobby_name',[5,''])
+      x.step(3)
+    }
+    assert(has(h,'小雨')&&has(r,'阿白')&&has(w,'小雨'),'name visible on vote')
+    assert.deepEqual(h.controls().filter(n=>n.name.includes('Portrait@')).map(n=>n.name).sort(),oldFaces)
+    console.log('nickname vote: typed string, empty ignored, placeholder replaced with same portrait')
     h.shot('04-vote')
     frame(clients,{roster,players,watch,stage:3,mode:1})
     tick(39)
@@ -579,6 +617,35 @@ export function run({client,frame,ctl,has}) {
     h.shot('07-six')
     r.shot('07-partner')
     w.shot('08-watch')
+    for(const id of players)assert(w.scene().some(n=>n.name==='pname'+id&&n.text===mockNames[id]),'watch pid '+id)
+    assert(has(h,'小雨')&&has(r,'阿白'))
+    console.log('nickname coop pair: 2 perspectives, watch 6/6')
+    w.c.playServerSend('tetris_lobby_name',[5,'星海'])
+    w.step(2)
+    assert(has(w,'星海')&&!has(w,'小雨'))
+    console.log('late change while watching: passed')
+    assert(!exists(w,'cheer'))
+    click(w,'follow4')
+    assert(exists(w,'cheer'))
+    click(w,'focus1')
+    click(w,'cheer')
+    tick(3)
+    assert.equal(sent,1)
+    for(const x of [h,r])assert(has(x,'小鹿为你加油'),'target pair '+x.id)
+    h.shot('cheer-received')
+    click(w,'cheer')
+    tick(3)
+    assert.equal(sent,1)
+    skillFixture=true
+    tick(104)
+    assert(has(h,'小鹿为你加油')&&has(r,'小鹿为你加油'))
+    tick(50)
+    assert(!has(h,'小鹿为你加油')&&!has(r,'小鹿为你加油'))
+    console.log('cheer: pair received, cooldown, expired')
+    w.shot('watch-skills')
+    assert(ctl(w,'fan1time')&&ctl(w,'fan4time'),'two concurrent skill states')
+    assert(!ctl(w,'fan1role1'),'no divided roles during shared control')
+
     assert(has(h,'我')&&has(r,'我')&&has(w,'观战中'))
     click(w,'next')
     assert(has(w,'已预约'))

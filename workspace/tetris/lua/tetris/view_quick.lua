@@ -144,6 +144,7 @@ function M.new(env)
       elseif k=='back' then
         for i=-1,1 do rect(k..'dot'..i,x+i*13,y,8,8,ink,true) end
       else
+        if k=='cheer' then T.heart('cheerHeart',x-39,y,27) tx=x+19 end
         if k=='watch' then T.eye('eye',x-62,y,45) tx=x+29 end
         if k=='hard' and (page=='single' or page=='multi') then
           tx=x+28
@@ -528,7 +529,125 @@ function M.new(env)
       local solo=a.single and not a.boards[2]
       local team=not a.single and m and m.me or {}
       local fields={}
+      -- The roster is authoritative even while GROUP packets arrive out of order.
+      local sides={{},{}}
+      if spec then
+        for i,group in ipairs(m.groups or {}) do
+          local list=sides[group.team]
+          list[#list+1]={id=i,ids=group.players,roles=group.roles,letter=string.char(65+#list)}
+        end
+        for _,group in ipairs(a.groups) do
+          local slot=not group.isAI and sides[group.board][group.slot or 1]
+          if slot then slot.live=group end
+        end
+      end
+      local function flourish(k,u,v,w,h)
+        local t=(o.now or 0)*3
+        for sign=-1,1,2 do
+          local x,y=u+sign*(w/2+6),v+sign*(h/2-9+6*math.sin(t))
+          T.leaf(k..'bud'..sign,x,y,26,sign*32)
+          T.star(k..'flash'..sign,x-sign*21,y+sign*14,15+4*math.sin(t),0xffffd93b)
+          rect(k..'glow'..sign,x,v,12,h,0x50c0ff30,true)
+        end
+      end
+      local function watching(k,g,d,x0,x1,y0,y1,tags,top)
+        local side=sides[g.board]
+        local slot=not g.isAI and side[g.slot or 1]
+        if not slot then return end
+        local u,v=(x0+x1)/2,(y0+y1)/2
+        local w,h=x1-x0+d,y1-y0+d
+        if (g.skillLeft or 0)>0 then flourish(k,u,v,w,h) end
+        if #side>1 then
+          local cy=y0-d/2-26
+          for _,tag in ipairs(tags) do
+            if math.abs(u-tag[1])<54 and math.abs(cy-tag[2])<39 then cy=tag[2]-42 end
+          end
+          cy=math.max(top-43,cy)
+          tags[#tags+1]={u,cy}
+          local c=g.board==1 and teal or purple
+          T.round(k..'selected',u,cy,49,39,10,q.focus==slot.id and 0xffffc53e or 0)
+          T.round(k..'pin',u,cy,40,31,7,c)
+          rect(k..'pointer',u,cy+15,15,15,c,false,nil,45)
+          text(k..'letter',u,cy,36,slot.letter,22,white)
+        end
+        hit('follow'..slot.id,u,v,math.max(w,64),math.max(h,60))
+      end
+      local function supporters(b)
+        local side=sides[b]
+        local lit=false
+        for _,slot in ipairs(side) do
+          if slot.live and (slot.live.skillLeft or 0)>0 then lit=true break end
+        end
+        if lit then
+          local f=fields[b]
+          local t=o.now or 0
+          for sign=-1,1,2 do
+            local k='canopy'..b..'_'..sign
+            local x=f.x+sign*(f.w*.5+13)
+            rect(k..'halo',x,f.y+10*f.d,14,20*f.d,0x53b5ff30)
+            rect(k..'line',x,f.y+10*f.d,3,20*f.d,0xfffff68a)
+            for j=1,4 do
+              local y=f.y+((j-.5-t*.42)%4)*5*f.d
+              T.leaf(k..'leaf'..j,x,y,22,sign*32)
+              T.star(k..'star'..j,x+10*sign,y+28,19,0xffffd846)
+            end
+            T.star(k..'burst',x,f.y,37,0xffffff85)
+          end
+        end
+        local n=#side
+        if n==0 then return end
+        local x,c=b==1 and 115 or 1485,b==1 and teal or purple
+        local stride=math.min(292,702/n)
+        for j,slot in ipairs(side) do
+          local y=471+(j-(n+1)/2)*stride
+          local k='fan'..slot.id
+          local pair=#slot.ids>1
+          local h=pair and math.min(175,stride-88) or 90
+          local focus=q.focus==slot.id
+          local live=slot.live or {}
+          local active=math.ceil(live.skillLeft or 0)
+          local cd=math.ceil(live.cd or 0)
+          local role=pair and not live.fullControl and active<=0
+          -- Native creation order is fixed. Reserve both backplates before
+          -- the portrait/text and only change their tint on focus or cast.
+          local edge=active>0 and 0xffaeeb37 or focus and 0xffffbd36 or 0
+          T.round(k..'edge',x,y,202,h+7,30,edge)
+          T.panel(k,x,y,196,h,25)
+          if n>1 then
+            T.round(k..'tab',x-61,y-h/2,38,31,7,c)
+            text(k..'letter',x-61,y-h/2,36,slot.letter,22,white)
+          end
+          for i,id in ipairs(slot.ids) do
+            local py=y+(i-(#slot.ids+1)*.5)*h*.44
+            local r=math.min(32,h*(pair and .19 or .34))
+            portrait('viewer'..id,q.faces[id] or 8,x-55,py,r,332)
+            text('pname'..id,x+(role and 16 or 32),py,role and 76 or 105,q.name(id),22)
+            if role then
+              if slot.roles[id]=='rotate' then T.turn(k..'role'..i,x+73,py,23,c)
+              else T.arrow(k..'role'..i,x+73,py,1,25,c,true) end
+            end
+          end
+          if active>0 then flourish(k,x,y,194,h) end
+          local base=y+h/2
+          if active>0 or (focus and cd>0) then
+            pill(k..'trim',x,base,127,33,0xffffdc67)
+            pill(k..'status',x,base,122,29,active>0 and 0xff365a07 or 0xff294c44)
+            text(k..'time',x,base,116,(active>0 and '生效 '..active or '冷却 '..cd)..'s',19,white)
+          elseif focus then
+            local fraction=math.min(1,math.max(0,(live.charge or 0)/(live.chargeMax or 40)))
+            pill(k..'base',x,base,124,10,0xff205749)
+            if fraction>0 then pill(k..'level',x-57*(1-fraction),base,10+114*fraction,8,0xffbff53d) end
+          end
+          hit('focus'..slot.id,x,y,197,h)
+          if focus then
+            local wait=q.cheerWait or 0
+            local at=base+(n==4 and 42 or 51)
+            button('cheer',x,at,155,50,wait>0 and wait..'s' or '加油',false,24)
+          end
+        end
+      end
       local function field(b,cx,top,d)
+        local tags={}
         local bd=a.boards[b]
         local color=b==own and teal or purple
         local pos=board('b'..b,cx,top,d,20,bd.cols,bd.cells,color,false)
@@ -549,18 +668,19 @@ function M.new(env)
             end
             -- 本体下落时投影不一定移动，分别锚定在各自第一个可见格子上。
             origin=nil
-            local x0,x1,y0=1e4,-1,1e4
+            local x0,x1,y0,y1=1e4,-1,1e4,-1
             for i,c in ipairs(g.piece.cells) do
               local r=c.row or c[2]
               if r>=1 and r<=20 then
                 local x,y=pos(c.col or c[1],r)
-                x0,x1,y0=math.min(x0,x),math.max(x1,x),math.min(y0,y)
+                x0,x1,y0,y1=math.min(x0,x),math.max(x1,x),math.min(y0,y),math.max(y1,y)
                 if not origin then origin=rect(k..'shiftPiece',x,y,1,1,0) end
                 if mine then rect(k..'rim'..i,x,y,d+1,d+1,0xffffcb56) end
                 gem(k..'piece'..i,x,y,d-2,a.colorOf(g.piece.color or g.piece.name) or teal,true)
               end
             end
             origin=nil
+            if spec and x1>=0 then watching(k,g,d,x0,x1,y0,y1,tags,top) end
             if mine and not a.single and x1>=0 then
               local u,v=(x0+x1)/2,y0-d/2-23
               T.marker(u,v)
@@ -656,21 +776,25 @@ function M.new(env)
         T.eye('watchIcon',102,65,34)
         text('watching',175,65,127,'观战中',25)
         button('exit',1440,65,212,61,'退出观战',false,25)
-        local counts={0,0}
-        for _,id in ipairs(m.players) do
-          local t=m.assignments[id].team
-          counts[t]=counts[t]+1
-          local x,y=t==1 and 142 or 1458,coop and 99+counts[t]*87 or 205+counts[t]*120
-          portrait('viewer'..id,q.faces[id] or 8,x,y,coop and 28 or 35,332)
-          text('pname'..id,x,y+(coop and 43 or 57),157,q.name(id),22)
-        end
+        supporters(1)
+        supporters(2)
         text('vs',800,438,131,'VS',61,0xffb77914)
         button('next',800,773,151,58,q.next and '已预约' or '下局加入',q.next,23)
         return
       end
       button('back',1520,65,62,62,'')
       local left=split and 207 or (coop and 241 or 191)
-      pair(team.mate,team.role,left,split and 145 or 247)
+      local fan=not a.single and q.encourage
+      if not (fan and split) then pair(team.mate,team.role,left,split and 145 or 247) end
+      if fan then
+        local x,y=195,145
+        local pop=math.max(0,1-(C.cheer.life-fan.left)*2.5)
+        T.rim('cheerNote',x,y,311,62)
+        T.heart('receivedHeart',x-118,y,38+10*pop)
+        T.star('receivedSpark',x-146,y+10,18+6*pop,0xffffcc42)
+        T.star('receivedFlash',x+130,y-25,24+9*pop,0xffffd63a)
+        text('encouragement',x+19,y,242,fan.label,26,ink,'toast')
+      end
       local function preview(k,x,y,label,name)
         T.panel(k,x,y,split and 206 or 153,112,17)
         text(k..'tag',x,y-33,149,label,21)
@@ -690,17 +814,36 @@ function M.new(env)
       if actions.hard then button('hard',1452,row,157,96,'直落') end
       local sx=split and 1366 or 1496
       local sy=split and 311 or all and (pc and 383 or 440) or 563
-      if actions.skill then
-        local v=(g.charge or 0)/math.max(1,g.chargeMax or 40)
-        local r=split and 74 or 61
-        if v>=1 and (g.cd or 0)<=0 and (g.skillLeft or 0)<=0 and not q.bloom then
+      local passive=not actions.skill and not a.single and team.mate and team.mate~=0
+      if actions.skill or passive then
+        local value=(g.charge or 0)/math.max(1,g.chargeMax or 40)
+        local visible=q.energy and q.energy.shown/q.energy.max or value
+        local r=passive and 46 or split and 74 or 61
+        if passive then sx,sy=left,actions.hold and 648 or 524 end
+        local duration,cd=g.skillLeft or 0,g.cd or 0
+        if value>=1 and cd<=0 and duration<=0 and not q.bloom then
           motion.ready=anchor(sx,sy,2*r)
-          bloom.ready(rect,T,sx,sy,r,o.now or 0)
+          if visible>=1 then bloom.ready(rect,T,sx,sy,r,o.now or 0) end
         end
-        halo('skill',sx,sy,2*r,2*r,q.pressed=='skill')
-        T.skill('activeSkill',sx,sy,r,v,art)
-        keycap('skill',sx,sy+r+12)
-        hit('skill',sx,sy,2*r+12,2*r+12)
+        if not passive then halo('skill',sx,sy,2*r,2*r,q.pressed=='skill') end
+        T.skill('activeSkill',sx,sy,r,visible,art)
+        if duration>0 then
+          T.arc('activeArc',sx,sy,r+6,duration/math.max(duration,g.skillDuration or 0),0xffffd557)
+          for i=-1,1,2 do T.leaf('activeBud'..i,sx+i*r*.79,sy+i*r*.68,r*.52,i*38) end
+          local yy=sy+r*.65
+          pill('activeTrim',sx,yy,1.38*r,32,0xffffdc72)
+          pill('activeFace',sx,yy,1.38*r-4,28,0xff235907)
+          text('activeTimer',sx,yy,r*1.36,'生效 '..math.ceil(duration)..'s',math.min(20,r*.3),white,'toast')
+        elseif cd>0 then
+          rect('skillDim',sx,sy,2*r-7,2*r-7,0x9e093a39,true)
+          T.arc('coolArc',sx,sy,r+4,cd/(g.cdMax or 18),white)
+          text('coolTimer',sx,sy,1.9*r,math.ceil(cd)..'s',r*.61,white,'toast')
+        end
+        if not passive then
+          keycap('skill',sx,sy+r+29)
+          hit('skill',sx,sy,2*r+12,2*r+12)
+        end
+        bloom.collect(q.energy,rect,text,T,fields[own],sx,sy,r,not solo and fields[3-own])
       end
       if q.bloom then
         bloom.draw(q.bloom,{rect=rect,text=text,pill=pill,T=T,portrait=portrait},

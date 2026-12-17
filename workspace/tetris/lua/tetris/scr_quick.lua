@@ -6,12 +6,12 @@ local M={}
 -- 满充光点、消行、落地与技能演出都需要连续帧。
 local function soloStamp(q,o)
   local a=q.arena
-  if q.bloom or (a.effects and next(a.effects)) then return nil end
+  if q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
   local g=a.myGroup
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
     q.pressed or '',q.hover or '',q.confirmLeave and 1 or 0,g.charge or 0,
-    g.chargeMax or 40,g.holdName or '',g.nextName or ''}
+    math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or ''}
   for i,bd in ipairs(a.boards) do
     parts[#parts+1]=a.teams[i].score
     for _,row in ipairs(bd.cells) do parts[#parts+1]=table.concat(row,',') end
@@ -101,6 +101,8 @@ function M.new(env,room,view,social,court,now,pid)
     elseif k=='help' or k=='roster' then openPanel(k)
     elseif k=='coop' or k=='versus' or k=='watch' then
       q.select(k=='coop' and 0 or k=='versus' and 1 or 2)
+    elseif k=='cheer' then q.cheer()
+    elseif k:match('^focus%d+$') or k:match('^follow%d+$') then q.focusGroup(tonumber(k:match('%d+$')))
     elseif k=='next' then
       if room.setNextRound(not q.next) then q.next=not q.next end
     elseif k=='exit' or k=='again' then
@@ -165,7 +167,12 @@ function M.new(env,room,view,social,court,now,pid)
     if p=='arena' then
       if q.spectator then
         if phase~='up' then
-          if a=='back' then action('exit') elseif ok then action('next') end
+          if a=='back' then action('exit')
+          elseif (a=='left' or a=='right') and q.m and #q.m.groups>0 then
+            local n=#q.m.groups
+            action('focus'..(((q.focus or (a=='right' and 0 or 1))-1+(a=='right' and 1 or -1))%n+1))
+          elseif (a=='skill1' or a=='skill') and q.focus then action('cheer')
+          elseif ok then action('next') end
         end
         return true
       end

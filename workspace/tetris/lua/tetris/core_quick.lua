@@ -34,7 +34,59 @@ function M.new(env,room,now,pid)
       end
     end
   end
+  -- 54 → 70 has two payload words. A separate tag keeps cheers out of
+  -- the avatar seed, pace negotiation, emotes and private tactical channel.
+  local cheer=cfg.QUICK.cheer
+  local lastFrom={}
+  local function cheerWord(m,group) return key(m)*8+group end
+  local function includes(list,no)
+    for _,v in ipairs(list or {}) do if v==no then return true end end
+    return false
+  end
+  function Q.focusGroup(id)
+    local m=room.match()
+    if not m or m.stage~='RUN' or not room.isSpectator() or not m.groups[id] then return end
+    Q.focus=id
+  end
+  function Q.cheer()
+    local m=room.match()
+    if not m or m.stage~='RUN' or key(m)~=Q.watchRound or not room.isSpectator()
+      or not Q.focus or not m.groups[Q.focus] or now()<(Q.sentUntil or 0) then return false end
+    if not room.send(54,cheer.tag,cheerWord(m,Q.focus)) then return false end
+    Q.sentUntil=now()+cheer.gap
+    return true
+  end
+  local function cheerTick(m)
+    local round=m and m.stage=='RUN' and key(m) or nil
+    if Q.watchRound~=round then
+      Q.watchRound,Q.focus,Q.sentUntil,Q.cheers,Q.encourage=round,nil,nil,nil,nil
+      lastFrom={}
+    end
+    Q.cheerWait=math.max(0,math.ceil((Q.sentUntil or 0)-now()))
+    local active=Q.cheers
+    if not active then return end
+    local n,from,latest=0,nil,0
+    for id,untilTime in pairs(active) do
+      if now()>=untilTime then active[id]=nil
+      else n=n+1 from=id latest=math.max(latest,untilTime) end
+    end
+    if n==0 then Q.encourage,Q.cheers=nil,nil return end
+    Q.encourage={label=n==1 and Q.name(from)..'为你加油' or n..' 人为你加油',left=latest-now()}
+  end
   function Q.packet(p)
+    if p.kind==70 and p.b==cheer.tag then
+      local m=room.match()
+      local own=m and m.assignments and m.assignments[pid()]
+      if m and m.stage=='RUN' and m.isPlayer and own and p.a==p.from
+          and includes(m.spectators,p.from) and p.c==cheerWord(m,own.group)
+          and now()>=(lastFrom[p.from] or 0) then
+        cheerTick(m)
+        Q.cheers=Q.cheers or {}
+        Q.cheers[p.from]=now()+cheer.life
+        lastFrom[p.from]=now()+cheer.gap
+      end
+      return true
+    end
     if p.kind==70 and p.b==TAG then
       if p.from==leader and p.a==leader and p.c and p.c>=1 and p.c<=65535 then Q.seed=p.c end
       return true
@@ -44,14 +96,22 @@ function M.new(env,room,now,pid)
       return true
     end
   end
-  function Q.name(no)
-    if no==pid() and not Q.spectator then return '我' end
+  local function shortName(no)
     local name=room.nameOf(no)
-    if not name or name=='' or name=='P'..no then
-      return cfg.QUICK.alias[Q.faces[no] or 1]
-    end
+    if not name or name=='' then return 'P'..no end
     local short=name:match('^([%z\1-\127\194-\244][\128-\191]*[%z\1-\127\194-\244][\128-\191]*[%z\1-\127\194-\244][\128-\191]*)')
     return short or name
+  end
+  function Q.name(no)
+    if no==pid() and not Q.spectator then return '我' end
+    local nick=shortName(no)
+    for _,v in ipairs(Q.members or {}) do
+      if v.id~=no and shortName(v.id)==nick then
+        local first=nick:match('^[%z\1-\127\194-\244][\128-\191]*')
+        return (first or '')..no
+      end
+    end
+    return nick
   end
   local function reset()
     Q.choice,Q.id,Q.deadline,Q.last,Q.stable,Q.piece,Q.round=nil,nil,nil,nil,nil,nil,nil
@@ -103,6 +163,7 @@ function M.new(env,room,now,pid)
     end
     Q.count=#Q.members
     Q.m,Q.spectator=m,watch
+    cheerTick(m)
     if Q.depart and key(m)~=Q.depart then Q.depart=nil end
     if localBusy then return end
     if Q.depart then

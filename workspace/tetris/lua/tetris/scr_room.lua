@@ -263,7 +263,24 @@ M.new = function(spec)
     return true
   end
 
+  -- Only accept typed server replies for current members. An empty / late
+  -- previous-seat reply must never replace another player's display name.
+  function S.setServerName(id,str)
+    if not spec.serverNames or type(id)~='number' or not memberById[id] or type(str)~='string' then return false end
+    str=str:gsub('%c',''):match('^%s*(.-)%s*$')
+    if str=='' or #str>128 or names[id]==str then return false end
+    names[id]=str
+    if match then match.names[id]=str end
+    log('room nickname pid='..id..' bytes='..#str)
+    emitChange()
+    return true
+  end
   function S.hello()
+    if spec.serverNames then
+      if selfPid<=0 or #members<2 or nowFn()-lastHelloAt<3 then return false end
+      lastHelloAt,pendingHello=nowFn(),false
+      return S.send(KC.ROSTER_NAMES)
+    end
     local nm = nameFn()
     lastHelloAt = nowFn()
     pendingHello = false
@@ -387,6 +404,12 @@ M.new = function(spec)
     local isNewVersion = (version ~= curVersion)
     curVersion = version
     local prior = match
+    if spec.serverNames then
+      local present={}
+      for _,v in ipairs(f.members or {}) do present[v.id]=true end
+      for id in pairs(names) do if not present[id] then names[id]=nil end end
+      if #members<2 then lastHelloAt=-100 end
+    end
     match = C.buildMatch(f, names)
     if match then
       C.decorateMatch(match, f, selfPid)
@@ -845,6 +868,7 @@ M.new = function(spec)
     if kind == KS.REJECT then return onReject(pkt) end
     if kind == KS.NOTICE then return onNoticePkt(pkt) end
     if kind == KS.NAME then
+      if spec.serverNames then return false end
       local nm = C.nameFromPkt(pkt)
       if nm ~= '' and from > 0 then
         if names[from] ~= nm then
@@ -965,7 +989,9 @@ M.new = function(spec)
         log('room poll fail :: ' .. tostring(list))
       end
     end
-    if selfPid > 0 and (pendingHello or now - lastHelloAt >= T.HELLO_EVERY) then
+    if spec.serverNames then
+      if selfPid>0 and lastFrameAt==nil and now-lastResyncAt>=T.RESYNC_EVERY then S.resync() end
+    elseif selfPid > 0 and (pendingHello or now - lastHelloAt >= T.HELLO_EVERY) then
       S.hello()
       if lastFrameAt == nil then S.resync() end
     end
@@ -973,8 +999,14 @@ M.new = function(spec)
       lastAckVersion = curVersion
       S.ack(curVersion)
     end
-    -- 新成员没名字：限频广播 HELLO（server 原样转发 68 NAME）
-    if selfPid > 0 then
+    -- Request once for all missing seats. Throttle even if a returned name is empty.
+    if spec.serverNames then
+      if #members>1 and now-lastHelloAt>=3 then
+        for _,v in ipairs(members) do
+          if not names[v.id] then S.hello() break end
+        end
+      end
+    elseif selfPid > 0 then
       for _, m in ipairs(members) do
         if m.id ~= selfPid and names[m.id] == nil then
           if now - (nameReqAt[m.id] or -1e9) >= 3 then

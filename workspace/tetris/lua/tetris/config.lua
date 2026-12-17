@@ -1290,7 +1290,7 @@ M.QUICK = {
   skillRoles={'nahida','keqing','columbina','ganyu'},
   colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},
   symbols={'草','雷','水','冰','风','岩','火','星'},
-  alias={'青芽','紫电','清泉','初雪','微风','琥珀','火花','旅人'},
+  cheer={tag=15109,life=5,gap=5},
   ink=0xff164f46, violet=0xff6b3a9a, gold=0xffc6903b, paper=0xfffffbef,
   teal=0xff16806b, board=0xfffdfdff, grid=0xffd1d2ee, sky=0xff87d5fa,
 }

@@ -3,13 +3,100 @@
 local M={}
 local sin,cos,pi=math.sin,math.cos,math.pi
 local function clamp(x) return math.min(1,math.max(0,x)) end
+-- Presentation lags a confirmed award, never the skill input or real cooldown.
+local function energyTick(q,g,model,key,dt)
+  local e=q.energy
+  if not g then q.energy=nil return end
+  local value,max=g.charge or 0,g.chargeMax or 40
+  if not e or key~=e.key or e.max~=max or value<e.target then
+    q.energy={key=key,max=max,target=value,shown=value}
+    return
+  end
+  local gain=value-e.target
+  if gain>0 then
+    local row
+    for _,fx in ipairs(model.effects or {}) do
+      if fx.kind=='clear' and fx.board==g.board and fx.rows and fx.rows[1] then row=fx.rows[1] end
+    end
+    if gain>1 or (row and value==max) then
+      -- Merge confirmations that arrive before the first particle lands.
+      e.delta=(e.delta and e.age<.30 and e.delta or 0)+gain
+      e.row,e.age=row or 18,0
+    elseif not e.age or e.age>=.46 or not e.delta then
+      e.age,e.delta=0,nil
+    end
+    e.start,e.target=e.shown,value
+  end
+  if e.age then
+    local delay=e.delta and .30 or 0
+    local u=clamp((e.age-delay)/.16)
+    e.shown=e.start+(e.target-e.start)*u*(2-u)
+    e.age=e.age+dt
+    if e.age>(e.delta and .94 or .18) then e.age,e.delta,e.shown=nil,nil,e.target end
+  end
+end
+function M.collect(e,rect,text,T,f,x,y,r,other)
+  if not e or not e.delta then return end
+  local age=e.age
+  local dir=x>f.x and 1 or -1
+  local ox=f.x+dir*f.w/2
+  local _,oy=f.pos(1,e.row)
+  local ex=x-dir*(r-5)
+  local lift=math.min(146,math.max(28,math.abs(oy-y)*.41))
+  local function point(u)
+    if other and dir>0 then
+      -- Follow the gutter below the mirror board before curling up to the button.
+      local bend=other.x+other.w*.5+25
+      local low=other.y+other.d*20+31
+      if u<.58 then
+        local v=u/.58
+        return ox+(bend-ox)*v,oy+(low-oy)*(1-(1-v)^5)
+      end
+      local v=(u-.58)/.42
+      return bend+(ex-bend)*v*(2-v),low+(y-low)*v
+    end
+    return ox+(ex-ox)*u,oy+(y-oy)*u-4*u*(1-u)*lift
+  end
+  if age<=.42 then
+    for j=1,4 do
+      local k='pollen'..j
+      local u=clamp((age-(j-1)*.04)/.30)
+      local px,py=point(u)
+      local size=37-j*3
+      for i=1,5 do
+        local tx,ty=point(clamp(u-i*.036))
+        local ax,ay=point(clamp(u-(i-1)*.036))
+        local dx,dy=ax-tx,ay-ty
+        local len=math.sqrt(dx*dx+dy*dy)
+        rect(k..'tail'..i,(tx+ax)/2,(ty+ay)/2,len+1,6-i,0xbcffec70,false,nil,-math.atan(dy,dx)*180/pi)
+      end
+      rect(k..'aura',px,py,size*2,size*2,0x41d0ff38,true)
+      rect(k..'edge',px,py,size+4,size+4,0xfffffc99,true)
+      rect(k..'core',px,py,size,size,0xff9bdd19,true)
+      T.star(k..'glint',px,py,size*.82,0xffffffff)
+      rect(k..'leaf',px-17,py+15*sin(age*14+j),16,7,0xffd7ff52,true,nil,35)
+    end
+  end
+  if age>=.30 then
+    local u=clamp((age-.30)/.64)
+    local yy=y-r*.6-u*30
+    local label=string.format('+%.0f',e.delta)
+    T.star('pollenImpact',ex,y,54*(1-u),0xfffff697)
+    for i=-1,1,2 do
+      text('gainInk'..i,ex+2*i,yy+i*2,108,label,34,0xff084b34,'toast')
+    end
+    text('gain',ex,yy,108,label,34,0xfff4ffca,'toast')
+  end
+end
 function M.tick(q,page,dt)
   local model=(page=='soloPlay' or page=='arena') and q.arena
   local g=model and not model.spectator and model.myGroup
+  local match=page=='arena' and q.m or {}
+  local key=g and table.concat({page,match.id or 0,match.round or 0,g.id or 0,g.board or 0},'/')
+  energyTick(q,g,model,key,dt)
   local left=g and g.skillLeft or 0
   if left<=0 then q.bloom=nil return end
   local state=q.bloom
-  local key=page..'/'..tostring(g.id)..'/'..tostring(q.m and q.m.round)
   if not state or state.key~=key or left>state.left+.65 then
     -- A late snapshot should show the sustained effect, not replay the cast.
     state={key=key,age=math.max(0,(g.skillDuration or left)-left)}

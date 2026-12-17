@@ -23,7 +23,7 @@ M.VERSION = 'v1.0-room'
 -- ===== 线协议 kind 分区（server 若改，改这里与 encode/decode 即可）=====
 M.WIRE = {
   C2S = {
-    HELLO = 40, ACTIVITY = 41, OPEN = 42, JOIN = 43, LEAVE = 44,
+    ROSTER_NAMES = 39, HELLO = 40, ACTIVITY = 41, OPEN = 42, JOIN = 43, LEAVE = 44,
     INVITE = 45, INVITE_RESP = 46, PICK = 47, READY = 48, START = 49,
     RESTART = 50, BACK = 51, NEXT_ROUND = 52,
     GUIDE_DONE = 38, ACK = 58, RESYNC = 59,
