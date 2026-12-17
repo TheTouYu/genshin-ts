@@ -31,7 +31,7 @@ if (scenarios.some(Boolean)) {
 const dir = process.argv.find(arg=>arg.startsWith('--out='))?.slice(6)
 const out = dir ? resolve(dir) : quick || testDock || ux || practice || freshSolo || mirror || endless || signals ? null : resolve(root, 'docs/v14-run')
 if (out) mkdirSync(out, {recursive:true})
-const pictures = []
+const pictures = [], renderShots = []
 const {fp} = moduleFingerprint(root)
 const flat = list => list.flatMap(node=>[node, ...flat(node.children||[])])
 const packetName = 'tetris_mp_msg'
@@ -85,8 +85,16 @@ const client = (id, canvasId) => {
     const file = `${label}-${canvasId}.png`
     if (out) {
       const paint = flattenScenePaint(v.scene)
-      const img = renderPaintPng(paint, v.canvasWidth, v.canvasHeight, sharedImageAssets())
-      writeFileSync(resolve(out,file), Buffer.from(img.data,'base64'))
+      // The image store itself contains no decoded pixel table. Resolve the
+      // exact assets of this frame before painting (never accept placeholders).
+      const {canvasWidth:width,canvasHeight:height} = v
+      const icons = v.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false && n.imageId>=103000)
+      renderShots.push(async()=>{
+        const tables = await sharedImageAssets().prepare(icons)
+        assert.deepEqual(tables.warnings, [], file+' missing static images: '+JSON.stringify(tables.warnings))
+        const img = renderPaintPng(paint,width,height,tables)
+        writeFileSync(resolve(out,file),Buffer.from(img.data,'base64'))
+      })
     }
     const clipped = v.scene.nodes.filter(n=>n.text && n.textLayout?.fits===false).map(n=>n.name)
     pictures.push({file,id,fp,clipped,controls:controls().length})
@@ -758,6 +766,7 @@ if (multi) {
   h.shot('after-timeout')
   for(const x of clients) x.c.playStop()
 }
+for (const render of renderShots) await render()
 if (out) writeFileSync(resolve(out,quick?'quick.json':testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
 console.log(quick?'direct-play checks passed':'v14 client checks passed',fp,pictures.length)

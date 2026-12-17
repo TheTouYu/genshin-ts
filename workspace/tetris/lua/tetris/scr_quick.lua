@@ -6,7 +6,7 @@ local M={}
 -- 满充光点、消行、落地与技能演出都需要连续帧。
 local function soloStamp(q,o)
   local a=q.arena
-  if q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
+  if (a.combat and (#a.combat.fx>0 or #a.combat.seeds>0 or a.combat.stop>0 or q.reactionHint)) or q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
   local g=a.myGroup
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
@@ -250,6 +250,7 @@ function M.new(env,room,view,social,court,now,pid)
       q.arena=social.model()
       q.arena.colorOf=court.colorOf
       q.arena.effects=o.effects
+      q.arena.combat=o.combat
       q.lastScore={match=q.m.id,round=q.m.round,scores={q.arena.teams[1].score,q.arena.teams[2].score},
         title='本局结束'}
     elseif p=='result' then

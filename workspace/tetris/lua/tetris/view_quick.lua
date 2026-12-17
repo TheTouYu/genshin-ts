@@ -8,11 +8,24 @@ function M.new(env)
   local guide=env.load('view_quick_guide')
   local bloom=env.load('view_quick_bloom')
   local art=env.load('view_quick_art')
+  local EV=env.load('view_element')
+  local EFX=env.load('view_element_fx')
+  local EL=env.load('core_element')
   local ink,paper,gold,teal,purple=C.ink,C.paper,C.gold,C.teal,C.violet
   local white=0xffffffff
   local map={}
   for i,k in ipairs{'g','v','b','c','o','y','r'} do map[C.colors[i]]=art.colors[k] end
   if cfg.COL_GRAY then map[cfg.COL_GRAY]=C.stone end
+  local pastel={}
+  for color,palette in pairs(map) do
+    local p={}
+    local function tint(v) return v+math.floor((255-v)*C.pastel+.5) end
+    for i,v in ipairs(palette) do
+      p[i]=0xff000000 | (tint((v>>16)&255)<<16) | (tint((v>>8)&255)<<8) | tint(v&255)
+    end
+    pastel[color]=p
+  end
+  pastel[cfg.COL_GRAY]=C.abyss
   local scenes,canvas={}
   local function render(q,o,action,press,warm)
     local page,sel,me,m=q.panel or q.page,q.choice,q.self,q.m
@@ -249,8 +262,9 @@ function M.new(env)
         out.background,out.poster=scenes.opening,scenes[kind]
       else out.background=scenes[kind] end
     end
+    local combat=(page=='arena' or page=='soloPlay') and q.arena and q.arena.combat
     local function gem(k,x,y,d,col,rich)
-      local tone=map[col]
+      local tone=(combat and pastel or map)[col]
       if not tone then rect(k,x,y,d,d,col) return end
       -- Facets use the same sampled colors for falling, stored and locked pieces.
       rect(k,x,y,d,d,tone[3])
@@ -266,7 +280,7 @@ function M.new(env)
           rect(k..'low'..a,x+d*.405*a,y+d*.385,d*.207,d*.094,tone[3],false,nil,-a*45)
         end
       end
-      if tone==C.stone then
+      if tone==C.stone or tone==C.abyss then
         rect(k..'seal',x,y,d*.455,d*.455,tone.seal,false,nil,45)
         T.star(k..'rune',x,y,d*.42,tone.rune)
         if not rich and d>=21 then T.star(k..'glint',x-d*.32,y-d*.335,d*.24,white) end
@@ -278,7 +292,11 @@ function M.new(env)
       if not p then return end
       local mx,my=0,0
       for _,a in ipairs(p.cells) do mx=math.max(mx,a[2]) my=math.max(my,a[1]) end
-      for i,a in ipairs(p.cells) do gem(k..i,x+(a[2]-(1+mx)/2)*d,y+(a[1]-(1+my)/2)*d,d-2,p.color,true) end
+      for i,a in ipairs(p.cells) do
+        local u,v=x+(a[2]-(1+mx)/2)*d,y+(a[1]-(1+my)/2)*d
+        gem(k..i,u,v,d-2,p.color,true)
+        if combat and i==1 then EV.icon(rect,k..'el',u,v,d*.88,EL.ELEMENT[name]) end
+      end
     end
     -- The two exhibition boards and all playable boards share these four cues.
     local function trail(k,x,y,d,steps,color)
@@ -529,6 +547,7 @@ function M.new(env)
       local solo=a.single and not a.boards[2]
       local team=not a.single and m and m.me or {}
       local fields={}
+      local vfx={a=a,fields=fields,own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL}
       -- The roster is authoritative even while GROUP packets arrive out of order.
       local sides={{},{}}
       if spec then
@@ -652,10 +671,13 @@ function M.new(env)
         local color=b==own and teal or purple
         local pos=board('b'..b,cx,top,d,20,bd.cols,bd.cells,color,false)
         fields[b]={pos=pos,x=cx,y=top,d=d,w=d*bd.cols}
+        local health=combat and combat.boards[b]
+        if health then EV.marks(rect,'b'..b,pos,d,bd,health,EL) end
         for _,g in ipairs(a.groups) do
           if g.board==b and g.piece and g.piece.cells then
             local mine=g==a.myGroup and not spec
             local k='g'..g.id..'_'
+            local el=health and EL.ELEMENT[g.piece.name]
             if mine and g.ghost then
               for i,c in ipairs(g.ghost.cells or {}) do
                 local r=c.row or c[2]
@@ -663,6 +685,10 @@ function M.new(env)
                   local x,y=pos(c.col or c[1],r)
                   if not origin then origin=rect(k..'shiftGhost',x,y,1,1,0) end
                   T.projection(k..'ghost'..i,x,y,d-1)
+                  if i==1 and el then
+                    EV.icon(rect,k..'aim',x,y,d*.82,el,168)
+                    EV.target(rect,k..'aim',pos,d,health,c.col or c[1],r,el,EL)
+                  end
                 end
               end
             end
@@ -676,7 +702,9 @@ function M.new(env)
                 x0,x1,y0,y1=math.min(x0,x),math.max(x1,x),math.min(y0,y),math.max(y1,y)
                 if not origin then origin=rect(k..'shiftPiece',x,y,1,1,0) end
                 if mine then rect(k..'rim'..i,x,y,d+1,d+1,0xffffcb56) end
-                gem(k..'piece'..i,x,y,d-2,a.colorOf(g.piece.color or g.piece.name) or teal,true)
+                local color=i==5 and cfg.COL_GRAY or a.colorOf(g.piece.color or g.piece.name)
+                gem(k..'piece'..i,x,y,d-2,color or teal,true)
+                if i==1 and el then EV.icon(rect,k..'el',x,y,d*.88,el) end
               end
             end
             origin=nil
@@ -754,7 +782,9 @@ function M.new(env)
       local function score(k,x,tag,b)
         local col=b==own and ink or purple
         local value=amount(a.teams[b].score or 0)
-        if solo then
+        if combat and combat.boards[b] then
+          EV.hp(vfx,k,solo and 207 or x,solo and 157 or 64,solo and '我方' or tag,value,combat.boards[b],col)
+        elseif solo then
           T.panel(k,207,176,249,128,20)
           text(k..'tag',207,142,210,tag,23)
           text(k..'score',207,199,240,value,math.min(54,385/#value))
@@ -766,10 +796,10 @@ function M.new(env)
       end
       score('us',spec and 457 or 264,solo and '得分' or spec and '青队' or '我方',own)
       if not solo then score('them',spec and 1140 or 1295,coop and 'AI' or spec and '紫队' or '对方',3-own) end
-      if not a.single then
+      if not a.single or (a.clock and not solo) then
         local t=math.max(0,math.ceil(a.clock and a.clock.left or 0))
         T.rim('clock',800,65,183,58)
-        text('remaining',800,65,164,string.format('%d:%02d',t//60,t%60),33)
+        text('remaining',800,65,164,combat and combat.deathmatch and '死斗' or string.format('%d:%02d',t//60,t%60),33)
       end
       if spec then
         T.rim('view',149,65,187,58)
@@ -780,6 +810,7 @@ function M.new(env)
         supporters(2)
         text('vs',800,438,131,'VS',61,0xffb77914)
         button('next',800,773,151,58,q.next and '已预约' or '下局加入',q.next,23)
+        if combat then EFX.draw(vfx) end
         return
       end
       button('back',1520,65,62,62,'')
@@ -820,6 +851,7 @@ function M.new(env)
         local visible=q.energy and q.energy.shown/q.energy.max or value
         local r=passive and 46 or split and 74 or 61
         if passive then sx,sy=left,actions.hold and 648 or 524 end
+        vfx.skill={x=sx,y=sy,r=r}
         local duration,cd=g.skillLeft or 0,g.cd or 0
         if value>=1 and cd<=0 and duration<=0 and not q.bloom then
           motion.ready=anchor(sx,sy,2*r)
@@ -849,6 +881,13 @@ function M.new(env)
         bloom.draw(q.bloom,{rect=rect,text=text,pill=pill,T=T,portrait=portrait},
           {x=cx,top=top,width=d*a.boards[own].cols,height=20*d,sx=sx,sy=sy,
             button=actions.skill,solo=solo,split=split})
+      end
+      if combat then
+        EFX.draw(vfx)
+        if q.reactionHint then
+          pill('lesson',800,869,650,45,paper)
+          text('lessonText',800,869,626,q.reactionHint,22,ink,'toast')
+        end
       end
       if q.confirmLeave then button('quit',1477,160,187,64,'确认退出',true,24) end
     end
@@ -938,7 +977,7 @@ function M.single(games,board,skill,fb)
     if game.piece then
       local p=game.piece
       local dy=board.dropRows(game.board,p.cells,p.x,p.y)
-      g.piece={color=p.color,cells={}}
+      g.piece={name=p.name,color=p.color,cells={}}
       g.ghost={cells={}}
       for j,c in ipairs(p.cells) do
         local x,y=p.x+c[2]-1,p.y+c[1]-1

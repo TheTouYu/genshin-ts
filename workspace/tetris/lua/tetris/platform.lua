@@ -470,7 +470,8 @@ M.new = function(spec)
 
   function P.setImage(ctl, kindName, sourceName)
     if not ctl then return false end
-    local id = IMAGE_PRIMITIVES[kindName] or IMAGE_PRIMITIVES.rect
+    local numeric = type(kindName)=='number' and kindName>0 and kindName%1==0
+    local id = numeric and kindName or IMAGE_PRIMITIVES[kindName] or IMAGE_PRIMITIVES.rect
     local src = sourceName or 'StaticReference'
     local enumT = (type(Enum) == 'table' and Enum.ImageSource) or nil
     local ok, err

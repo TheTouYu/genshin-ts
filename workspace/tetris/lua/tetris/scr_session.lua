@@ -523,6 +523,7 @@ function M.new(env)
       social.setMatch(m,snap,{selfId=pid(),spectator=spectator})
       social.tick()
       o.effects = arenaFx.effects()
+      o.combat = snap and snap.combat
       if not quick then view.draw('arena',social.nodes(o),true) end
     elseif quick then
       -- scr_quick presents the ballot, opening and results below.

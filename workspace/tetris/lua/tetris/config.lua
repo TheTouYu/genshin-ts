@@ -1279,6 +1279,11 @@ M.READY_KEYS = {
 
 -- v15. Keep the piece / wire indices intact. The L slot is Anemo.
 M.QUICK = {
+  -- 七色晶石沿用拟合高光，统一提亮底色；原生元素图不染色。
+  pastel=0.46,
+  abyss={0xff483369,0xffd9c7ff,0xff251740,0xff7952a7,0xff8554bd,0xff9d80cb,seal=0xff291742,rune=0xffefdbff},
+  shields={[1]=103067,[2]=103068,[3]=103070,[6]=103065},
+  shieldTints={[1]=0xffad70ea,[2]=0xffff8b4b,[3]=0xff63dbe5,[6]=0xff4f9ced},
   hardGap=.22,
   motion={
     ready={id=10001012,count=1,span=100},

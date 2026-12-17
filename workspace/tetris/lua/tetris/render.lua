@@ -124,9 +124,11 @@ M.new = function(spec)
     -- 图元形状（rect/circle/…）：胶囊两端要靠 circle 才是圆角；值变才重贴
     if n.image ~= nil then
       local shape = type(n.image) == 'table' and n.image.s or n.image
-      if applied.__image ~= shape then
-        applied.__image = shape
-        if P.setImage then P.setImage(ctl, shape, type(n.image) == 'table' and n.image.source or nil) end
+      local source = type(n.image)=='table' and n.image.source or 'StaticReference'
+      if applied.__image ~= shape or applied.__source ~= source then
+        if P.setImage and P.setImage(ctl, shape, source)~=false then
+          applied.__image,applied.__source = shape,source
+        end
         touched = true
       end
     end
