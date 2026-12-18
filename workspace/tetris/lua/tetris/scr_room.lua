@@ -371,6 +371,67 @@ M.new = function(spec)
     match.paceSent = now
     S.send(C.PACE.SEND, C.PACE.TAG, word)
   end
+  -- 一人一票，一列一种时长。沿用 54→70 广播，70.a 由服务端写回真实发送者。
+  -- 玩法顺序只处理同票，房主票权与其他成员相同。旁观者也能在投票阶段参与。
+  local function eligible(id)
+    for _,v in ipairs(frame and frame.members or {}) do
+      if v.id==id then return v.activity~=1 end
+    end
+    return false
+  end
+  local function tallyRules(now)
+    if not match or match.stageNo~=ST.VOTE then return end
+    local totals,browse={},0
+    for id,v in pairs(match.ballots) do
+      if not eligible(id) then match.ballots[id]=nil
+      else
+        if v.option>0 then totals[v.option]=(totals[v.option] or 0)+1 end
+        browse=math.max(browse,v.untilTime or 0)
+      end
+    end
+    local best,votes=1,0
+    local counts={}
+    for i=1,10 do
+      local n=totals[i] or 0
+      if n>votes then best,votes=i,n end
+      counts[i]=n
+    end
+    match.ruleCounts,match.ruleKey,match.ruleWait=counts,table.concat(counts,','),browse
+    if match.host==selfPid then
+      local seconds=best>5 and 0 or C.PACE.TIMED
+      local goal=(best-1)%5+1
+      if (match.matchSeconds~=seconds or match.goal~=goal) and match.paceRev<32767 then
+        match.matchSeconds,match.goal=seconds,goal
+        match.paceRev=match.paceRev+1
+        publishPace(now)
+      end
+    end
+  end
+  local function record(id,option,rev,editing,now)
+    if not match or match.stageNo~=ST.VOTE or not eligible(id) then return false end
+    local prior=match.ballots[id]
+    if not option or option%1~=0 or option<0 or option>10 or rev<1 or rev>32767 or (prior and rev<=prior.rev) then return false end
+    match.ballots[id]={option=option,rev=rev,untilTime=editing and now+8 or 0}
+    tallyRules(now)
+    emitChange()
+    return true
+  end
+  local function sendBallot(v,now)
+    local word=match.id | (match.round<<5) | (v.option<<10) | (v.rev<<14)
+      | ((v.untilTime or 0)>now and 1<<29 or 0)
+    v.sent=now
+    return S.send(C.PACE.SEND,C.PACE.VOTE,word)
+  end
+  function S.voteRule(option,editing)
+    if not match or match.stageNo~=ST.VOTE then return false end
+    local prior=match.ballots[selfPid]
+    local now=nowFn()
+    local rev=prior and prior.rev+1 or 1
+    if not record(selfPid,option,rev,editing,now) then return false end
+    sendBallot(match.ballots[selfPid],now)
+    return true
+  end
+
 
   local function applyFrame(f, version)
     local now = nowFn()
@@ -419,6 +480,14 @@ M.new = function(spec)
         match.goal = prior.goal or 1
       else
         match.matchSeconds, match.paceRev, match.goal = C.PACE.TIMED, 0, 1
+      end
+      local same=prior and prior.id==match.id and prior.round==match.round
+      match.ballots=same and prior.ballots or {}
+      if f.stage==ST.VOTE then
+        tallyRules(now)
+        local mine=match.ballots[selfPid]
+        if mine and ((not prior or prior.host~=match.host or #match.players~=#prior.players)
+            or now-(mine.sent or 0)>=2) then sendBallot(mine,now) end
       end
       if match.host == selfPid and match.paceRev > 0 and (f.stage == ST.VOTE or f.stage == ST.PLAY)
         and (stageChanged or #match.players ~= #prior.players or now - (match.paceSent or 0) >= C.PACE.REPEAT) then
@@ -842,6 +911,12 @@ M.new = function(spec)
     local from = tonumber(pkt.from) or 0
     stats.packets = stats.packets + 1
     if from == selfPid and selfPid > 0 then return false end
+    if kind==C.PACE.RECV and pkt.b==C.PACE.VOTE then
+      local w=tonumber(pkt.c)
+      if not match or pkt.a~=from or not w or w<=0 or w>=1073741824 or w%1~=0
+        or (w&31)~=match.id or ((w>>5)&31)~=match.round then return false end
+      return record(from,(w>>10)&15,(w>>14)&32767,((w>>29)&1)==1,nowFn())
+    end
     if kind == C.PACE.RECV and pkt.b == C.PACE.TAG then
       local word = math.floor(tonumber(pkt.c) or 0)
       if not match or from ~= match.host or pkt.a ~= from or word <= 0 or word > 0x7fffffff
@@ -1438,27 +1513,14 @@ M.new = function(spec)
     return ok
   end
 
-  -- 预览走已有时长通道，低 11 位不变。仅本场房主投票期可以改目标。
+  -- 兼容旧大厅的入口，同样只投一票。
   function S.setGoal(id)
-    if not match or match.stageNo~=ST.VOTE or selfPid~=match.host or not inMatchAsPlayer()
-      or match.matchSeconds==0 or not id or id%1~=0 or id<1 or id>5 or match.paceRev>=32767 then return false end
-    if match.goal==id then return true end
-    match.goal,match.paceRev=id,match.paceRev+1
-    publishPace(nowFn())
-    emitChange()
-    return true
+    if not match or not id or id<1 or id>5 then return false end
+    return S.voteRule(id+(match.matchSeconds==0 and 5 or 0))
   end
   function S.togglePace()
-    if not match or match.stageNo ~= ST.VOTE or selfPid ~= match.host or not inMatchAsPlayer() then
-      return false
-    end
-    if match.paceRev>=32767 then return false end
-    match.matchSeconds = match.matchSeconds == 0 and C.PACE.TIMED or 0
-    match.paceRev = match.paceRev + 1
-    publishPace(nowFn())
-    setNotice('pace', match.matchSeconds == 0 and '死斗 · 不限时，深渊追击，生命耗尽落败'
-      or '限时 4 分钟 · 到时按本局目标判胜', { ttl = 3 })
-    return true
+    if not match then return false end
+    return S.voteRule((match.goal or 1)+(match.matchSeconds==0 and 0 or 5))
   end
 
   function S.start()

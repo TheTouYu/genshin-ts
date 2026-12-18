@@ -116,32 +116,32 @@ function M.new(env,room,now,pid)
   local function reset()
     Q.choice,Q.id,Q.deadline,Q.last,Q.stable,Q.piece,Q.round=nil,nil,nil,nil,nil,nil,nil
     Q.sent,Q.pending,Q.readyAt,Q.waiting=nil,nil,nil,nil
-    Q.wantedPace,Q.deathmatch,Q.canSetPace=nil,false,false
-    Q.goal,Q.wantedGoal=1,nil
+    Q.myRule,Q.pendingRule,Q.ruleKey,Q.deathmatch,Q.goal=nil,nil,'',false,1
+    if Q.panel=='rules' then Q.panel=nil end
+  end
+  -- An intent can arrive before the first player has opened a match.
+  local function submitRule()
+    if Q.pendingRule and room.match() and room.voteRule(Q.myRule or 0,Q.panel=='rules') then
+      Q.pendingRule=nil
+    end
+  end
+  function Q.rules(editing,option)
+    if Q.page~='vote' then return end
+    if editing then
+      Q.panel,Q.panelIndex='rules',Q.myRule or Q.goal+(Q.deathmatch and 5 or 0)
+    else
+      if option then
+        if option<1 or option>10 or option%1~=0 then return end
+        Q.myRule=option
+      end
+      Q.panel=nil
+    end
+    Q.pressed,Q.hover,Q.stable=nil,nil,nil
+    Q.pendingRule=true
+    submitRule()
   end
   function Q.pickGoal()
-    if Q.page=='more' then
-      Q.soloGoal=Q.soloGoal%5+1
-      return
-    end
-    if Q.page~='vote' or not Q.canSetPace or Q.deathmatch then return end
-    local id=Q.goal%5+1
-    if room.match() then
-      if not room.setGoal(id) then return end
-    else Q.wantedGoal=id end
-    Q.goal,Q.stable=id,nil
-  end
-  function Q.togglePace()
-    if Q.page~='vote' or not Q.canSetPace then return end
-    local m=room.match()
-    if m then
-      if not room.togglePace() then return end
-      Q.deathmatch=m.matchSeconds==0
-    else
-      Q.wantedPace=not Q.deathmatch
-      Q.deathmatch=Q.wantedPace
-    end
-    Q.stable=nil
+    if Q.page=='more' then Q.soloGoal=Q.soloGoal%5+1 end
   end
   function Q.select(v)
     if Q.page~='vote' or v==Q.choice then return end
@@ -253,16 +253,17 @@ function M.new(env,room,now,pid)
     -- An acknowledged transition can advance immediately. Only retries wait.
     local state=m and (m.isPlayer and 'player' or watch and 'watch' or 'join') or 'idle'
     if state~=Q.ack then Q.ack,Q.last,Q.sent=state,nil,nil end
-    Q.canSetPace=not m or (m.isPlayer and m.host==pid())
     if m then
       Q.id=key(m)
-      if Q.wantedPace~=nil and Q.canSetPace and (m.matchSeconds==0)~=Q.wantedPace then room.togglePace() end
-      Q.wantedPace,Q.deathmatch=nil,m.matchSeconds==0
-      if Q.wantedGoal and Q.canSetPace and not Q.deathmatch then room.setGoal(Q.wantedGoal) end
-      Q.goal,Q.wantedGoal=m.goal or 1,nil
+      submitRule()
+      local mine=m.ballots and m.ballots[pid()]
+      if mine and not Q.pendingRule then Q.myRule=mine.option>0 and mine.option or nil end
+      Q.deathmatch,Q.goal=m.matchSeconds==0,m.goal or 1
+      Q.ruleKey=m.ruleKey or ''
     else
-      Q.deathmatch=Q.wantedPace or false
-      Q.goal=Q.wantedGoal or 1
+      local option=Q.myRule or 1
+      Q.deathmatch,Q.goal=option>5,(option-1)%5+1
+      Q.ruleKey=''
     end
     Q.deadline=Q.deadline or now()+30
     Q.left=math.max(0,math.ceil(Q.deadline-now()))
@@ -287,8 +288,9 @@ function M.new(env,room,now,pid)
     if m and m.host==pid() and m.isPlayer and n>=2 and Q.choice and Q.choice<2 then
       local a,b=m.votes.coop,m.votes.pvp
       local quorum=n+#m.spectators>=math.min(Q.count,8) or Q.left==0
-      local sig=a..'/'..b..'/'..n..'/'..Q.count..'/'..Q.choice..'/'..tostring(m.matchSeconds)
-      if a+b<n or not quorum or m.mode~=(b>a and 1 or 0) then Q.stable=nil
+      local sig=a..'/'..b..'/'..n..'/'..Q.count..'/'..Q.choice..'/'..tostring(m.matchSeconds)..'/'..Q.goal..'/'..Q.ruleKey
+      local reading=Q.left>0 and (m.ruleWait or 0)>now()
+      if reading or a+b<n or not quorum or m.mode~=(b>a and 1 or 0) then Q.stable=nil
       elseif Q.stable~=sig then Q.stable,Q.since=sig,now()
       elseif now()-Q.since>=1.15 then
         room.start()

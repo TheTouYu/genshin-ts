@@ -94,7 +94,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if pulses then pulses.show(page,nodes.motion) end
   end
   local function pageStep(delta)
-    local size=q.panel=='help' and 3+#q.lessons or #env.config.QUICK.skillRoles
+    local size=q.panel=='rules' and 10 or q.panel=='help' and 3+#q.lessons or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
     q.profileDetails=false
   end
@@ -120,7 +120,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.hover=nil
     if env.sound and not controls[k] then env.sound('press') end
     if q.panel then
-      if k=='dismiss' then q.panel=nil
+      if q.panel=='rules' then
+        if k=='dismiss' then q.rules(false)
+        elseif k:match('^rule%d+$') then q.rules(false,tonumber(k:sub(5))) end
+      elseif k=='dismiss' then q.panel=nil
       elseif k=='details' then q.profileDetails=not q.profileDetails
       elseif k=='previous' or k=='forward' then pageStep(k=='previous' and -1 or 1)
       elseif k:match('^pick%d+$') then q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false end
@@ -128,7 +131,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='deathmatch' then q.begin='deathmatch'
-    elseif k=='pace' then q.togglePace()
+    elseif k=='rules' then q.rules(true)
     elseif k=='goal' then q.pickGoal()
     elseif k=='lesson' and q.page=='soloPlay' and book.current then
       openPanel('help')
@@ -175,6 +178,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if q.panel then
       if phase~='up' then
         if a=='back' or a==q.panel then action(q.profileDetails and 'details' or 'dismiss')
+        elseif q.panel=='rules' then
+          if ok then action('rule'..q.panelIndex)
+          elseif a=='rot' or a=='soft' or a=='down' then pageStep(a=='rot' and -1 or 1)
+          elseif a=='left' or a=='right' then pageStep(5) end
         elseif a=='left' or a=='right' then action(a=='left' and 'previous' or 'forward')
         elseif a=='help' or a=='roster' then openPanel(a)
         elseif ok and q.panel=='roster' then action('details')
@@ -235,7 +242,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       elseif a=='mode2' then action('deathmatch') elseif a=='rot' or a=='mode3' then action('goal') end
     elseif p=='vote' then
       if a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
-      elseif a=='mode3' then action('watch') elseif a=='rot' then action('pace') elseif a=='hold' then action('goal') end
+      elseif a=='mode3' then action('watch') elseif a=='rot' or a=='hold' then action('rules') end
     elseif p=='multi' or p=='single' then
       if a=='confirm' then a='hard' end
       if controls[a] then action(a) end
@@ -292,7 +299,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if not q.piece or q.piece.tick(dt) then
         q.piece=nil
         if q.mode=='deathmatch' then
-          duel=env.load('scr_deathmatch').new(env,arenaSpec,now,onEnd)
+          duel=env.load('scr_deathmatch').new(env,arenaSpec,now,onEnd,q.soloGoal)
         end
         launch(q.mode,q.soloGoal)
         p='soloPlay'
@@ -321,6 +328,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       frames.mode=nil
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)
+      if q.panel=='rules' then
+        state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
+      end
       if view.page()~=id or q.panelStamp~=state then
         q.panelStamp=state
         draw(id,render(q,o,action,press))
@@ -352,7 +362,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
       stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
-        tostring(room.frame()),tostring(q.deathmatch),tostring(q.canSetPace),q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
+        tostring(room.frame()),tostring(q.deathmatch),q.ruleKey or '',q.myRule or 0,q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end
       end

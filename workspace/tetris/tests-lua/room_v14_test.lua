@@ -178,7 +178,10 @@ local function newSim()
   function S.handle(p, from)
     local kind = p.kind
     local a, b, cc, d, e = p.a, p.b, p.c, p.d, p.e
-    if kind == C.KC.HELLO then
+    if kind == C.PACE.SEND then
+      S.broadcast(pkt(from, C.PACE.RECV, from, a, b), from)
+      return
+    elseif kind == C.KC.HELLO then
       local nm = C.nameFromPkt(p)
       if nm ~= '' then S.names[from] = nm; if S.players[from] then S.players[from].name = nm end end
       local w = C.encodeName(nm)
@@ -952,6 +955,45 @@ do
 end
 
 -- ==========================================================================
+-- 玩法投票覆盖开局前的所有在线成员，观看席也有一票。另见模拟器实点规则页。
+do
+  local s=newSim()
+  nowT=0
+  local h,g,w=client(s,1,'甲').S,client(s,2,'乙').S,client(s,3,'丙').S
+  h.open();g.open();w.open();s.sync()
+  ok(not g.voteRule(7),'未建局不发玩法包')
+  h.openMatch(0);s.flush()
+  g.joinMatch();w.enterSpectate();s.sync()
+  ok(h.match().goal==1 and g.match().matchSeconds==240 and w.isSpectator(),'玩法默认限时比生命')
+  ok(h.voteRule(2) and g.voteRule(7,true) and not w.voteRule(11),'玩家可选择不同规则，拒绝越界票')
+  s.sync()
+  ok(h.match().goal==2 and h.match().matchSeconds==240 and h.match().ruleWait==8,'同票左列优先，展开暂缓开局')
+  advNow(3);s.sync()
+  ok(h.match().ruleWait==8,'相同版本重发不重新延长')
+  ok(w.voteRule(7) and g.voteRule(7,false),'观战投票，改选关闭菜单')
+  s.sync()
+  for _,u in ipairs{h,g,w} do
+    local m=u.match()
+    ok(m.ruleWait==0 and m.ruleCounts[7]==2 and m.goal==2 and m.matchSeconds==0,'同意死斗比消行')
+  end
+  local prev=h.match().ballots[2]
+  local packed=1 | (1<<5) | (10<<10) | (prev.rev<<14)
+  local function recv(src,id,n)
+    return h.onPacket(CORE.pkt(src,0,70,id,694,n))
+  end
+  ok(not recv(2,2,packed) and not recv(2,2,packed+32+16384)
+    and not recv(2,3,packed+16384) and not recv(4,4,packed+16384),'重包、异轮、伪造、非成员均拒绝')
+  local late=client(s,4,'丁').S
+  late.open();advNow(5);s.sync();s.sync()
+  ok(late.match().goal==2 and late.match().matchSeconds==0 and late.match().ruleCounts[7]==2,'晚到补齐计票和选择')
+  h.send(44,h.match().id);s.sync()
+  ok(g.match().host==2 and w.match().matchSeconds==0 and w.match().goal==2,'新房主继承同轮票')
+  s.players[3].activity=1;s.sync()
+  ok(g.match().ruleCounts[7]==1 and g.match().matchSeconds==240,'转单机后不计票，同票不偏房主')
+  s.match.round=s.match.round+1;s.sync()
+  ok(g.match().ruleCounts[7]==0 and w.match().goal==1 and w.match().matchSeconds==240,'换轮不带旧票')
+end
+
 -- D1. 成员/活动/唯一场/第二场拒绝/组队投票分工/准备/全套视图
 -- ==========================================================================
 do

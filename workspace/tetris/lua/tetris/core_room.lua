@@ -38,7 +38,7 @@ M.KS = M.WIRE.S2C
 
 -- 组队预览借用 B 图的双字广播：54 → 70。普通表情种类只有 1..5。
 -- 正式比赛只认主机的 FULL/CLOCK，不依赖预览包是否送达。
-M.PACE = { SEND = 54, RECV = 70, TAG = 693, TIMED = 240, REPEAT = 4 }
+M.PACE = { SEND = 54, RECV = 70, TAG = 693, VOTE = 694, TIMED = 240, REPEAT = 4 }
 
 -- ===== 阶段（match.stage 字符串；server 快照 3 bit）=====
 M.STAGE = { NONE = 0, VOTE = 1, PLAY = 2, RUN = 3, SETTLE = 4 }

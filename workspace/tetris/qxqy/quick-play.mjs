@@ -702,7 +702,10 @@ export function run({client,frame,ctl,has}) {
     const room={mode:1,roster:[1,5,8],players:[1,5],watch:[8]}
     frame(all,{})
     syncPortraits(all)
-    click(a,'goal');assert(has(a,'目标 · 比消行'))
+    click(a,'rules')
+    assert(has(a,'比消行')&&has(a,'深渊死斗')&&exists(a,'rule10'))
+    click(a,'rule2')
+    assert(has(a,'4 分钟 · 比消行'))
     click(a,'versus')
     frame(all,{stage:1,mode:1,players:[1]})
     click(b,'versus')
@@ -710,20 +713,45 @@ export function run({client,frame,ctl,has}) {
     frame(all,{...room,stage:1})
     let last
     for(const id of [1,2,3,4,0,1]){
-      if(last){if(id===3)a.key(14);else click(a,'goal')}
+      if(last){
+        if(id===3)a.key(14)
+        else click(a,'rules')
+        click(a,'rule'+(id+1))
+      }
       const preview=a.recv().findLast(p=>p[2]===54&&p[3]===693)
       assert(preview&&(preview[4]>>>26)===id,'missing host goal '+id+' '+JSON.stringify(preview))
-      assert(has(a,'目标 · 比'+labels[id]))
+      assert(has(a,'4 分钟 · 比'+labels[id]))
       for(const x of [b,w]){
-        assert(!exists(x,'goal'),'read-only guest goal')
+        assert(exists(x,'rules'),'missing guest rules')
         const deliver=v=>x.send([1,0,70,1,v[3],v[4],0,0,0,0])
         deliver(preview)
         if(last)deliver(last)
         x.step(2);x.check()
-        assert(has(x,'本局比'+labels[id]),'preview '+x.id+' '+labels[id])
+        assert(has(x,'4 分钟 · 比'+labels[id]),'preview '+x.id+' '+labels[id])
       }
       last=preview
     }
+    // The relay rewrites sender id. A guest and a spectator outvote the host.
+    const copy=(source,others)=>{
+      const packets=source.recv().filter(p=>p[2]===54&&[693,694].includes(p[3]))
+      for(const other of others){
+        for(const v of packets)other.send([source.id,0,70,source.id,v[3],v[4],0,0,0,0])
+        other.step(2);other.check()
+      }
+      return packets
+    }
+    click(b,'rules');b.shot('52-options');click(b,'rule7')
+    const old=copy(b,[a,w])
+    assert.equal(old.filter(p=>p[3]===694).length,2)
+    assert(has(a,'4 分钟 · 比消行'),'tied vote should use menu order')
+    click(w,'rules');click(w,'rule7')
+    copy(w,[a,b]);copy(a,[b,w])
+    for(const x of all)assert(has(x,'死斗 · 比消行'),'watcher vote counted on '+x.id)
+    click(b,'rules');b.shot('52-mine');click(b,'rule2')
+    copy(b,[a,w])
+    for(const p of old)a.send([5,0,70,5,p[3],p[4],0,0,0,0])
+    a.step(2);copy(a,[b,w])
+    for(const x of all)assert(has(x,'4 分钟 · 比消行'),'old vote rejected '+x.id)
     a.shot('52-host-goal')
     b.shot('52-guest-goal')
     frame(all,{...room,stage:3})
@@ -781,7 +809,7 @@ export function run({client,frame,ctl,has}) {
     click(x,'deathmatch')
     x.step(5)
     x.check()
-    assert(has(x,'死斗')&&exists(x,'hard')&&ctl(x,'g1_el'),'local survival match')
+    assert(has(x,'死斗')&&exists(x,'hard')&&x.controls().some(n=>/^g1_el[234]?$/.test(n.name)),'local survival match')
     cleanPad(x)
     click(x,'hard')
     assert(!ctl(x,'g1_piece1')&&ctl(x,'previewshine'),'real entry interval')
@@ -798,17 +826,18 @@ export function run({client,frame,ctl,has}) {
     const a=client(1,mobile),b=client(5,pc),pair=[a,b],players=[1,5]
     frame(pair,{})
     syncPortraits(pair)
-    assert(exists(a,'pace')&&has(a,'限时 4 分钟'))
-    click(a,'pace')
+    assert(exists(a,'rules')&&has(a,'4 分钟 · 比生命'))
+    click(a,'rules')
+    click(a,'rule7')
     click(a,'versus')
     frame(pair,{players:[1],stage:1,mode:1})
-    assert(!exists(b,'pace'),'guest cannot change host setting')
+    assert(exists(b,'rules'),'guest can vote on match setting')
     click(b,'versus')
     frame(pair,{players,stage:1,mode:1})
     const preview=a.recv().findLast(p=>p[2]===54&&p[3]===693)
     assert(preview&&(preview[4]&1024),'host pace preview')
     b.send([1,0,70,1,preview[3],preview[4],0,0,0,0])
-    for(const u of pair){u.step(3);u.check();assert(has(u,'死斗 · 不限时'));u.shot('17-vote-'+u.id)}
+    for(const u of pair){u.step(3);u.check();assert(has(u,'死斗 · 比消行'));u.shot('17-vote-'+u.id)}
     frame(pair,{players,stage:3,mode:1})
     for(let i=0;i<24;i++){
       for(const v of b.recv())if([30,31].includes(v[2]))a.send(v)
@@ -817,7 +846,7 @@ export function run({client,frame,ctl,has}) {
     }
     for(const u of pair){
       u.check()
-      assert(has(u,'死斗')&&ctl(u,'usheart')&&ctl(u,'themheart'),'host and mirror health, no clock '+u.id)
+      assert(has(u,'死斗')&&has(u,'比消行')&&ctl(u,'usheart')&&ctl(u,'themheart'),'host and mirror health, no clock '+u.id)
       u.shot('18-duel-'+u.id)
     }
     // SETTLE alone survives a lost final STATE. The team with fewer points wins on health.

@@ -232,7 +232,7 @@ function M.new(env)
   end
   function S.onPacket(pkt)
     if quick and quick.packet(pkt) then return end
-    if pkt.kind == wire.PACE.RECV and pkt.b == wire.PACE.TAG then
+    if pkt.kind == wire.PACE.RECV and (pkt.b == wire.PACE.TAG or pkt.b == wire.PACE.VOTE) then
       room.onPacket(pkt)
     elseif pkt.kind == 69 or pkt.kind == 70 then
       if activeRound then net:onRelay(pkt) end

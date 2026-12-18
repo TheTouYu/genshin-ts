@@ -423,7 +423,12 @@ function M.new(env)
     local function vote()
       if cached then sprite('versusPic','duelArt',1093,310.6,1) end
       local n=math.min(8,#q.members)
-      if q.waiting then button('exit',130,75,172,64,'退出',false,26) end
+      if q.waiting then button('exit',130,75,172,64,'退出',false,26)
+      elseif q.myRule then
+        local mine=q.myRule
+        T.rim('myPick',315,80,340,54)
+        text('myRule',315,80,316,'已投 '..(mine>5 and '死斗' or '限时')..' · 比'..EL.GOALS[(mine-1)%5+1],25,ink)
+      end
       T.rim('timer',1290,81,154,53)
       T.timer('timeIcon',1253,81,15)
       for i=-1,1,2 do T.diamond('timerCap'..i,1290+i*78,81,14,teal) end
@@ -444,23 +449,15 @@ function M.new(env)
         T.diamond(k..'tip',x,557,23,teal)
         hit(k,x,355,540,414)
       end
-      local pace=q.deathmatch and '死斗 · 不限时' or '限时 4 分钟'
-      if q.canSetPace then
-        button('pace',440,632,316,62,pace,true,28)
-        T.arrow('paceTip',562,632,1,19,teal)
-      else
-        T.rim('paceInfo',440,632,316,58)
-        text('paceMode',440,632,278,pace,27,ink)
+      local winner=(q.goal or 1)+(q.deathmatch and 5 or 0)
+      local votes=m and m.ruleCounts and m.ruleCounts[winner] or (q.myRule==winner and 1 or 0)
+      local label=(q.deathmatch and '死斗' or '4 分钟')..' · 比'..EL.GOALS[q.goal or 1]
+      button('rules',636,626,638,67,'玩法投票  ·  '..label,true,30)
+      T.arrow('rulesTip',902,626,1,22,teal)
+      if votes>0 then
+        text('rulesCount',394,626,114,votes..' 票',22,ink)
       end
-      button('watch',800,632,274,62,'仅观战',sel==2,31)
-      local goalName=EL.GOALS[q.goal or 1]
-      if q.canSetPace and not q.deathmatch then
-        button('goal',1156,632,344,62,'目标 · 比'..goalName,false,28)
-        T.arrow('goalTip',1281,632,1,19,gold)
-      else
-        T.rim('paceRule',1156,632,364,58)
-        text('paceHelp',1156,632,344,q.deathmatch and '深渊方块会追上你' or '本局比'..goalName,25,ink)
-      end
+      button('watch',1139,626,274,67,'仅观战',sel==2,31)
       for i=1,n do
         local v=q.members[i]
         local x=800+(i-(n+1)/2)*(n>6 and 174 or 188)
@@ -474,6 +471,37 @@ function M.new(env)
         elseif v.activity>=2 then T.check(k..'ready',x+47,795,44) end
         text(k..'name',x,854,168,q.name(v.id),30)
       end
+    end
+    local function rules()
+      T.frame('ballot',800,442,1060,792,paper,teal,true)
+      for i=-1,1,2 do T.flourish('votePetal'..i,800+i*158,116,i,.92) end
+      text('chooseRules',800,111,280,'玩法投票',47,teal)
+      button('dismiss',1247,114,57,57,'×',false,36)
+      local winner=(q.goal or 1)+(q.deathmatch and 5 or 0)
+      for side=0,1 do
+        local x=548+504*side
+        local c=side==0 and teal or purple
+        local tag=side==0 and 'timed' or 'endless'
+        text(tag..'Title',x,205,408,side==0 and '限时 4 分钟' or '深渊死斗',37,c)
+        text(tag..'Rule',x,252,466,side==0 and '生命耗尽先输，时间到比目标' or '追击更密，一方倒下时比目标',25,ink)
+        for goal,name in ipairs(EL.GOALS) do
+          local i=side*5+goal
+          local k='rule'..i
+          local y=329+81*(goal-1)
+          local mine=q.myRule==i
+          local focus=pc and (q.hover==k or not q.hover and q.panelIndex==i)
+          local count=m and m.ruleCounts and m.ruleCounts[i] or (mine and 1 or 0)
+          T.panel(k..'row',x,y,438,67,17,mine and 0xffffe5a1 or focus and 0xfffff2cc or side==0 and 0xffe2f4ed or 0xfff0edfa)
+          if mine then T.check(k..'mine',x-172,y,34)
+          elseif i==winner then T.diamond(k..'win',x-172,y,19,gold) end
+          text(k..'name',x-74,y,159,'比'..name,29,c)
+          if i==winner then text(k..'top',x+56,y,105,count>0 and '领先' or '默认',22,teal) end
+          text(k..'count',x+151,y,94,count..' 票',26,ink)
+          hit(k,x,y,438,67)
+        end
+      end
+      text('voteChoice',800,732,868,'选一个玩法投票，可改选。票数相同优先左列，再按从上到下。',23,ink)
+      text('voteClock',800,782,760,(q.left or 0)>0 and '投票剩余 '..q.left..' 秒  ·  全员选好可提前开局' or '等待队友加入',24,teal)
     end
     local function pair(mate,role,x,y,large)
       if not mate or mate==0 then return end
@@ -825,7 +853,7 @@ function M.new(env)
           end
         end
       end
-      local activeGoal=combat and not solo and (combat.deathmatch and 1 or EL.goal(combat.goal))
+      local activeGoal=combat and not solo and EL.goal(combat.goal)
       local tally=activeGoal and EL.stats(combat)
       local function score(k,x,tag,b)
         local col=b==own and ink or purple
@@ -853,7 +881,7 @@ function M.new(env)
       end
       if not a.single or (a.clock and not solo) then
         local t=math.max(0,math.ceil(a.clock and a.clock.left or 0))
-        local goal=activeGoal and not combat.deathmatch
+        local goal=activeGoal
         T.rim('clock',800,65,goal and 273 or 183,60)
         if goal then
           text('currentGoal',740,65,117,'比'..EL.GOALS[activeGoal],27,teal)
@@ -987,8 +1015,8 @@ function M.new(env)
       rect('sep',800,sep,730,2,gold)
       T.diamond('separator',800,sep,14,teal)
       if tableView then
-        local goal=res.deathmatch and 1 or EL.goal(res.goal)
-        local label=res.deathmatch and '深渊死斗' or '本局比'..EL.GOALS[goal]
+        local goal=EL.goal(res.goal)
+        local label=(res.deathmatch and '死斗比' or '本局比')..EL.GOALS[goal]
         if res.reason=='health' then label=label..' · 生命耗尽'
         elseif res.reason=='offline' then label=label..' · 离线结束'
         elseif res.reason=='time' then label=label..' · 时间到' end
@@ -1021,7 +1049,7 @@ function M.new(env)
           if tableView then
             text('team'..i,x,272,290,side,28,col)
             text('total'..i,x,306,300,'得分 '..amount(scores[t]),20,0xff486b68)
-            local goal=res.deathmatch and 1 or EL.goal(res.goal)
+            local goal=EL.goal(res.goal)
             for j,value in ipairs(res.tally[t]) do
               local label=EL.format(j,value)
               local ry=352+(j-1)*48
@@ -1067,6 +1095,7 @@ function M.new(env)
     landscape()
     if warm then return out.background end
     if page=='home' then title()
+    elseif page=='rules' then rules()
     elseif q.panel then
       if q.panel=='roster' and q.panelIndex==1 then out.poster=card('folio') end
       guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,
