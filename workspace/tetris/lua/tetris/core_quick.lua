@@ -105,7 +105,10 @@ function M.settlement(env,room,now,pid)
     if failed>t then return '结算失败' end
     if flash>t then return '同步座位中' end
     local left=math.ceil(env.settleLeft())
-    if left>0 then return (early and early>t and '还需 ' or '结算 ')..string.format('%d:%02d',left//60,left%60) end
+    if left>0 then
+      if early and early>t then return '还需 '..left..' 秒' end
+      return '结算未开放'
+    end
     if armed then return count==1 and '确认结算' or '同意全房结算' end
     if n>0 then
       return (mine and mine.expires>t and '撤回 ' or '结算 ')..n..'/'..count

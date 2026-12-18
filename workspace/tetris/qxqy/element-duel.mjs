@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict'
 
 // Only feed room frames and relay client packets. All decisions stay in the live game scripts.
-function roomTrial(client,frame,mode,swap=false,practice=false) {
+function roomTrial(client,frame,mode,swap=false,practice=false,last=false) {
   const host=client(1,swap?'pc-16-9':'mobile-16-9')
   const guest=client(5,swap?'mobile-16-9':'pc-16-9')
   const watcher=client(8,'mobile-16-9')
   const clients=[host,guest,watcher]
   const room={roster:[1,5,8],players:[1,5],watch:[8],mode}
   const trace={packets:0}
+  if(last){
+    frame(clients,{...room,stage:1})
+    host.click('quick.rules')
+    host.click('quick.rule7')
+    const preview=host.recv().findLast(p=>p[2]===54&&p[3]===693)
+    assert(preview,'deathmatch vote not published')
+    for(const u of [guest,watcher]){
+      u.send([1,0,70,1,preview[3],preview[4],0,0,0,0])
+      u.step(2);u.check()
+    }
+  }
   if(practice){
     frame(clients,{...room,stage:2})
     for(const x of [host,guest]){
@@ -144,6 +155,55 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   }
   console.log('electro trial',interrupt,trace.packets,'packets')
   check()
+  for(const x of clients)x.c.playStop()
+}
+
+// No scripted board or injected HP. The guest stores water in column 10.
+// The host clears a line containing ice. Its owner changes at the receiving board.
+export function giftTrial({client,frame,ctl,has}) {
+  const {clients,host,guest,watcher,trace,run,press,check}=roomTrial(client,frame,1)
+  const lock=(x,keys)=>{
+    for(const k of keys)press(x,k)
+    press(x,'x')
+    assert(!ctl(x,x===host?'g1_piece1':'g2_piece1'),'not placed '+x.id+' '+keys)
+    run(21)
+  }
+  const life=x=>{
+    const scene=x.scene()
+    return ['us','them'].map(k=>scene.find(n=>n.name===k+'life')?.text??
+      scene.find(n=>n.name===k+'score')?.text?.match(/^(\d+) \/ 1000$/)?.[1])
+  }
+  const checkLife=target=>{
+    for(const x of clients)assert.deepEqual(life(x),x===guest?[target,'1000']:['1000',target],'life after sending ice '+x.id)
+  }
+  run(30)
+  for(const seq of ['aaa','aaa','aa','fwdddd'])lock(guest,seq)
+  for(const seq of ['aaaa','fddd','d'])lock(host,seq)
+  for(const k of 'waa')press(host,k)
+  checkLife('1000')
+  assert.equal(guest.scene().find(n=>n.name==='b2mark10_18')?.imageId,103013,'exposed water')
+  host.shot('60-before')
+  press(host,'x')
+  checkLife('990')
+  assert(!has(host,'冻结'))
+  host.shot('61-out')
+  run(10);check()
+  for(const x of clients){
+    console.log('gift',x.id,life(x),x.scene().filter(n=>n.text&&n.name.startsWith('efx_')).map(n=>[n.name,n.text]))
+    x.shot('62-ice-'+x.id)
+    assert(has(x,'受赠')&&has(x,'冻结'),'who gained the freeze? '+x.id)
+    assert(ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice2_veil'),'sender must freeze')
+    assert.equal(!!ctl(x,'efx_ice1_1edge1'),x===host,'only the sender sees screen frost')
+  }
+  checkLife('990')
+  run(127)
+  assert(ctl(host,'efx_ice1_veil'),'five second window')
+  checkLife('990')
+  run(34);check()
+  for(const x of clients)assert(!ctl(x,'efx_ice1_veil'),'ice must lift '+x.id)
+  checkLife('990')
+  watcher.shot('63-over')
+  console.log('line 10 HP only, gifted freeze, then free again',trace.packets,'packets')
   for(const x of clients)x.c.playStop()
 }
 
@@ -406,25 +466,35 @@ export function challengeIce({client,ctl,has},mobile) {
 
 // Hold the first piece left, then deliberately stack the centre until the host ends the game.
 // Let the normal finish packets supply both teams' scores and remaining life on all three clients.
-export function finishMatch({client,frame,ctl,has},versus) {
-  const {clients,host,guest,watcher,room,trace,run,press,check}=roomTrial(client,frame,versus?1:0,versus)
-  const name=versus?'duel':'coop'
+export function finishMatch({client,frame,ctl,has},versus,last=false) {
+  const {clients,host,guest,watcher,room,trace,run,press,check}=roomTrial(client,frame,versus?1:0,versus,false,last)
+  const name=last?'last':versus?'duel':'coop'
   const button=(u,k)=>ctl(u,'quick.'+k)
   const key=(x,ch)=>press(x,ch,6)
   run(24);check()
   assert(button(host,'hard')&&button(guest,'rot')&&!button(watcher,'hard'))
   assert(button(guest,'hard')&&button(host,'rot'),'two independent player groups')
-  host.c.playKey('KeyboardCraftspersonKey38Down',{observe:false});run(19)
-  host.c.playKey('KeyboardCraftspersonKey38Up',{observe:false});run(3)
-  key(guest,'w')
-  key(host,'x')
+  if(last){
+    for(const u of clients)assert(has(u,'死斗')&&has(u,'比消行'),'goal '+u.id+' '+u.scene().map(n=>n.text).filter(Boolean))
+    // Make a complete line with the first O-Z-I-S, then intentionally die.
+    for(const seq of ['aaaa','aa','ddd','d']){
+      for(const ch of seq)key(host,ch)
+      key(host,'x');run(21)
+    }
+    host.shot('last-line')
+  }else{
+    host.c.playKey('KeyboardCraftspersonKey38Down',{observe:false});run(19)
+    host.c.playKey('KeyboardCraftspersonKey38Up',{observe:false});run(3)
+    key(guest,'w')
+    key(host,'x')
+  }
   for(let i=1;i<=48&&!trace.end;i++){
     for(let z=0;z<60&&!ctl(host,'g1_piece1')&&!trace.end;z++)run(3)
     if(trace.end)break
     assert(ctl(host,'g1_piece1'),'entry wait stalled in '+name)
     if(i%8===2)key(guest,'w')
     if(i===3)key(host,'d')
-    if(versus&&i%2===0&&ctl(guest,'g2_piece1'))key(guest,'x')
+    if(!last&&versus&&i%2===0&&ctl(guest,'g2_piece1'))key(guest,'x')
     key(host,'x')
     if(i%5===0)check()
   }
@@ -437,19 +507,25 @@ export function finishMatch({client,frame,ctl,has},versus) {
   const actual=report(host)
   for(const u of clients){
     assert(button(u,'exit'))
-    if(u!==watcher)assert(button(u,'again'))
+    assert(button(u,'again'))
+    assert(has(u,u===watcher?'返回房间':'再来一局'))
     assert.deepEqual(report(u,versus&&u===guest),actual,'winner perspective '+u.id)
     assert(actual.flat().every(n=>typeof n==='string'&&n.length),'five complete metrics')
-    assert(has(u,'本局比生命 · 生命耗尽'))
+    assert(has(u,last?'死斗比消行 · 生命耗尽':'本局比生命 · 生命耗尽'))
     u.shot(name+'-end-'+u.id)
   }
   assert.equal(actual[0][1],'得分 '+end[7])
   assert.equal(actual[1][1],'得分 '+end[8])
   assert.equal(actual[0][0],'0')
   assert(Number(actual[1][0])>0)
-  assert(has(host,'对方获胜')&&has(watcher,'紫队获胜'))
-  assert(has(guest,versus?'我们赢了':'对方获胜'))
-  if(versus)assert(end[7]>end[8],'fixture must cover higher score losing on health')
+  if(last){
+    assert(parseInt(actual[0][2])>parseInt(actual[1][2]),'line lead '+JSON.stringify(actual))
+    assert(has(host,'我们赢了')&&has(watcher,'青队获胜')&&has(guest,'对方获胜'))
+  }else{
+    assert(has(host,'对方获胜')&&has(watcher,'紫队获胜'))
+    assert(has(guest,versus?'我们赢了':'对方获胜'))
+    if(versus)assert(end[7]>end[8],'fixture must cover higher score losing on health')
+  }
   console.log('natural end',name,'three reports',actual,'packets',trace.packets)
   guest.click('quick.exit')
   assert(guest.recv().some(v=>v[2]===44))

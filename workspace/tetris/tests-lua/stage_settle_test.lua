@@ -38,8 +38,9 @@ local function deliver()
 end
 local x=make(1)
 local function view()return x.tick('arena') end
-assert(view()=='结算 1:00')
-x.tap('arena');assert(view()=='还需 1:00')
+assert(view()=='结算未开放')
+x.tap('arena');assert(view()=='还需 60 秒')
+clock=3;assert(view()=='结算未开放')
 clock=60
 assert(view()=='结算')
 x.tap('arena');x.tap('arena');assert(view()=='同步座位中' and #sends==0)

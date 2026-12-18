@@ -15,6 +15,8 @@
 | 日志分包 | `node ../../scripts/py.mjs tools/check-element-log.py` | [读写对照](../tools/check-element-log.py)用[真实 Lua 输出](../tests-lua/element_garden_test.lua)，抽去中段不串到下一盘。r_ 为主动，a_ 为空中，g_ 为受赠，pulse 另列。hp_ 只记录反应当下的实际入血，不能当全链总伤 |
 | 收益与稀有度 | `lua53 tools/element-balance.lua 24` | [11 组试算](../tools/element-balance.lua)给出反应类别、送出和受赠、物理及元素入血。可在次数后给出含 lua/ 和 play.lua 的旧版已冻结目录。送达次数含空盘暂存后重试 |
 | 换边与八人压力 | `lua53 tools/element-playtest.lua --duel 80`，`lua53 tools/element-playtest.lua --abyss 1 160` | [合法操作](../tools/element-playtest.lua)使用实际亮格估算落点。一个种子换边打两局比生命，另测八人轮换合作、对抗与死亡后按目标判胜 |
+| 全部现役入口和移动聊天区 | `node qxqy/quick-matrix.mjs --list` 和 `node qxqy/quick-matrix.mjs .scratch/qa-new --jobs=5` | [入口清单](../qxqy/quick-play.mjs)供[并行回放](../qxqy/quick-matrix.mjs)和独立运行共用。开始前列全清单，按套件保存命令、截图、裁字和透明像素检查。运行期间固定源码及提交。有无官方图标仍需真机确认 |
+| 受赠反冻和死斗判胜 | `node qxqy/quick-matrix.mjs .scratch/qa-rules --jobs=2 gift last` | [三端实按](../qxqy/element-duel.mjs)让消行方送出冰，比较三端生命、棋盘和整窗霜边。另一局由消行领先方先倒下，三端按目标判同一胜者 |
 | 控件临时拒建与多轮返场 | `node qxqy/run-l0.mjs render_recovery`，`node qxqy/v14-entry.mjs --quick --suite=return --out=.scratch/review/return` | [拒建试验](../tests-lua/render_recovery_test.lua)和 6 次回首页比较同一时点。只证明恢复路径和模拟器读数，旧版真机尾帧的根因仍未知 |
 
 ## v9.00 元素对战与深渊死斗（历史回放）

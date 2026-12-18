@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
-import {exerciseTactics,challengeIce,finishMatch,voltTrial,pairTrial,together} from './element-duel.mjs'
+import {exerciseTactics,challengeIce,finishMatch,voltTrial,giftTrial,pairTrial,together} from './element-duel.mjs'
+// Long cases first so a full pass does not finish on one idle worker.
+export const quickSuites=Object.freeze([
+  'rounds','burst','finish','last','gift','crowd','six','grow','hyper','combo','volts','mixed','active','waiting',
+  'solo','lessons','shield','fresh','burgeon','goals','together','ice','chat','return','settle','audio',
+  'multi','keys','switch','demo','folio','elements','rewards',
+])
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
@@ -31,7 +37,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle','together','return'].includes(test),'unknown quick-play suite')
+  assert(!test||quickSuites.includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -55,10 +61,12 @@ export function run({client,frame,ctl,has}) {
     const sends=u=>u.c.playGet().server.inbound.filter(s=>s.name==='tetris_settle')
     const q=u=>{u.c.playKey('KeyboardCharacterSkill2KeyDown',{observe:false});u.step(2)}
     const advance=u=>{for(let i=0;i<64;i++)u.c.playStep(1,{observe:false});u.step(2);u.check()}
+    assert(ctl(host,'stageLockPlate')&&label(host)==='结算')
     click(host,'settle')
-    assert.match(label(host),/^还需 0:/)
+    assert.match(label(host),/^还需 \d+ 秒$/)
+    assert(!ctl(host,'stageLockPlate'))
     host.shot('60-countdown')
-    for(const u of [host,visitor]){advance(u);assert.equal(label(u),'结算');assert.equal(sends(u).length,0)}
+    for(const u of [host,visitor]){advance(u);assert.equal(label(u),'结算');assert(!ctl(u,'stageLockPlate'));assert.equal(sends(u).length,0)}
     click(host,'settle');click(host,'settle')
     assert.equal(label(host),'同步座位中')
     assert.equal(sends(host).length,0,'an absent room frame is not a single-player room')
@@ -365,6 +373,28 @@ export function run({client,frame,ctl,has}) {
     for(const x of list.slice(1))assert.deepEqual(faces(x),reference,'ballot portraits diverged')
     console.log('portrait colors agree across',list.length,'clients')
   }
+  if(test==='chat'){
+    // Probe the real pixel and cursor masks at several physical aspect ratios.
+    // All views exercise the same in-memory build as live multiplayer.
+    for(const canvas of ['mobile-4-3','mobile-19.5-9','mobile-2400-1080','pc-21-9']){
+      const x=client(1,canvas),room={players:[1,5,3,6],mode:0}
+      x.shot('chat-home')
+      frame([x],{roster:room.players});x.step(6)
+      click(x,'rules')
+      x.shot('chat-choices')
+      click(x,'rule6');click(x,'coop')
+      frame([x],{...room,stage:2});x.step(5)
+      assert(exists(x,'left')&&exists(x,'hard'))
+      x.shot('chat-practice')
+      frame([x],{...room,stage:3});x.step(33)
+      assert(exists(x,'hard')&&exists(x,'settle'))
+      x.shot('chat-players')
+      click(x,'hard');x.step(31)
+      x.shot('chat-ingame')
+      x.c.playStop()
+    }
+    return
+  }
   if(test==='return'){
     // A v9 device log ends eight seconds after returning to the title. Exercise
     // the same late frames and full menu round trips, without releasing the app.
@@ -590,6 +620,8 @@ export function run({client,frame,ctl,has}) {
   }
   if(['mixed','fresh','shield'].includes(test))pairTrial({client,frame,ctl,has},test)
   if(test==='volts'||test==='combo')voltTrial({client,frame,ctl,has},test==='combo')
+  if(test==='gift')giftTrial({client,frame,ctl,has})
+  if(test==='last')finishMatch({client,frame,ctl,has},true,true)
   if(test==='finish')for(const versus of [true,false])finishMatch({client,frame,ctl,has},versus)
   if(test==='ice')for(const touch of [false,true])challengeIce({client,ctl,has},touch)
   if(test==='hyper'||test==='burgeon'||test==='grow')exerciseTactics({client,frame,ctl,has},false,test)

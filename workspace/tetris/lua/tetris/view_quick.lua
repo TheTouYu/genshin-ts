@@ -1183,7 +1183,7 @@ function M.new(env)
       end
       local controlsY=tableView and 789 or 758
       if q.lessons and #q.lessons>0 then button('help',433,controlsY,204,77,'玩法说明') end
-      button('again',800,controlsY,380,102,'再来一局',true,42)
+      button('again',800,controlsY,380,102,q.spectator and not localEnd and '返回房间' or '再来一局',true,42)
       button('exit',1167,controlsY,204,77,'退出')
     end
     if warm=='loading' then
@@ -1240,7 +1240,16 @@ function M.new(env)
       T.rim('stageExit',x,y,181,56)
       -- Always reserve the fill below the text. A new sibling would hide the label.
       pill('voteAmber',x,y,170,46,(warn or q.hover==k or q.pressed==k) and 0xffffe5a1 or 0)
-      text('stageLabel',x,y,167,q.settleText,q.settleText=='结算' and 27 or 22,warn and 0xff874605 or teal)
+      -- 锁只表示整房结算尚未开放。局内常驻倒计时仅保留比赛时间。
+      local locked=q.settleText=='结算未开放'
+      if locked then
+        local cool=0xff506470
+        rect('stageLockHandle',x-39,y-5,18,18,cool,true)
+        rect('stageLockInner',x-39,y-5,10,10,paper,true)
+        rect('stageLockPlate',x-39,y+5,22,15,cool)
+      end
+      text('stageLabel',x+(locked and 17 or 0),y,locked and 98 or 167,locked and '结算' or q.settleText,
+        (locked or q.settleText=='结算') and 27 or 22,locked and 0xff506470 or warn and 0xff874605 or teal)
       hit(k,x,y,180,62)
     end
     return out
