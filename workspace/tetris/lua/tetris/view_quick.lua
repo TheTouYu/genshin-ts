@@ -318,7 +318,7 @@ function M.new(env)
     end
     local combat=(page=='arena' or page=='soloPlay') and q.arena and q.arena.combat
     local function gem(k,x,y,d,col,rich)
-      local tone=((combat or q.panel=='help' and q.panelIndex>3) and pastel or map)[col]
+      local tone=((combat or q.demo or (page=='multi' or page=='single') or q.panel=='help' and q.panelIndex>3) and pastel or map)[col]
       if not tone then rect(k,x,y,d,d,col) return end
       -- Facets use the same sampled colors for falling, stored and locked pieces.
       rect(k,x,y,d,d,tone[3])
@@ -391,13 +391,16 @@ function M.new(env)
           for i=1,9 do rect(k..'v'..i,x-171.5+i*34.3,504,1.8,651,C.grid) end
           for i=1,19 do rect(k..'h'..i,x,178.5+i*32.55,343,1.8,C.grid) end
           local function pos(c,r) return x+(c-5.5)*34.3,504+(r-10.5)*32.55 end
-          for r,row in ipairs(game.cells) do
+          for r,row in ipairs(game.flash or game.cells) do
             for c,col in ipairs(row) do
               if col~=0 then
                 local u,v=pos(c,r)
                 gem(k..'s'..c..'_'..r,u,v,32.5,col,false)
               end
             end
+          end
+          if demo.combat and not game.flash then
+            EV.marks(rect,k,pos,32.55,game,demo.combat.boards[side],EL)
           end
           local p=game.piece or game.landed
           if p then
@@ -408,6 +411,10 @@ function M.new(env)
               else
                 if game.trail then trail(k..'trail'..i,u,v,32.55,game.trail,p.color) end
                 gem(k..'active'..i,u,v,32,p.color,true)
+                if demo.combat then
+                  if demo.combat.boards[side].chill>0 then EV.ice(rect,k..'cold'..i,u,v,32) end
+                  EV.icon(rect,k..'rune'..i,u,v,29,EL.rune(p.aura,i,p.name))
+                end
               end
             end
           end
@@ -420,13 +427,45 @@ function M.new(env)
           end
           if game.lost then rect(k..'lost',x,504,343,651,0x88ffffff) end
         end
-        for side=1,2 do
-          local f=demo[side].flight
-          if f then
-            local t=math.min(1,(demo.t-f.start)/.43)
-            local dir=side==1 and 1 or -1
-            flight(B,'flight'..side,800-dir*225,658,800+dir*225,658,t,
-              side==1 and 0xff61d876 or 0xffad76ef)
+        -- One legible reaction per side. These are the same events the AI produced,
+        -- drawn outside the central menu with a bounded trail for each volley.
+        if demo.combat then
+          local shown,shots={},0
+          local events=demo.combat.fx
+          for i=#events,1,-1 do
+            local e=events[i]
+            local dir=e.board==1 and -1 or 1
+            local u=math.min(1,e.age/e.dur)
+            if e.kind=='reaction' and e.age<.9 and not shown[e.board] then
+              shown[e.board]=true
+              local k='demo'..e.board..'react'
+              local x,y=800+dir*294,338-34*u
+              local p=demo[e.board].piece
+              if p and p.y<9 and dir*(p.x-5)<=0 then x=800+dir*275
+              elseif p and p.y<9 then x=800+dir*114 end
+              local a=math.min(1,(.90-e.age)*7)
+              local alpha=math.floor(255*a)<<24
+              local d=88+11*math.sin(u*3.14)
+              rect(k..'halo',x,y,d+18,d+18,alpha|0xfff7d9,true)
+              B.star(k..'star',x-42,y-32,28,alpha|0xffcb33)
+              B.star(k..'glint',x+41,y+22,19,alpha|0x77deac)
+              rect(k..'icon',x,y,d,d,alpha|0xffffff).image={s=e.icon,source='StaticReference'}
+              pill(k..'plate',x,y+65,127,45,alpha|0xfffdf4)
+              text(k..'name',x,y+65,119,e.label,30,alpha|0x12594e)
+            elseif e.kind=='shot' and shots<4 then
+              shots=shots+1
+              local k='demoFlight'..shots
+              local x1=800-dir*204+(e.fromCol-5.5)*34.3
+              local x2=800+dir*204+(e.col-5.5)*34.3
+              for j=2,0,-1 do
+                local t=math.max(0,u-.05*j)
+                local x=x1+(x2-x1)*t
+                local y=638-(352+23*shots)*4*t*(1-t)
+                local d=(j==0 and 49 or 25-j*5)
+                rect(k..'glow'..j,x,y,d,d,0xcffff4bb,true)
+                if j==0 then EV.icon(rect,k..'element',x,y,42,e.el) end
+              end
+            end
           end
         end
         controls.demo=out
@@ -608,6 +647,10 @@ function M.new(env)
             else sweep(T,'firstSweep'..j,800,y,610,61,1,(age-.12)/.24) end
           end
         end
+        if p.reaction then
+          rect('firstMelt',800,280,128,128,white).image={s=p.reaction.icon,source='StaticReference'}
+          text('firstReaction',800,375,366,'冰碰到火，触发'..p.reaction.label,31,0xffbc4e18)
+        end
         T.rim('clear',800,456,334,104)
         for i=-1,1,2 do T.star('win'..i,800+i*124,456,45,gold) end
         text('four',800,456,310,p.combo and '默契四消！' or '四消！',p.combo and 40 or 59)
@@ -621,6 +664,23 @@ function M.new(env)
         if p.vertical then T.check('turnDone',p.role=='rotate' and 552 or 838,80,30) end
         if p.x==6 then T.check('alignDone',p.role=='action' and 552 or 838,80,30) end
       end
+      local duel=page=='multi' or q.mode=='ai' or q.mode=='deathmatch'
+      local goal=page=='multi' and m and m.goal or q.soloGoal or 1
+      local death=page=='multi' and m and m.matchSeconds==0 or page=='single' and q.mode=='deathmatch'
+      local label=duel and ((death and '死斗' or '4 分钟')..' · 比'..EL.GOALS[goal]) or '休闲 · 试试四消'
+      local hand=p.paired and (p.role=='rotate' and '你来旋转，队友负责移动' or '你来移动和直落，队友旋转')
+        or page=='multi' and m and m.mode==0 and '各控一块，一起填满横行' or '转动长条，填满四行'
+      local tip
+      if not p.vertical then tip=p.can('rot') and '先把长条转竖' or '等队友把长条转竖'
+      elseif not p.can('hard') then tip='转好了，等队友直落'
+      elseif p.x<6 then tip='向右移，对准金色空格'
+      elseif p.x>6 then tip='向左移，对准金色空格'
+      else tip='对准了，按直落' end
+      T.panel('intro',242,308,411,220,30)
+      text('practiceGoal',242,247,383,label,33,teal)
+      text('practiceHands',242,302,386,hand,26,ink)
+      rect('introLine',242,332,328,2,gold)
+      text('practiceTip',242,372,380,tip,28,0xff936115)
       local y=p.landing()
       local hint=p.hint()
       local u,b=pos(6,9)
@@ -632,11 +692,14 @@ function M.new(env)
       end
       T.star('guideLight',u,mid,49,white)
       T.star('guideStar',u,mid,37,0xffffbf22)
+      if p.combat then EV.marks(rect,'lesson',pos,61,{cells=p.grid},p.combat.boards[1],EL) end
       for i,a in ipairs(p.cells()) do
         local col=p.left()+a[2]-1
         local x,v=pos(col,a[1]+2)
         local _,gy=pos(col,y+a[1]-1)
-        gem('moving'..i,x,p.miss and p.age<p.miss and gy or v,59,C.colors[1],true)
+        local yy=p.miss and p.age<p.miss and gy or v
+        gem('moving'..i,x,yy,59,p.color or C.colors[1],true)
+        if p.combat and i==1 then EV.icon(rect,'firstIce',x,yy,52,3) end
       end
       if p.can('left') then
         -- Pre-create under both arrows. Late creation would hide their ink.
@@ -652,7 +715,7 @@ function M.new(env)
       local solo=a.single and not a.boards[2]
       local team=not a.single and m and m.me or {}
       local fields={}
-      local vfx={a=a,fields=fields,headers={},own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL}
+      local vfx={a=a,fields=fields,headers={},own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL,viewportW=w/s,viewportH=h/s}
       -- The roster is authoritative even while GROUP packets arrive out of order.
       local sides={{},{}}
       if spec then
@@ -1020,7 +1083,7 @@ function M.new(env)
       if q.bloom then
         bloom.draw(q.bloom,{rect=rect,text=text,pill=pill,T=T,portrait=portrait},
           {x=cx,top=top,width=d*a.boards[own].cols,height=20*d,sx=sx,sy=sy,
-            button=actions.skill,solo=solo,split=split})
+            button=actions.skill,solo=solo,split=split,chatX=800-w/(2*base)+C.chat.w,chatY=cy})
       end
       if combat then
         EFX.draw(vfx)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {exerciseTactics,challengeIce,finishMatch,voltTrial,pairTrial} from './element-duel.mjs'
+import {exerciseTactics,challengeIce,finishMatch,voltTrial,pairTrial,together} from './element-duel.mjs'
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
   const mobile='mobile-16-9', pc='pc-16-9'
@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle','together'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -365,9 +365,13 @@ export function run({client,frame,ctl,has}) {
   if(test==='demo'){
     const x=client(1,mobile)
     const cues=()=>x.c.playGet().audio.recent.map(v=>Number(v.audioId))
-    const events=new Set(),cleared=new Set()
+    const events=new Set(),cleared=new Set(),reactions=new Set(),runes=new Set()
     const mark=()=>{
       for(const v of cues())events.add(v)
+      for(const n of x.scene()){
+        if(/^demo[12]reactname$/.test(n.name))reactions.add(n.text)
+        if(/^demo[12]rune/.test(n.name))runes.add(n.imageId)
+      }
       for(const v of vfx(x,10001148))cleared.add(v.matrix.tx)
     }
     for(let i=0;i<32;i++){
@@ -384,7 +388,8 @@ export function run({client,frame,ctl,has}) {
         x.shot('demo-'+i)
       }
     }
-    console.log('exhibition events',Array.from(events).join(','))
+    console.log('exhibition events',Array.from(events).join(','),'reactions',[...reactions],'runes',[...runes])
+    assert(reactions.has('融化')&&reactions.has('感电')&&runes.size>=2,'live elemental title exhibition')
     for(const id of [50883,30119,40054,40017,50928,50949,20004])assert(events.has(id),'missing sound '+id)
     assert.equal(cleared.size,2,'both demo boards should clear')
     const audioBefore=cues()
@@ -468,7 +473,7 @@ export function run({client,frame,ctl,has}) {
       const split=group.map(x=>[exists(x,'left'),exists(x,'rot')])
       assert(split.every(([a,r])=>a||r))
       const singles=split.filter(([a,r])=>a&&r).length
-      assert.equal(singles,size-4,'solo roles in '+size)
+      assert.equal(singles,8-size,'solo roles in '+size)
       for(let i=0;i<size;++i){const x=group[i];click(x,split[i][0]?'hard':'rot');x.check()}
       relay(group,19)
       console.log('pvp',size,'solo',singles,'clients',group.map(x=>x.id))
@@ -561,9 +566,10 @@ export function run({client,frame,ctl,has}) {
   if(test==='ice')for(const touch of [false,true])challengeIce({client,ctl,has},touch)
   if(test==='hyper'||test==='burgeon'||test==='grow')exerciseTactics({client,frame,ctl,has},false,test)
   if(test==='active'||test==='waiting')exerciseTactics({client,frame,ctl,has},test==='waiting')
+  if(test==='together')together({client,frame,ctl,has})
   if(test==='burst'){
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
-    const players=[1,5],roster=[1,5,8],watch=[8]
+    const players=[1,5,3,4],roster=[1,5,3,4,8],watch=[8]
     frame(clients,{roster,players,watch,stage:3})
     let messages=0
     const tick=(n=1)=>{
@@ -586,15 +592,15 @@ export function run({client,frame,ctl,has}) {
     for(const x of clients)x.check()
     assert(exists(h,'hard')&&!exists(h,'rot')&&exists(r,'rot')&&!exists(r,'hard'))
     // Play the opening bag, without setting energy, board or skill state on any client.
-    for(const [idx,actions] of ['','www','ddd','wd','aaa','waaa','dddd','wdd','dddd','waaaa','wa','dddd','waaa'].entries()){
+    for(const [idx,actions] of ['','','w','wa','','wwwddd','wdd','wdd','d','','','wwwddd','dd'].entries()){
       for(const k of actions)key(k==='w'?r:h,({w:36,a:38,d:39})[k])
       key(h,41)
       if(idx===1){
         assert(has(h,'结晶')&&has(r,'结晶')&&has(w,'结晶'),'real contact needs no clear')
         h.shot('23-contact')
       }
-      if(idx===5)r.shot('24-swirl')
-      if(idx===9)w.shot('25-shot')
+      if(idx===5)r.shot('24-overload')
+      if(idx===7)w.shot('25-swirl')
       assert(!ctl(h,'g1_piece1')&&ctl(h,'previewshine'),'did not lock piece '+idx)
       readyPiece(h,tick)
     }
@@ -603,8 +609,9 @@ export function run({client,frame,ctl,has}) {
     assert(ctl(r,'readyLight1'),'charge from play')
     key(r,12)
     const pose=x=>{
-      const parts=x.controls().filter(n=>/^g[12]_piece[1-5]$/.test(n.name))
-      assert.equal(parts.length,8,'both tetrominoes visible on '+x.id)
+      const parts=x.controls().filter(n=>/^g[1-4]_piece[1-6]$/.test(n.name))
+      assert(parts.length>=8,'active pieces visible on '+x.id)
+      for(const group of [1,2,3])assert(parts.some(n=>n.name==='g'+group+'_piece1'),'coop group '+group)
       for(const p of parts)assert(Number.isFinite(p.box?.left)&&Number.isFinite(p.box?.bottom))
       const time=x.scene().find(n=>n.name==='remaining')?.text
       assert.match(time,/^\d:\d\d$/)
@@ -901,24 +908,28 @@ export function run({client,frame,ctl,has}) {
     for(const u of pair)u.c.playStop()
   }
   if(!test||test==='multi'){
-    const a=client(1,mobile),b=client(5,pc),pair=[a,b],players=[1,5]
+    const a=client(1,mobile),b=client(5,pc),pair=[a,b],players=[1,5,3,4]
+    // First pair in a four-player room shares one piece. The other two are independent.
+    const shared=opts=>frame(pair,{roster:players,...opts})
     const take=(x,k)=>{const v=x.recv();const p=v.findLast(t=>t[2]===k);assert(p,'client '+x.id+' expected '+k+' got '+JSON.stringify(v.slice(-4)));return p}
     const relay=(x,y)=>{const v=take(x,53);y.send([x.id,0,69,x.id,v[3],v[4],v[5],v[6],0,0]);y.step(2);y.check()}
-    frame(pair,{})
+    shared({})
     syncPortraits(pair)
     click(a,'coop')
     assert.equal(take(a,42)[3],0)
-    frame(pair,{players:[1],stage:1})
+    shared({players:[1],stage:1})
     click(b,'coop')
     assert.equal(take(b,43)[4],0)
-    frame(pair,{players,stage:1})
+    shared({players,stage:1})
     for(const x of pair){x.step(42);assert.equal(take(x,47)[4],0)}
-    frame(pair,{players,stage:1,coop:2})
+    shared({players,stage:1,coop:4})
     a.step(38)
     take(a,49)
-    frame(pair,{players,stage:2})
+    shared({players,stage:2})
     for(const x of pair)x.step(33)
     assert(has(b,'旋转')&&has(a,'直落'))
+    assert(has(a,'4 分钟')&&has(b,'比生命')&&has(a,'你来移动')&&has(b,'你来旋转'))
+    assert(ctl(a,'firstIce')&&ctl(b,'lessonmark5_9'))
     a.shot('05-action')
     b.shot('05-rotate')
     const face=portrait
@@ -933,7 +944,7 @@ export function run({client,frame,ctl,has}) {
     a.shot('05-align')
     click(a,'right');relay(a,b) // Deliver the move before the final pose to exercise both sounds.
     click(a,'hard');relay(a,b)
-    for(const x of pair)assert(has(x,'默契四消'))
+    for(const x of pair)assert(has(x,'默契四消')&&has(x,'融化'))
     a.step(4);a.shot('05-joint')
     b.step(4)
     for(const x of pair)checkVfx(x,10001148,4)
@@ -941,14 +952,14 @@ export function run({client,frame,ctl,has}) {
       x.step(35);take(x,48)
       for(const id of [50949,50883,40054])assert(soundCount(x,id)>0,'missing shared sound '+id+' on '+x.id)
     }
-    frame(pair,{players,stage:3})
+    shared({players,stage:3})
     for(const x of pair)x.step(5)
     a.shot('06-action')
     b.shot('06-rotate')
     assert(exists(a,'left')&&!exists(a,'rot')&&exists(b,'rot')&&!exists(b,'left'))
     click(b,'rot')
     click(a,'hard')
-    frame(pair,{players,stage:4})
+    shared({players,stage:4})
     b.send([1,1,20,1,2,5,1,999,111,123]);b.step(2)
     assert(!has(b,'999'),'reject the next round')
     b.send([1,2,20,1,1,5,1,258,45,123]);b.step(2)
@@ -963,7 +974,7 @@ export function run({client,frame,ctl,has}) {
   if(!test||test==='six'){
     const h=client(1,mobile),r=client(5,pc),w=client(8,mobile),clients=[h,r,w]
     const players=[1,5,3,4,6,7],roster=[...players,8],watch=[8]
-    let sent=0,skillFixture=false
+    let sent=0,skillFixture=false,skillCommitted=false
     const patched=new Set()
     const tick=(n=1)=>{for(let i=0;i<n;i++){
       for(const x of clients){
@@ -973,6 +984,7 @@ export function run({client,frame,ctl,has}) {
             r.send(v)
             // Synthetic simultaneous 6 s effects in A on the left and B on the right.
             const group=v[2]===32&&(v[5]&15)===3&&[1,4].includes((v[5]>>>24)&63)
+            if(skillFixture&&patched.size===2&&v[2]===32&&(v[5]&15)===6)skillCommitted=true
             if(group&&skillFixture){patched.add((v[5]>>>24)&63);v[8]=(60<<9)|60;v[5]|=1<<14}
             w.send(v)
           }
@@ -1054,11 +1066,12 @@ export function run({client,frame,ctl,has}) {
     // Unchanged groups need not send a delta. Ask for one real FULL before checking the spectator fixture.
     patched.clear()
     h.send([8,511,31,1,1,4,0,0,0,0])
-    for(let j=0;j<36&&patched.size<2;j++)tick()
+    for(let j=0;j<90&&!skillCommitted;j++)tick()
+    assert(skillCommitted,'GROUP is staged until the full state commits')
     assert.deepEqual([...patched].sort(),[1,4])
     tick(5)
     w.shot('watch-skills')
-    assert(ctl(w,'fan1time')&&ctl(w,'fan4time'),'two concurrent skill states')
+    assert(ctl(w,'fan1time')&&ctl(w,'fan4time'),'two concurrent skill states '+JSON.stringify(w.scene().filter(n=>/^fan.*(time|role|name)/.test(n.name)).map(n=>[n.name,n.text])))
     assert(!ctl(w,'fan1role1'),'no divided roles during shared control')
 
     assert(has(h,'我')&&has(r,'我')&&has(w,'观战中'))

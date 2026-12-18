@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
 
 // Only feed room frames and relay client packets. All decisions stay in the live game scripts.
-function roomTrial(client,frame,mode,swap=false) {
+function roomTrial(client,frame,mode,swap=false,practice=false) {
   const host=client(1,swap?'pc-16-9':'mobile-16-9')
   const guest=client(5,swap?'mobile-16-9':'pc-16-9')
   const watcher=client(8,'mobile-16-9')
   const clients=[host,guest,watcher]
   const room={roster:[1,5,8],players:[1,5],watch:[8],mode}
   const trace={packets:0}
+  if(practice){
+    frame(clients,{...room,stage:2})
+    for(const x of [host,guest]){
+      assert(x.scene().some(n=>n.name==='practiceHands'&&n.text.includes('各控一块')))
+      x.shot('10-ready-'+x.id)
+    }
+  }
   frame(clients,{...room,stage:3})
   const run=(n=1)=>{
     for(let j=0;j<n;j++){
@@ -30,12 +37,48 @@ function roomTrial(client,frame,mode,swap=false) {
   return {clients,host,guest,watcher,room,trace,run,press,check}
 }
 
+// Two real opening pieces. Turn the second player's T toward the first player's O.
+// The disconnected thunder on the far end is still there after the airborne crystal.
+export function together({client,frame,ctl,has}){
+  const {clients,host,guest,watcher,run,press,check}=roomTrial(client,frame,0,false,true)
+  run(30)
+  for(const x of [host,guest]){
+    for(const name of ['left','right','rot','hard','hold','skill'])assert(ctl(x,'quick.'+name),name+' for '+x.id)
+  }
+  assert(!ctl(watcher,'quick.left')&&!ctl(watcher,'quick.rot'))
+  for(const key of 'dd')press(host,key)
+  for(const key of 'wa')press(guest,key)
+  check()
+  assert(!has(host,'结晶')&&ctl(host,'g2_el2')&&ctl(host,'g2_el4'))
+  host.shot('11-align')
+  press(guest,'a')
+  run(5);check()
+  for(const x of clients){
+    const labels=x.scene().filter(n=>/^efx_|guardValue$/.test(n.name)&&n.text).map(n=>[n.name,n.text])
+    assert(has(x,'结晶')&&has(x,'空中连携')&&has(x,'76'),JSON.stringify(labels))
+    assert(!ctl(x,'g2_el2')&&ctl(x,'g2_el4'),'one rune left at the far end')
+    assert(ctl(x,'g1_piece1')&&ctl(x,'g2_piece1')&&!ctl(x,'b1c1_20'))
+    x.shot('12-air-'+x.id)
+  }
+  press(host,'a');press(host,'d')
+  run(61);check()
+  for(const x of clients){
+    const remaining=x.scene().find(n=>n.name==='usguardValue')?.text
+    assert(!x.scene().some(n=>/^efx_\d+_name$/.test(n.name)&&n.text==='结晶')&&Number(remaining)<76,
+      'moving back and forth must not refresh a shield '+x.id+' '+remaining)
+  }
+  guest.shot('13-shield')
+  for(const x of clients)x.c.playStop()
+}
+
+const rune=(x,g=2)=>x.scene().find(n=>new RegExp('^g'+g+'_el[234]?$').test(n.name))?.imageId
+const aim=(x,g=2)=>x.scene().some(n=>new RegExp('^g'+g+'_aim[234]?edgeX1$').test(n.name))
 // T at the centre, I/O against the right wall, hold S and turn water over the T.
 // There is no state injection. Frame 180 is counted from the first thunder hit.
 export function voltTrial({client,frame,ctl,has},interrupt=false){
   const {clients,host,guest,watcher,trace,run,press,check}=roomTrial(client,frame,1)
   const nodes=(x,re)=>x.scene().filter(n=>re.test(n.name))
-  const active=()=>nodes(guest,/^g2_el$/)[0]?.imageId
+  const active=()=>rune(guest)
   const marks=x=>nodes(x,/^b2mark/).map(n=>[n.name,n.imageId]).sort()
   const feedback=x=>nodes(x,/^efx_.*(value|effect|name)$|^gain$/).map(n=>[n.name,n.text])
   const lock=(keys,id)=>{
@@ -49,21 +92,21 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   lock('',103008)
   lock('ddd',103010)
   lock('ddd',103012)
-  for(const key of 'fwwa')press(guest,key)
+  for(const key of 'fww')press(guest,key)
   assert.equal(active(),103013)
-  assert(ctl(guest,'g2_aimedgeX1'),'forecast charged')
+  assert(aim(guest),'forecast charged')
   press(guest,'x')
   check()
   for(const x of clients){
     console.log('charged',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
     assert(has(x,'感电'))
     assert(nodes(x,/^efx_\d+_volt\dgem$/).length>=2,'particles '+x.id)
-    assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-22'),'electro damage')
+    assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-28'),'electro damage and arc')
     assert(marks(x).some(([name,id])=>id===103013&&marks(x).some(([k,j])=>k===name+'_2'&&j===103008)),'coexistence '+x.id)
     x.shot('46-charged-'+x.id)
   }
   run(7)
-  assert.equal(nodes(guest,/^gain$/)[0]?.text,'+8','lock and electro both credited')
+  assert.equal(nodes(guest,/^gain$/)[0]?.text,'+12','lock and electro both credited')
   guest.shot('47-collect')
   run(18)
   check()
@@ -73,27 +116,28 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
     run(12)
     for(const x of clients){
       assert(has(x,'再放电')&&nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-14'),'second hit '+x.id+' '+JSON.stringify(feedback(x)))
-      assert(!marks(x).some(([_,id])=>id===103013||id===103008),'spent pair')
+      assert(!marks(x).some(([_,id])=>id===103013),'spent pair')
+      assert.deepEqual(marks(x).filter(([_,id])=>id===103008),[['b2mark4_20',103008]],'independent thunder')
     }
     watcher.shot('48-pulse')
   } else {
     assert.equal(active(),103009)
-    for(const k of 'wwa')press(guest,k)
-    assert(ctl(guest,'g2_aimedgeX1'),'fire can reach charged pair')
+    press(guest,'d')
+    assert(aim(guest),'fire can reach charged pair')
     guest.shot('49-aim-fire')
     press(guest,'x');run(4);check()
     for(const x of clients){
       console.log('chain',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
       const labels=nodes(x,/^efx_\d+_name$/).sort((a,b)=>Number(a.name.split('_')[1])-Number(b.name.split('_')[1])).map(n=>n.text)
       assert.deepEqual(labels,['超载','蒸发'])
-      assert(!marks(x).some(([_,id])=>id===103008))
+      assert.deepEqual(marks(x).filter(([_,id])=>id===103008),[['b2mark4_20',103008]])
       assert(marks(x).some(([_,id])=>id===103013))
-      assert.equal(nodes(x,/^efx_\d+_head$/).length,2)
-      assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-40'))
+      assert.equal(nodes(x,/^efx_\d+_head$/).length,5)
+      assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-29'))
       x.shot('50-chain-'+x.id)
     }
     run(17)
-    for(const x of clients)assert.equal(nodes(x,/^b1c\d+_\d+$/).length,2)
+    for(const x of clients)assert.equal(nodes(x,/^b1c\d+_\d+$/).length,4)
     host.shot('51-landed')
     run(135)
     for(const x of clients)assert(!has(x,'再放电'),'consumed thunder cannot pulse')
@@ -103,13 +147,12 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   for(const x of clients)x.c.playStop()
 }
 
-// Two executions from the same first bag. The piece below the Hydro mark is
-// ordinary. The Dendro side is enough to access its Cryo neighbour.
+// The same J reaches Cryo and Dendro in column seven. Waiting changes the remaining units.
 export function pairTrial({client,frame,ctl,has},branch){
   const {clients,guest,trace,run,press,check}=roomTrial(client,frame,1)
   const lock=(keys,el)=>{
     for(const k of keys)press(guest,k)
-    assert.equal(guest.scene().find(n=>n.name==='g2_el')?.imageId,el)
+    assert.equal(rune(guest),el)
     press(guest,'x')
     assert(!ctl(guest,'g2_piece1'))
     run(21)
@@ -118,27 +161,27 @@ export function pairTrial({client,frame,ctl,has},branch){
   run(30)
   if(branch==='shield'){
     lock('',103008)
-    for(const k of 'fwww')press(guest,k)
-    assert(ctl(guest,'g2_aimedgeX1'),'geo on electro')
+    for(const k of 'fwaa')press(guest,k)
+    assert(aim(guest),'geo on electro')
     press(guest,'x')
     for(const x of clients){
       const key=(x===guest?'us':'them')+'guardValue'
-      assert.equal(x.scene().find(n=>n.name===key)?.text,'65')
-      assert(has(x,'结晶')&&has(x,'护盾 65'))
+      assert.equal(x.scene().find(n=>n.name===key)?.text,'76')
+      assert(has(x,'结晶')&&has(x,'护盾 76'))
       x.shot('56-shield-'+x.id)
     }
   } else {
     lock('aaa',103008)
     lock('fdddd',103012)
-    lock('',103011)
+    lock('wdd',103011)
     lock('fd',103010)
-    for(const k of 'fwwaa')press(guest,k)
-    assert(ctl(guest,'g2_aimedgeX1'),'water on the dendro side')
+    for(const k of 'fwwd')press(guest,k)
+    assert(aim(guest),'water on the dendro side')
     const late=branch==='mixed'
     if(late)run(235)
     const marks=x=>x.scene().filter(n=>/^b2mark/.test(n.name)).map(n=>[n.name,n.imageId])
     console.log('ice and grass',JSON.stringify(marks(guest)))
-    assert(ctl(guest,'b2mark5_19')&&ctl(guest,'b2mark5_18'))
+    assert(ctl(guest,'b2mark7_18')&&ctl(guest,'b2mark7_17'))
     guest.shot('57-aim-'+branch)
     press(guest,'x');run(5);check()
     for(const x of clients){
@@ -157,7 +200,7 @@ export function pairTrial({client,frame,ctl,has},branch){
 // Real direct-play controls. Round 1, group two has T I O S J Z L. No board or skill edits.
 export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   const {clients,host,guest,trace,run,press,check}=roomTrial(client,frame,1)
-  const element=()=>guest.scene().find(n=>n.name==='g2_el')?.imageId
+  const element=()=>rune(guest)
   const pose=x=>x.controls().filter(n=>/^g1_piece[1-4]$/.test(n.name)).map(p=>[p.name,p.box.left,p.box.bottom])
   const timer=x=>x.scene().find(n=>n.name==='remaining')?.text
   const lock=(ch,expected)=>{
@@ -175,19 +218,19 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     lock('faaa',103010)
     lock('ddd',103012)
     lock('',103011)
-    for(const k of 'wwa')press(guest,k)
+    for(const k of 'wwaa')press(guest,k)
     assert.equal(element(),103013)
     press(guest,'x');check()
     assert(has(guest,'绽放'))
     run(20)
     for(const x of clients){
-      assert(x.scene().some(n=>n.name==='b2mark5_16'&&n.imageId===103026),'exposed core '+x.id)
+      assert(x.scene().some(n=>n.name==='b2mark4_17'&&n.imageId===103026),'exposed core '+x.id)
     }
     if(branch==='grow'){
-      // While the core is maturing, Z falls naturally. Compare to the state
-      // immediately before growth to distinguish its four cells from the one fill.
+      // Slower gravity keeps Z in flight. Compare to the state
+      // immediately before growth to distinguish the one new cell.
       const cells=u=>u.scene().filter(p=>/^b2c\d+_\d+$/.test(p.name)).map(p=>p.name).sort()
-      const exposed=u=>u.scene().some(n=>n.name==='b2mark5_16'&&n.imageId===103026)
+      const exposed=u=>u.scene().some(n=>n.name==='b2mark4_17'&&n.imageId===103026)
       const initial=cells(guest)
       assert.equal(initial.length,16)
       run(425);check()
@@ -195,8 +238,8 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
       guest.shot('37-linger')
       run(68)
       const near=cells(guest)
-      assert.deepEqual(near.filter(k=>!initial.includes(k)),['b2c4_14','b2c5_14','b2c5_15','b2c6_15'])
-      assert.equal(near.length,20)
+      assert.deepEqual(near,initial)
+      assert(ctl(guest,'g2_piece1'))
       for(const u of clients){
         assert(exposed(u),'expired before 17s on '+u.id)
         assert.deepEqual(cells(u),near)
@@ -217,13 +260,13 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
       return
     }
     if(fire)guest.shot('33-core')
-    for(const k of fire?'wwa':'fww')press(guest,k)
-    assert(ctl(guest,'g2_aimedgeX1'),'forecast second reaction')
+    for(const k of fire?'a':'f')press(guest,k)
+    assert(aim(guest),'forecast second reaction')
     assert.equal(element(),fire?103009:103008)
     press(guest,'x',4)
     for(const x of clients){
       assert(has(x,fire?'烈绽放':'超绽放'))
-      assert(!ctl(x,'b2mark5_16'),'core must be spent')
+      assert(!ctl(x,'b2mark4_17'),'core must be spent')
       const shots=x.scene().filter(n=>/^efx_\d+_head$/.test(n.name)&&n.imageId===103011)
       assert.equal(shots.length,fire?3:1,'grass shots '+x.id)
       if(fire){
@@ -242,9 +285,9 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
         assert(ctl(host,'g1_piece1'))
       }
       for(const cmd of ['ddd','','fdddd','dddd'])dropHost(cmd)
-      for(const k of 'wwa')press(host,k)
+      for(const k of 'ww')press(host,k)
       const dest=host.scene().filter(n=>/^b2c4_\d+$/.test(n.name)).length
-      assert(ctl(host,'g1_aimedgeX1'))
+      assert(aim(host,1))
       press(host,'x')
       for(const x of clients){
         assert(has(x,'超载'))
@@ -266,20 +309,22 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   lock('f',103010)
   lock('ddd',103012)
   lock('dddd',103011)
-  for(const command of 'wwaa')press(guest,command)
+  for(const command of 'ww')press(guest,command)
   assert.equal(element(),103013)
-  assert(ctl(guest,'g2_aimedgeX1'),'water projection adjacent to ice')
+  assert(aim(guest),'water projection adjacent to ice')
   const label=pending?'waiting':'active'
   guest.shot('30-aim-'+label)
   if(pending){
     press(host,'x')
-    assert(ctl(host,'previewshine')&&!ctl(host,'g1_el'))
+    assert(ctl(host,'previewshine')&&!rune(host,1))
   }
   const clock=timer(host)
   press(guest,'x');check()
   const start=clients.map(pose)
   for(const [i,x] of clients.entries()){
     assert(ctl(x,(i===1?'them':'us')+'iced'),'missing ice countdown '+x.id)
+    assert(ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice2_veil'))
+    assert.equal(!!ctl(x,'efx_ice1_count'),x===host,'only the frozen player sees full window frost')
     assert.equal(start[i].length,pending?0:4,'missing target')
     assert(has(x,'冻结'))
     x.shot('31-'+label+'-'+x.id)
@@ -296,6 +341,7 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   assert.deepEqual(clients.map(pose),start,'frozen too short')
   run(8);check()
   assert(!ctl(host,'usiced')&&ctl(host,'usward'),'reduced freeze window')
+  for(const x of clients)assert(!ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice1_count'))
   if(pending){
     assert(!ctl(host,'g1_piece1'),'entry interval was consumed while frozen')
     run(22)
@@ -367,7 +413,7 @@ export function finishMatch({client,frame,ctl,has},versus) {
   const key=(x,ch)=>press(x,ch,6)
   run(24);check()
   assert(button(host,'hard')&&button(guest,'rot')&&!button(watcher,'hard'))
-  assert.equal(button(guest,'hard'),versus)
+  assert(button(guest,'hard')&&button(host,'rot'),'two independent player groups')
   host.c.playKey('KeyboardCraftspersonKey38Down',{observe:false});run(19)
   host.c.playKey('KeyboardCraftspersonKey38Up',{observe:false});run(3)
   key(guest,'w')

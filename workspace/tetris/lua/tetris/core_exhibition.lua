@@ -3,6 +3,9 @@
 local M={}
 function M.new(load,cfg,sound)
   local B=load('core_board').new{rows=20,cols=10}
+  local E,burst=load('core_element'),load('core_burst')
+  local AB=load('core_arena_board').new{boardModule=load('core_board'),rows=20,garbageColor=cfg.COL_GRAY,
+    pieces=load('core_pieces').new{shapes=cfg.SHAPES,cols=10}}
   local ai=load('core_ai')
   local plan=ai.new{rows=20,cols=10,num=cfg.NUM,shapes=cfg.SHAPES}
   local D={t=0,revision=0,round=0,locks={0,0},lines={0,0},sent={0,0},received={0,0}}
@@ -18,11 +21,17 @@ function M.new(load,cfg,sound)
     return table.remove(s.bag,random(#s.bag))
   end
   local function spawn(s,name)
-    local tpl=cfg.SHAPES[name or draw(s)]
+    local first=name~=nil
+    name=name or draw(s)
+    local tpl=cfg.SHAPES[name]
     local piece={cells=tpl.cells,n=tpl.n,x=(10-tpl.n)//2+1,y=1,color=tpl.color}
     if B.collides(s.cells,piece.cells,piece.x,1) then return false end
     local best=plan.bestPlacement(s.cells,nil,piece)
     if not best or best.reset then return false end
+    piece.name=name
+    piece.aura=first and E.ELEMENT[name] or E.draw(s,name)
+    s.field.pieces[s.index]=piece
+    E.open(D.combat,s.index,piece,s.index)
     s.piece,s.rot,s.x=piece,best.rot,best.x
     s.stage,s.delay='aim',.23
     return true
@@ -31,8 +40,11 @@ function M.new(load,cfg,sound)
     D.revision=D.revision+1
     D.round=D.round+1
     D.restart=nil
+    local fields={}
+    for i=1,2 do fields[i]=AB.newBoard{index=i,cols=10,rows=20,groupIds={i}} end
+    D.combat=E.new(fields)
     for i=1,2 do
-      local s={cells=B.newBoard(),bag={},pending=0}
+      local s={index=i,field=fields[i],cells=fields[i].cells,bag={},auraSeed=7951+i*601}
       D[i]=s
       for r=17,20 do
         for c=1,10 do
@@ -46,8 +58,15 @@ function M.new(load,cfg,sound)
       s.piece.y=i==1 and 6 or 7
       if i==1 then
         s.piece.cells=ai.rot(s.piece.cells,4)
-        s.piece.color=cfg.QUICK.colors[1]
+        -- 第一手把冰对准火，随后四消只把仍有附着的格子送过去。
+        s.cells[17][5]=cfg.SHAPES.Z.color
+        E.put(D.combat,i,17,5,2,E.NUM.life)
+        E.put(D.combat,i,20,2,5,E.NUM.life)
         s.rot,s.x,s.piece.x=0,4,4
+      else
+        s.cells[19][4]=cfg.SHAPES.J.color
+        E.put(D.combat,i,19,4,6,E.NUM.life)
+        E.put(D.combat,i,19,8,4,E.NUM.life)
       end
       s.delay=.56+i*.32
     end
@@ -63,6 +82,12 @@ function M.new(load,cfg,sound)
   end
   local function step(i,dt)
     local s=D[i]
+    if s.piece and D.combat.boards[i].chill>0 then return end
+    if s.stage=='spawn' then
+      for _,e in ipairs(D.combat.fx) do
+        if e.board==i and e.kind=='reaction' and e.age<.92 then return end
+      end
+    end
     s.delay=s.delay-dt
     if s.delay>0 then return end
     D.revision=D.revision+1
@@ -93,13 +118,17 @@ function M.new(load,cfg,sound)
         s.delay=.059
       else
         s.trail=nil
-        B.lock(s.cells,p.cells,p.x,p.y,p.color)
-        s.rows={}
-        for r=1,20 do
-          local full=true
-          for c=1,10 do if s.cells[r][c]==0 then full=false break end end
-          if full then s.rows[#s.rows+1]=r end
-        end
+        -- The flash is a snapshot. The AI and all incoming gifts already see the collapsed board.
+        local result=AB.settleLock(s.field,i,function()
+          E.land(D.combat,i,nil,nil,E.ELEMENT[p.name],p,true,i)
+          local before={}
+          for r,row in ipairs(s.cells) do before[r]={table.unpack(row)} end
+          s.flash=before
+        end)
+        s.rows=result.rows
+        E.clear(D.combat,i,s.rows)
+        if #s.rows==0 then s.flash=nil end
+        D.lines[i]=D.lines[i]+result.cleared
         D.locks[i]=D.locks[i]+1
         s.piece,s.stage,s.delay=nil,'lock',.13
         s.landed=p
@@ -112,27 +141,8 @@ function M.new(load,cfg,sound)
         play('clear',6,#s.rows)
       else s.stage,s.delay='spawn',.085 end
     elseif s.stage=='flash' then
-      local n=B.clearRows(s.cells)
-      D.lines[i]=D.lines[i]+n
-      local power=({0,1,2,4})[n] or 0
-      local blocked=math.min(s.pending,power)
-      s.pending,power=s.pending-blocked,power-blocked
-      if power>0 then
-        s.flight={start=D.t,n=power}
-        D.sent[i]=D.sent[i]+power
-        play('garbageSend',5)
-      end
+      s.flash=nil
       s.stage,s.delay='spawn',.15
-    elseif s.pending>0 then
-      local n=s.pending
-      for r=1,n do for col=1,10 do
-        if s.cells[r][col]~=0 then finish(s) return end
-      end end
-      local hole=random(10)
-      B.addGarbage(s.cells,n,function() return hole end,cfg.COL_GRAY)
-      D.received[i]=D.received[i]+n
-      s.pending,s.delay=0,.24
-      play('garbageRecv',4)
     elseif not spawn(s) then finish(s) end
   end
   function D.tick(dt)
@@ -141,17 +151,40 @@ function M.new(load,cfg,sound)
     if D.restart then
       if D.t>=D.restart then reset() end
     else
-      for i=1,2 do
-        local f=D[i].flight
-        if f and D.t>=f.start+.43 then
-          D[3-i].pending=D[3-i].pending+f.n
-          D[i].flight=nil
+      local c=D.combat
+      local last=c.serial
+      local delta=math.min(dt,.1)
+      local moving=#c.fx>0
+      for _,e in ipairs(c.shots) do
+        if e.kind=='shot' and e.due<=c.clock+delta+1e-7 then
+          D.received[e.board]=D.received[e.board]+1
+          play('garbageRecv',4)
         end
-        if not D.restart then step(i,math.min(dt,.1)) end
       end
+      E.tick(c,delta)
+      if #c.sprouts>0 then
+        burst.seeds(c,delta,AB,E,cfg.SHAPES.S.color,function(bi,res)
+          E.clear(c,bi,res.rows)
+          D.lines[bi]=D.lines[bi]+res.cleared
+        end)
+      end
+      for i=1,2 do
+        if not D.restart then step(i,delta) end
+      end
+      for _,e in ipairs(c.fx) do
+        if e.id>last and e.kind=='shot' then
+          D.sent[e.fromBoard]=D.sent[e.fromBoard]+1
+          play('garbageSend',5)
+        end
+      end
+      if moving and (#c.fx==0 or math.floor(D.t*15)~=math.floor((D.t-delta)*15)) then
+        D.revision=D.revision+1
+      end
+      local dead=E.loser(c)
+      if dead and not D.restart then finish(D[dead==2 and 2 or 1]) end
     end
     if cue and sound then sound(cue,value) end
-    if D[1].flight or D[2].flight or D[1].stage=='flash' or D[2].stage=='flash' or D.restart then
+    if D[1].stage=='flash' or D[2].stage=='flash' or D.restart then
       D.revision=D.revision+1
     end
   end

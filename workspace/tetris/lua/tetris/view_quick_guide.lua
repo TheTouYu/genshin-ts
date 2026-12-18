@@ -134,7 +134,7 @@ function M.draw(q,env,v)
   local steps={
     {'旋转','对准','消行','填满一整行，就能消除'},
     {'存取','加速','直落','存取可交换方块，直落会立即锁定'},
-    {'移动','旋转','配合','两人控制同一块，按头像旁的分工操作'},
+    {'移动','旋转','配合','合作各控一块，连着头像时两人分工'},
   }
   local learned=q.lessons or {}
   local row=steps[index] or learned[index-3]
@@ -238,13 +238,19 @@ function M.draw(q,env,v)
           v.gem('result'..k,x,y,d or 50,col[shape].color,true)
         end
         if kind=='overload' then
-          for i=-1,1 do
-            if i~=0 then tile('base'..i,1185+i*66,428,'T',59) end
+          for sign=-1,1,2 do
+            for j=1,3 do rect('ember'..sign..j,1185+sign*(18+j*14),388-j*21,16,16,0xb4ff9d30,true) end
+            tile('launch'..sign,1185+sign*89,291,sign==1 and 'Z' or 'T',47)
           end
-          for j=1,4 do rect('ember'..j,1185+9*j,400-j*22,31-j*3,28,0x8aff9d30,true) end
-          tile('launch',1230,290,'Z',57)
-          icon('reaction',1117,334,80,p.icon)
-          star('burst',1185,403,27)
+          icon('reaction',1185,384,80,p.icon)
+          star('burst',1185,439,27)
+        elseif kind=='shatter' then
+          for i=-1,1 do for j=-1,1 do
+            local x,y=1185+65*i,358+65*j
+            if i~=0 and j~=0 then tile(i..'_'..j,x,y,'I',58)
+            elseif i==0 and j==0 then icon('reaction',x,y,69,p.icon)
+            else star('chip'..i..'_'..j,x,y,29) end
+          end end
         elseif kind=='freeze' then
           for i=1,4 do
             local x=1185+(i-2.5)*52
@@ -295,7 +301,7 @@ function M.draw(q,env,v)
       end
       for i=1,4 do rect('ray'..i,800,317+i*26,45-i*8,56,0x38f1b63a,true) end
       icon('aim',800,298,80,103007+row.el)
-      icon('target',1185,361,102,row.art)
+      gem('received',1185,361,99,row.el)
       star('hit',1231,322,41)
     else
       local num=env.load('core_element').NUM

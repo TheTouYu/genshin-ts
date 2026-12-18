@@ -184,6 +184,12 @@ function M.draw(state,v,b)
     local k='vine'..side..'_'
     local edge=side==-1 and left or right
     local cx=edge+side*12
+    -- 四人共盘开大时，左侧藤蔓贴着聊天框收束，花叶绕过系统控件。
+    local nearChat=side<0 and b.chatX and cx-b.chatX<100
+    local function inner(y,pad)
+      if nearChat and y+pad>b.chatY-3 then return b.chatX+pad+3 end
+      return -math.huge
+    end
     for j=1,4 do
       rect(k..'line'..j,cx,b.top+b.height/2,j*7,b.height+7,tint(0xb8fc4a,strength*.22))
       rect(k..'lip'..j,b.x,side==-1 and b.top-10 or bottom+10,b.width+20,j*7,tint(0xe2ff5c,strength*.24))
@@ -194,18 +200,22 @@ function M.draw(state,v,b)
       local x=cx+side*(14+13*sin(theta))
       local y=b.top+b.height*u
       local angle=math.atan(143*side*cos(theta)/b.height)*180/pi
-      stroke(k..i,x,y,b.height/24,4,strength,90+angle)
+      stroke(k..i,math.max(x,inner(y,20)),y,b.height/24,4,strength,90+angle)
     end
     for i=1,10 do
       local u=(i/10-t*.18+side*.04)%1
       local x=cx+side*(24+14*sin(i+t*3))
       local y=b.top+u*b.height
-      leaf(k..'leaf'..i,x,y,(20+16*burst)*(.9+.2*cos(i+t*4)),32*side+21*cos(i+t*5),strength)
-      gleam(k..'star'..i,x+side*16,y+17,10+12*(1+sin(i*7+t*6))*.5,strength)
+      local d=(20+16*burst)*(.9+.2*cos(i+t*4))
+      if x>=inner(y,d) then
+        leaf(k..'leaf'..i,x,y,d,32*side+21*cos(i+t*5),strength)
+        gleam(k..'star'..i,math.max(inner(y+17,23),x+side*16),y+17,10+12*(1+sin(i*7+t*6))*.5,strength)
+      end
     end
     for j=-1,1,2 do
       local y=j<0 and b.top-12 or bottom+12
-      gleam(k..'corner'..j,cx,y,32+12*cos(3*t+side*j),strength)
+      local r=nearChat and y>b.chatY-46 and 16 or 32+12*cos(3*t+side*j)
+      gleam(k..'corner'..j,math.max(cx,inner(y,r)),y,r,strength)
       leaf(k..'cornerleaf'..j,cx-side*28,y+j*3,45,side*j*26,strength)
     end
   end

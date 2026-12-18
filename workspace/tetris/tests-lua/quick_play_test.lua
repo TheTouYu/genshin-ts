@@ -10,7 +10,7 @@ end
 local queue,clears={},0
 local function piece(id,mate,role,round)
   return opening.new{self=id,mate=mate,role=role,match=7,round=round or 3,
-    colors=cfg.QUICK.colors,board=loadMod('core_board'),success=function() clears=clears+1 end,
+    colors=cfg.QUICK.colors,board=loadMod('core_board'),combat=loadMod('core_element'),success=function() clears=clears+1 end,
     send=function(k,a,b,c,d,e)
       check(k==53 and e==(round or 3))
       queue[#queue+1]={from=id,kind=69,a=id,b=a,c=b,d=c,e=d}
@@ -25,6 +25,7 @@ p.tick(1.1)
 check(p.hint()=='right' and p.action('right') and p.landing()==9)
 p.tick(1.1)
 check(p.hint()=='hard' and p.action('hard') and clears==1)
+check(p.reaction and p.reaction.label=='融化' and p.combat.boards[1].cleared==4)
 check(not p.tick(.3) and p.tick(.4) and not p.action('hard'))
 for _,r in ipairs(p.grid) do for _,v in ipairs(r) do check(v==0) end end
 local a,b=piece(1,5,'action'),piece(5,1,'rotate')

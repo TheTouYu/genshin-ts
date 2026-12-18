@@ -17,6 +17,13 @@ function M.new(spec)
   for i,row in ipairs(rows) do
     for x,index in ipairs(row) do P.grid[i+8][x]=palette[index] or 0 end
   end
+  local E=spec.combat
+  P.color=spec.ice or palette[1]
+  if E then
+    P.grid[9][5]=spec.fire or palette[7]
+    P.combat=E.new({{rows=12,cols=10,cells=P.grid,groupIds={1},pieces={}}},{practice=true})
+    E.put(P.combat,1,9,5,2,E.NUM.life)
+  end
   local function send(repeatOnly)
     if P.mate==0 or not spec.send then return end
     if not repeatOnly then
@@ -37,8 +44,15 @@ function M.new(spec)
   local function drop()
     -- A missed placement stays recoverable. Never award a clear on a missed input.
     if not P.vertical or P.x~=6 then P.miss=P.age+0.24 return false end
-    B.lock(P.grid,V,P.x,P.landing(),palette[1])
+    local y=P.landing()
+    B.lock(P.grid,V,P.x,y,P.color)
+    if E then
+      -- 演练也用正式落块结算，但这两格属于独立练习盘，不计入战斗和成就。
+      E.land(P.combat,1,y,P.x,3,{name='I',cells=V,x=P.x,y=y,aura=3},true,1)
+      for _,e in ipairs(P.combat.fx) do if e.kind=='reaction' then P.reaction=e;break end end
+    end
     if B.clearRows(P.grid)==4 then
+      if E then E.clear(P.combat,1,{9,10,11,12}) end
       P.cleared=P.age
       P.combo=P.paired and P.remoteRev>0
       if spec.success then spec.success() end
