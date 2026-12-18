@@ -179,7 +179,7 @@ function M.new(spec)
 
     s.piece = nil                        -- 锁定即离场；后续 spawn 换新块
     local cleared, removed = B.clearRows(s.board)
-    if cleared>0 and s.elementFight then s.elementFight.clear(s,removed) end
+    if s.elementFight then s.elementFight.clear(s,removed or {}) end
     local gain, b2bApplied = 0, false
     if cleared > 0 then
       s.flashT = NUM.FLASH[cleared] or NUM.FLASH[4]

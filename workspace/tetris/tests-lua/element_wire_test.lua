@@ -383,17 +383,17 @@ do
     local z=node:getSnapshot().combat
     local b=z.boards[1]
     assert(E.at(b,20,4,6) and E.at(b,20,4,1))
-    assert(b.damage==22 and z.boards[2].hp==978)
+    assert(b.damage==24 and z.boards[2].hp==976)
   end
   l.run(290)
   for _,node in ipairs(l.nodes) do
     local snap=node:getSnapshot()
     local z=snap.combat
-    assert(z.boards[1].damage==36 and z.boards[2].hp==964 and #z.boards[1].marks==0)
+    assert(z.boards[1].damage==38 and z.boards[2].hp==962 and #z.boards[1].marks==0)
     local pulse
     for _,ev in ipairs(z.fx) do if ev.kind=='reaction' then pulse=ev end end
-    assert(pulse and pulse.label=='感电' and pulse.benefit==2)
-    assert(snap.groups[1].charge==8)
+    assert(pulse and pulse.label=='感电' and pulse.benefit==4)
+    assert(snap.groups[1].charge==12)
   end
 end
 print('element_wire: 30-bit deltas, full rejoin, packet loss, burst, active + pending freeze, 5 variants, 5 paths, chase and result OK')

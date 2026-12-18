@@ -1,4 +1,4 @@
--- v9 元素战斗只占用既有 32/33 通道。c..g 每个字均小于 2^30。
+-- v10 元素战斗只占用既有 32/33 通道。c..g 每个字均小于 2^30。
 -- 9 生命/时停/种子，10 同格附着增删，11 瞬时事件，12 追踪，13 统计与目标。
 -- 镜像只推视觉时间；胜负、伤害、命中和粘附归房主。
 local M={}
@@ -59,14 +59,14 @@ local function encodeFx(x)
   v=v | ((x.col-1)<<7) | ((x.row-1)<<11)
   if x.kind=='shot' or pathIndex[x.kind] then
     return v | ((x.fromCol-1)<<16) | ((x.fromRow-1)<<20) | ((x.fromBoard==x.board and 1 or 0)<<25)
-      | ((pathIndex[x.kind] or (x.lane and x.lane+2) or 0)<<26) | (x.power and 1<<28 or 0)
+      | ((pathIndex[x.kind] or (x.lane and x.lane+2) or 0)<<26) | (x.power and 1<<28 or 0) | (x.kind=='shot' and x.gift and 1<<29 or 0)
       | (x.kind=='shard' and x.lane and (x.lane<0 and 1<<29 or 1<<28) or 0)
   elseif x.kind=='seed' then
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
     local variant=x.variant or (x.label=='超激化' and 1 or x.label=='蔓激化' and 2 or 0)
     return v | (((x.icon-103016)&31)<<16) | (variant<<21) | ((x.owner-1)<<23)
-      | (x.secondary and 1<<24 or 0) | (min(31,x.benefit or 0)<<25)
+      | (x.secondary and 1<<24 or 0) | (min(15,x.benefit or 0)<<25) | (x.gift and 1<<29 or 0)
   end
 end
 local function packEffects(c,base,send)
@@ -113,7 +113,10 @@ function M.encode(c,base,send)
     side=side | ((s.board-1)<<(s.group-1))
   end
   local function stable(h)
-    return (hp(h)&0x3fffff) | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<22)
+    -- 镜像本地推进自然流失。仅受击、刷新、清空需要重新对时。
+    local shield=h.shield>0 and h.shield+(h.faded or 0) or 0
+    return h.hp | (shield<<12) | (h.shieldEl<<19)
+      | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<22) | ((h.shieldRev or 0)<<45)
   end
   -- 每盘一个时间段，1..50 为冻结，51..100 为再冻减免，单位 0.1 秒。只在状态切换时补发。
   local function ice(h)
@@ -129,7 +132,10 @@ function M.encode(c,base,send)
   local ha,hb=stable(a),stable(b)
   local key=flags | (c.stop>0 and 1<<4 or 0) | (ap<<21) | (bp<<23)
   if base.key~=key or base.a~=ha or base.b~=hb or base.max~=a.max then
-    send(flags | (q(c.stop,100)<<4),hp(a),hp(b),remain,side)
+    local function grace(h)
+      return h.shield>0 and min(15,max(0,q((c.shieldGrace or 2)-(h.shieldAge or 0),4))) or 0
+    end
+    send(flags | (q(c.stop,100)<<4) | (grace(a)<<21) | (grace(b)<<25),hp(a),hp(b),remain,side)
     base.a,base.b,base.key,base.max=ha,hb,key,a.max
   end
   -- 13 只在数值改变、冻住/解冻、终局或 FULL 发出。期间控制时长由镜像随动画推进。
@@ -162,6 +168,7 @@ local function readFx(c,el,v,id)
     e.col,e.row=((v>>7)&15)+1,((v>>11)&31)+1
     if k=='shot' or pathIndex[k] then
       e.fromBoard,e.fromCol,e.fromRow=((v>>25)&1)==1 and bi or 3-bi,((v>>16)&15)+1,((v>>20)&31)+1
+      if k=='shot' then e.gift=((v>>29)&1)==1 end
       if k=='shard' then e.lane=v>>29==1 and -1 or v>>28==1 and 1 or nil
       elseif ((v>>28)&1)==1 then
         e.power=true
@@ -177,10 +184,11 @@ local function readFx(c,el,v,id)
     else
       local off=(v>>16)&31
       e.icon,e.owner,e.secondary,e.dur=off==31 and 103015 or 103016+off,((v>>23)&1)+1,((v>>24)&1)==1,el.NUM.reactionTime
-      e.benefit=(v>>25)&31
+      e.benefit,e.gift=(v>>25)&15,((v>>29)&1)==1
       e.variant=(v>>21)&3
       local p=el.byIcon(e.icon,e.variant)
       e.label=p and p.label
+      if e.variant>0 then e.dur=max(e.dur,1.68) end
     end
   end
   if #c.fx>=32 then table.remove(c.fx,1) end
@@ -198,6 +206,7 @@ function M.apply(m,el,w,d,e,f,g)
       local n=(g>>(5+7*(i-1)))&127
       local b=c.boards[i]
       b.max=(g>>19) | (((w>>20)&1)<<11)
+      b.shieldAge,b.leak=el.NUM.shieldGrace-((w>>(21+4*(i-1)))&15)/4,0
       if b.max==0 then b.max=el.NUM.hp end
       b.chill,b.ward=n<=50 and n/10 or 0,max(0,n-50)/10
     end

@@ -1034,8 +1034,15 @@ M.new = function(spec)
   end
 
   -- ===== RUN 启动/停止 =====
+  local function reportCombat(final)
+    local st=S.engine and S.engine._active
+    if EL and EL.report and st and st.combat then
+      EL.report(st.combat,log,S.match and S.match.id or 0,final)
+    end
+  end
   local function releaseRun(reason)
     if S.engine then
+      reportCombat(true)
       local ok, err = pcall(S.engine.finish, S.engine)
       if not ok then log('arena finish error :: ' .. tostring(err)) end
       S.engine = nil
@@ -2112,6 +2119,7 @@ M.new = function(spec)
     end
     -- 结果检测
     local rawRes = snap.result
+    reportCombat(rawRes~=nil)
     if rawRes and not S.endSeen then
       S.endSeen = true
       S.endResult = normalizeResult(rawRes, snap)

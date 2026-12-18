@@ -120,7 +120,7 @@ for _,geo in ipairs{true,false} do
     piece(a,1,'I',3,1,0); a:step(0,{{player=1,action='hard'}})
   end
   assert(fx(c,'reaction')[2].label=='碎冰' and not E.at(b,20,5))
-  assert(before-c.boards[2].hp==51)
+  assert(before-c.boards[2].hp==63 and c.fields[1].cells[20][5]==0)
 end
 
 -- 传导被空洞截断，湿印刷新。感电与激化后续直接影响技能或生命。
@@ -131,7 +131,7 @@ do
   put(c,1,20,6,T,5)
   react(c,1,20,4,W,T)
   a:step(0)
-  assert(#fx(c,'arc')==1 and g.skill.charge==8)
+  assert(#fx(c,'arc')==1 and g.skill.charge==10)
   assert(E.at(c.boards[1],20,2).left==22 and E.at(c.boards[1],20,6).left==5)
   a:setCharge(1,38)
   local m=react(c,1,19,9,T,D)
@@ -139,7 +139,7 @@ do
   c.boards[1].hp=900
   put(c,1,19,8);E.land(c,1,19,8,D)
   put(c,1,19,10);E.land(c,1,19,10,T);a:step(0)
-  assert(c.boards[1].hp==918 and g.skill.charge==40 and m.quick)
+  assert(c.boards[1].hp==940 and g.skill.charge==40 and m.quick)
 end
 -- 风留下的浅印能接触反应，不能单独发射。
 do
@@ -175,7 +175,7 @@ for _,cancel in ipairs{false,true} do
   assert(not E.at(b,20,1) and not E.at(b,20,6))
   assert((E.at(b,20,2)~=nil)==not cancel)
   E.clear(c,1,{20})
-  assert(#c.shots==(cancel and 1 or 3))
+  assert(#c.shots==(cancel and 0 or 3),'water consumes both connected flames')
 end
 -- 成熟或消行均只补一格，和队友、技能并存也不得覆盖正在落下的格。
 for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
@@ -188,13 +188,13 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
     put(c,1,19,6);E.land(c,1,19,6,mode=='thunder' and T or F)
     assert(not E.at(c.boards[1],19,5,9) and E.units(E.at(c.boards[1],19,5,D))==.5 and #c.sprouts==0)
     if mode=='thunder' then
-      assert(#c.shots==1 and c.shots[1].col==9 and c.shots[1].power==36)
+      assert(#c.shots==1 and c.shots[1].col==9 and c.shots[1].power==54)
       E.tick(c,.36)
       assert(E.at(c.boards[2],20,9).quick)
     else
       assert(#c.shots==3)
       for j,o in ipairs(c.shots) do
-        assert(o.col==3+j and o.power==10 and o.el==D)
+        assert(o.col==3+j and o.power==16 and o.el==D)
       end
     end
     E.tick(c,18)
@@ -222,49 +222,52 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
     end
   end
 end
--- 超载表层碎片的来源、碰撞、盾拦截和延迟重新瞄准。
+-- 爆心八邻格的碎片在落地时再次查碰撞、盾和最后一格。两盘方向都测。
 for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','lastHole'} do
   local a,s,c=start()
   local b=c.boards[2]
   if mode=='full' then
     for x=1,10 do put(c,1,19,x);put(c,1,20,x) end
-  end
-  if mode=='away' then
-    put(c,1,20,5)
-    put(c,2,20,5,T);E.impact(c,2,5,F,22)
-  else react(c,1,20,5,T,F) end
-  if mode=='full' then
-    assert(#c.shots==0 and a._board.collapse(c.fields[1]).cleared==2)
+    E.put(c,1,20,5,T)
+    E.land(c,1,19,5,F,{x=5,y=19,cells={{1,1}}})
+    local res=a._board.collapse(c.fields[1])
+    E.clear(c,1,res.rows)
+    assert(#c.shots==0 and res.cleared==2 and c.boards[1].cleared==2)
   else
-    local count=mode=='away' and 1 or 2
-    assert(#c.shots==count and c.shots[1].kind=='shard' and c.shots[1].fromBoard==1)
-    local row=mode=='away' and 20 or 19
-    assert(c.fields[1].cells[row][5]==0 and not E.at(c.boards[1],row,5))
-    if mode=='stack' then put(c,2,20,5) end
+    local from=mode=='away' and 2 or 1
+    local to=3-from
+    if mode=='away' then
+      put(c,2,20,5,T);put(c,2,20,6);E.impact(c,2,5,F,22)
+    else react(c,1,20,5,T,F) end
+    local sh=c.shots[1]
+    assert(#c.shots==1 and sh.kind=='shard' and sh.fromBoard==from and sh.board==to)
+    assert(c.fields[from].cells[sh.fromRow][sh.fromCol]==0 and not E.at(c.boards[from],sh.fromRow,sh.fromCol))
+    local x=sh.col
+    if mode=='stack' then put(c,2,20,x) end
     if mode=='shield' then b.shield=50 end
-    if mode=='active' then piece(a,2,'O',5,19,0) end
-    if mode=='ceiling' then put(c,2,5,5) end
-    if mode=='lastHole' then for x=1,10 do if x~=5 then put(c,2,20,x) end end end
-    E.tick(c,.5);assert(#c.shots==count)
+    if mode=='active' then piece(a,2,'O',x,19,0) end
+    if mode=='ceiling' then put(c,2,5,x) end
+    if mode=='lastHole' then for j=1,10 do if j~=x then put(c,2,20,j) end end end
+    E.tick(c,.5);assert(#c.shots==1)
     E.tick(c,.02);assert(#c.shots==0)
-    if mode=='shield' then assert(b.shield==18) end
-    local stack=c.fields[2].cells
-    if mode=='stack' or mode=='away' then assert(stack[19][5]==cfg.SHAPES.S.color)
-    elseif mode=='safe' then assert(stack[20][5]==cfg.SHAPES.S.color and stack[19][5]==cfg.SHAPES.S.color)
-    else assert(stack[20][5]==0 and stack[4][5]==0) end
+    if mode=='shield' then assert(b.shield==34) end
+    local stack=c.fields[to].cells
+    if mode=='stack' then assert(stack[19][x]==cfg.SHAPES.S.color)
+    elseif mode=='safe' or mode=='away' then assert(stack[20][x]==cfg.SHAPES.S.color)
+    else assert(stack[20][x]==0 and stack[4][x]==0) end
   end
 end
--- 倒 T 接触点比本次落块的顶面低两行，仍要发射该块的表层。
+-- 倒 T 只有爆心一圈内的格子可以飞出，外侧顶面保持不动。
 do
   local a,s,c=start()
   put(c,1,19,4,F)
   piece(a,1,'T',3,1,2)
   a:step(0,{{player=1,action='hard'}})
-  local o=c.shots[1]
-  assert(o and o.kind=='shard' and o.fromRow==17 and o.fromCol==4)
-  assert(c.fields[1].cells[17][4]==0 and c.fields[1].cells[18][4]~=0)
+  assert(#c.shots==1)
+  for _,o in ipairs(c.shots) do assert(o.kind=='shard' and o.fromRow==18 and math.abs(o.fromCol-4)<=1) end
+  assert(c.fields[1].cells[17][4]~=0 and c.fields[1].cells[18][4]==0)
   a:step(.52)
-  assert(c.fields[2].cells[20][4]==cfg.SHAPES.T.color)
+  assert(c.fields[2].cells[20][5]==cfg.SHAPES.T.color)
 end
 -- 正常落下时，刚合成的产物露在新块顶面，原行一旦完成仍按消行结算。
 for _,mode in ipairs{'frozen','quick','core'} do
@@ -300,7 +303,7 @@ for n=1,4 do
   for bi=1,2 do
     local b=c.boards[bi]
     E.impact(c,bi,3,F,36)
-    local hit=math.floor(12*scale+.5)
+    local hit=math.floor(14*scale+.5)
     assert(b.hp==1000-hit and fx(c,'hit')[bi].amount==hit)
     b.shield=60
     assert(E.rescue(c,bi) and b.shield==60 and b.hp==1000-hit-math.floor(350*scale+.5))

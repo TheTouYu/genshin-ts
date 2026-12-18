@@ -79,7 +79,12 @@ local function grow(c,dt,ab,element,color,complete)
         f.cells[s.row][s.col]=color
         s.done=true
         local res=ab.collapse(f,nil,c.boards[s.board].chill>0)
-        if res.cleared>0 then complete(f.groupIds[1] or s.board,res,true) end
+        if res.cleared>0 then
+          local muted=c.muted
+          c.muted=s.gift or muted
+          complete(f.groupIds[1] or s.board,res,true)
+          c.muted=muted
+        end
       else s.row=nil end
     end
     if s.done or s.t>=4 then table.remove(c.sprouts,i)

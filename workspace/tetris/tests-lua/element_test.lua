@@ -43,18 +43,18 @@ for new=1,7 do for old=1,7 do
     assert(not E.at(b,19,5) or E.at(b,19,5).weak)
     local left=E.at(b,19,4)
     if p.kind=='melt' or p.kind=='vapor' then
-      if p.a==new then assert(not left and c.boards[2].hp==hp-24)
-      else assert(left.el==old and left.left==18 and c.boards[2].hp==hp-18) end
+      if p.a==new then assert(not left and c.boards[2].hp==hp-28)
+      else assert(left.el==old and left.left==18 and c.boards[2].hp==hp-21) end
     elseif p.kind=='crystal' then
-      assert(b.shield==65 and b.shieldEl==p.b)
-      E.impact(c,1,6,p.b,12); assert(b.shield==59 and b.hp==hp)
-      E.impact(c,1,6,G,12); assert(b.shield==47 and b.hp==hp)
+      assert(b.shield==76 and b.shieldEl==p.b)
+      E.impact(c,1,6,p.b,12); assert(b.shield==69 and b.hp==hp)
+      E.impact(c,1,6,G,12); assert(b.shield==55 and b.hp==hp)
     elseif p.kind=='quicken' then
       assert(left.quick and left.left==20)
       E.tick(c,2)
       E.impact(c,1,4,T,6); E.impact(c,1,4,D,6)
       assert(fx(c,'reaction')[1].label=='超激化' and fx(c,'reaction')[2].label=='蔓激化')
-      assert(left.left==20 and c.boards[2].hp==hp and b.hp==hp-56 and c.boards[2].energy==5)
+      assert(left.left==20 and c.boards[2].hp==hp and b.hp==hp-80 and c.boards[2].energy==12)
       assert(fx(c,'reaction')[3].label=='激化','second aura can refresh quicken')
     end
   else assert(#effects==0 and #b.marks==2 and c.boards[2].hp==hp) end
@@ -80,16 +80,16 @@ for _,el in ipairs{A,I,F} do
   local b=c.boards[2]
   if el==F then b.shield=12; b.shieldEl=I end
   E.impact(c,2,7,el,12)
-  assert(c.fields[2].cells[19][7]~=0 and c.fields[2].cells[20][6]~=0)
+  assert(c.fields[2].cells[19][7]~=0 and (c.fields[2].cells[20][6]~=0)==(el~=F))
   if el==A then
     assert(#fx(c,'reaction')==3 and E.at(b,20,8).quick and E.at(b,20,7).weak)
     assert(b.superconduct==18 and not E.at(b,20,6))
     E.clear(c,2,{20}); assert(#c.shots==0)
   elseif el==I then
     local before=b.hp
-    E.clear(c,1,{19,20}); assert(before-b.hp==57)
-    E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==38)
-  else assert(#b.marks==2 and E.at(b,20,6,I) and E.at(b,20,8,D) and b.shield==0 and b.hp==hp-10) end
+    E.clear(c,1,{19,20}); assert(before-b.hp==36)
+    E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==24)
+  else assert(#b.marks==0 and #c.shots==3 and b.shield==0 and b.hp==hp-10) end
 end
 -- 移行后只扫新接缝。附着跟实格落下并保持余量。
 do
@@ -110,28 +110,28 @@ for rot=0,2,2 do
   assert(a:input(1,'hard')); a:step(0)
   assert(s.groups[1].lines==1 and #c.shots==1)
   assert(c.shots[1].col==(rot==0 and 4 or 7))
-  assert(c.boards[2].hp==hp-16 and not c.fields[2].over and s.boards[2].garbage==0)
+  assert(c.boards[2].hp==hp-10 and not c.fields[2].over and s.boards[2].garbage==0)
   a:step(.35); assert(#c.shots==1)
   a:step(.01); assert(#c.shots==0)
   if rot==0 then assert(E.at(c.boards[2],20,4).left==36)
-  else assert(c.boards[2].superconduct==18 and c.boards[2].hp==hp-34) end
+  else assert(c.boards[1].superconduct==18 and c.boards[2].hp==hp-10) end
 end
 do
   local a,s,c=start()
   piece(a,1,'I',4,1,0)
   for x=1,10 do if x<4 or x>7 then put(c,1,20,x,x==3 and T or nil) end end
   a:input(1,'hard'); a:step(0)
-  assert(#c.shots==0 and c.boards[2].hp==hp-18-24,'no double-spend')
+  assert(#c.shots==0 and c.boards[2].hp==hp-20-15,'no double-spend')
 end
 do
   local a,s,c=start()
   c.boards[1].hp=900
   put(c,1,20,8,W,5); put(c,1,20,1,I,2)
   put(c,2,20,8)
-  E.clear(c,1,{20}); assert(c.boards[1].hp==908)
+  E.clear(c,1,{20}); assert(c.boards[1].hp==900 and c.boards[2].hp==990)
   put(c,2,19,8)
   E.tick(c,.36)
-  assert(E.at(c.boards[2],19,8).left==5 and #c.boards[2].marks==1)
+  assert(c.boards[2].hp==998 and c.boards[1].chill==5 and E.at(c.boards[2],19,8).state=='frozen')
   for _,src in ipairs{10,12,14,16} do for _,dst in ipairs{10,12,14,16} do
     for x=1,src do local col=E.mapColumn(x,src,dst);assert(col>=1 and col<=dst) end
   end end

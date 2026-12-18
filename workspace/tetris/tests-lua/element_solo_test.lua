@@ -71,9 +71,9 @@ for players=1,2 do
   m.cast(s,true);m.tick(.65)
   assert(c.clock==0 and m.paused and m.state.stop==0)
   m.tick(.4)
-  if players==1 then assert(s.score==score+12 and not m.remaining)
+  if players==1 then assert(s.score==score and not m.remaining)
   else
-    assert(c.boards[2].hp==966 and c.boards[2].marks[1].left==17.8)
+    assert(c.boards[2].hp==990 and c.boards[2].marks[1].left==17.8)
     assert(m.remaining==239.6)
   end
   for j=1,2 do

@@ -26,6 +26,9 @@ function M.new(games,load,cfg,pieces,goal)
       f.pieces[i]=s.piece
     end
   end
+  function self.report(log,final)
+    E.report(c,log,c.practice and 'practice' or 'ai',final)
+  end
   function self.release()
     for _,s in ipairs(games) do s.elementFight=nil; s.elementSide=nil; s.entry=nil end
   end

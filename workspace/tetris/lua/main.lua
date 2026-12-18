@@ -7757,6 +7757,7 @@ function OnStart()
       local model=FN.quickView.single(G,BOARD,SK,FN.SK)
       if fight then
         model.combat,model.paused=fight.state,fight.paused
+        fight.report(print,lost~=nil or G[1].gameOver)
         if fight.remaining then model.clock={left=fight.remaining} end
         if lost and not MODE_OVER and not G[1].gameOver then
           g=G[1]
@@ -7802,7 +7803,7 @@ function OnStart()
     overlay=FN.overlayOpen,
     epoch=FN.layerEpoch,
     leaveSolo=function()
-      if G[1].elementFight then G[1].elementFight.release() end
+      if G[1].elementFight then G[1].elementFight.report(print,true); G[1].elementFight.release() end
       -- 只有服务器确认本人成为选手/观战者才关结算；收到或拒绝邀请绝不拆页面。
       if helpOpen then closeHelp() end
       if ROSTER and ROSTER.on then FN.rosterToggle() end
@@ -7881,7 +7882,7 @@ function OnStart()
       FN.syncStage()
     end,
     start=function(mode,goal)
-      if G[1].elementFight then G[1].elementFight.release() end
+      if G[1].elementFight then G[1].elementFight.report(print,true); G[1].elementFight.release() end
       FN.directSwitch=true
       MODE=mode
       FN.enterMode()
@@ -8689,6 +8690,16 @@ end
 function OnUpdate(dt)
   local d = tonumber(dt) or 0
   if d <= 0 then return end
+  -- 挂起恢复的超长间隔不用于追赶数小时的重力、按住连发、技能或房间时钟。
+  if d>2 then
+    print('resume gap ms='..tostring(math.floor(d*1000))..' capped')
+    for _,player in ipairs(G) do
+      player.softHeld=nil
+      if player.das then player.das.dir=0 end
+    end
+    if FN.U and FN.U.rep then FN.U.stopRep() end
+    d=.05
+  end
   if FN.session and not FN.SHELL.bootDone then
     FN.session.warm()
     -- 预热首帧已经挂起旧棋盘。不要再跑旧标题演示或向已释放的格子写颜色。

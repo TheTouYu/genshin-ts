@@ -394,6 +394,14 @@ local function checkHealth(self)
   local st = self._active
   local loser = st.combat and self._combat.loser(st.combat)
   if not loser or st.result then return false end
+  if st.combat.deathmatch then
+    local _,lines=teamTotals(st)
+    if loser==0 then st.boards[1].over,st.boards[2].over=true,true
+    else st.boards[loser].over=true end
+    -- 死亡只是死斗终局信号。先阵亡的一方也有可能凭所选指标获胜。
+    settle(self,{winner=self._combat.winner(st.combat,lines),reason=M.REASON.HEALTH,board=loser>0 and loser or nil})
+    return true
+  end
   if loser==0 then
     st.boards[1].over, st.boards[2].over = true, true
     settle(self, {reason=M.REASON.DRAW})

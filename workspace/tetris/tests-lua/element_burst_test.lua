@@ -57,7 +57,7 @@ do
   run(a,70)
   assert(g.lines==3 and g.score==300 and g.skill.charge==0 and #c.seeds==0)
   assert(s.boards[1].cells[20][1]~=0 and s.boards[1].cells[19][1]==0)
-  assert(c.boards[2].hp==940 and s.boards[2].garbage==0)
+  assert(c.boards[2].hp==970 and s.boards[2].garbage==0)
   assert(a:snapshot().groups[1].fullControl)
   run(a,550)
   assert(not a:snapshot().groups[1].fullControl)

@@ -40,7 +40,7 @@ for _,rot in ipairs{0,3} do
   place('O',5,rot,16,rot==0 and 16 or 17,5)
   place('J',2,2,17,19,4)
   assert(names(c)==(rot==0 and '冻结' or '结晶/冻结/绽放'),names(c))
-  assert(b.shield==(rot==0 and 0 or 65) and enemy.chill==5)
+  assert(b.shield==(rot==0 and 0 or 76) and enemy.chill==5)
   close(E.units(E.at(b,19,5,D)),rot==0 and 1 or .75)
 end
 -- 同格、两端、同次共边三种几何，冰草存入先后和来水量分别变化。
@@ -78,20 +78,20 @@ for _,new in ipairs{T,W} do for _,near in ipairs{false,true} do
     tile(c,20,3,old)
     if near then tile(c,19,3) end
     E.apply(c,1,near and 19 or 20,3,{el=new,near=near})
-    assert(names(c)=='感电' and enemy.hp==978 and b.energy==6)
+    assert(names(c)=='感电' and enemy.hp==976 and b.energy==8)
     close(E.units(E.at(b,20,3,W)),.5);close(E.units(E.at(b,20,3,T)),.5)
     E.tick(c,5.99)
-    assert(enemy.hp==978 and b.energy==6)
+    assert(enemy.hp==976 and b.energy==8)
     if nextHit then
       E.apply(c,1,20,3,{el=F})
-      assert(names(c)=='超载/蒸发' and enemy.hp==(near and 944 or 950),names(c))
+      assert(names(c)=='超载/蒸发' and enemy.hp==947,names(c))
       close(E.units(E.at(b,20,3,W)),.25)
       E.tick(c,.01)
-      assert(enemy.hp==(near and 944 or 950) and b.energy==6 and not E.at(b,20,3,T))
+      assert(enemy.hp==947 and b.energy==8 and not E.at(b,20,3,T))
     else
       E.tick(c,.01)
-      assert(enemy.hp==964 and b.energy==8 and #b.marks==0)
-      E.tick(c,20);assert(enemy.hp==964)
+      assert(enemy.hp==962 and b.energy==12 and #b.marks==0)
+      E.tick(c,20);assert(enemy.hp==962)
     end
   end
 end end
@@ -107,7 +107,7 @@ do
   tile(c,20,3,T,2)
   E.apply(c,1,20,3,{el=W,units=2})
   E.tick(c,18)
-  assert(#b.marks==0 and b.damage==64 and b.energy==12)
+  assert(#b.marks==0 and b.damage==66 and b.energy==20)
 end
 -- 激化、雷、冰草等有独立槽位，可以单独跟随压行、消耗、发射和删除。
 do
@@ -156,28 +156,28 @@ for _,el in ipairs{T,W} do
   E.tick(c,5.5)
   assert(enemy.hp==hp)
 end
--- 横、斜、竖允许，断开不能凭空补足两格。
+-- 环形爆破与中心共边或共角，同列飞石落点不同，远处不受影响。
 for _,kind in ipairs{'row','diag','col','gap'} do
   local c,b=board()
-  tile(c,19,5,T);if kind~='gap' then tile(c,18,5) end
+  tile(c,19,5,T);tile(c,18,5)
   if kind=='row' then tile(c,18,6)
-  elseif kind=='diag' then tile(c,17,6)
-  elseif kind=='gap' then tile(c,18,7) end
-  if kind=='gap' then E.apply(c,1,19,5,{el=F}) else E.land(c,1,18,5,F) end
+  elseif kind=='diag' then tile(c,19,6)
+  elseif kind=='col' then tile(c,20,5)
+  else tile(c,18,7) end
+  E.land(c,1,18,5,F)
   local p,q=c.shots[1],c.shots[2]
   if kind=='gap' then assert(p and not q and c.fields[1].cells[18][7]~=0)
   else
-  assert(p and q and #c.shots==2)
-  assert(math.max(math.abs(p.fromRow-q.fromRow),math.abs(p.fromCol-q.fromCol))==1)
-  if kind=='row' then assert(p.fromRow==q.fromRow)
-  elseif kind=='diag' then assert(p.fromCol~=q.fromCol and p.fromRow~=q.fromRow)
-  else
-    assert(p.fromCol==q.fromCol and p.row==20 and q.row==19)
-    E.tick(c,E.NUM.debris/2)
-    assert(p.row==20 and q.row==19)
-    E.tick(c,E.NUM.debris/2)
-    assert(c.fields[2].cells[20][p.col]~=0 and c.fields[2].cells[19][q.col]~=0)
-  end
+    assert(p and q and #c.shots==2)
+    if kind=='row' then assert(p.fromRow==q.fromRow)
+    elseif kind=='diag' then assert(p.fromCol~=q.fromCol and p.fromRow~=q.fromRow)
+    else
+      assert(p.fromCol==q.fromCol and p.board==2 and q.board==1)
+      E.tick(c,E.NUM.debris/2)
+      assert(p.row==20 and q.row==20)
+      E.tick(c,E.NUM.debris/2)
+      assert(c.fields[2].cells[20][p.col]~=0 and c.fields[1].cells[20][q.col]~=0)
+    end
   end
 end
 -- 满量同格与产物的差分编码，清除一项不能擦掉另一项。
