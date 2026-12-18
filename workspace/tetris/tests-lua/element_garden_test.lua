@@ -140,6 +140,22 @@ do
   E.report(c,record,77);assert(#log==0)
   E.tick(c,1);E.report(c,record,77);assert(#log==2)
   E.report(c,record,77,true);E.report(c,record,77,true);assert(#log==4)
+  local sample=E.new({})
+  sample.clock=30.5
+  for _,ps in ipairs{E.REACTIONS,E.EXTRAS} do
+    for _,p in ipairs(ps) do sample.metrics[1]['g_'..p.kind]=100 end
+  end
+  sample.metrics[1].r_charged,sample.metrics[1].a_melt,sample.metrics[1].g_pulse=3,1,2
+  sample.metrics[1].hp_charged=42
+  sample.boards[1].damage=42
+  log={}
+  E.report(sample,record,'1/2/0/3')
+  assert(#log>=4 and log[1]:find('part=1 last=0') and log[#log]:find('part=1 last=1'))
+  sample.clock=66
+  sample.metrics[1].g_pulse=3
+  E.report(sample,record,'1/2/0/3','leave')
+  assert(log[#log]:find('end=1 left=1'))
+  if arg and arg[1]=='--samples' then for _,line in ipairs(log) do print(line) end end
 end
 -- 一方阵亡前不存在达标判胜。限时仍优先判生命；死斗只比较开场目标。
 for goal=1,5 do for _,seconds in ipairs{0,240} do

@@ -137,6 +137,12 @@ function M.report(c,log,tag,final)
     local t=c.metrics[i]
     local prefix=string.format('element-stat at=%d match=%s side=%d goal=%d deep=%d end=%d',
       floor(c.clock),tostring(tag),i,c.goal,c.deathmatch and 1 or 0,final and 1 or 0)
+    if final=='leave' then prefix=prefix..' left=1' end
+    local chunk=1
+    local function emit(line,last)
+      log(line..' part='..chunk..' last='..(last and 1 or 0))
+      chunk=chunk+1
+    end
     local part=prefix..string.format(' hp=%d rows=%d damage=%d healed=%d freeze=%d',
       b.hp,b.cleared,b.damage,b.healing,floor(b.control*10+.5))
     local keys={}
@@ -144,10 +150,10 @@ function M.report(c,log,tag,final)
     table.sort(keys)
     for _,k in ipairs(keys) do
       local item=' '..k..'='..t[k]
-      if #part+#item>190 then log(part);part=prefix end
+      if #part+#item>174 then emit(part,false);part=prefix end
       part=part..item
     end
-    log(part)
+    emit(part,true)
   end
 end
 function M.fx(c,kind,bi,dur,e)
@@ -160,7 +166,8 @@ function M.fx(c,kind,bi,dur,e)
     local p=M.byIcon(e.icon,e.variant)
     if p then
       local prefix=e.gift and 'g' or c.air and 'a' or 'r'
-      credit(c,e.owner,prefix..p.id)
+      -- 类型名跨版本稳定。感电追加放电另列，不能当成又对准了一次。
+      credit(c,e.owner,prefix..'_'..(e.pulse and 'pulse' or p.kind))
       if p.variant>0 then e.dur=max(e.dur,1.68) end
     end
   elseif kind=='hit' or kind=='heal' then
@@ -698,6 +705,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   local ev=M.fx(c,'reaction',bi,N.reactionTime,{row=r,col=x,el=attr,icon=p.icon,label=p.label,variant=p.variant,
     owner=owner,secondary=secondary,benefit=benefit or 0,source=source})
   ev.amount=damage(c,foe,amount,attr,breaker) or 0
+  if ev.amount>0 then credit(c,owner,'hp_'..p.kind,ev.amount) end
   if zone then
     zone.event=ev
     if c.air then
@@ -1201,6 +1209,7 @@ local function discharge(c,bi,b,w)
   local ev=M.fx(c,'reaction',bi,N.reactionTime,{row=r,col=x,el=E,icon=p.icon,label=p.label,variant=0,
     owner=owner,benefit=N.pulseEnergy,pulse=true,source=w.source})
   ev.amount=damage(c,3-owner,N.pulseDamage,E) or 0
+  if ev.amount>0 then credit(c,owner,'hp_pulse',ev.amount) end
   c.muted=prev
 end
 local function advance(c,bi,b,dt)

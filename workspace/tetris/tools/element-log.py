@@ -14,6 +14,41 @@ VERSION = re.compile(r'build (v[\d.]+).*?\bfp=([0-9a-f]+) modules=(\d+)')
 RESULT = re.compile(r'arena result winner=(\w+) reason=(\w+) at=([\d.]+)')
 
 
+def collect_stats(rows):
+    """One cumulative sample per board. Never add successive cumulative snapshots."""
+    pending = None
+    samples, incomplete = [], []
+    identity = ('at', 'match', 'side', 'goal', 'deep', 'end', 'left')
+    for record_id, clock, data in rows:
+        key = tuple(data.get(k) for k in identity)
+        part = int(data.get('part', 1))
+        if part == 1 and 'hp' in data:
+            if pending:
+                incomplete.append(pending['first'])
+            pending = dict(key=key, next=1, first=record_id, clock=clock, values={})
+        if not pending or pending['key'] != key or pending['next'] != part:
+            incomplete.append(pending['first'] if pending else record_id)
+            pending = None
+            continue
+        values = pending['values']
+        for k, v in data.items():
+            if k not in ('last', 'part'):
+                values[k] = int(v) if k != 'match' and v.isdigit() else v
+        pending['next'] += 1
+        if data.get('last') != '1':
+            continue
+        item = dict(records=[pending['first'], record_id], clock=pending['clock'], values=values)
+        item['phase'] = 'left' if values.get('left') else 'closed' if values.get('end') else 'playing'
+        item['sources'] = {}
+        for label, prefix in [('active', 'r_'), ('air', 'a_'), ('gift', 'g_'), ('directHp', 'hp_')]:
+            item['sources'][label] = {k[len(prefix):]: v for k, v in values.items() if k.startswith(prefix)}
+        samples.append(item)
+        pending = None
+    if pending:
+        incomplete.append(pending['first'])
+    return samples, incomplete
+
+
 def run(file):
     rows = [room_log.record(r) for r in room_log.gia.load(file)]
     cuts = [0, *room_log.boundaries([r[0] for r in rows]), len(rows)]
@@ -85,6 +120,7 @@ def run(file):
             s['dt'][page] = dict(windows=len(windows), samples=sum(w[0] for w in windows),
                                  medianWindowP95=p95[(len(windows)-1)//2], maxWindowP95=p95[-1],
                                  max=max(w[3] for w in windows), over50=sum(w[4] for w in windows))
+        s['samples'], s['incompleteStats'] = collect_stats(s['stats'])
         sessions.append(s)
     return dict(file=file.name, sha=sha256(file.read_bytes()).hexdigest(), sessions=sessions)
 
@@ -101,7 +137,7 @@ def main():
     for rec in data:
         for s in rec['sessions']:
             print(rec['file'][:19], s['records'], s['builds'], len(s['starts']), 'starts', len(s['accepted']),
-                  'accepted', len(s['stats']), 'combat samples', len(s['faults']), 'faults')
+                  'accepted', len(s['samples']), 'board samples', len(s['incompleteStats']), 'partial', len(s['faults']), 'faults')
     args.out.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf8')
 
 

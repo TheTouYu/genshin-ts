@@ -7810,7 +7810,7 @@ function OnStart()
     overlay=FN.overlayOpen,
     epoch=FN.layerEpoch,
     leaveSolo=function()
-      if G[1].elementFight then G[1].elementFight.report(print,true); G[1].elementFight.release() end
+      if G[1].elementFight then G[1].elementFight.report(print,'leave'); G[1].elementFight.release() end
       -- 只有服务器确认本人成为选手/观战者才关结算；收到或拒绝邀请绝不拆页面。
       if helpOpen then closeHelp() end
       if ROSTER and ROSTER.on then FN.rosterToggle() end
@@ -7895,7 +7895,7 @@ function OnStart()
       FN.syncStage()
     end,
     start=function(mode,goal)
-      if G[1].elementFight then G[1].elementFight.report(print,true); G[1].elementFight.release() end
+      if G[1].elementFight then G[1].elementFight.report(print,'leave'); G[1].elementFight.release() end
       FN.directSwitch=true
       MODE=mode
       FN.enterMode()

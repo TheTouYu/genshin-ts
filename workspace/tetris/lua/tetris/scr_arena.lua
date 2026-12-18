@@ -1041,12 +1041,14 @@ M.new = function(spec)
   local function reportCombat(final)
     local st=S.engine and S.engine._active
     if EL and EL.report and st and st.combat then
-      EL.report(st.combat,log,S.match and S.match.id or 0,final)
+      local m=S.match
+      local tag=m and table.concat({m.id,m.round or 1,m.mode or 0,#(m.players or {})},'/') or 0
+      EL.report(st.combat,log,tag,final)
     end
   end
   local function releaseRun(reason)
     if S.engine then
-      reportCombat(true)
+      reportCombat('leave')
       local ok, err = pcall(S.engine.finish, S.engine)
       if not ok then log('arena finish error :: ' .. tostring(err)) end
       S.engine = nil

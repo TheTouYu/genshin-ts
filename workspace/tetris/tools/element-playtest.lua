@@ -1,6 +1,7 @@
 -- 本地整局试算。只给玩家发合法操作，AI 的搜索与动作来自正式 core_arena。
 -- lua53 tools/element-playtest.lua [每组盘数] [限时样本初始血量] [两人组额外思考分秒]。
 -- lua53 tools/element-playtest.lua --abyss 起始局号 局数　交替测试八人合作和对抗，检查深渊附块和补格时的碰撞。
+-- lua53 tools/element-playtest.lua --duel 局数　同一组种子左右换位，对照主动对印与只整地。
 -- 可选参数只用于对照数值，不改生产规则。输出均值，不能推断真人操作水平。
 local function mod(k) return require('lua.tetris.'..k) end
 local C,E,SM=mod('config'),mod('core_element'),mod('core_mp_skill')
@@ -14,7 +15,9 @@ local function tally(reaction)
   reactions[reaction]=(reactions[reaction] or 0)+1
 end
 local count,compareHP,wait,first
-if arg[1]=='--abyss' then
+local duel=arg[1]=='--duel'
+if duel then count,wait=tonumber(arg[2]) or 40,0
+elseif arg[1]=='--abyss' then
   first,count,wait=tonumber(arg[2]),tonumber(arg[3]),0
   assert(first and first>=1 and first%1==0,'--abyss requires a positive first index')
 else
@@ -35,7 +38,13 @@ local function plan(a,g,bonus,lane)
     for x=-2,b.cols do
       if not ab.collides(b,g.id,cells,x,p.y) then
         local y=ab.landingY(b,g.id,cells,x,p.y)
-        local marked=E.adjacent(c,y+cells[1][1]-1,x+cells[1][2]-1,E.ELEMENT[p.name])
+        local marked=false
+        if bonus>0 then
+          for i,v in ipairs(cells) do
+            local el=E.rune(p.aura,i,p.name)
+            if el and el<=7 and E.adjacent(c,y+v[1]-1,x+v[2]-1,el) then marked=true;break end
+          end
+        end
         local value=(marked and bonus or 0) - (math.abs(x-p.x)+rot)*.1
         local filled={}
         for _,v in ipairs(cells) do
@@ -92,20 +101,21 @@ local function match(o,n)
   local a=A.new(spec)
   local players={}
   for i=1,o.n do players[i]=i end
-  assert(a:begin{id=n%30+1,round=1,players=players,mode=o.mode,host=1,stage='RUN',seed=n*3571+831,matchSeconds=o.seconds,goal=(n-1)%#E.GOALS+1})
+  assert(a:begin{id=n%30+1,round=1,players=players,mode=o.mode,host=1,stage='RUN',seed=n*3571+831,matchSeconds=o.seconds,goal=o.goal or (n-1)%#E.GOALS+1})
   local s=a._active
   local c=s.combat
   if compareHP and o.seconds>0 then
     for _,b in ipairs(c.boards) do b.max,b.hp=compareHP,compareHP end
   end
   local acts,last={},0
-  local stats={chill=0,sproutRows=0,shards=0,reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0}
+  local stats={chill=0,sproutRows=0,shards=0,reaction=0,shots=0,rescue=0,q=0,seedRows=0,fifth=0,early=0,
+    gift=0,active=0,air=0,repeatPulse=0,duo=0,activeHp=0,physicalHp=0}
   for frame=1,6000 do
     if c.stop==0 and frame%2==0 then
       for j,g in ipairs(s.groups) do if not g.isAI and g.piece and c.boards[g.board].chill==0 then
         local h=acts[j]
         if not h or h.piece~=g.piece then
-          h=plan(a,g,g.board==1 and o.bonus or 0,o.lane)
+          h=plan(a,g,g.board==(o.side or 1) and o.bonus or 0,o.lane)
           h.piece,h.next,h.count=g.piece,frame+o.delay+(o.n==2 and wait or 0),0
           acts[j]=h
         end
@@ -126,6 +136,10 @@ local function match(o,n)
       if e.id>last and ((e.kind=='reaction' and e.owner==1) or e.fromBoard==1 or e.kind=='rescue' and e.board==1) then
         if e.kind=='reaction' then
           stats.reaction=stats.reaction+1
+          local src=e.gift and 'gift' or e.air and 'air' or 'active'
+          stats[src]=stats[src]+1
+          if e.gift then assert((e.amount or 0)==0,'gift dealt damage') end
+          if e.pulse then stats.repeatPulse=stats.repeatPulse+1 end
           tally(e.label)
           if not stats.first then stats.first=s.elapsed end
           if s.elapsed<=30 then stats.early=1 end
@@ -149,31 +163,65 @@ local function match(o,n)
   assert(s.result,'no settlement '..n)
   assert(stats.seedRows<=stats.q*3)
   if s.result.reason=='health' then assert(c.boards[1].hp==0 or c.boards[2].hp==0) end
+  assert(o.seconds~=0 or s.result.reason=='health','deathmatch must end on knockout')
   stats.time=s.elapsed
   stats.full=s.result.reason=='time' and 1 or 0
   stats.win=s.result.winner==1 and 1 or 0
   stats.first=stats.first or s.elapsed
   stats.lines=s.result.lines[1]
+  local metrics=c.metrics[1]
+  stats.duo=metrics.team or 0
+  stats.activeHp,stats.physicalHp=metrics.activeHp or 0,metrics.lineHp or 0
+  assert(stats.activeHp+stats.physicalHp==c.boards[1].damage,'unattributed damage')
   local both=E.stats(c)
   for b=1,2 do
     assert(both[b][2]==s.result.lines[b],'scoreboard lines disagree')
     assert(both[b][3]<=math.ceil(s.elapsed*10)+1)
     assert(both[b][4]>=0 and both[b][5]>=0)
   end
-  if stats.full==1 then
+  if stats.full==1 or o.seconds==0 then
     local life
     for j=1,#E.GOALS do
       local v=both[1][j]-both[2][j]
       local team=v>0 and 1 or v<0 and 2 or 0
       if j==1 then life=team end
-      if j==c.goal then assert(team==(s.result.winner or 0),'wrong timed goal') end
+      if j==c.goal then assert(team==(s.result.winner or 0),'wrong end goal') end
       stats['tie'..j]=team==0 and 1 or 0
       stats['flip'..j]=team~=0 and life~=0 and team~=life and 1 or 0
     end
   end
   stats.hp=c.boards[1].hp
   stats.foe=c.boards[2].hp
-  return stats
+  return stats,c,s.result
+end
+if duel then
+  -- 仅比较默认比生命。每个种子做两次，改变对印的一方，其余控制器完全相同。
+  local wins,draws=0,0
+  local function init() return {hp=0,active=0,physical=0,lines=0,control=0,recovery=0,guard=0,sent=0,received=0} end
+  local planner,builder=init(),init()
+  local function add(t,c,i)
+    local b,m=c.boards[i],c.metrics[i]
+    t.hp=t.hp+b.hp
+    t.active=t.active+(m.activeHp or 0)
+    t.physical=t.physical+(m.lineHp or 0)
+    t.lines=t.lines+b.cleared
+    t.control=t.control+b.control
+    t.recovery=t.recovery+b.healing
+    for _,k in ipairs{'guard','sent','received'}do t[k]=t[k]+(m[k] or 0) end
+  end
+  for n=1,count do for side=1,2 do
+    local _,c,res=match({n=2,mode=1,seconds=240,delay=8,goal=1,side=side,bonus=6},n)
+    add(planner,c,side)
+    add(builder,c,3-side)
+    if res.winner==side then wins=wins+1 elseif (res.winner or 0)==0 then draws=draws+1 end
+  end end
+  print('duel',count*2,'planner wins',wins,'draws',draws)
+  for i,o in ipairs{planner,builder}do
+    local arr={}
+    for k,v in pairs(o)do arr[#arr+1]=('%s=%.2f'):format(k,v/(count*2)) end
+    table.sort(arr);print(i==1 and 'planner' or 'builder',table.concat(arr,' '))
+  end
+  return
 end
 if first then
   for n=first,first+count-1 do
@@ -190,13 +238,13 @@ local function series(label,n,mode,seconds,delay,bonus,lane)
     for k,v in pairs(stats) do sum[k]=(sum[k] or 0)+v end
   end
   local line={label..' n='..count}
-  for _,k in ipairs{'time','full','win','lines','hp','foe','early','first','reaction','shots','rescue','q','fifth','shards','chill','sproutRows'} do
+  for _,k in ipairs{'time','full','win','lines','hp','foe','early','first','reaction','active','air','duo','gift','repeatPulse','activeHp','physicalHp','shots','rescue','q','fifth','shards','chill','sproutRows'} do
     line[#line+1]=('%s=%.2f'):format(k,sum[k]/count)
   end
   line[#line+1]=('rows/Q=%.2f'):format(sum.seedRows/math.max(1,sum.q))
   print(table.concat(line,' '))
-  if sum.full>0 then
-    local metric={label..' timed n='..sum.full..' flip vs HP/tie'}
+  if sum.full>0 or seconds==0 then
+    local metric={label..(seconds==0 and ' knockout n='..count or ' timed n='..sum.full)..' flip vs HP/tie'}
     for j,name in ipairs(E.GOALS) do
       metric[#metric+1]=name..'='..sum['flip'..j]..'/'..sum['tie'..j]
     end

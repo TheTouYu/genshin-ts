@@ -5,7 +5,19 @@
 > 最近校验：2026-12-18
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
-## 元素对战与深渊死斗
+## v10.00 元素经营与房间交互
+
+[本版规则](multiplayer-rules-v1.md) · [数据分层与回放结论](retro-v1000-20261218.md)。以下命令从现役目录运行。模拟器输出放入新的实验目录，避免与旧版混图。
+
+| 要验证的事 | 复跑入口 | 读数与边界 |
+| --- | --- | --- |
+| 真实对局、掉帧和反应来源 | `node ../../scripts/py.mjs tools/element-log.py <日志副本目录> --out <新结果.json>` | [日志提取](../tools/element-log.py)按 f3 分段。v10 每盘约 30 秒和收尾打一次累计值，`samples` 按 part/last 合并。每局各盘取最后一次完整采样，区分 closed、left、playing。多人只由房主写。没有这些行的旧日志不能推断反应率 |
+| 日志分包 | `node ../../scripts/py.mjs tools/check-element-log.py` | [读写对照](../tools/check-element-log.py)用[真实 Lua 输出](../tests-lua/element_garden_test.lua)，抽去中段不串到下一盘。r_ 为主动，a_ 为空中，g_ 为受赠，pulse 另列。hp_ 只记录反应当下的实际入血，不能当全链总伤 |
+| 收益与稀有度 | `lua53 tools/element-balance.lua 24` | [11 组试算](../tools/element-balance.lua)给出反应类别、送出和受赠、物理及元素入血。可在次数后给出含 lua/ 和 play.lua 的旧版已冻结目录。送达次数含空盘暂存后重试 |
+| 换边与八人压力 | `lua53 tools/element-playtest.lua --duel 80`，`lua53 tools/element-playtest.lua --abyss 1 160` | [合法操作](../tools/element-playtest.lua)使用实际亮格估算落点。一个种子换边打两局比生命，另测八人轮换合作、对抗与死亡后按目标判胜 |
+| 控件临时拒建与多轮返场 | `node qxqy/run-l0.mjs render_recovery`，`node qxqy/v14-entry.mjs --quick --suite=return --out=.scratch/review/return` | [拒建试验](../tests-lua/render_recovery_test.lua)和 6 次回首页比较同一时点。只证明恢复路径和模拟器读数，旧版真机尾帧的根因仍未知 |
+
+## v9.00 元素对战与深渊死斗（历史回放）
 
 进入当前玩法先从[试玩规则](multiplayer-rules-v1.md)、[元素表](element-reactions-v1.md)和[目标和共存复盘](retro-v900-20261218.md)核对目标。以下命令无需写真实地图。模拟器命令沿用本机 `QXQY_SIMULATOR`。
 
