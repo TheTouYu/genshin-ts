@@ -138,6 +138,7 @@ function M.new(spec)
       cells = P.cellsOf(name),
       x = P.spawnX(name), y = 1,
     }
+    if s.elementFight and s.elementFight.born then s.elementFight.born(s,overrideName~=nil) end
     ev[#ev + 1] = { kind = 'spawn', name = name, bag = nameBag, x = s.piece.x, y = s.piece.y,
       holdswap = (overrideName ~= nil) and true or false }
     s.ld.t, s.ld.resets, s.lastRot = -1, 0, false

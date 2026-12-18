@@ -12,7 +12,10 @@ local function alpha(m,life)
   return m.weak and (78+steps*5) or (90+steps*11)
 end
 function M.icon(rect,k,x,y,d,el,opacity)
-  if el then native(rect,k,x,y,d,103007+el,opacity) end
+  if el then
+    local icon=el==8 and 103025 or el==9 and 103026 or el==10 and 103022 or el==11 and 103015 or el==12 and 103020
+    native(rect,k,x,y,d,icon or 103007+el,opacity)
+  end
 end
 function M.marks(rect,k,pos,d,bd,b,el)
   -- 空位不绘制。单附着仍只用一个控件，共存才按固定槽位排列，避免重连后互换。
@@ -53,8 +56,12 @@ function M.marks(rect,k,pos,d,bd,b,el)
   end
 end
 -- 空档只点亮少量能从上面接近的附着。预告组合，精确落点仍看投影。
-function M.plan(rect,k,pos,d,bd,b,name,el)
+function M.plan(rect,k,pos,d,bd,b,name,el,aura)
   local element=el.ELEMENT[name]
+  if aura then
+    element=nil
+    for i=1,4 do local t=el.rune(aura,i); if t and t<=7 then element=t;break end end
+  end
   if not element then return end
   local shown=0
   for x=1,bd.cols do

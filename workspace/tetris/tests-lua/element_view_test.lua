@@ -49,6 +49,7 @@ for name,el in pairs(E.ELEMENT) do
   z.padActions={'hard','left','rot','soft','right','hold','skill'}
   z.colorOf=function(t)return t end
   z.groups[1].nextName,z.groups[1].holdName=name,name
+  z.groups[1].nextAura,z.groups[1].holdAura=el,el
   local nodes=render({page='soloPlay',arena=z},{W=1280,H=720,mobile=true})
   local t={}
   for _,n in ipairs(nodes) do assert(not t[n.key],n.key);t[n.key]=n end
@@ -59,6 +60,13 @@ for name,el in pairs(E.ELEMENT) do
   assert(t.b1c2_20.color==t.b1c5_20.color and not t.b1mark5_20)
   assert(t.b1mark2_20.color>t.b1mark3_20.color and t.b1mark3_20.color>t.b1mark4_20.color)
   assert(t.usheart.image.s==103102 and t.themheart.image.s==103102)
+  local runes=el | (2<<4) | (12<<12)
+  z.myGroup.piece.aura,z.myGroup.nextAura,z.myGroup.holdAura=runes,runes,runes
+  local marks={}
+  for _,v in ipairs(render({page='soloPlay',arena=z},{W=1280,H=720,mobile=true})) do marks[v.key]=v end
+  for _,k in ipairs{'g1_el','g1_aim','savetetel','previewtetel'} do
+    assert(marks[k..'2'].image.s==103009 and not marks[k..'3'] and marks[k..'4'].image.s==103020)
+  end
 end
 do
   local a,s,c=start()

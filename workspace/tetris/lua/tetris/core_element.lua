@@ -108,8 +108,14 @@ function M.new(fields,opts)
     serial=0,clock=0,stop=0,stopTotal=N.freeze,caster=0,deathmatch=opts.deathmatch or false,
     practice=opts.practice or false,goal=goal,shieldGrace=N.shieldGrace }
 end
-function M.snapshot(c)
+function M.snapshot(c,groups)
   local s=copy(c)
+  if groups then
+    s.runes={}
+    for i,g in ipairs(groups) do
+      s.runes[i]={cur=g.piece and g.piece.aura or 0,next=g.nextAura or 0,hold=g.heldPiece and g.heldPiece.aura or 0}
+    end
+  end
   s.seeds,s.pursuit,s.fx,s.boards=list(c.seeds),list(c.pursuit),list(c.fx),{}
   for i,b in ipairs(c.boards) do
     s.boards[i]=copy(b)
@@ -150,6 +156,7 @@ function M.fx(c,kind,bi,dur,e)
   e.id,e.kind,e.board,e.age,e.dur=c.serial,kind,bi,0,dur
   if c.muted then e.gift=true end
   if kind=='reaction' then
+    if c.air then e.air=true end
     local p=M.byIcon(e.icon,e.variant)
     if p then
       local prefix=e.gift and 'g' or c.air and 'a' or 'r'
@@ -284,6 +291,7 @@ local function heal(c,bi,amount)
   end
 end
 local function occupied(c,bi,r,x)
+  if c.air and bi==c.air.board then return c.air.cells[r*32+x]~=nil end
   local f=c.fields[bi]
   return f and f.cells[r] and (f.cells[r][x] or 0)~=0
 end
@@ -685,8 +693,12 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   if zone then
     zone.event=ev
     if c.air then
-      -- 空中反应在接触点生效。尚未落地的四格并非堆内实体。
-      terrain(c,zone,{})
+      -- 空中奖励立刻生效，爆点跟随对应格到真正压行之后。
+      local loc=c.air.cells[r*32+x]
+      if loc then
+        loc.p.fuses=loc.p.fuses or {}
+        loc.p.fuses[loc.i]=zone.cross and 'cross' or 'ring'
+      end
     elseif c.placing then c.terrain[#c.terrain+1]=zone
     else terrain(c,zone,{}) end
   end
@@ -751,6 +763,7 @@ local function apply(c,bi,r,x,src)
   if not order[el] or initial<=EPS then return 0 end
   local targets,own=src.targets,{}
   if not targets then targets,own=contacts(b,r,x,el,src.near,src.spread,src.impact) end
+  if src.processed then for _,m in ipairs(own) do src.processed[m]=true end end
   local total=initial+pool(own)
   local budget,base=total,src.power or N.attack
   local done,products,waves=0,{},{}
@@ -764,7 +777,7 @@ local function apply(c,bi,r,x,src)
     if not fork then offered=budget end
     if offered<=EPS then break end
     local y,j=m.row,m.col
-    if at(b,y,j,M.slot(m))==m and occupied(c,bi,y,j) and not (src.spread and p.kind=='swirl') then
+    if not (src.fresh and src.fresh[m]) and at(b,y,j,M.slot(m))==m and occupied(c,bi,y,j) and not (src.spread and p.kind=='swirl') then
       local added=p.kind=='aggravate' or p.kind=='spread'
       local charged=p.kind=='charged'
       if not added then
@@ -820,9 +833,189 @@ function M.apply(c,bi,r,x,src)
   c.muted=was
   return n
 end
+-- 每格四位，按形状原始格序保存。0 是已经用完，nil 才是旧式的首格单印。
+-- 8..11 与堆内的产物槽相同，12 表示水雷共存。余量和多槽明细只由权威端持有。
+function M.rune(word,i,name)
+  if i>4 then return nil end
+  if word==nil then return i==1 and M.ELEMENT[name] or nil end
+  local id=(word>>(4*(i-1)))&15
+  return id>0 and id or nil
+end
+function M.draw(g,name)
+  local primary=M.ELEMENT[name]
+  if not primary then return 0 end
+  -- 独立随机流，浮点乘法不越过精确整数范围。刷新预览、旋转、存取不重抽。
+  local function rand(n)
+    g.auraSeed=(g.auraSeed*48271.0)%2147483647
+    return floor(g.auraSeed/2147483647*n)+1
+  end
+  g.drawn=(g.drawn or 0)+1
+  local roll=rand(100)
+  local count=roll<=73 and 1 or roll<=94 and 2 or roll<=99 and 3 or 4
+  local pos={1,2,3,4}
+  local word=0
+  for i=1,count do
+    local pick=i-1+rand(5-i)
+    pos[i],pos[pick]=pos[pick],pos[i]
+    local el=primary
+    if i>1 and rand(100)<=26 then
+      local other=rand(6)
+      el=other>=primary and other+1 or other
+    end
+    word=word | (el<<(4*(pos[i]-1)))
+  end
+  return word
+end
+local function point(p,i)
+  local v=p.cells[i]
+  return p.y+v[1]-1,p.x+v[2]-1
+end
+local function liveMarks(p,i)
+  if i==p.corrupt then return nil end
+  if p.details then return p.details[i] end
+  local el=M.rune(p.aura,i,p.name)
+  if el then return {{el=el,left=(p.units or 1)*N.life,amount=p.units}} end
+end
+local function stamp(c,bi,r,x,m,source)
+  local t=M.put(c,bi,r,x,m.el,m.left,m.quick,m.weak,m.state,m.amount,m.source or source)
+  if m.pulseAt then t.pulseAt,t.pulseOwner,t.pulseGift=c.clock+N.pulse,m.pulseOwner,m.pulseGift end
+  return t
+end
+-- 临时接触面只包含真实活动格，复用地面的元素量、优先级和扩散，不把空中产物写入固定棋盘。
+local function meet(c,bi,p,source,other,targets)
+  local b=c.boards[bi]
+  local fixed=b.marks
+  local occupiedAir={}
+  local function map(q)
+    for i=1,4 do
+      local r,x=point(q,i)
+      occupiedAir[r*32+x]={p=q,i=i}
+    end
+  end
+  map(p)
+  if other then map(other) end
+  local oldRev=b.rev
+  b.marks={}
+  c.air={board=bi,cells=occupiedAir}
+  local function add(q,skip)
+    for i=1,4 do
+      if not (skip and skip[i]) then
+        local list=liveMarks(q,i)
+        if list then
+          local r,x=point(q,i)
+          for _,m in ipairs(list) do stamp(c,bi,r,x,m,source) end
+        end
+      end
+    end
+  end
+  if other then add(other);add(p,targets) end
+  local n=0
+  for i=1,4 do
+    if not other or targets[i] then
+      local list=liveMarks(p,i)
+      if list then
+        local r,x=point(p,i)
+        for _,m in ipairs(list) do
+          if M.slot(m)>7 or m.pulseAt then stamp(c,bi,r,x,m,source)
+          else n=n+M.apply(c,bi,r,x,{el=m.el,near=true,source=source,units=M.units(m),left=m.left,weak=m.weak}) end
+        end
+      end
+    end
+  end
+  p.aura,p.details=0,{}
+  if other then other.aura,other.details=0,{} end
+  for _,m in ipairs(b.marks) do
+    local loc=occupiedAir[m.row*32+m.col]
+    if loc then
+      local q,i=loc.p,loc.i
+      local list=q.details[i] or {}
+      q.details[i]=list
+      list[#list+1]=m
+      local rune=M.slot(m)
+      if #list>1 then
+        rune=max(rune,M.rune(q.aura,i) or 0)
+        if at(b,m.row,m.col,W) and at(b,m.row,m.col,E) then rune=12 end
+      end
+      local shift=(i-1)*4
+      q.aura=(q.aura & (~(15<<shift))) | (rune<<shift)
+    end
+  end
+  b.marks,b.rev,c.air=fixed,oldRev,nil
+  return n
+end
+function M.open(c,bi,p,source,saved)
+  if saved then
+    p.aura,p.details,p.fuses,p.bonds,p.birth=saved.aura,saved.details,saved.fuses,saved.bonds,saved.birth
+    return 0
+  end
+  c.birth=(c.birth or 0)+1
+  p.birth=c.birth
+  local count,linked=0,false
+  for i=1,4 do
+    local el=M.rune(p.aura,i,p.name)
+    if el then
+      count=count+1
+      for j=1,i-1 do
+        local prev=M.rune(p.aura,j,p.name)
+        if prev and M.reaction(el,prev) then
+          local v,w=p.cells[i],p.cells[j]
+          if math.abs(v[1]-w[1])+math.abs(v[2]-w[2])==1 then linked=true end
+        end
+      end
+    end
+  end
+  credit(c,bi,'draw'..count)
+  if linked then
+    local n=meet(c,bi,p,source)
+    credit(c,bi,'spawn',n)
+    return n
+  end
+  return 0
+end
+-- 同两格在空中反复离合不会循环刷增益。一次新落块才重开机会。
+function M.air(c,bi,p,source,back)
+  local f=c.fields[bi]
+  if not p or not p.birth or not f or #f.groupIds<2 or p.aura==0 then return 0 end
+  local done=0
+  for _,id in ipairs(f.groupIds) do
+    local other=f.pieces[id]
+    if other and other~=p and other.birth and other.aura~=0 and math.abs(other.y-p.y)<=4 and math.abs(other.x-p.x)<=4 then
+      local hits
+      for i=1,4 do
+        local el=M.rune(p.aura,i)
+        if el and el<=7 then
+          local r,x=point(p,i)
+          for j=1,4 do
+            if M.rune(other.aura,j) then
+              local y,k=point(other,j)
+              if math.abs(y-r)+math.abs(k-x)==1 then
+                local key=i*8+j
+                if not (p.bonds and p.bonds[key]==other.birth) then
+                  for _,m in ipairs(liveMarks(other,j) or {}) do
+                    if M.match(el,m) then
+                      hits=hits or {}; hits[i]=true
+                      p.bonds=p.bonds or {};p.bonds[key]=other.birth
+                      other.bonds=other.bonds or {};other.bonds[j*8+i]=p.birth
+                      break
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      if hits then done=done+meet(c,bi,p,source,other,hits)
+      elseif not back and p.details then M.air(c,bi,other,id,true) end
+    end
+  end
+  if done>0 then credit(c,bi,'team',done) end
+  return done
+end
+
 -- 落定前已有的冰晶才会被砸碎。
 function M.land(c,bi,r,x,el,p,hard,source)
-  if not el or not occupied(c,bi,r,x) then return end
+  if not el or (not (p and p.aura~=nil) and not occupied(c,bi,r,x)) then return end
   local b=c.boards[bi]
   local pending=false
   if p then
@@ -842,7 +1035,39 @@ function M.land(c,bi,r,x,el,p,hard,source)
       end
     end
   end
-  local n=M.apply(c,bi,r,x,{el=el,near=true,piece=p,units=p and p.units,source=source})
+  local n=0
+  if p and p.aura~=nil then
+    local fresh,processed,all={},{},{}
+    -- 先放齐本块的各个印，再按原格序启动触边。相连来招只发起一次。
+    for i=1,4 do
+      local y,j=point(p,i)
+      if occupied(c,bi,y,j) then
+        for _,m in ipairs(liveMarks(p,i) or {}) do
+          local t=stamp(c,bi,y,j,m,source)
+          fresh[t]=true
+          if not t.state and not t.quick and not t.pulseAt then all[#all+1]=t end
+        end
+      end
+    end
+    for _,m in ipairs(all) do
+      local y,j=m.row,m.col
+      if not processed[m] and at(b,y,j,m.el)==m and not (m.el==E and (at(b,y,j,W) or {}).pulseAt) then
+        drop(b,m)
+        n=n+M.apply(c,bi,y,j,{el=m.el,near=true,piece=p,source=source,units=M.units(m),
+          weak=m.weak,left=m.left,fresh=fresh,processed=processed})
+      end
+    end
+    if p.fuses then
+      for i=1,4 do
+        if p.fuses[i] then
+          local y,j=point(p,i)
+          c.terrain[#c.terrain+1]={bi=bi,r=y,x=j,owner=bi,cross=p.fuses[i]=='cross'}
+        end
+      end
+    end
+  else
+    n=M.apply(c,bi,r,x,{el=el,near=true,piece=p,units=p and p.units,source=source})
+  end
   c.placing=nil
   return n
 end

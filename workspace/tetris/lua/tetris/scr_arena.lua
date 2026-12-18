@@ -1689,7 +1689,7 @@ M.new = function(spec)
     elseif sub == W.SUB.CLOCK then
       local cl = W.unpackClockSub(c)
       m.clock.left = cl.left; m.clock.limit = cl.limit; m.clock.pending = nil
-    elseif EW and sub>=9 and sub<=13 then
+    elseif EW and sub>=9 and sub<=14 then
       EW.apply(m,EL,c,d,e,f,g)
       if sub==13 and S.endResult then finalStats(S.endResult,m) end
     elseif sub == W.SUB.EVENT then
@@ -2574,6 +2574,11 @@ M.new = function(spec)
         local slot = gr.slot or 1
         gr.colorIdx = gr.colorIdx or slot
         gr.piece = (m.pieces[b] and m.pieces[b][slot]) or nil
+        local rune=m.combat and m.combat.runes and m.combat.runes[gid]
+        if rune then
+          gr.nextAura,gr.holdAura=rune.next,rune.hold
+          if gr.piece then gr.piece.aura=rune.cur end
+        end
         local gh = (m.ghosts[b] and m.ghosts[b][slot]) or nil
         if gh then
           gr.ghost = { x = gh.x, y = gh.y, cells = ghostCellsFor(gr.piece, gh) }

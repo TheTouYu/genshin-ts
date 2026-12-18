@@ -11,7 +11,7 @@ local function soloStamp(q,o)
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
     q.pressed or '',q.hover or '',q.confirmLeave and 1 or 0,g.charge or 0,
-    math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or ''}
+    math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or '',g.holdAura or 0,g.nextAura or 0}
   if a.combat then
     if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
     for _,b in ipairs(a.combat.boards) do
@@ -28,6 +28,7 @@ local function soloStamp(q,o)
     local group=a.groups[i]
     if group.piece then
       parts[#parts+1]=group.piece.color
+      parts[#parts+1]=group.piece.aura or 0
       for j,c in ipairs(group.piece.cells) do
         parts[#parts+1]=c.col
         parts[#parts+1]=c.row

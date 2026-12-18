@@ -302,7 +302,7 @@ function M.new(env)
       end
       if rich then T.star(k..'glint',x-d*.305,y-d*.31,d*.3,white) end
     end
-    local function shape(k,name,x,y,d)
+    local function shape(k,name,x,y,d,aura)
       local p=cfg.SHAPES[name]
       if not p then return end
       local mx,my=0,0
@@ -310,7 +310,7 @@ function M.new(env)
       for i,a in ipairs(p.cells) do
         local u,v=x+(a[2]-(1+mx)/2)*d,y+(a[1]-(1+my)/2)*d
         gem(k..i,u,v,d-2,p.color,true)
-        if combat and i==1 then EV.icon(rect,k..'el',u,v,d*.88,EL.ELEMENT[name]) end
+        if combat then EV.icon(rect,k..'el'..(i==1 and '' or i),u,v,d*.88,EL.rune(aura,i,name)) end
       end
     end
     -- The two exhibition boards and all playable boards share these four cues.
@@ -712,14 +712,14 @@ function M.new(env)
         if health then
           EV.marks(rect,'b'..b,pos,d,bd,health,EL)
           if not spec and not icy and b==own and a.myGroup and not a.myGroup.piece then
-            EV.plan(rect,'b'..b,pos,d,bd,health,a.myGroup.nextName,EL)
+            EV.plan(rect,'b'..b,pos,d,bd,health,a.myGroup.nextName,EL,a.myGroup.nextAura)
           end
         end
         for _,g in ipairs(a.groups) do
           if g.board==b and g.piece and g.piece.cells then
             local mine=g==a.myGroup and not spec
             local k='g'..g.id..'_'
-            local el=health and EL.ELEMENT[g.piece.name]
+            local aura=g.piece.aura
             if mine and g.ghost then
               for i,c in ipairs(g.ghost.cells or {}) do
                 local r=c.row or c[2]
@@ -727,9 +727,11 @@ function M.new(env)
                   local x,y=pos(c.col or c[1],r)
                   if not origin then origin=rect(k..'shiftGhost',x,y,1,1,0) end
                   T.projection(k..'ghost'..i,x,y,d-1)
-                  if i==1 and el then
-                    EV.icon(rect,k..'aim',x,y,d*.82,el,168)
-                    EV.target(rect,k..'aim',pos,d,health,c.col or c[1],r,el,EL)
+                  local el=health and EL.rune(aura,i,g.piece.name)
+                  if el then
+                    local aim=k..'aim'..(i==1 and '' or i)
+                    EV.icon(rect,aim,x,y,d*.82,el,168)
+                    if el<=7 then EV.target(rect,aim,pos,d,health,c.col or c[1],r,el,EL) end
                   end
                 end
               end
@@ -744,10 +746,11 @@ function M.new(env)
                 x0,x1,y0,y1=math.min(x0,x),math.max(x1,x),math.min(y0,y),math.max(y1,y)
                 if not origin then origin=rect(k..'shiftPiece',x,y,1,1,0) end
                 if mine or icy then rect(k..'rim'..i,x,y,d+1,d+1,icy and 0xff25c8ee or 0xffffcb56) end
-                local color=i==5 and cfg.COL_GRAY or a.colorOf(g.piece.color or g.piece.name)
+                local color=i>=5 and cfg.COL_GRAY or a.colorOf(g.piece.color or g.piece.name)
                 gem(k..'piece'..i,x,y,d-2,color or teal,true)
                 if icy then EV.ice(rect,k..i,x,y,d-1) end
-                if i==1 and el then EV.icon(rect,k..'el',x,y,d*.88,el) end
+                local el=health and EL.rune(aura,i,g.piece.name)
+                if el then EV.icon(rect,k..'el'..(i==1 and '' or i),x,y,d*.88,el) end
               end
             end
             origin=nil
@@ -883,7 +886,7 @@ function M.new(env)
         T.star('receivedFlash',x+130,y-25,24+9*pop,0xffffd63a)
         text('encouragement',x+19,y,242,fan.label,26,ink,'toast')
       end
-      local function preview(k,x,y,label,name)
+      local function preview(k,x,y,label,name,aura)
         T.panel(k,x,y,split and 206 or 153,112,17)
         local pending=k=='preview' and combat and name and not g.piece
         local icy=pending and (combat.boards[own].chill or 0)>0
@@ -893,12 +896,12 @@ function M.new(env)
           rect(k..'shine',x,y+51,108,4,color,true)
         end
         text(k..'tag',x,y-33,149,icy and '冻结中' or label,21,icy and 0xff086a98 or ink)
-        shape(k..'tet',name,x,y+16,24)
+        shape(k..'tet',name,x,y+16,24,aura)
       end
       -- Full control gets two previews ABOVE the two rows of input. A pair's
       -- role strip and one-row controls can use the taller gap between them.
-      if actions.hold then preview('save',solo and 455 or left,solo and 168 or split and 260 or 392,'存取',g.holdName) end
-      preview('preview',solo and 1145 or left,solo and 168 or split and 401 or actions.hold and 531 or 392,'下一块',g.nextName)
+      if actions.hold then preview('save',solo and 455 or left,solo and 168 or split and 260 or 392,'存取',g.holdName,g.holdAura) end
+      preview('preview',solo and 1145 or left,solo and 168 or split and 401 or actions.hold and 531 or 392,'下一块',g.nextName,g.nextAura)
       local row=pc and 751 or 765
       local upper=split and 553 or pc and 576 or 610
       if actions.left then button('left',118,row,118,118,'',false,nil,true) end
@@ -1089,11 +1092,12 @@ function M.single(games,board,skill,fb)
   for i,game in ipairs(games) do
     a.boards[i]={cells=game.board,cols=#game.board[1]}
     a.teams[i]={score=game.score or 0,lines=game.lines or 0}
-    local g={id=i,board=i,nextName=game.nextName,holdName=game.st and game.st.name}
+    local g={id=i,board=i,nextName=game.nextName,holdName=game.st and game.st.name,
+      nextAura=game.nextAura,holdAura=game.heldPiece and game.heldPiece.aura}
     if game.piece then
       local p=game.piece
       local dy=board.dropRows(game.board,p.cells,p.x,p.y)
-      g.piece={name=p.name,color=p.color,cells={}}
+      g.piece={name=p.name,color=p.color,cells={},aura=p.aura}
       g.ghost={cells={}}
       for j,c in ipairs(p.cells) do
         local x,y=p.x+c[2]-1,p.y+c[1]-1

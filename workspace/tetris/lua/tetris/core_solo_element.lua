@@ -7,7 +7,7 @@ local function rowsBefore(removed)
   return rows
 end
 M.rowsBefore=rowsBefore
-function M.new(games,load,cfg,pieces,goal)
+function M.new(games,load,cfg,pieces,goal,seed)
   local E,B=load('core_element'),load('core_burst')
   local AB=load('core_arena_board').new{pieces=pieces,boardModule=load('core_board'),
     garbageColor=cfg.COL_GRAY,rows=cfg.ROWS}
@@ -30,7 +30,10 @@ function M.new(games,load,cfg,pieces,goal)
     E.report(c,log,c.practice and 'practice' or 'ai',final)
   end
   function self.release()
-    for _,s in ipairs(games) do s.elementFight=nil; s.elementSide=nil; s.entry=nil end
+    for _,s in ipairs(games) do
+      s.elementFight=nil; s.elementSide=nil; s.entry=nil
+      s.nextAura,s.outAura,s.heldPiece=nil,nil,nil
+    end
   end
   function self.frozen(s)
     return (c.boards[s.elementSide].chill or 0)>0
@@ -38,6 +41,17 @@ function M.new(games,load,cfg,pieces,goal)
   function self.rescue(s)
     bind()
     return E.rescue(c,s.elementSide)
+  end
+  function self.born(s,held)
+    local p=s.piece
+    local restored=held and s.outAura
+    if not restored then
+      p.aura=s.nextAura or E.draw(s,p.name)
+      s.nextAura=E.draw(s,s.nextName)
+    end
+    s.outAura=nil
+    bind()
+    E.open(c,s.elementSide,p,s.elementSide,restored)
   end
   function self.land(s,p)
     bind()
@@ -116,7 +130,12 @@ function M.new(games,load,cfg,pieces,goal)
       return winner and 3-winner or 0
     end
   end
-  for i,s in ipairs(games) do s.elementSide=i; s.elementFight=self; s.entry=nil end
+  for i,s in ipairs(games) do
+    s.elementSide=i; s.elementFight=self; s.entry=nil
+    s.auraSeed=((seed or 20261023)+7919*i)%2147483646+1
+    s.nextAura,s.outAura,s.heldPiece,s.drawn=nil,nil,nil,0
+    if s.piece then self.born(s) end
+  end
   bind()
   return self
 end

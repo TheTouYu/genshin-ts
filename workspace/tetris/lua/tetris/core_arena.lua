@@ -293,14 +293,21 @@ local function drawNext(g)
   -- GROUP.g 高位 20..22 顺带同步（低位 PID 语义不变、不增包；旧包高位 0 → nil）。
   -- 抢跑一次 take 的时机不影响任何随机序列。
   if not (g.rng and g.rng.take) then return end
-  if g.nextName == nil then g.nextName, g.nextBag = g.rng.take(g.bagQ) end
-  if g.next2Name == nil then g.next2Name, g.next2Bag = g.rng.take(g.bagQ) end
+  if g.nextName == nil then
+    g.nextName,g.nextBag=g.rng.take(g.bagQ)
+    if g.elements then g.nextAura=g.elements.draw(g,g.nextName) end
+  end
+  if g.next2Name == nil then
+    g.next2Name,g.next2Bag=g.rng.take(g.bagQ)
+    if g.elements then g.next2Aura=g.elements.draw(g,g.next2Name) end
+  end
 end
 
 -- 正常出块后：next2 顶替 next，再补一格 next2（序列不变：旧代码是 next=nil 后重抽一块）。
 local function shiftNext(g)
   g.nextName, g.nextBag = g.next2Name, g.next2Bag or 0
   g.next2Name, g.next2Bag = nil, 0
+  g.nextAura,g.next2Aura=g.next2Aura,nil
   drawNext(g)
 end
 
@@ -504,6 +511,10 @@ trySpawnBoard = function(self, bi)
           local wasWaiting = g.waitingSpawn
           g.piece = piece
           g.pieceBag = spawnBag
+          if st.combat then
+            piece.aura=g.nextAura
+            self._combat.open(st.combat,bi,piece,gid,override and override.saved)
+          end
           if self._burst then self._burst.chase(st.combat,g,st.abyssSeed) end
           g.waitingSpawn = false
           g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
@@ -516,6 +527,10 @@ trySpawnBoard = function(self, bi)
             if g.nextName == nil then drawNext(g) end
           else
             shiftNext(g)
+          end
+          if st.combat then
+            self._combat.air(st.combat,bi,piece,gid)
+            if checkHealth(self) then return false end
           end
           emit(self, { type = 'spawn', board = bi, group = gid, name = name,
             x = g.piece.x, y = g.piece.y, waiting = wasWaiting and true or false })
@@ -732,7 +747,7 @@ local function doHold(self, g)
   local curName = piece.name
   local curBag = g.pieceBag or 0
   if g.holdName == nil then
-    g.holdName, g.holdBag = curName, curBag
+    g.holdName, g.holdBag, g.heldPiece = curName, curBag, piece
     if self._burst then self._burst.hold(g) end
     AB.removePiece(board, gid)
     g.piece = nil
@@ -742,7 +757,7 @@ local function doHold(self, g)
     trySpawnBoard(self, g.board)
     return true
   end
-  local outName, outBag = g.holdName, g.holdBag or 0
+  local outName, outBag, saved = g.holdName, g.holdBag or 0, g.heldPiece
   if not AB.canMove(board, gid, 0, 1) then
     if not AB.canLock(board, gid) then return false, 'supported' end
     emit(self, { type = 'hold', board = g.board, group = gid, inName = curName,
@@ -751,13 +766,13 @@ local function doHold(self, g)
     return true
   end
   piece.y = piece.y + 1
-  g.holdName, g.holdBag = curName, curBag
+  g.holdName, g.holdBag, g.heldPiece = curName, curBag, piece
   if self._burst then self._burst.hold(g) end
   AB.removePiece(board, gid)
   g.piece = nil
   g.canHold = false
   g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
-  g.pendingSpawn = { name = outName, bag = outBag, dropOne = true }
+  g.pendingSpawn = { name = outName, bag = outBag, dropOne = true, saved = saved }
   emit(self, { type = 'hold', board = g.board, group = gid, inName = curName, outName = outName })
   trySpawnBoard(self, g.board)
   return true
@@ -792,18 +807,21 @@ local function applyAction(self, g, act, player, arg)
   if act == 'left' or act == 'right' then
     local dx = (act == 'left') and -1 or 1
     if not AB.move(board, gid, dx) then return false, 'blocked' end
+    if st.combat then self._combat.air(st.combat,g.board,g.piece,gid); checkHealth(self) end
     bumpLockDelay(self, g)
     if not st.result then trySpawnBoard(self, g.board) end
     return true
   elseif act == 'rot' then
     local dir = (arg == -1) and -1 or 1
     if not AB.rotate(board, gid, dir) then return false, 'blocked' end
+    if st.combat then self._combat.air(st.combat,g.board,g.piece,gid); checkHealth(self) end
     bumpLockDelay(self, g)
     if not st.result then trySpawnBoard(self, g.board) end
     return true
   elseif act == 'soft' then
     if AB.canMove(board, gid, 0, 1) then
       g.piece.y = g.piece.y + 1
+      if st.combat then self._combat.air(st.combat,g.board,g.piece,gid); checkHealth(self) end
       g.score = (g.score or 0) + (self._num.SOFT or 1)
       g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
       if not st.result then trySpawnBoard(self, g.board) end
@@ -817,6 +835,7 @@ local function applyAction(self, g, act, player, arg)
   elseif act == 'hard' then
     if g.tracker then self._burst.attach(st.combat,g,AB) end
     local dropped = AB.hardDrop(board, gid)
+    if st.combat then self._combat.air(st.combat,g.board,g.piece,gid) end
     if dropped > 0 then g.score = (g.score or 0) + dropped * (self._num.HARD or 2) end
     if AB.canLock(board, gid) then
       lockGroup(self, gid, { hard = true })
@@ -893,6 +912,7 @@ local function tickGravity(self, dt)
         guard = guard + 1
         if AB.canMove(board, g.id, 0, 1) then
           g.piece.y = g.piece.y + 1
+          if st.combat then self._combat.air(st.combat,g.board,g.piece,g.id); if checkHealth(self) then return end end
           g.ldT = -1
         else
           if (g.ldT or -1) < 0 then g.ldT = 0 end
@@ -1366,6 +1386,7 @@ function M:begin(match)
         active = true, offline = false, offlineSet = {}, offlinePlayers = {},
         waitingSpawn = false, topout = false,
         piece = nil, pieceBag = 0, nextName = nil, nextBag = 0,
+        elements=self._combat,auraSeed=(gseed+norm.id*1723+norm.round*3719)%2147483646+1,
         next2Name = nil, next2Bag = 0, bagQ = {},
         holdName = nil, holdBag = 0, canHold = true, pendingSpawn = nil,
         rng = rng, seed = gseed,
@@ -1789,7 +1810,7 @@ function M:snapshot()
   local SM = self._skillModule
   local maxCharge = (SM.NUM and SM.NUM.CHARGE_MAX) or 40
   local out = {
-    combat = st.combat and self._combat.snapshot(st.combat) or nil,
+    combat = st.combat and self._combat.snapshot(st.combat,st.groups) or nil,
     version = 1, seq = st.seq or 0, matchId = st.id, round = st.round,
     mode = st.mode, stage = st.stage, host = st.host,
     players = copyArray(st.players), names = copyMap(st.names), ready = copyMap(st.ready),
@@ -1811,7 +1832,7 @@ function M:snapshot()
       local p = g.piece
       pieceOut = {
         name = p.name, n = p.n, rot = p.rot, x = p.x, y = p.y, color = p.color,
-        cells = ABb.pieceCells(p), boxCells = copyBox(p.cells),
+        cells = ABb.pieceCells(p), boxCells = copyBox(p.cells), aura=p.aura,
       }
       local gh = ABb.ghost(board, g.id)
       if gh then ghostOut = gh end
@@ -1842,6 +1863,7 @@ function M:snapshot()
       waitingSpawn = g.waitingSpawn and true or false, topout = g.topout and true or false,
       piece = pieceOut, ghost = ghostOut,
       nextName = g.nextName, next2Name = g.next2Name, holdName = g.holdName,
+      nextAura=g.nextAura,holdAura=g.heldPiece and g.heldPiece.aura,
       canHold = g.canHold and true or false,
       score = g.score or 0, lines = g.lines or 0, level = g.level or 1,
       skillLevel = g.skillLevel or 1,

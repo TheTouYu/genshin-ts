@@ -2303,6 +2303,7 @@ NUM.doHold = function()
   end
   if not outName then
     g.st.name, g.st.bag = cur, curBag or 0
+    if g.elementFight then g.heldPiece=g.piece end
     print('hold in=' .. cur .. ' out=-')
     sfx(SFX.rotate)
     spawn()                      -- 空槽首换：bag 自然出下一块（nextName 已就位）
@@ -2315,7 +2316,7 @@ NUM.doHold = function()
     curDrop = 1
   end
   if curDrop == 0 then
-    g.st.name, g.st.bag = nil, 0      -- 槽保留原块？不——用户语义「当前块也下落（锁定）」：
+    -- 落底强制锁定，原暂存块及附着保留。
     g.st.can = true                    -- 强制锁定已付出代价，闸回位；槽不动
     print('hold forced lock in=' .. cur)
     if not FN.quickLive() then sfx(SFX.lock, true) end
@@ -2324,6 +2325,7 @@ NUM.doHold = function()
   end
   -- 当前块已落一格：存入槽，换出块出生位+立刻再落一格
   g.st.name, g.st.bag = cur, curBag or 0
+  if g.elementFight then g.outAura,g.heldPiece=g.heldPiece,g.piece end
   print('hold swap in=' .. cur .. ' out=' .. outName .. ' cur_drop=1')
   sfx(SFX.rotate)
   spawn(outName, outBag)               -- 换出块走 override 路径（不消耗 bag，日志带 holdswap=1）
@@ -7889,7 +7891,7 @@ function OnStart()
       FN.startingFormal=true
       startIfWaiting()
       FN.startingFormal=false
-      loadModule('core_solo_element').new(G,loadModule,CFG,CORE.pieces,goal)
+      loadModule('core_solo_element').new(G,loadModule,CFG,CORE.pieces,goal,RNG1.seed())
       FN.directSwitch=nil
     end,
   }

@@ -1,5 +1,5 @@
 -- v10 元素战斗只占用既有 32/33 通道。c..g 每个字均小于 2^30。
--- 9 生命/时停/种子，10 同格附着增删，11 瞬时事件，12 追踪，13 统计与目标。
+-- 9 生命/时停/种子，10 同格附着增删，11 瞬时事件，12 追踪，13 统计与目标，14 活动块与预览、存取槽附着。
 -- 镜像只推视觉时间；胜负、伤害、命中和粘附归房主。
 local M={}
 local floor,min,max=math.floor,math.min,math.max
@@ -65,6 +65,7 @@ local function encodeFx(x)
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
     local variant=x.variant or (x.label=='超激化' and 1 or x.label=='蔓激化' and 2 or 0)
+    if x.air and variant==0 then variant=3 end
     return v | (((x.icon-103016)&31)<<16) | (variant<<21) | ((x.owner-1)<<23)
       | (x.secondary and 1<<24 or 0) | (min(15,x.benefit or 0)<<25) | (x.gift and 1<<29 or 0)
   end
@@ -153,6 +154,16 @@ function M.encode(c,base,send)
     base[bi]=base[bi] or {}
     markWords(c,bi,base[bi],send)
   end
+  if c.runes then
+    base.runes=base.runes or {}
+    for i,r in ipairs(c.runes) do
+      local last=base.runes[i]
+      if not last or r.cur~=last.cur or r.next~=last.next or r.hold~=last.hold then
+        send(14 | (i<<4) | (r.cur<<7),r.next,r.hold,0,0)
+        base.runes[i]={cur=r.cur,next=r.next,hold=r.hold}
+      end
+    end
+  end
   packPursuit(c,base,send)
   packEffects(c,base,send)
 end
@@ -186,6 +197,7 @@ local function readFx(c,el,v,id)
       e.icon,e.owner,e.secondary,e.dur=off==31 and 103015 or 103016+off,((v>>23)&1)+1,((v>>24)&1)==1,el.NUM.reactionTime
       e.benefit,e.gift=(v>>25)&15,((v>>29)&1)==1
       e.variant=(v>>21)&3
+      if e.variant==3 then e.variant,e.air=0,true end
       local p=el.byIcon(e.icon,e.variant)
       e.label=p and p.label
       if e.variant>0 then e.dur=max(e.dur,1.68) end
@@ -227,6 +239,9 @@ function M.apply(m,el,w,d,e,f,g)
       if t==0 then el.remove(b,r,x,slot(element,style))
       else el.put(c,bi,r,x,element,t/10,style==1,style==2,states[style]) end
     end
+  elseif sub==14 then
+    c.runes=c.runes or {}
+    c.runes[(w>>4)&7]={cur=(w>>7)&65535,next=d&65535,hold=e&65535}
   elseif sub==13 then
     c.goal=el.goal((w>>4)&7)
     local a,b=c.boards[1],c.boards[2]
