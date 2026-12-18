@@ -1110,6 +1110,20 @@ function M.new(env)
       text('waitLabel',800,444,432,page=='joining' and '即将开局' or '等待开局',38)
       if page~='joining' then button('exit',800,600,204,68,'退出') end
     end
+    if q.settleText then
+      local active=page=='arena' or page=='soloPlay'
+      local watch=active and q.arena.spectator
+      local battle=active and q.arena.boards[2]
+      local x=watch and 800 or battle and 1042 or active and 1352 or page=='vote' and 1480 or 1460
+      local y=watch and 183 or page=='vote' and 81 or 65
+      local k='settle'
+      local warn=q.settleText:find('确认') or q.settleText:find('同意') or q.settleText:find('撤回')
+      T.rim('stageExit',x,y,181,56)
+      -- Always reserve the fill below the text. A new sibling would hide the label.
+      pill('voteAmber',x,y,170,46,(warn or q.hover==k or q.pressed==k) and 0xffffe5a1 or 0)
+      text('stageLabel',x,y,167,q.settleText,q.settleText=='结算' and 27 or 22,warn and 0xff874605 or teal)
+      hit(k,x,y,180,62)
+    end
     return out
   end
   return render

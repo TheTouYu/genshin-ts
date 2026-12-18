@@ -3,9 +3,114 @@
 local M={}
 local TAG=15108
 local function key(m) return m and m.id*32+m.round end
+-- Graph 1073741825 ends the level for the whole room. Even people practising
+-- locally are affected. One sender, never a match END/LEAVE or an automatic exit.
+local END_TAG=0x40000000
+function M.settlement(env,room,now,pid)
+  local S={}
+  local base,members,count,leader,armed,early,selfId
+  local votes={}
+  local serial,flash,failed,sent=0,0,0,false
+  local function sync()
+    local f=room.frame()
+    if f==base and members and selfId==pid() then return end
+    base,selfId=f,pid()
+    local mask,first,n=0,17,0
+    local function include(id)
+      if not id or id<1 or id>16 or id%1~=0 then return end
+      local bit=1<<(id-1)
+      if mask&bit~=0 then return end
+      mask,first,n=mask|bit,math.min(first,id),n+1
+    end
+    for _,v in ipairs(f and f.members or {}) do include(v.id) end
+    include(pid())
+    local stamp=END_TAG | mask | ((f and f.matchId or 0)<<16)
+      | ((f and f.round or 0)<<21) | ((f and f.stage or 0)<<26)
+    if stamp~=members then
+      members,leader,count=stamp,first,n
+      votes={}
+      armed,S.unanimous=nil,nil
+    end
+  end
+  local function has(id)
+    return type(id)=='number' and id>=1 and id<=16 and id%1==0 and members&(1<<(id-1))~=0
+  end
+  local function publish(yes)
+    serial=serial+1
+    local rev=(serial<<1)|(yes and 1 or 0)
+    votes[pid()]={value=rev,expires=yes and now()+30 or 0,again=now()+1.5,retries=2}
+    room.send(54,members,rev)
+  end
+  function S.packet(p)
+    if p.kind~=70 or type(p.b)~='number' or p.b<END_TAG or p.b>=END_TAG+(1<<29) then return false end
+    sync()
+    local id,v=p.from,p.c
+    if p.b~=members or id==pid() or id~=p.a or not has(id)
+      or type(v)~='number' or v%1~=0 or v<2 or v>=END_TAG then return true end
+    local prior=votes[id]
+    if not prior or prior.value<v then
+      votes[id]={value=v,expires=v&1==1 and now()+30 or 0}
+      S.unanimous=nil
+    end
+    return true
+  end
+  local function finish()
+    if sent then return end
+    sent=env.finishStage()==true
+    if not sent then
+      failed=now()+3
+      if count>1 then publish(false) end
+    end
+  end
+  function S.tap(page)
+    sync()
+    if sent then return end
+    local t=now()
+    if env.settleLeft()>0 then early=t+2.5;return end
+    if not has(pid()) then flash=t+2;return end
+    local v=votes[pid()]
+    if v and v.expires>t then publish(false);return end
+    if armed and armed.page==page and t<armed.expires then
+      armed=nil
+      if count==1 then finish() else publish(true) end
+    else
+      armed={page=page,expires=t+3}
+    end
+  end
+  function S.tick(page)
+    sync()
+    if sent then return '已提交结算' end
+    local t=now()
+    if armed and (armed.page~=page or armed.expires<=t) then armed=nil end
+    local mine=votes[pid()]
+    if mine and mine.again and t>=mine.again and (t<mine.expires or mine.retries>0) then
+      room.send(54,members,mine.value)
+      mine.again,mine.retries=t+2,mine.retries-1
+    end
+    local n=0
+    for _,v in pairs(votes) do if v.expires>t then n=n+1 end end
+    if n==count and n>1 and pid()==leader and env.settleLeft()<=0 then
+      S.unanimous=S.unanimous or t+.8
+      if t>=S.unanimous then finish() end
+      if sent then return '已提交结算' end
+    else S.unanimous=nil end
+    if failed>t then return '结算失败' end
+    if flash>t then return '同步座位中' end
+    local left=math.ceil(env.settleLeft())
+    if left>0 then return (early and early>t and '还需 ' or '结算 ')..string.format('%d:%02d',left//60,left%60) end
+    if armed then return count==1 and '确认结算' or '同意全房结算' end
+    if n>0 then
+      return (mine and mine.expires>t and '撤回 ' or '结算 ')..n..'/'..count
+    end
+    return '结算'
+  end
+  return S
+end
+
 function M.new(env,room,now,pid)
   local Q={page='home',faces={},seed=1,seen={},count=0,soloGoal=1,goal=1,aiUnlocked=false}
   local cfg=env.config
+  if env.settleLeft and env.finishStage then Q.settle=M.settlement(env,room,now,pid) end
   local puzzle=env.load('core_opening')
   local lastRoster,leader,nextSeed
   local function identities(f)
@@ -74,6 +179,7 @@ function M.new(env,room,now,pid)
     Q.encourage={label=n==1 and Q.name(from)..'为你加油' or n..' 人为你加油',left=latest-now()}
   end
   function Q.packet(p)
+    if Q.settle and Q.settle.packet(p) then return true end
     if p.kind==70 and p.b==cheer.tag then
       local m=room.match()
       local own=m and m.assignments and m.assignments[pid()]

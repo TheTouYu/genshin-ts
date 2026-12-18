@@ -10,7 +10,7 @@ local function soloStamp(q,o)
   local g=a.myGroup
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
-    q.pressed or '',q.hover or '',q.confirmLeave and 1 or 0,g.charge or 0,
+    q.pressed or '',q.hover or '',q.settleText or '',q.confirmLeave and 1 or 0,g.charge or 0,
     math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or '',g.holdAura or 0,g.nextAura or 0}
   if a.combat then
     if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
@@ -119,6 +119,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if k=='hard' and not acceptDrop() then return end
     q.hover=nil
     if env.sound and not controls[k] then env.sound('press') end
+    if k=='settle' and q.settle then q.settle.tap(q.panel or q.page);return end
     if q.panel then
       if q.panel=='rules' then
         if k=='dismiss' then q.rules(false)
@@ -174,6 +175,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if not view.modal() then return false end
     if view.page()=='direct.loading' then return true end
     local p=q.page
+    if a=='settle' and q.settle then
+      if phase~='up' then action('settle') end
+      return true
+    end
     local ok=a=='confirm' or a=='restart' or a=='hard'
     if q.panel then
       if phase~='up' then
@@ -324,10 +329,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if env.sound then env.sound('clear') end
     end
     if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel=nil,nil,nil,nil end
+    q.settleText=q.settle and q.settle.tick(q.panel or p)
     if q.panel then
       frames.mode=nil
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
-      local state=id..tostring(q.pressed)..'/'..tostring(q.hover)
+      local state=id..tostring(q.pressed)..'/'..tostring(q.hover)..'/'..(q.settleText or '')
       if q.panel=='rules' then
         state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
       end
@@ -361,7 +367,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if skip then return false end
     else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
-      stamp=table.concat({page,o.W,o.H,tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
+      stamp=table.concat({page,o.W,o.H,q.settleText or '',tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.deathmatch),q.ruleKey or '',q.myRule or 0,q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end

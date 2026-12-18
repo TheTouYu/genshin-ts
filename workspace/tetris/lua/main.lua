@@ -7733,6 +7733,11 @@ function OnStart()
     direct=true,
     pulses=RENDER_M.pulses(PT,CFG.QUICK.motion),
     onReadHelp=function() FN.achPost(FN.achId.HELP,1,true) end,
+    settleLeft=function() return math.max(0,FN.settleMinT()-PLAYT.t) end,
+    finishStage=function()
+      if PLAYT.t<FN.settleMinT() then return false end
+      return trySettleNow('direct')
+    end,
     localModel=function(dt)
       local fight=G[1].elementFight
       local lost

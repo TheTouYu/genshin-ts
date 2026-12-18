@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -48,6 +48,49 @@ export function run({client,frame,ctl,has}) {
       const n=x.scene().filter(v=>v.text===label)
       assert.deepEqual(n.map(v=>v.name).sort(),names)
     }
+  }
+  if(test==='settle'){
+    const host=client(1,mobile),visitor=client(5,pc)
+    const label=u=>u.scene().find(n=>n.name==='stageLabel')?.text
+    const sends=u=>u.c.playGet().server.inbound.filter(s=>s.name==='tetris_settle')
+    const q=u=>{u.c.playKey('KeyboardCharacterSkill2KeyDown',{observe:false});u.step(2)}
+    const advance=u=>{for(let i=0;i<64;i++)u.c.playStep(1,{observe:false});u.step(2);u.check()}
+    click(host,'settle')
+    assert.match(label(host),/^还需 0:/)
+    host.shot('60-countdown')
+    for(const u of [host,visitor]){advance(u);assert.equal(label(u),'结算');assert.equal(sends(u).length,0)}
+    frame([host,visitor],{players:[1],watch:[5],stage:3,mode:0})
+    click(host,'settle');assert.equal(label(host),'同意全房结算')
+    host.shot('61-confirm')
+    click(host,'settle')
+    const relay=(x,y)=>{
+      for(const p of x.recv())if(p[2]===54&&p[3]>=0x40000000)y.send([x.id,0,70,x.id,p[3],p[4],0,0,0,0])
+      y.step(3)
+    }
+    relay(host,visitor)
+    assert.equal(label(visitor),'结算 1/2')
+    visitor.shot('62-watching')
+    q(visitor);q(visitor);relay(visitor,host)
+    assert.equal(label(host),'撤回 2/2')
+    assert.equal(sends(host).length,0)
+    host.step(36);host.check()
+    assert.equal(sends(host).length,1)
+    assert.deepEqual(sends(visitor),[])
+    assert.equal(label(host),'已提交结算')
+    click(host,'settle');assert.equal(sends(host).length,1)
+    for(const u of [host,visitor])u.c.playStop()
+    const one=client(1,pc)
+    frame([one],{})
+    click(one,'more')
+    advance(one)
+    q(one);assert.equal(label(one),'确认结算')
+    one.shot('63-solo')
+    click(one,'settle')
+    q(one)
+    assert.equal(sends(one).length,1)
+    assert.deepEqual(sends(one)[0].values.map(Number),[1])
+    one.c.playStop()
+    return
   }
   if(test==='audio'){
     const x=client(1,pc)
