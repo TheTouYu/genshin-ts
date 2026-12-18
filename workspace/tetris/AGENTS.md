@@ -44,6 +44,7 @@
 |---|---|---|---|
 | **L0** headless | `node qxqy/run-l0.mjs` | 约 9s（2026-12-15） | 纯逻辑/几何/层序/文案/契约，含随机对局与引擎→视图 |
 | **L1** 直接开局 | `node qxqy/v14-entry.mjs --quick --suite=multi --out=.scratch/<任务>/multi` | 内存构建 | 双端按键与共同消行。改用 `six` 查观战、`goals` 查目标、`rounds` 查单人重开，各用独立目录。独立 `--dock` 等旧大厅回放的适用范围见 `docs/REUSE.md` |
+| **L1** 现役全套 | `node qxqy/quick-matrix.mjs --list` 后用 `node qxqy/quick-matrix.mjs .scratch/<任务>/matrix --jobs=5` | 独立新目录 | 固定提交和模块指纹。`gift` 查受赠反冻、`last` 查死斗判胜、`together` 查空中配合、`settle` 查整房结算、`chat` 查左下预留。模拟器看不到官方聊天本体 |
 | **L1** 模拟器用例 | `set QXQY_SIMULATOR=<simRoot>` → `node qxqy/build.mjs` → `node qxqy/runner.mjs [子串]` | build 1.4s；全量约 **96 用例 / ~850s**（2026-12-08 记录） | 模拟器真实引擎行为（输入/模式/结算/双盘）；**不执行真实服务端节点图** |
 | **L2** 出图 | `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/<任务>/style` | 8 张 | 源码指纹、真实首块、原生 ID 和裁字。更多现役场景看 `docs/REUSE.md` |
 | **L3** 真机 | `node qxqy/deploy.mjs --device --map 1073741834 --uid 110170759` | 分钟级 | 真机脚本/控件/日志 |
@@ -82,7 +83,7 @@ lua/tetris/view_skill.lua 旧版技能区。现役界面从 view_quick.lua 进�
 | 复用工具、回归用例、实验收尾 | `docs/REUSE.md` |
 | v14 线协议、成员与参赛者、同步诊断 | `docs/room-wire-v14.md` |
 | 多人玩法/开局流程 | `docs/multiplayer-rules-v1.md` 首节覆盖旧版冲突条目，协议见 `docs/room-wire-v14.md` |
-| 元素对战和复测 | `docs/element-reactions-v1.md`、`docs/retro-v800-20261217.md` |
+| 元素对战和复测 | `docs/element-reactions-v1.md`、`docs/retro-v1000-20261218.md` |
 | 交接与下一步 | `docs/HANDOFF-multiplayer-20261205.md` |
 | 容量现状与扩展边界 | `docs/multiplayer-capacity-20261214.md` |
 | 模块契约与分层判据 | `docs/ARCH.md` |
