@@ -59,6 +59,9 @@ export function run({client,frame,ctl,has}) {
     assert.match(label(host),/^还需 0:/)
     host.shot('60-countdown')
     for(const u of [host,visitor]){advance(u);assert.equal(label(u),'结算');assert.equal(sends(u).length,0)}
+    click(host,'settle');click(host,'settle')
+    assert.equal(label(host),'同步座位中')
+    assert.equal(sends(host).length,0,'an absent room frame is not a single-player room')
     frame([host,visitor],{players:[1],watch:[5],stage:3,mode:0})
     click(host,'settle');assert.equal(label(host),'同意全房结算')
     host.shot('61-confirm')

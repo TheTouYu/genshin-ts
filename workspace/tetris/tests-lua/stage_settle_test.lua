@@ -42,6 +42,13 @@ assert(view()=='结算 1:00')
 x.tap('arena');assert(view()=='还需 1:00')
 clock=60
 assert(view()=='结算')
+x.tap('arena');x.tap('arena');assert(view()=='同步座位中' and #sends==0)
+roster({3})
+x.tap('arena');x.tap('arena');assert(view()=='同步座位中' and #sends==0)
+roster({1});frames.nMembers=2
+x.tap('arena');x.tap('arena');assert(view()=='同步座位中' and #sends==0)
+roster({1})
+assert(view()=='结算')
 x.tap('arena');clock=64;assert(view()=='结算')
 x.tap('arena');assert(x.tick('result')=='结算')
 cast(1);assert(view()=='已提交结算')

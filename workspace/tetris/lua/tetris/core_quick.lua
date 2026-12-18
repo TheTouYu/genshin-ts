@@ -23,7 +23,15 @@ function M.settlement(env,room,now,pid)
       mask,first,n=mask|bit,math.min(first,id),n+1
     end
     for _,v in ipairs(f and f.members or {}) do include(v.id) end
-    include(pid())
+    -- 服务端结算作用于整房。快照缺席、人数不符或本人还没到座时不能推断成单人。
+    if not f or not f.members or n~=(f.nMembers or #f.members) or type(selfId)~='number'
+        or selfId%1~=0 or selfId<1 or selfId>16
+        or mask&(1<<(selfId-1))==0 then
+      members,leader,count,armed,S.unanimous=0,nil,0,nil,nil
+      votes={}
+      return
+    end
+    if not members or members==0 then flash=0 end
     local stamp=END_TAG | mask | ((f and f.matchId or 0)<<16)
       | ((f and f.round or 0)<<21) | ((f and f.stage or 0)<<26)
     if stamp~=members then
