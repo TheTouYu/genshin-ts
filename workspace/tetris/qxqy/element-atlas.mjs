@@ -1,13 +1,13 @@
 // One self-contained review file. Each chapter is tied to the actual playtest build.
 // Source is one directory per --quick --suite=<name> with quick.json and its PNGs.
 import assert from 'node:assert/strict'
-import {readFileSync,writeFileSync} from 'node:fs'
+import {existsSync,readFileSync,writeFileSync} from 'node:fs'
 import {resolve,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 const args=process.argv.slice(2)
 if(args.length<1 || args.length>3)throw Error('element-atlas.mjs <runs-dir> [output.html] [story.json]  or  --list')
-const input=args[2]?pathToFileURL(resolve(args[2])):new URL('./element-atlas-v900.json',import.meta.url)
+const input=args[2]?pathToFileURL(resolve(args[2])):new URL('./element-atlas-v1000.json',import.meta.url)
 const json=file=>JSON.parse(readFileSync(file,'utf8'))
 const story=json(input)
 const viewsOfPair=['出手方','对手','观战']
@@ -56,10 +56,13 @@ function step([label,pattern,title,note,role]){
   return {label,title,note,views}
 }
 const chapters=story.chapters.map(ch=>({...ch,steps:ch.steps.map(step)}))
-const data={chapters,assets,version:story.tag,fp:story.fp}
+const inventory=resolve(args[0],'inventory.json')
+const build=existsSync(inventory)?json(inventory):story
+assert.equal(build.fp,story.fp,'the suite directory belongs to a different build')
+const data={chapters,assets,version:build.tag,fp:story.fp}
 const template=readFileSync(new URL('./element-atlas.html',import.meta.url),'utf8')
 assert.equal(template.split('__HERE__').length,2)
 const html=template.replace('__HERE__',()=>JSON.stringify(data).replace(/</g,'\\u003c'))
 writeFileSync(output,html,{flag:'wx'})
 console.log(output,chapters.length,'chapters',chapters.reduce((n,c)=>n+c.steps.length,0),'steps',
-  assets.length,'shots',Buffer.byteLength(html),story.tag,story.fp)
+  assets.length,'shots',Buffer.byteLength(html),build.tag,story.fp)

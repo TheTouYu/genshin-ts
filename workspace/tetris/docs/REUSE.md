@@ -16,6 +16,7 @@
 | 收益与稀有度 | `lua53 tools/element-balance.lua 24` | [11 组试算](../tools/element-balance.lua)给出反应类别、送出和受赠、物理及元素入血。可在次数后给出含 lua/ 和 play.lua 的旧版已冻结目录。送达次数含空盘暂存后重试 |
 | 换边与八人压力 | `lua53 tools/element-playtest.lua --duel 80`，`lua53 tools/element-playtest.lua --abyss 1 160` | [合法操作](../tools/element-playtest.lua)使用实际亮格估算落点。一个种子换边打两局比生命，另测八人轮换合作、对抗与死亡后按目标判胜 |
 | 全部现役入口和移动聊天区 | `node qxqy/quick-matrix.mjs --list` 和 `node qxqy/quick-matrix.mjs .scratch/qa-new --jobs=5` | [入口清单](../qxqy/quick-play.mjs)供[并行回放](../qxqy/quick-matrix.mjs)和独立运行共用。开始前列全清单，按套件保存命令、截图、裁字和透明像素检查。运行期间固定源码及提交。有无官方图标仍需真机确认 |
+| 试玩图册与视角检查 | `node qxqy/element-atlas.mjs --list`，完整回放后 `node qxqy/element-atlas.mjs .scratch/qa-new .scratch/qa-new/playtest.html`，再 `node qxqy/check-element-atlas.mjs .scratch/qa-new/playtest.html .scratch/qa-atlas` | [图册生成器](../qxqy/element-atlas.mjs)按[本版复现说明](../qxqy/element-atlas-v1000.json)选取 17 组里的 55 张图。[浏览器检查](../qxqy/check-element-atlas.mjs)在四种宽度逐一切换 57 个视角，查裁切、放大、快捷键和反馈草稿。默认 Edge，可指定 `ATLAS_BROWSER`。使用独立的新目录 |
 | 受赠反冻和死斗判胜 | `node qxqy/quick-matrix.mjs .scratch/qa-rules --jobs=2 gift last` | [三端实按](../qxqy/element-duel.mjs)让消行方送出冰，比较三端生命、棋盘和整窗霜边。另一局由消行领先方先倒下，三端按目标判同一胜者 |
 | 控件临时拒建与多轮返场 | `node qxqy/run-l0.mjs render_recovery`，`node qxqy/v14-entry.mjs --quick --suite=return --out=.scratch/review/return` | [拒建试验](../tests-lua/render_recovery_test.lua)和 6 次回首页比较同一时点。只证明恢复路径和模拟器读数，旧版真机尾帧的根因仍未知 |
 
@@ -27,7 +28,7 @@
 | --- | --- | --- |
 | 单人自然结算与重开 | `node qxqy/v14-entry.mjs --quick --suite=rounds --out=.scratch/v900/replay-rounds` | [三种模式](../qxqy/quick-play.mjs)覆盖教学、存取、长按、直落、帮助与重开。检查比消行的 AI 对局重开后仍是 2,000 血、目标保留，深渊入口仍解锁 |
 | 整局和八人深渊 | `lua53 tools/element-playtest.lua 64`，另跑 `lua53 tools/element-playtest.lua --abyss 65 256` | [合法输入对局](../tools/element-playtest.lua)检查 11 组各 64 局及第 65 至 320 局不同节奏的八人深渊。看压行碰撞、第五格、孤立水雷与超时判胜，播种冲突另见[最小复现](../tests-lua/element_burst_test.lua) |
-| 试玩图册 | `node qxqy/element-atlas.mjs --list`，逐个用 `--quick --suite=<名称> --out=<目录>/<名称>` 回放，再用 `node qxqy/element-atlas.mjs <目录> <新文件.html>` | [图册生成器](../qxqy/element-atlas.mjs)按[本次脚本指纹和画面](../qxqy/element-atlas-v900.json)核对 13 套的 46 张图，填入[离线模板](../qxqy/element-atlas.html)。版本变化另建说明文件作为第三个参数。已输出的 HTML 不覆盖 |
+| 旧版图册 | 仅配合 v9 回放目录运行 `node qxqy/element-atlas.mjs <目录> <新文件.html> qxqy/element-atlas-v900.json` | [图册生成器](../qxqy/element-atlas.mjs)按[本次脚本指纹和画面](../qxqy/element-atlas-v900.json)核对 13 套的 46 张图，填入[离线模板](../qxqy/element-atlas.html)。版本变化另建说明文件作为第三个参数。已输出的 HTML 不覆盖 |
 | 同格、接触与余量 | `lua53 tests-lua/element_gauge_test.lua` | [同格与相邻双目标](../tests-lua/element_gauge_test.lua)共用一次施加，换左右和放入顺序，检查 24 种接触、衰减分界、持续感电、扩散、飞石及多槽删除 |
 | 感电分支 | `node qxqy/v14-entry.mjs --quick --suite=volts --out=.scratch/v900/volts` | [第 2 组按键](../qxqy/element-duel.mjs)自然打出 22 雷伤和同格水雷，等 6 秒再看 14。把套件和输出目录改为 `combo` 查接火、40 点合并火伤、两块飞石及取消后跳 |
 | 同一落点变两次反应 | `node qxqy/v14-entry.mjs --quick --suite=fresh --out=.scratch/v900/fresh` | 在 `mixed` 的同一草边等冰变淡，三端对比仅冻结和冻结加绽放。另用 `shield` 查 O 旋转、结晶和 65 点雷盾 |
@@ -58,7 +59,7 @@ v7.03 的[预热、直落与共同四消](quick-play.md)用 `--suite=switch` 复
 
 v7.02 的[技能与操作四屏对照](../qxqy/folio-review.mjs)以[设计板](../art/quick/folio.png)和同一指纹的模拟器截图为输入。[复现命令](quick-play.md)包含 `--suite=folio` 的实点翻页、`--suite=keys` 的单键操作、主回放的连续施放采样和六端联动。[布局回归](../tests-lua/quick_layout_test.lua)覆盖预览卡、键帽、宽盘接管和观战。
 
-v7.01 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q16/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q16/crowd`。首页双 AI 的音效与动画用 `--suite=demo`，同时核对[演示逻辑回归](../tests-lua/exhibition_test.lua)。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。v8.10 与 v9.00 实测，独立参数 `--dock`、`--signals`、`--mirror`、`--endless` 和 `--multi` 都会查找旧页面控件。现役客户端入口回放使用 `--quick --suite=multi` 等上表命令。旧版路径的断言只在对应历史基线上评估。
+v7.01 的首页、投票、多人第一块、观战与重开用 [直接开局回放](../qxqy/quick-play.mjs)。命令为 `node qxqy/v14-entry.mjs --quick --out=.scratch/q16/shots`，六端联动另加 `--suite=crowd` 并把输出换到 `.scratch/q16/crowd`。首页双 AI 的音效与动画用 `--suite=demo`，同时核对[演示逻辑回归](../tests-lua/exhibition_test.lua)。[复现与复盘](quick-play.md)列出[拟合构建器](../tools/fit-quick.mjs)、[九屏对照](../qxqy/quick-review.mjs)、[首块与投票回归](../tests-lua/quick_play_test.lua)及真机待验范围。下表涉及旧首页、选座、邀请、分步引导的界面回放按 v14 历史版使用。v8.10、v9.00 和 v10.00 开发时实测，独立参数 `--dock`、`--signals`、`--mirror`、`--endless` 和 `--multi` 都会查找旧页面控件。现役客户端入口回放使用 `--quick --suite=multi` 等上表命令。旧版路径的断言只在对应历史基线上评估。
 
 ## 先按问题找入口
 

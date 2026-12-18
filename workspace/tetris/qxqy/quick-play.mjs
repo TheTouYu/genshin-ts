@@ -160,10 +160,17 @@ export function run({client,frame,ctl,has}) {
   }
   if(test==='rewards'){
     const x=client(1,mobile)
-    x.step(124)
-    const stones=x.scene().filter(n=>/^demo[12]s\d+_\d+rune$/.test(n.name))
-    assert(stones.length>=9,'missing stone row: '+stones.length)
-    x.shot('14-stone')
+    // The title demo now spends runes instead of sending a stone garbage row.
+    // Both opening reactions must actually play without claiming the player's rewards.
+    const demo=new Set()
+    for(let i=0;i<31;i++){
+      x.step(4)
+      for(const n of x.scene())if(/^demo[12]reactname$/.test(n.name))demo.add(n.text)
+    }
+    assert(demo.has('融化')&&demo.has('感电'),'missing live exhibition reactions')
+    assert(!x.logs().some(m=>m.includes('ach sent id=')),'attract mode awarded a player achievement')
+    assert(!ctl(x,'achName'))
+    x.shot('14-exhibition')
     click(x,'more')
     click(x,'help')
     assert(x.logs().some(m=>m.includes('ach sent id=6 ')),'help achievement not sent')
@@ -190,7 +197,7 @@ export function run({client,frame,ctl,has}) {
     x.step(96)
     assert.equal(soundCount(x,50298),3)
     assert(!ctl(x,'achName'))
-    console.log('stones',stones.length,x.logs().filter(s=>s.includes('toast show')||s.includes('art ready')))
+    console.log('exhibition',Array.from(demo),x.logs().filter(s=>s.includes('toast show')||s.includes('art ready')))
     x.c.playStop()
     return
   }

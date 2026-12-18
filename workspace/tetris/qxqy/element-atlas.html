@@ -119,8 +119,17 @@ nav button{font-size:14px;padding:7px 8px}
 figcaption{padding:7px 0;font-size:11px}
 .controls{padding:10px 0 4px}
 .arr{min-width:32px;height:32px;font-size:20px}
-.move{gap:4px;display:grid;grid-template-columns:repeat(3,1fr);width:100%}
-.move button{padding:6px 1px;white-space:nowrap;font-size:12px}
+.move{gap:4px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}
+.move button{grid-column:span 2;padding:7px 1px;font-size:12px;min-height:34px}
+.move[data-size="4"] button,.move[data-size="5"] button:nth-child(n+4){grid-column:span 3}
+@media(max-width:360px){
+nav small{display:none}
+nav button{padding:8px 2px;font-size:13px}
+.views button{padding:6px 9px}
+.move{grid-template-columns:repeat(2,minmax(0,1fr))}
+.move button,.move[data-size="4"] button,.move[data-size="5"] button:nth-child(n+4){grid-column:span 1}
+.move button:last-child:nth-child(odd){grid-column:span 2}
+}
 h2{margin:7px 0}
 .recipe,.ask{margin-top:12px}
 #stepnum{font-size:16px}
@@ -159,11 +168,18 @@ function buttons(target,items,pick,action,numbered=false) {
  if(focus)group.children[pick].focus({preventScroll:true})
 }
 function chapter(i){c=i;s=r=0;draw()}
-function step(i){if(i<0||i>=chapters[c].steps.length)return;s=i;if(r>=current().views.length)r=0;draw()}
+function step(i){
+ if(i<0||i>=chapters[c].steps.length)return
+ const role=current().views[r].role
+ s=i
+ r=Math.max(0,current().views.findIndex(v=>v.role===role))
+ draw()
+}
 function draw(){
  const a=chapters[c],t=current(),v=t.views[r]
  buttons('nav',chapters.map(u=>u.tab),c,chapter,true)
  buttons('.views',t.views.map(u=>u.role),r,i=>{r=i;draw()})
+ $('.move').dataset.size=a.steps.length
  buttons('.move',a.steps.map(u=>u.label),s,step)
  txt('#chapter','第 '+n(c)+' 章　 /　'+a.tab+'　·　模拟器回放')
  txt('h1',a.title);txt('#st',t.title);txt('#note',t.note);txt('#recipe',a.recipe);txt('#ask',a.ask);txt('#hint',a.hint)
@@ -193,7 +209,7 @@ $('#copy').onclick=async()=>{
 document.addEventListener('keydown',e=>{
  if($('#notebook').open||e.altKey||e.metaKey||e.ctrlKey)return
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(s+(e.key==='ArrowRight'?1:-1))}
- if(/^[1-6]$/.test(e.key))chapter(Number(e.key)-1)
+ if(/^[1-9]$/.test(e.key)&&chapters[Number(e.key)-1])chapter(Number(e.key)-1)
 })
 const [ci,si,ri]=location.hash.slice(1).split('-').map(k=>Number(k)-1)
 if(Number.isInteger(ci)&&chapters[ci]){c=ci;if(Number.isInteger(si)&&chapters[c].steps[si]){s=si;if(Number.isInteger(ri)&&current().views[ri])r=ri}}
