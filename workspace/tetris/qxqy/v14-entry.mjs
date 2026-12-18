@@ -1,5 +1,6 @@
 // Real clients, a deterministic relay and room frames. This does not execute server graphs.
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
@@ -34,6 +35,24 @@ if (out) mkdirSync(out, {recursive:true})
 const pictures = [], renderShots = []
 const {fp} = moduleFingerprint(root)
 const flat = list => list.flatMap(node=>[node, ...flat(node.children||[])])
+// Official chat itself is absent from the simulator. Test the *final composited*
+// client scene, including parked legacy UI, and its cursor tree separately.
+async function checkChat(paint,width,height,tables,cursors) {
+  const {createCanvas,loadImage}=createRequire(resolve(sim,'studio/host-png.js'))('@napi-rs/canvas')
+  const s=Math.min(width/1600,height/900)
+  // Exclude only the anti-aliased edge of the frame.
+  const w=Math.floor(356*s),h=Math.floor(150*s)
+  const image=renderPaintPng(paint,width,height,{...tables,background:'transparent'})
+  const png=await loadImage(Buffer.from(image.data,'base64'))
+  const ctx=createCanvas(w,h).getContext('2d')
+  ctx.drawImage(png,0,height-h,w,h,0,0,w,h)
+  const data=ctx.getImageData(0,0,w,h).data
+  let pixels=0
+  for(let i=3;i<data.length;i+=4)if(data[i])pixels++
+  const hits=cursors.filter(n=>n.box&&n.visible!==false&&n.box.left<w&&n.box.bottom<h
+    &&n.box.left+n.box.width>0&&n.box.bottom+n.box.height>0).map(n=>n.name)
+  return {w,h,pixels,hits}
+}
 const packetName = 'tetris_mp_msg'
 const client = (id, canvasId) => {
   const c = createStudio(save, {workspacePath:root})
@@ -83,7 +102,9 @@ const client = (id, canvasId) => {
     check()
     const v = c.playGet({view:true})
     const file = `${label}-${canvasId}.png`
+    const record={file,id,fp}
     if (out) {
+      const cursors=controls().filter(n=>n.kind==='cursor'||n.name?.startsWith('quick.'))
       const paint = flattenScenePaint(v.scene)
       // The image store itself contains no decoded pixel table. Resolve the
       // exact assets of this frame before painting (never accept placeholders).
@@ -94,10 +115,11 @@ const client = (id, canvasId) => {
         assert.deepEqual(tables.warnings, [], file+' missing static images: '+JSON.stringify(tables.warnings))
         const img = renderPaintPng(paint,width,height,tables)
         writeFileSync(resolve(out,file),Buffer.from(img.data,'base64'))
+        if(quick)record.chat=await checkChat(paint,width,height,tables,cursors)
       })
     }
     const clipped = v.scene.nodes.filter(n=>n.text && n.textLayout?.fits===false).map(n=>n.name)
-    pictures.push({file,id,fp,clipped,controls:controls().length})
+    pictures.push(Object.assign(record,{clipped,controls:controls().length}))
     console.log(out ? file : `${label}-${canvasId}`, clipped, controls().length)
   }
   step(42)
@@ -769,4 +791,5 @@ if (multi) {
 for (const render of renderShots) await render()
 if (out) writeFileSync(resolve(out,quick?'quick.json':testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
+if(out&&quick)assert.deepEqual(pictures.filter(p=>p.chat.pixels||p.chat.hits.length),[],'client UI covers the system chat area')
 console.log(quick?'direct-play checks passed':'v14 client checks passed',fp,pictures.length)

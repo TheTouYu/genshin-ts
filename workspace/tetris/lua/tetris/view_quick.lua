@@ -31,6 +31,17 @@ function M.new(env)
     local page,sel,me,m=q.panel or q.page,q.choice,q.self,q.m
     local w,h=o.W,o.H
     local s=math.min(w/1600,h/900)
+    -- Native chat lives in the official layout, outside the client control tree.
+    -- Leave real empty pixels. No invisible cursor catcher or fake chat button.
+    local base,dy=s,0
+    local cx,cy=800-w/(2*s)+C.chat.w,450+h/(2*s)-C.chat.h
+    local function fit(bottom)
+      local k=cx>0 and math.min(1,(cy-10)/bottom) or 1
+      s,dy=base*k,450*base*(1-k)
+    end
+    local function place(x,y)
+      return (x-800)*s,(450-y)*s+dy
+    end
     local signature=w..'/'..h
     if signature~=canvas then scenes,canvas={},signature end
     local function sheet(kind)
@@ -42,12 +53,13 @@ function M.new(env)
     local motion={hits={},lines={}}
     out.motion=motion
     local function anchor(x,y,span)
-      return {(x-800)*s,(450-y)*s,span*s}
+      local u,v=place(x,y)
+      return {u,v,span*s}
     end
     local function add(n) out[#out+1]=n end
     local origin
     local function rect(key,x,y,b,d,color,circle,layer,angle)
-      local u,v=(x-800)*s,(450-y)*s
+      local u,v=place(x,y)
       if origin then
         -- 平移时只更新父节点。抹去浮点抵消误差，防止局部坐标产生无意义的微小变化。
         u=math.floor((u-origin.pos[1])*1e6+.5)/1e6
@@ -58,7 +70,8 @@ function M.new(env)
       return out[#out]
     end
     local function text(k,x,y,b,str,font,col,layer)
-      add(kit.text{key=k,x=(x-800)*s,y=(450-y)*s,w=b*s,text=tostring(str),
+      local u,v=place(x,y)
+      add(kit.text{key=k,x=u,y=v,w=b*s,text=tostring(str),
         font=math.max(11,math.floor(s*font)),color=col or ink,layer=layer or 'touch',align='Middle'})
     end
     local function pill(k,x,y,b,d,col)
@@ -101,7 +114,7 @@ function M.new(env)
         end
       end
       add{key='quick.'..k,name='quick.'..k,tpl='hit',layer='modal',
-        pos={(x-800)*s,(450-y)*s},size={b*s,d*s},
+        pos={place(x,y)},size={b*s,d*s},
         on={CursorClick=not hold and function() action(k) end or nil,
           CursorEnter=function()
             if pc and q.hover~=k then
@@ -192,7 +205,7 @@ function M.new(env)
       end
     end
     local function sprite(k,kind,x,y,scale)
-      add{key=k,layer='card',sprite=kind,scale=scale,pos={(x-800)*s,(450-y)*s}}
+      add{key=k,layer='card',sprite=kind,scale=scale*s/base,pos={place(x,y)}}
     end
     local cached=env.artRender and env.artRender.sheet
     if cached then
@@ -234,6 +247,32 @@ function M.new(env)
       out=fg
       return scenes[kind]
     end
+    -- Split full-bleed rectangles. Fitted artwork consists of rotated ovals,
+    -- so constrain their actual half-extents only once, during warmup.
+    local function veil(k,color,layer)
+      local l,r,t,b=800-w/(2*s)-5,800+w/(2*s)+5,450-h/(2*s)-5,450+h/(2*s)+5
+      rect(k,(l+r)/2,(t+cy)/2,r-l,cy-t,color,false,layer)
+      rect(k..'Tail',(cx+r)/2,(cy+b)/2,r-cx,b-cy,color,false,layer)
+    end
+    local function backdrop(k,faces,x,y,scale)
+      for i,a in ipairs(faces) do
+        local u,v,b,d=x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale
+        local ang=(a[5] or 0)*math.pi/180
+        local sn,cs=math.abs(math.sin(ang)),math.abs(math.cos(ang))
+        local function extent(j,l) return a[7] and j+l or math.sqrt(j*j+l*l) end
+        local dx,dh=extent(b*cs,d*sn)*.5,extent(b*sn,d*cs)*.5
+        local z=1
+        if u-dx<cx and v+dh>cy then
+          local right=(u+dx-cx)/(dx*2)
+          local above=(cy-v+dh)/(dh*2)
+          z=math.max(right,above)
+          if right>above then u=u+dx*(1-z) else v=v-dh*(1-z) end
+        end
+        if z>.12 and not (k=='vista' and i==1) then
+          rect(k..i,u,v,b*z,d*z,a[6],not a[7],nil,a[5])
+        end
+      end
+    end
     local function landscape()
       local home=warm=='home' or not warm and page=='home'
       local kind=warm or home and 'home' or page=='vote' and 'vote'
@@ -242,23 +281,23 @@ function M.new(env)
         local foreground=out
         out=sheet(kind)
         local B=trim.new(C,rect,pill)
-        if kind=='scene' or (not cached and kind=='opening') then rect('wash',800,450,w/s+6,h/s+6,C.sky,false,'wash') end
+        if kind=='scene' or (not cached and kind=='opening') then veil('wash',art.soft[1][6],'wash') end
         local width=math.max(w/s,h/s*16/9)
         if kind=='scene' or kind=='opening' then
           -- First draw the shared landscape, then only the additional detail
           -- for pages that need it. Gameplay keeps the quiet base and a veil.
           if kind=='scene' or not cached then
-            paint('vista',art.soft,800-width/2,450-width*9/32,width/4000)
+            backdrop('vista',art.soft,800-width/2,450-width*9/32,width/4000)
           end
           if kind=='opening' then
-            paint('vistaDetail',art.vista,800-width/2,450-width*9/32,width/4000)
-            rect('mist',800,450,w/s+8,h/s+8,0x0affffff)
-          elseif not cached then rect('mist',800,450,w/s+8,h/s+8,0x40fcfff6) end
+            backdrop('vistaDetail',art.vista,800-width/2,450-width*9/32,width/4000)
+            veil('mist',0x0affffff)
+          elseif not cached then veil('mist',0x40fcfff6) end
         elseif kind=='mist' then
-          rect('mist',800,450,w/s+8,h/s+8,0x40fcfff6)
+          veil('mist',0x40fcfff6)
         end
         if home then
-          paint('cover',art.cover,0,0,.2)
+          backdrop('cover',art.cover,0,0,.2)
         elseif kind=='vote' then
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
@@ -460,7 +499,9 @@ function M.new(env)
       button('watch',1139,626,274,67,'仅观战',sel==2,31)
       for i=1,n do
         local v=q.members[i]
-        local x=800+(i-(n+1)/2)*(n>6 and 174 or 188)
+        local start=math.max(108,cx+101)
+        local gap=math.min(188,(1492-start)/math.max(1,n-1))
+        local x=math.max(800-(n-1)*gap/2,start)+(i-1)*gap
         local k='member'..v.id
         rect(k..'ring',x,754,137,137,white,true)
         if v.id==me then rect(k..'me',x,754,134,134,teal,true) end
@@ -469,7 +510,7 @@ function M.new(env)
           rect(k..'badge',x+47,795,43,43,paper,true)
           T.eye(k..'spectator',x+47,795,31)
         elseif v.activity>=2 then T.check(k..'ready',x+47,795,44) end
-        text(k..'name',x,854,168,q.name(v.id),30)
+        text(k..'name',x,854,math.min(168,gap-2),q.name(v.id),29)
       end
     end
     local function rules()
@@ -599,8 +640,8 @@ function M.new(env)
       end
       if p.can('left') then
         -- Pre-create under both arrows. Late creation would hide their ink.
-        button('left',150,752,121,121,'',hint=='left')
-        button('right',313,752,121,121,'',hint=='right')
+        button('left',150,627,121,121,'',hint=='left')
+        button('right',313,627,121,121,'',hint=='right')
         button('hard',1325,752,305,96,'直落',hint=='hard',40)
       end
       if p.can('rot') then button('rot',1325,p.can('hard') and 586 or 752,305,96,'旋转',hint=='rot',40) end
@@ -928,13 +969,17 @@ function M.new(env)
       end
       -- Full control gets two previews ABOVE the two rows of input. A pair's
       -- role strip and one-row controls can use the taller gap between them.
-      if actions.hold then preview('save',solo and 455 or left,solo and 168 or split and 260 or 392,'存取',g.holdName,g.holdAura) end
-      preview('preview',solo and 1145 or left,solo and 168 or split and 401 or actions.hold and 531 or 392,'下一块',g.nextName,g.nextAura)
+      local crowded=cx>48 and cy<866
+      local compact=crowded and split
+      if actions.hold then preview('save',solo and 455 or left,solo and 168 or compact and 232 or split and 260 or crowded and 345 or 392,'存取',g.holdName,g.holdAura) end
+      preview('preview',solo and 1145 or left,solo and 168 or compact and 361 or split and 401 or actions.hold and (crowded and 476 or 531) or 392,'下一块',g.nextName,g.nextAura)
       local row=pc and 751 or 765
       local upper=split and 553 or pc and 576 or 610
-      if actions.left then button('left',118,row,118,118,'',false,nil,true) end
-      if actions.right then button('right',275,row,118,118,'',false,nil,true) end
-      if actions.hold then button('hold',split and left or 194,all and upper or row,206,92,'存取') end
+      local leftY=crowded and (pc and 635 or 657) or row
+      local saveY=crowded and (all and (pc and 491 or 504) or leftY) or (all and upper or row)
+      if actions.left then button('left',118,leftY,118,118,'',false,nil,true) end
+      if actions.right then button('right',275,leftY,118,118,'',false,nil,true) end
+      if actions.hold then button('hold',split and left or 194,saveY,206,92,'存取') end
       if actions.rot then button('rot',split and 1366 or 1401,all and upper or row,218,92,'旋转') end
       if actions.soft then button('soft',1251,row,157,96,'加速',false,30,true) end
       if actions.hard then button('hard',1452,row,157,96,'直落') end
@@ -945,7 +990,7 @@ function M.new(env)
         local value=(g.charge or 0)/math.max(1,g.chargeMax or 40)
         local visible=q.energy and q.energy.shown/q.energy.max or value
         local r=passive and 46 or split and 74 or 61
-        if passive then sx,sy=left,actions.hold and 648 or 524 end
+        if passive then sx,sy=left,actions.hold and (crowded and 556 or 648) or 524 end
         vfx.skill={x=sx,y=sy,r=r}
         local duration,cd=g.skillLeft or 0,g.cd or 0
         if value>=1 and cd<=0 and duration<=0 and not q.bloom then
@@ -1090,10 +1135,14 @@ function M.new(env)
       return out
     end
     if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='mist' and warm~='vote' then
+      if warm=='folio' then fit(858) elseif warm=='more' then fit(789) end
       return card(warm)
     end
     landscape()
     if warm then return out.background end
+    if q.panel or page=='result' then fit(858)
+    elseif page=='more' then fit(789)
+    elseif page=='arena' and q.arena.spectator then fit(882) end
     if page=='home' then title()
     elseif page=='rules' then rules()
     elseif q.panel then
@@ -1110,6 +1159,13 @@ function M.new(env)
       text('waitLabel',800,444,432,page=='joining' and '即将开局' or '等待开局',38)
       if page~='joining' then button('exit',800,600,204,68,'退出') end
     end
+    s,dy=base,0
+    -- A fine gold edge marks the cutout without creating an input surface.
+    rect('chatLip',cx-C.chat.w/2,cy-2,C.chat.w+6,4,0xfffff4d5)
+    rect('chatLipR',cx+2,cy+C.chat.h/2,4,C.chat.h+5,0xfffff4d5)
+    rect('chatGold',cx-C.chat.w/2,cy-2,C.chat.w+6,2,gold)
+    rect('chatGoldR',cx+2,cy+C.chat.h/2,2,C.chat.h+5,gold)
+    T.diamond('chatTip',cx+10,cy-10,16,teal)
     if q.settleText then
       local active=page=='arena' or page=='soloPlay'
       local watch=active and q.arena.spectator

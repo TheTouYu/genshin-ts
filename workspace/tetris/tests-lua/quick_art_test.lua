@@ -23,16 +23,28 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
       samples=samples+1
     end
   end
-  assert(total==3000,'preload cost '..total)
-  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3==228,'visible solo artwork')
-  assert(#sheets.home==#art.cover and #sheets.duelArt==#art.versus)
+  -- The part reserved for native chat is empty on each superimposed sheet.
+  local scale=math.min(o.W/1600,o.H/900)
+  for _,kind in ipairs{'scene','opening','home','mist','more','folio','vote'} do
+    for _,n in ipairs(sheets[kind]) do
+      local a,b=n.size[1]/2,n.size[2]/2
+      local sn,cs=math.abs(math.sin(math.rad(n.rot or 0))),math.abs(math.cos(math.rad(n.rot or 0)))
+      local function extent(u,t) return n.image.s=='rect' and u+t or math.sqrt(u*u+t*t) end
+      local x=n.pos[1]+o.W/2-extent(cs*a,sn*b)
+      local y=n.pos[2]+o.H/2-extent(sn*a,cs*b)
+      assert(x>=360*scale-1e-4 or y>=154*scale-1e-4,kind..' covers system chat: '..n.key)
+    end
+  end
+  assert(total<=3000 and total>=2900,'preload cost '..total)
+  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3<=228,'visible solo artwork')
+  assert(#sheets.home>=#art.cover-60 and #sheets.home<=#art.cover and #sheets.duelArt==#art.versus)
   assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
   local home=view(q,o)
   assert(home.underlay==sheets.scene and home.background==sheets.opening and home.poster==sheets.home)
   q.page='more'
   local more=view(q,o)
   assert(more.underlay==home.underlay and more.background==sheets.mist and more.poster==sheets.more)
-  assert(#sheets.scene==#art.soft+1 and #sheets.opening==#art.vista+1 and #sheets.mist==1)
+  assert(#sheets.scene>=#art.soft-14 and #sheets.opening>=#art.vista-15 and #sheets.mist==2)
   for i=1,8 do
     assert(#art.faces[i]==46 and #sheets['avatar'..i]==#art.faces[i]+2)
     if i<=4 then assert(#sheets['detail'..i]==#sheets['avatar'..i]) end

@@ -5958,7 +5958,7 @@ do
         return false
       end,
       mobile = function() return IS_MOBILE end,
-      pool = function() local inst = G[1] or g return inst and inst.bgPool end,
+      pool = function() if FN.bgResting then return nil end local inst = G[1] or g return inst and inst.bgPool end,
       plate = function() local inst = G[1] or g return inst and inst.plate end,
       frames = function() local inst = G[1] or g return inst and inst.frames end,
       -- v5.4：框色归 FN.paintFrames（席位身份），ui 侧不再用模式色覆盖
@@ -7836,6 +7836,10 @@ function OnStart()
       if TITLEV.live then TITLEV.close() end
       if FN.FX then FN.FX.clear() end
       if FN.LOBBY.SH then FN.LOBBY.SH.tick(0) end
+      -- Even the legacy wash and ground still paint behind a direct-play page.
+      -- Keep both the old and live renderers out of the official chat corner.
+      FN.bgResting=true
+      for _,ctl in ipairs(g.bgPool or {}) do PT.set(ctl,'imageColor',0) end
       FN.sessionPark = PT.positionPark(-4000)
       local items = FN.textParkItems()
       local function add(ctl)
@@ -7866,6 +7870,8 @@ function OnStart()
     resume=function()
       g=G[1]
       FN.sessionPark.restore()
+      FN.bgResting=nil
+      applyModeTheme(MODE)
       FN.restoreBoard()
       if G[2] then buildBoardControls(G[2]) FN.layoutDual() else placeBoard(g,0) end
       for _,inst in ipairs(G) do g=inst renderPiece() end
