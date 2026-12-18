@@ -55,6 +55,7 @@ local function encodeFx(x)
   local v=kindsByName[x.kind] | ((x.board-1)<<3) | ((x.el or 0)<<4)
   if x.kind=='hit' or x.kind=='heal' or x.kind=='rescue' then
     return v | (min(32767,x.amount or 0)<<7) | (min(127,x.blocked or 0)<<22)
+      | (x.batch and x.batch~=x.id and 1<<29 or 0)
   end
   v=v | ((x.col-1)<<7) | ((x.row-1)<<11)
   if x.kind=='shot' or pathIndex[x.kind] then
@@ -65,7 +66,8 @@ local function encodeFx(x)
     return v | (x.group<<16) | (q(x.dur,100)<<19)
   else
     local variant=x.variant or (x.label=='超激化' and 1 or x.label=='蔓激化' and 2 or 0)
-    if x.air and variant==0 then variant=3 end
+    if x.icon==103020 and x.pulse then variant=1
+    elseif x.air and variant==0 then variant=3 end
     return v | (((x.icon-103016)&31)<<16) | (variant<<21) | ((x.owner-1)<<23)
       | (x.secondary and 1<<24 or 0) | (min(15,x.benefit or 0)<<25) | (x.gift and 1<<29 or 0)
   end
@@ -175,7 +177,16 @@ local function readFx(c,el,v,id)
   local e={id=id,kind=k,age=0,board=bi,el=(v>>4)&7,dur=.62}
   if k=='hit' or k=='heal' or k=='rescue' then
     e.amount,e.blocked,e.dur=(v>>7)&32767,(v>>22)&127,.92
-    if k=='rescue' then e.rows,e.dur=el.NUM.rows,1.1 end
+    if k=='rescue' then e.rows,e.dur=el.NUM.rows,1.1
+    else
+      e.batch=id
+      if ((v>>29)&1)==1 then
+        for j=#c.fx,1,-1 do
+          local prev=c.fx[j]
+          if prev.board==bi and prev.kind==k then e.batch=prev.batch or prev.id; break end
+        end
+      end
+    end
   else
     e.col,e.row=((v>>7)&15)+1,((v>>11)&31)+1
     if k=='shot' or pathIndex[k] then
@@ -198,7 +209,8 @@ local function readFx(c,el,v,id)
       e.icon,e.owner,e.secondary,e.dur=off==31 and 103015 or 103016+off,((v>>23)&1)+1,((v>>24)&1)==1,el.NUM.reactionTime
       e.benefit,e.gift=(v>>25)&15,((v>>29)&1)==1
       e.variant=(v>>21)&3
-      if e.variant==3 then e.variant,e.air=0,true end
+      if e.icon==103020 and e.variant==1 then e.variant,e.pulse=0,true
+      elseif e.variant==3 then e.variant,e.air=0,true end
       local p=el.byIcon(e.icon,e.variant)
       e.label=p and p.label
       if e.variant>0 then e.dur=max(e.dur,1.68) end

@@ -163,6 +163,14 @@ function M.fx(c,kind,bi,dur,e)
       credit(c,e.owner,prefix..p.id)
       if p.variant>0 then e.dur=max(e.dur,1.68) end
     end
+  elseif kind=='hit' or kind=='heal' then
+    -- 一次连锁可能分成几包到达。仅让同一结算拍、同一棋盘的同种数值共用飘字。
+    e.batch=e.id
+    for j=#c.fx,1,-1 do
+      local prev=c.fx[j]
+      if prev.age>.0001 then break end
+      if prev.kind==kind and prev.board==bi then e.batch=prev.batch or prev.id; break end
+    end
   elseif kind=='shard' then credit(c,e.fromBoard,'debris') end
   if #c.fx>=32 then table.remove(c.fx,1) end
   c.fx[#c.fx+1]=e
@@ -1191,7 +1199,7 @@ local function discharge(c,bi,b,w)
   energize(c,owner,N.pulseEnergy)
   local p=M.reaction(W,E)
   local ev=M.fx(c,'reaction',bi,N.reactionTime,{row=r,col=x,el=E,icon=p.icon,label=p.label,variant=0,
-    owner=owner,benefit=N.pulseEnergy,source=w.source})
+    owner=owner,benefit=N.pulseEnergy,pulse=true,source=w.source})
   ev.amount=damage(c,3-owner,N.pulseDamage,E) or 0
   c.muted=prev
 end

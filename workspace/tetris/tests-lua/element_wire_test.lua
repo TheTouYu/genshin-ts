@@ -34,6 +34,29 @@ local function bounded(...)
   end
 end
 do
+  -- 同拍 22+7 隔五个碎块，第三包晚到一帧。再隔一拍的伤害即使同帧送达也单独计。
+  local c,m,base=E.new({}),{},{}
+  E.fx(c,'hit',1,.92,{el=2,amount=22})
+  for i=1,7 do E.fx(c,'shard',1,.52,{col=i,row=12,el=1,fromBoard=2,fromCol=2,fromRow=18}) end
+  E.fx(c,'hit',1,.92,{el=2,amount=7})
+  E.tick(c,.04)
+  E.fx(c,'hit',1,.92,{el=2,amount=31})
+  E.fx(c,'reaction',2,1,{el=1,row=12,col=3,owner=2,icon=103020,pulse=true,benefit=9})
+  local packets=0
+  EW.encode(c,base,function(w,d,e,f,g)
+    bounded(w,d or 0,e or 0,f or 0,g or 0)
+    if w&15==11 then
+      packets=packets+1
+      if packets==3 then EW.tick(m,E,.06) end
+    end
+    EW.apply(m,E,w,d or 0,e or 0,f or 0,g or 0)
+  end)
+  local x=m.combat.fx
+  assert(packets==3 and x[1].age>x[9].age and x[1].batch==x[9].batch)
+  assert(x[10].age==x[9].age and x[10].batch~=x[9].batch)
+  assert(x[11].pulse and x[11].label=='感电' and x[11].variant==0 and x[11].benefit==9)
+end
+do
   for count=1,4 do for goal=1,5 do
     local g={}
     for i=1,count do g[i]=i end

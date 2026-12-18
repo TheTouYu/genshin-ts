@@ -70,6 +70,19 @@ for _,watch in ipairs{true,false} do
     local c={fx={},seeds={},pursuit={},stop=0}
     v.a.combat=c
     assert(select(2,frame(v))==0)
+    c.boards={{chill=0},{chill=0}}
+    c.boards[own].chill=4.2
+    local cold,count=frame(v)
+    local k='efx_ice'..own..'_'
+    assert(cold[k..'veil'] and not cold['efx_ice'..(3-own)..'_veil'] and count<=46)
+    if watch then assert(not cold[k..'count'])
+    else
+      assert(cold[k..'count'].text=='冻结 5 秒')
+      for _,v in pairs(cold) do
+        assert(v.x-v.w/2>=360 or v.y+v.h/2<=746,'frost over chat')
+      end
+    end
+    c.boards=nil
     c.caster,c.stop,c.stopTotal=2,.62,.65
     local a=frame(v)
     local cast=a.efx_cast

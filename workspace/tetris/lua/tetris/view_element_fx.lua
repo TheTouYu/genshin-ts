@@ -251,7 +251,10 @@ local function fly(v,e,f,rank,volley)
       v.rect(k..'head',x,y,d*.82,d*.82,0xffc3f332,true)
     end
   else
-    if rank<=4 then v.rect(k..'light',x,y,d*1.36,d*1.36,tint(rays[el],.32),true) end
+    if rank<=4 then
+      v.rect(k..'light',x,y,d*1.36,d*1.36,tint(rays[el],.32),true)
+      if e.gift then v.rect(k..'pearl',x,y,d*1.1,d*1.1,0xeaffffff,true) end
+    end
     icon(v,k..'head',x,y,d,103007+el,1)
   end
 end
@@ -355,12 +358,31 @@ local function sparks(v,e,f,light)
 end
 local function outcome(v,e)
   local n=e.benefit or 0
-  if e.icon==103020 then return n==2 and '再放电' or '充能' end
-  if e.icon==103021 and n>0 then return '炸飞 '..n..' 格' end
-  if e.icon==103024 or e.icon==103027 then return n==2 and '伤害 ×2' or n==1 and '伤害 ×1.5' or nil end
-  if e.icon==103028 then return '物伤 +50%' end
-  if e.icon==103022 and e.variant~=1 and n>0 then return '冻结 '..n..' 秒' end
-  if e.icon and e.icon>=103016 and e.icon<=103019 then return '护盾 '..(v.el and v.el.NUM.shield or 65) end
+  local id=e.icon
+  if e.air then return id==103021 and '落地引爆' or '空中连携' end
+  if id==103020 then return e.pulse and '再放电' or n>0 and '充能 +'..n or '充能' end
+  if id==103021 and n>0 then return '炸飞 '..n..' 格' end
+  if id==103024 or id==103027 then
+    if e.gift then return id==103027 and '回复生命' or '补充能量' end
+    return n==2 and '伤害 ×2' or n==1 and '伤害 ×1.5' or nil
+  end
+  if id==103028 then return '物伤 +50%' end
+  if id==103022 then
+    if e.variant==1 then return n>0 and '击碎 '..n..' 格' or '十字破冰' end
+    if n>0 then return '冻结 '..n..' 秒' end
+  end
+  if id==103025 then
+    if e.variant==2 then return '治疗 · 补格' end
+    if e.variant==1 then return '充能 +'..n end
+    return '可再激化'
+  end
+  if id==103026 then
+    if e.variant==1 then return '追踪原核' end
+    if e.variant==2 then return '三路齐发' end
+    return '生成原核'
+  end
+  if id and id>=103016 and id<=103019 then return '护盾 '..(v.el and v.el.NUM.shield or 76) end
+  if e.gift then return '受赠反应' end
 end
 -- 同一轮的主反应和后续并排，先结算的先出现。同种只显示一次，窄盘按宽度收拢。
 local function reaction(v,e,f,band,chain)
@@ -394,7 +416,18 @@ local function reaction(v,e,f,band,chain)
     local b=min(spacing-2,w)
     v.rect(key..'paper',a,yy,b,size*1.53,tint(0xfffcf2,.94*weight),true)
     v.text(key..'name',a,yy,b,other.label,size,tint(c,weight),'toast')
-    icon(v,key..'icon',a,h,d*(.88+.12*appear+.065*sin(t*pi)),other.icon,weight)
+    local rare=(other.variant or 0)>0 or other.air or other.icon and other.icon>=103029
+    if rare then
+      local size=d*(1.09+.08*sin(t*pi))
+      v.rect(key..'bloom',a,h,size,size,tint(rays[other.el] or 0x86ddee,.26*weight),true)
+      v.T.star(key..'gleam',a+d*.38,h-d*.28,d*.33,tint(0xffb213,weight))
+      v.T.star(key..'shine',a-d*.37,h+d*.18,d*.21,tint(0xffd23f,weight))
+    end
+    icon(v,key..'icon',a,h,d*(.88+.12*appear+(rare and .12 or .065)*sin(t*pi)),other.icon,weight)
+    if other.gift then
+      v.rect(key..'gift',a+d*.37,h-d*.24,47,28,tint(0x0e655d,.98*weight),true)
+      v.text(key..'giftLabel',a+d*.37,h-d*.24,49,'受赠',18,tint(0xffffff,weight),'toast')
+    end
     local detail=n==1 and outcome(v,other)
     if detail and h+d*.58+32<f.y+20*f.d then
       local cy=h+d*.57+14
@@ -433,7 +466,7 @@ local function sum(n,kind,e,amount)
   if not amount or amount<=0 then return end
   local p=n[kind]
   if not p then n[kind]={event=e,amount=amount}
-  elseif math.abs(e.age-p.event.age)<.001 then
+  elseif (e.batch and e.batch==p.event.batch) or (not e.batch and math.abs(e.age-p.event.age)<.001) then
     if kind=='hit' and e.el~=p.event.el then
       local second=n.extra
       if not second then n.extra={event=e,amount=amount}
@@ -487,10 +520,65 @@ local function feedback(v,events)
     if n.guard and (not n.heal or second) then value(v,n.guard,f,'guard',n.heal and 2 or 1) end
   end
 end
+-- 冻结作用在正在出手的一方。只有受控玩家的窗口结霜，观众只看各盘边缘。
+-- 装饰全用不接收点击的色块和原生冰图标。左下角保留官方聊天和语音区。
+local function winter(v,c)
+  if not c.boards then return end
+  for i,b in ipairs(c.boards) do
+    local f=v.fields[i]
+    local left=b.chill or 0
+    if f and left>0 then
+      local k='efx_ice'..i..'_'
+      local pulse=.5+.5*sin(left*pi*2)
+      local a=min(1,left*3)
+      local mid=f.y+10*f.d
+      local own=i==v.own and not v.a.spectator
+      v.rect(k..'veil',f.x,mid,f.w,20*f.d,tint(0x35caff,a*(.1+pulse*.04)))
+      for sign=-1,1,2 do
+        v.rect(k..'rim'..sign,f.x+sign*(f.w/2+3),mid,7,20*f.d,tint(0x66eafa,.97*a))
+        v.rect(k..'cap'..sign,f.x,mid+sign*(10*f.d-2),f.w,5,tint(0x87efff,.97*a))
+      end
+      if own then
+        local w,h=v.viewportW or 1600,v.viewportH or 900
+        local xmin,xmax,ymin,ymax=800-w/2,800+w/2,450-h/2,450+h/2
+        local cut=v.C and v.C.chat or {w=360,h=154}
+        for sign=-1,1,2 do
+          local t=k..sign
+          local x=sign<0 and xmin or xmax
+          local y=sign<0 and ymin or ymax
+          local vh=h-(sign<0 and cut.h+4 or 0)
+          local ww=w-(sign>0 and cut.w+4 or 0)
+          for j,d in ipairs{48,24,10} do
+            local color=tint(j==3 and 0xb1f9ff or 0x52d7ff,a*(j*.10+pulse*.05))
+            v.rect(t..'side'..j,x-sign*d/2,ymin+vh/2,d,vh,color)
+            v.rect(t..'edge'..j,xmax-ww/2,y-sign*d/2,ww,d,color)
+          end
+          for j=1,4 do
+            local u=xmax-ww*({.06,.31,.66,.93})[j]
+            local r=j%2==0 and 27 or 43
+            v.rect(t..'icicle'..j,u,y-sign*3,r,r,tint(0xaffaff,.76*a),false,nil,45)
+            v.rect(t..'facet'..j,u+5,y-sign*4,r*.64,r*.64,tint(0xffffff,.85*a),false,nil,45)
+          end
+          for j=1,2 do
+            icon(v,t..'snow'..j,x-sign*(28+8*j),ymin+vh*(j==1 and .27 or .81),46+pulse*6,103010,a)
+          end
+        end
+        if (c.stop or 0)<=0 then
+          local y=f.y+8*f.d
+          v.rect(k..'glint',f.x,y,178,53,tint(0xa4f3ff,.94*a))
+          v.rect(k..'plate',f.x,y,173,48,tint(0x0e527c,.94*a))
+          icon(v,k..'crystal',f.x-58,y,39,103010,a)
+          v.text(k..'count',f.x+22,y,124,'冻结 '..math.ceil(left)..' 秒',24,tint(0xffffff,a),'toast')
+        end
+      end
+    end
+  end
+end
 function M.draw(v)
   local a=v.a
   local c=a.combat
   if not c then return end
+  winter(v,c)
   for _,g in ipairs(a.groups) do
     local f=v.fields[g.board]
     if f and (g.skillLeft or 0)>0 then vine(v,g,f) end
