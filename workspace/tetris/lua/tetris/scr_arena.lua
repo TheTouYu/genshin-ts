@@ -100,20 +100,24 @@ local function newCells(rows, cols)
 end
 
 -- 组/队推导（与 core_room.assignments / core_arena 全局组顺序一致；仅用于社交默认组与校验）
-local function groupOfPlayer(players, mode, pid)
-  local n = #players
-  local n1 = (mode == 1) and math.floor(n / 2) or n
-  local t1g = math.ceil(n1 / 2)
-  for g = 1, t1g do
-    local i = (g - 1) * 2 + 1
-    if players[i] == pid or (i < n1 and players[i + 1] == pid) then return g, 1 end
+local function groupOfPlayer(players,mode,pid,elements)
+  local n=#players
+  local size=mode==1 and math.floor(n/2) or n
+  local gid=0
+  for team=1,2 do
+    local count=team==1 and size or n-size
+    local cap=mode==1 and 2 or count>=7 and 4 or 3
+    local doubles=elements and math.max(0,count-cap) or math.floor(count/2)
+    local i=1
+    while i<=count do
+      local j=team==1 and i or size+i
+      local pair=i<=doubles*2
+      gid=gid+1
+      if players[j]==pid or (pair and players[j+1]==pid) then return gid,team end
+      i=i+(pair and 2 or 1)
+    end
   end
-  local n2 = n - n1
-  for g = 1, math.ceil(n2 / 2) do
-    local i = n1 + (g - 1) * 2 + 1
-    if players[i] == pid or players[i + 1] == pid then return t1g + g, 2 end
-  end
-  return 0, 0
+  return 0,0
 end
 
 local function teamOfPlayer(players, mode, pid)
@@ -1307,6 +1311,8 @@ M.new = function(spec)
     -- 所有设备的七个游戏动作汇入这里。抬键、观战和网络控制包不参与。
     local at = now()
     local gate = code >= 1 and code <= 7
+    local timing=CFG.NUM and CFG.NUM.TACTIC or {}
+    local cd=name=='soft' and (timing.DROP or .10) or name=='hard' and (timing.HARD_GAP or .12) or .2
     local combat=(S.hostSnap or S.m or {}).combat
     if gate and combat and combat.stop>0 then return false,'freeze' end
     if combat and code>=1 and code<=6 then
@@ -1340,7 +1346,7 @@ M.new = function(spec)
         S.stats.inputRejected = S.stats.inputRejected + 1
         return false, why or 'rejected'
       end
-      if gate then S.inputReady[code] = at + .2 end
+      if gate then S.inputReady[code] = at + cd end
       return true
     end
     -- v6.91：镜像技能未就绪时本地给失败音（纯表现；输入仍照旧发主机裁决，不改协议）。
@@ -1368,7 +1374,7 @@ M.new = function(spec)
     end
     local ok = emitOther(W.KIND.INPUT, m.id, m.round, code, W.clamp(arg or 0, 0, W.MAX_30), 0, 0, 0, 0)
     if ok then
-      if gate then S.inputReady[code] = at + .2 end
+      if gate then S.inputReady[code] = at + cd end
       S.stats.inputsSent = S.stats.inputsSent + 1
     end
     return ok, (ok and nil or 'send-fail')
@@ -1414,7 +1420,7 @@ M.new = function(spec)
       if S.phase ~= M.PHASE.HOST and S.phase ~= M.PHASE.MIRROR then return false, 'spectator' end
       if not inList(m.players, me) then return false, 'not-player' end
       if S.social.lastMarkAt and (t - S.social.lastMarkAt) < opts.markCooldown then return false, 'rate' end
-      local gid, team = groupOfPlayer(m.players, m.mode, me)
+      local gid, team = groupOfPlayer(m.players, m.mode, me,EL)
       local board = (m.mode == 1) and team or 1
       local cols = 10
       if S.hostSnap and S.hostSnap.boards and S.hostSnap.boards[board] then cols = S.hostSnap.boards[board].cols or 10
@@ -1486,7 +1492,7 @@ M.new = function(spec)
       local col = W.toint(c); local row = W.toint(d)
       -- 同队零列 = 搭档提醒。绝不进入落点缓存，只有实际搭档的当前轮消息交给分工层。
       if col == 0 and row >= 1 and row <= 7 and W.toint(e) == m.id*32 + m.round then
-        if groupOfPlayer(m.players,m.mode,sender) ~= groupOfPlayer(m.players,m.mode,me) then
+        if groupOfPlayer(m.players,m.mode,sender,EL) ~= groupOfPlayer(m.players,m.mode,me,EL) then
           S.stats.socialDropped = S.stats.socialDropped + 1; return false, 'other-group'
         end
         deliverSocialWire(kind, sender, b, c, d, e, f, g)
@@ -1495,7 +1501,7 @@ M.new = function(spec)
       end
       if col < 1 or col > cols or row > 20 then S.stats.socialDropped = S.stats.socialDropped + 1; return false, 'bad-coord' end
       local group = W.toint(e); local colorIdx = W.toint(f)
-      if group == 0 then local gid = groupOfPlayer(m.players, m.mode, sender); group = gid end
+      if group == 0 then local gid = groupOfPlayer(m.players, m.mode, sender,EL); group = gid end
       if colorIdx == 0 then
         for _, gr in ipairs(S.m and S.m.groups or {}) do
           if gr.players and inList(gr.players, sender) then colorIdx = gr.colorIdx or 0 break end
@@ -2230,8 +2236,10 @@ M.new = function(spec)
         if not rowsDue then return end
         local sentAny = false
         local incomplete = false
+        -- 一轮固定起点。第一盘发完只更新下一轮游标，否则终局可能扫描第一盘两次、遗漏第二盘。
+        local start=tonumber(S.rowNextB) or 1
         for off = 0, 1 do
-          local b = (((tonumber(S.rowNextB) or 1) - 1 + off) % 2) + 1
+          local b = (start - 1 + off) % 2 + 1
           local bd = snap.boards and snap.boards[b]
           if bd then
             local boardSent = false

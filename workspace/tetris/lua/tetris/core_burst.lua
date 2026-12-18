@@ -130,23 +130,25 @@ function M.seeds(c,dt,ab,element,color,complete)
   end
 end
 
--- 深渊投射与七袋独立。第一块安全，随后分段保底，换块继承追击。
+-- 普通局给足开场空间，死斗第三块开始保证追击，之后可能成对。换块继承追击。
+M.PURSUIT={timed={after=4,every=12,at=5,percent=9},deep={after=2,every=4,at=2,percent=25,duo=24}}
 function M.chase(c,g,seed)
-  if not c.deathmatch or not g.piece then return end
-  if g.tracker then return end
+  if not c or c.practice or not g.piece or g.tracker then return end
   local n=g.pieceCount or 0
+  local odds=c.deathmatch and M.PURSUIT.deep or M.PURSUIT.timed
   local hash=((seed%65536)*193+(g.id*1597)+n*8219)%65521
-  hash=(hash*hash+7907)%65521
-  if not g.carry and (n==0 or (hash%100>=18 and n%6~=2)) then return end
+  hash=math.floor((hash*1.0*hash+7907)%65521)
+  if not g.carry and (n<odds.after or (hash%100>=odds.percent and n%odds.every~=odds.at)) then return end
+  local pair=not not (g.carry==2 or (not g.carry and odds.duo and (hash//100)%100<odds.duo))
   local f=c.fields[g.board]
   local o={board=g.board,group=g.id,col=hash%2==0 and 1 or f.cols,row=8+(hash%6),
-    t=0,dur=g.carry and .18 or 1.45}
+    t=0,dur=g.carry and .18 or 1.45,pair=pair}
   g.carry=nil
   g.tracker=o
   c.pursuit[#c.pursuit+1]=o
 end
 function M.hold(g)
-  if g.piece and g.piece.cells[5] then g.carry=true end
+  if g.piece and g.piece.cells[5] then g.carry=g.piece.cells[6] and 2 or 1 end
 end
 function M.detach(c,g)
   if g.tracker then eject(c.pursuit,g.tracker); g.tracker=nil end
@@ -179,6 +181,16 @@ function M.attach(c,g,ab)
   end
   if not r then return false end
   p.cells[5]={r-p.y+1,x-p.x+1}
+  if o.pair then
+    local best
+    for _,d in ipairs(edges) do
+      local y,j=r+d[1],x+d[2]
+      if free(f,ab,y,j) then
+        local score=(y-o.row)^2+(j-o.col)^2
+        if not best or score<best then best=score; p.cells[6]={y-p.y+1,j-p.x+1} end
+      end
+    end
+  end
   M.detach(c,g)
   return true
 end

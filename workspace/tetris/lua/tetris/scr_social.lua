@@ -906,8 +906,9 @@ M.new = function(spec)
       elseif t >= st.repeatAt[id] then
         emitInput(act.action)
         -- 保留正常帧的零头；卡顿回来不追发一整串输入。
-        local nextAt = st.repeatAt[id] + REPEAT_RATE
-        st.repeatAt[id] = nextAt > t and nextAt or t + REPEAT_RATE
+        local rate=act.action=='soft' and spec.softRate or REPEAT_RATE
+        local nextAt = st.repeatAt[id] + rate
+        st.repeatAt[id] = nextAt > t and nextAt or t + rate
       end
     end
     for i = #st.markers, 1, -1 do

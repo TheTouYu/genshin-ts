@@ -198,11 +198,12 @@ local function tagFor(players, isAI)
   return s
 end
 
-local function splitPairs(plist)
+local function splitPairs(plist,cap)
   local out = {}
+  local doubles=cap and math.max(0,#plist-cap) or math.floor(#plist/2)
   local i = 1
   while i <= #plist do
-    local p1, p2 = plist[i], plist[i + 1]
+    local p1, p2 = plist[i], i<=2*doubles and plist[i+1] or nil
     if p2 ~= nil then
       out[#out + 1] = { role = M.ROLE.DOUBLE, players = { p1, p2 },
         actionPlayer = p1, rotationPlayer = p2 }
@@ -1335,7 +1336,7 @@ function M:begin(match)
   local specsByBoard = { [1] = {}, [2] = {} }
   if mode == 0 then
     for i = 1, #players do teamPlists[1][i] = players[i] end
-    specsByBoard[1] = splitPairs(teamPlists[1])
+    specsByBoard[1] = splitPairs(teamPlists[1],self._combat and (#players>=7 and 4 or 3))
     specsByBoard[2] = { { role = M.ROLE.SINGLE, players = {}, isAI = true } }
   else
     local split = math.floor(#players / 2)
@@ -1343,8 +1344,8 @@ function M:begin(match)
       if i <= split then teamPlists[1][#teamPlists[1] + 1] = players[i]
       else teamPlists[2][#teamPlists[2] + 1] = players[i] end
     end
-    specsByBoard[1] = splitPairs(teamPlists[1])
-    specsByBoard[2] = splitPairs(teamPlists[2])
+    specsByBoard[1] = splitPairs(teamPlists[1],self._combat and 2)
+    specsByBoard[2] = splitPairs(teamPlists[2],self._combat and 2)
   end
 
   local colsByBoard = { [1] = 0, [2] = 0 }

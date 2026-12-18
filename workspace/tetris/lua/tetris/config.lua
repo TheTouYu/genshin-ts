@@ -59,8 +59,8 @@ local NUM = {
   -- 节奏：0.500 0.433 0.383 0.333 0.300 0.250 0.233 0.200 0.167 0.150 0.133 0.117 s/格
   SPEED          = { 30, 26, 23, 20, 18, 15, 14, 12, 10, 9, 8, 7 },
   -- 元素战单盘 / 双盘 / 多人共用。SPEED 仍以 60Hz 为单位。
-  TACTIC         = { SPEED={60,54,49,44,39,35,31,27,24,21,18,16},
-                     ENTRY=.8, LOCK=.65, AI=1.25 },
+  TACTIC         = { SPEED={84,76,69,62,56,50,45,40,36,32,28,25},
+                     ENTRY=.8, LOCK=.65, AI=1.25, DROP=.10, HARD_GAP=.12 },
   SCORE          = { 100, 300, 500, 800 },   -- 1/2/3/4 行基础分（Tetris Guideline 表，docs §2.1）
   SOFT           = 1,       -- 软降（↓ / S / 手机↓）每格加分（docs §2.2）
   HARD           = 2,       -- 硬降（空格）每格加分（docs §2.2）
@@ -1288,7 +1288,7 @@ M.QUICK = {
   abyss={0xff483369,0xffd9c7ff,0xff251740,0xff7952a7,0xff8554bd,0xff9d80cb,seal=0xff291742,rune=0xffefdbff},
   shields={[1]=103067,[2]=103068,[3]=103070,[6]=103065},
   shieldTints={[1]=0xffad70ea,[2]=0xffff8b4b,[3]=0xff63dbe5,[6]=0xff4f9ced},
-  hardGap=.22,
+  hardGap=NUM.TACTIC.HARD_GAP,
   motion={
     ready={id=10001012,count=1,span=100},
     click={id=10001050,count=5,span=100,life=.733},

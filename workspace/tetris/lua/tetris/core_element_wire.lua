@@ -97,7 +97,7 @@ local function packPursuit(c,base,send)
   local words={}
   for i,t in ipairs(c.pursuit) do
     -- 5 组上限，第一组进 c 高 22 位。
-    words[i]=t.group | ((t.board-1)<<3) | ((q(t.col,1)-1)<<4) | ((q(t.row,1)-1)<<8)
+    words[i]=t.group | (t.pair and 1<<18 or 0) | ((t.board-1)<<3) | ((q(t.col,1)-1)<<4) | ((q(t.row,1)-1)<<8)
       | (min(30,q(max(.05,t.dur-t.t),20)) << 13)
   end
   send(12 | (#words<<4) | ((words[1] or 0)<<7),words[2],words[3],words[4],words[5])
@@ -117,7 +117,7 @@ function M.encode(c,base,send)
     -- 镜像本地推进自然流失。仅受击、刷新、清空需要重新对时。
     local shield=h.shield>0 and h.shield+(h.faded or 0) or 0
     return h.hp | (shield<<12) | (h.shieldEl<<19)
-      | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<22) | ((h.shieldRev or 0)<<45)
+      | ((h.superconduct>0 and q(c.clock+h.superconduct,10) or 0)<<22)
   end
   -- 每盘一个时间段，1..50 为冻结，51..100 为再冻减免，单位 0.1 秒。只在状态切换时补发。
   local function ice(h)
@@ -132,7 +132,8 @@ function M.encode(c,base,send)
   flags=flags | ((a.max>>11)<<20)
   local ha,hb=stable(a),stable(b)
   local key=flags | (c.stop>0 and 1<<4 or 0) | (ap<<21) | (bp<<23)
-  if base.key~=key or base.a~=ha or base.b~=hb or base.max~=a.max then
+  if base.key~=key or base.a~=ha or base.b~=hb or base.max~=a.max or base.ra~=a.shieldRev or base.rb~=b.shieldRev then
+    base.ra,base.rb=a.shieldRev,b.shieldRev
     local function grace(h)
       return h.shield>0 and min(15,max(0,q((c.shieldGrace or 2)-(h.shieldAge or 0),4))) or 0
     end
@@ -258,7 +259,7 @@ function M.apply(m,el,w,d,e,f,g)
     for i=1,min(5,(w>>4)&7) do
       local v=words[i]
       c.pursuit[i]={group=v&7,board=((v>>3)&1)+1,col=((v>>4)&15)+1,
-        row=((v>>8)&31)+1,left=((v>>13)&31)/20}
+        row=((v>>8)&31)+1,left=((v>>13)&31)/20,pair=((v>>18)&1)==1}
     end
   end
 end

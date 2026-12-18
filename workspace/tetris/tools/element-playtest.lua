@@ -84,7 +84,7 @@ local function check(a)
     for gid,p in pairs(b.pieces) do
       assert(not a._board.collides(b,gid,p.cells,p.x,p.y),
         ('overlap seed=%d t=%.2f b%d g%d %s'):format(s.seed,s.elapsed,i,gid,p.name))
-      assert(#p.cells==4 or #p.cells==5)
+      assert(#p.cells>=4 and #p.cells<=6)
     end
   end
 end
@@ -141,7 +141,7 @@ local function match(o,n)
         else stats.seedRows=stats.seedRows+e.n end
       end
       if e.type=='skill' and e.cast then stats.q=stats.q+1 end
-      if e.type=='lock' and #e.cells==5 then stats.fifth=stats.fifth+1 end
+      if e.type=='lock' and #e.cells>=5 then stats.fifth=stats.fifth+1 end
     end end
     check(a)
     if s.result then break end

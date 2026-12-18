@@ -348,7 +348,7 @@ end
 -- 动作包统一带 from=自己、seq=单调序号（由 scr_room 填）。
 
 -- ===== 队伍/组/职责推导（唯一口径）=====
--- 输入：players 有序列表（前半队1后半队2；队内每 2 人一组，前=行动手、后=旋转手；奇数尾=全控）。
+-- 输入：players 有序列表。合作前 3 人独控，7 人起第 4 块。对抗每队最多 2 块。
 -- 输出：{ groups = { {index, team, mode='pair'|'solo', players={...}, roles={[pid]=..}}, ... },
 --         byPlayer = { [pid] = { team, group, role='action'|'rotate'|'solo', mate, solo } } }
 M.assignments = function(players, mode)
@@ -358,10 +358,12 @@ M.assignments = function(players, mode)
   local groups, byPlayer = {}, {}
   local gidx = 0
   local function addList(team, list)
+    local cap=mode==1 and 2 or #list>=7 and 4 or 3
+    local doubles=math.max(0,#list-cap)
     local i = 1
     while i <= #list do
       local a = list[i]
-      local b = list[i + 1]
+      local b = i<=doubles*2 and list[i+1] or nil
       gidx = gidx + 1
       local g = { index = gidx, team = team, mode = b and 'pair' or 'solo', players = {}, roles = {} }
       g.players[1] = a
@@ -376,7 +378,7 @@ M.assignments = function(players, mode)
         byPlayer[a] = { team = team, group = gidx, role = 'solo', mate = 0, solo = true }
       end
       groups[#groups + 1] = g
-      i = i + 2
+      i = i + (b and 2 or 1)
     end
   end
   -- 前半队1后半队2（合作全是队1）

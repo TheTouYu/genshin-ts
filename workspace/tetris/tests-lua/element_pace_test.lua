@@ -29,7 +29,13 @@ for _,id in ipairs{1,2} do
     assert(not ok and why=='cooldown',a..' duplicated '..tostring(why))
   end
   assert(s:input('leftUp'));assert(s:input('leftUp'))
-  now=now+.199
+  now=now+.099
+  assert(not s:input('soft') and not s:input('hard'))
+  now=now+.001
+  assert(s:input('soft') and not s:input('hard'))
+  now=now+.020
+  assert(s:input('hard') and not s:input('left'))
+  now=now+.079
   assert(not s:input('left'))
   now=now+.001
   assert(s:input('left'))
@@ -55,4 +61,62 @@ for i=1,360 do
   end
 end
 assert(actions>20)
+-- 共盘分工、真实引擎分组、活动块，以及合作移动后的元素收益。
+local E,Room,B=mod('core_element'),mod('core_room'),mod('core_burst')
+for mode=0,1 do
+  for n=mode==0 and 1 or 2,8 do
+    local players={}
+    for i=1,n do players[i]=i end
+    local args=spec()
+    args.combat,args.burst=E,B
+    local game=mod('core_arena').new(args)
+    assert(game:begin{mode=mode,players=players,host=1,stage='RUN'})
+    local live=game._active
+    local groups=Room.assignments(players,mode)
+    assert(#groups.groups==#live.groups-(mode==0 and 1 or 0))
+    for id,r in ipairs(groups.groups) do
+      local g=live.groups[id]
+      assert(g.team==r.team and g.piece and #g.players==#r.players)
+      for j,p in ipairs(r.players) do
+        assert(g.players[j]==p and live.playerGroup[p]==g.id)
+        assert((groups.byPlayer[p].role~='action')==(p==g.rotationPlayer))
+        assert((groups.byPlayer[p].role~='rotate')==(p==g.actionPlayer))
+      end
+    end
+    for bi,field in ipairs(live.boards) do
+      local cap=mode==1 and 2 or bi==1 and 4 or 1
+      assert(#field.groupIds<=cap)
+    end
+    if n==2 and mode==0 then
+      local b=live.boards[1]
+      for i=1,2 do
+        local p=game._board.makePiece('O',i==1 and 2 or 5,4,0)
+        p.aura=i==1 and 3<<4 or 6
+        b.pieces[i],live.groups[i].piece=p,p
+        E.open(live.combat,1,p,i)
+      end
+      game:step(0,{{player=2,action='left'}})
+      assert(live.combat.boards[2].chill==5 and live.combat.metrics[1].team==1)
+    end
+  end
+end
+local freq={}
+for _,deep in ipairs{false,true} do
+  local c=E.new({{cols=10},{cols=10}},{deathmatch=deep})
+  local g={piece={},id=1,board=1}
+  local chases,pairs=0,0
+  for i=0,9999 do
+    g.pieceCount=i
+    B.chase(c,g,603)
+    if g.tracker then
+      chases=chases+1
+      if g.tracker.pair then pairs=pairs+1 end
+      B.detach(c,g)
+    end
+  end
+  if deep then assert(chases>4000 and chases<4800 and pairs>800 and pairs<1300)
+  else assert(chases>1300 and chases<2000 and pairs==0) end
+  freq[deep and 2 or 1]=chases..'/'..pairs
+end
+print('party/air cooldown test, abyss per 10000 timed and deep (total/pair): '..table.concat(freq,' '))
 print('four-minute clocks, host/mirror 7 independent cooldowns, releases, reset, AI spacing '..actions..' passed')

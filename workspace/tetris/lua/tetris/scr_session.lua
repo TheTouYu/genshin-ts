@@ -195,7 +195,7 @@ function M.new(env)
     preview=load('view_preview'), skill=load('view_skill'), fx=viewFxM,
     audio=arenaAudio, hud=load('view_hud') }
   social = load('scr_social').new { view=court, now=now, log=log, selfId=pid,
-    repeatDelay=cfg.NUM.UI_KIT.HOLD_DELAY, repeatRate=math.max(.2,cfg.NUM.UI_KIT.HOLD_RATE),
+    repeatDelay=cfg.NUM.UI_KIT.HOLD_DELAY, repeatRate=math.max(.2,cfg.NUM.UI_KIT.HOLD_RATE),softRate=cfg.NUM.TACTIC.DROP,
     sendWire=room.send, sendNextRound=room.setNextRound, onHint=S.prompt, cue=cue,
     onInput=function(action) return net:input(action) end,
     onLeave=function(kind)

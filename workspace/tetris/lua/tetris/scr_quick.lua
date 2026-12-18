@@ -111,7 +111,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local dropAt=-1
   local function acceptDrop()
     if now()<dropAt then return false end
-    dropAt=now()+((q.page=='arena' or duel) and .2 or env.config.QUICK.hardGap)
+    dropAt=now()+env.config.QUICK.hardGap
     return true
   end
   local function action(k)

@@ -36,28 +36,28 @@ end
 local function run(a,n) for j=1,n do a:step(1/60) end end
 -- 全场冻结。暂停期不吃掉技能、计时、附着、AI 的间隔，也不补执行缓存输入。
 do
-  local a,s,c=start(opts(2,240,0))
+  local a,s,c=start(opts(4,240,0))
   local g=s.groups[1]
-  for r=17,20 do for x=1,9 do put(c,1,r,x) end end
+  for r=17,20 do for x=1,s.boards[1].cols-1 do put(c,1,r,x) end end
   E.put(c,1,20,1,6)
   a:setCharge(1,40)
   local x=g.piece.x
   a:step(0,{{player=2,action='skill'},{player=1,action='left'}})
   assert(g.skill.left==10 and g.skill.cd==12 and g.skill.charge==0 and g.piece.x==x)
   assert(c.stop==.65 and c.caster==1 and #c.seeds==1)
-  assert(s.boards[1].cells[20][1]~=0 and s.groups[2].aiT==0)
+  assert(s.boards[1].cells[20][1]~=0 and s.groups[4].aiT==0)
   local ok,reason=a:input(1,'left')
   assert(not ok and reason=='freeze')
   run(a,39)
   assert(c.stop==0 and s.clock.left==240 and s.elapsed==0 and g.skill.left==10)
-  assert(c.boards[1].marks[1].left==36 and s.groups[2].aiT==0 and not s.result)
+  assert(c.boards[1].marks[1].left==36 and s.groups[4].aiT==0 and not s.result)
   -- 技能期行动手可转、旋转手可移动。
   a:step(0,{{player=1,action='rot'},{player=2,action='left'}})
   assert(g.piece.rot==1 and g.piece.x==x-1)
   run(a,70)
   assert(g.lines==3 and g.score==300 and g.skill.charge==0 and #c.seeds==0)
   assert(s.boards[1].cells[20][1]~=0 and s.boards[1].cells[19][1]==0)
-  assert(c.boards[2].hp==970 and s.boards[2].garbage==0)
+  assert(c.boards[2].hp==982 and s.boards[2].garbage==0)
   assert(a:snapshot().groups[1].fullControl)
   run(a,550)
   assert(not a:snapshot().groups[1].fullControl)
@@ -154,32 +154,32 @@ do
 end
 -- 追上后是可转可移可落定的第五格。七形四向、两侧来袭，连同投影和镜像编码一起核对。
 local n=0
-for name in pairs(cfg.SHAPES) do for rot=0,3 do for side=1,2 do
+for name in pairs(cfg.SHAPES) do for rot=0,3 do for side=1,2 do for size=5,6 do
   local a,s,c=start(opts(2,0))
   local g=s.groups[1]
   local p=piece(a,1,name,4,5,rot)
   g.pieceCount=2; B.chase(c,g,1)
-  local t=g.tracker; t.col=side==1 and 1 or 10;t.row=5
+  local t=g.tracker;t.pair=size==6; t.col=side==1 and 1 or 10;t.row=5
   assert(#c.pursuit==1); B.attach(c,g,a._board)
-  assert(#p.cells==5 and #c.pursuit==0)
+  assert(#p.cells==size and #c.pursuit==0)
   for i=1,4 do
     local snap=a:snapshot().groups[1]
-    assert(#snap.ghost.cells==5)
+    assert(#snap.ghost.cells==size)
     local w=W.packPiece(snap.piece)
     local r=W.unpackPiece(w,{xShift=W.pieceXShift(snap.piece)})
-    assert(#r.cells==5 and w<2^30)
+    assert(#r.cells==size and w<2^30)
     for j,v in ipairs(r.cells) do assert(v.row==snap.piece.cells[j].row and v.col==snap.piece.cells[j].col) end
     assert(a._board.rotate(s.boards[1],1,1)); n=n+1
   end
-  local fifth=a:snapshot().groups[1].ghost.cells[5]
+  local extra=a:snapshot().groups[1].ghost.cells
   a:input(1,'hard');a:step(0)
-  assert(s.boards[1].cells[fifth.row][fifth.col]==cfg.COL_GRAY)
-end end end
-assert(n==224)
+  for i=5,size do assert(s.boards[1].cells[extra[i].row][extra[i].col]==cfg.COL_GRAY) end
+end end end end
+assert(n==448)
 do
   local a,s,c=start(opts(2,0))
   local g=s.groups[1]
-  run(a,43); assert(g.piece.y==1); run(a,1); assert(g.piece.y==2 and s.clock.limit==0)
+  run(a,60); assert(g.piece.y==1); run(a,1); assert(g.piece.y==2 and s.clock.limit==0)
   for i=1,2 do
     a:input(1,'hard');a:step(0)
     assert(not g.piece and g.entry==.8)
@@ -188,14 +188,14 @@ do
   assert(g.tracker and #c.pursuit>=1)
   a:input(1,'hold');a:step(0);assert(g.tracker)
   a:input(1,'left'); a:input(1,'rot'); a:step(0)
-  run(a,90);assert(not g.tracker and #g.piece.cells==5)
+  run(a,90);assert(not g.tracker and #g.piece.cells>=5)
   a:input(1,'hard');a:step(0)
   local total=0
   for _,row in ipairs(s.boards[1].cells) do
     for _,v in ipairs(row) do if v==cfg.COL_GRAY then total=total+1 end end
   end
   assert(total>=1)
-  run(a,48);g.pieceCount=8;B.chase(c,g,2)
+  run(a,48);g.pieceCount=6;B.chase(c,g,2)
   assert(g.tracker);a:input(1,'hard');a:step(0)
   local count=0
   for _,row in ipairs(s.boards[1].cells) do
@@ -230,4 +230,4 @@ do
   a:step(.1)
   assert(s.result and s.result.draw and not s.result.winner and s.result.reason=='draw')
 end
-print('element_burst: freeze, 3-line assistance, 2-group safety, hold, hard and 224 fifth-cell rotations OK')
+print('element_burst: freeze, 3-line assistance, 2-group safety, hold, hard and 448 single/paired abyss rotations OK')

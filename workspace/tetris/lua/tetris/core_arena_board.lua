@@ -179,7 +179,7 @@ function M.new(spec)
   AB.copyCellsFrom = copyCells
 
   function AB.collidesStack(board, cells, x, y)
-    if cells[5] and y + cells[5][1] - 1 < 1 then return true end
+    for i=5,#cells do if y+cells[i][1]-1<1 then return true end end
     return board.B.collides(board.cells, cells, x, y)
   end
 
@@ -346,7 +346,7 @@ function M.new(spec)
       local br = p.y + cells[i][1] - 1
       local bc = p.x + cells[i][2] - 1
       if br >= 1 and br <= board.rows and bc >= 1 and bc <= board.cols then
-        board.cells[br][bc] = (i==5 or i==p.corrupt) and GARBAGE or p.color
+        board.cells[br][bc] = (i>=5 or i==p.corrupt) and GARBAGE or p.color
       end
     end
     board.pieces[gid] = nil

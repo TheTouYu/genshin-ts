@@ -338,7 +338,14 @@ function M.new(spec)
     -- 原四格按形状和朝向重建，额外偏移可越过原盒边界（0..5），仍是 30 位。
     local fifth=piece.boxCells and piece.boxCells[5]
     if fifth then
-      cellsBits=0xC000 | ((fifth.dr or fifth[1]) << 11) | ((fifth.dc or fifth[2]) << 8)
+      local dr,dc=fifth.dr or fifth[1],fifth.dc or fifth[2]
+      local sixth=piece.boxCells[6]
+      if sixth then
+        -- 低八位全零是原四格的非法组合。高字节 1..144 表示第五格 6×6 坐标及第六格朝向。
+        local dy,dx=(sixth.dr or sixth[1])-dr,(sixth.dc or sixth[2])-dc
+        local dir=dy==-1 and 0 or dx==1 and 1 or dy==1 and 2 or 3
+        cellsBits=(1+4*(dr*6+dc)+dir)<<8
+      else cellsBits=0xC000 | (dr<<11) | (dc<<8) end
     end
     local x = clamp(tonumber(piece.x) or 1, 1, 16)
     local y = clamp(tonumber(piece.y) or 1, 1, 32)
@@ -365,10 +372,19 @@ function M.new(spec)
       cells[i] = { col = x + dc - 1, row = y + dr - 1 }
     end
     local s = shapes[name]
-    if (word & 0xC0FF)==0xC000 and s and s.cells then
-      for i=1,5 do
+    local code=(word>>8)&255
+    local double=code>=1 and code<=144
+    if (word&255)==0 and (double or code>=192) and s and s.cells then
+      for i=1,double and 6 or 5 do
         local dr,dc
-        if i==5 then dr,dc=(word >> 11)&7,(word >> 8)&7
+        if i>=5 and double then
+          local side=(code-1)%4
+          dr,dc=(code-1)//24,((code-1)//4)%6
+          if i==6 then
+            dr=dr+(side==0 and -1 or side==2 and 1 or 0)
+            dc=dc+(side==1 and 1 or side==3 and -1 or 0)
+          end
+        elseif i==5 then dr,dc=(word >> 11)&7,(word >> 8)&7
         else
           dr,dc=s.cells[i][1],s.cells[i][2]
           for j=1,rot do dr,dc=dc,s.n+1-dr end

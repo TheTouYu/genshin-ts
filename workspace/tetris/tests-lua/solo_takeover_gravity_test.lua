@@ -12,7 +12,7 @@
  本用例只验单人 hard 真实接管长窗（≥20s、多块、多消行）的读数：
    ① 思考期确实逐格下落，且既发生在 refineSearch 分片帧（search.done==false、queue==nil），
       也发生在等待段（search.done==true）；
-   ② 同一块相邻的思考期下落间隔恒为 60 帧（Lv1 重力 1s，证明没有第二套重力/重复推进）；
+   ② 同一块相邻的思考期下落间隔恒为 84 帧（Lv1 重力 1.4s，证明没有第二套重力/重复推进）；
    ③ acting 阶段只做 soft 软降，没有额外重力；没有在 thinking 期间推锁定延迟（ld.t 始终 <0）；
    ④ 接管走完整段后正常交还 play，无脚本错误，消行计数与 clear 日志一致。
  注意：首次「满充能引导」浮层打开即全局暂停（CHGV.open），代打中第三次消行充满 40 点时可能弹出；
@@ -75,7 +75,17 @@ CHGV.done[1] = true
 local tk = SEATS[1].tk
 local g1 = G[1]
 -- 从下一次重力还有三帧的时刻接管，覆盖搜索期间自然下落。
-g1.tickCount=57
+local period=dofile('lua/tetris/config.lua').NUM.TACTIC.SPEED[1]
+assert(period==84)
+-- 在真实对局中先连续推进两个完整周期，接管后单块的思考通常短于 84 帧。
+local initial=g1.piece
+local startY=initial.y
+g1.tickCount,g1.acc=0,0
+for t=1,period*2 do
+  step(1)
+  assert(g1.piece==initial and initial.y==startY+t//period,'early or missed drop at '..t)
+end
+g1.tickCount=period-3
 local logIdx = #e.log_texts
 
 -- 按 Q（CraftspersonKey12）施放：KeyDown 后首帧生效，第二帧抬键
@@ -115,11 +125,18 @@ fight.tick = function(dt, fx, ...)
 end
 local origTickGravity = coreMod.tickGravity
 local callLog, callStart = {}, 0
+local expectedFalls,waitingSamples=0,{}
 coreMod.tickGravity = function(s, d2, ...)
   local rec = { tickBefore = tonumber(s.tickCount) or 0, yBefore = s.piece and s.piece.y }
   local res = origTickGravity(s, d2, ...)
   rec.tickAfter = tonumber(s.tickCount) or 0
   rec.yAfter = s.piece and s.piece.y
+  if rec.yBefore and rec.yAfter and s.level==1 then
+    local drops=rec.tickAfter//period-rec.tickBefore//period
+    assert(rec.yAfter-rec.yBefore==drops,'each real frame follows the Lv1 period')
+    expectedFalls=expectedFalls+drops
+    waitingSamples[s.piece]=(waitingSamples[s.piece] or 0)+1
+  end
   callLog[#callLog + 1] = rec
   return res
 end
@@ -249,9 +266,11 @@ ok(seenTier == 3, 'setup: 接管期间档位 tk.skillTier=3（hard 的 lvIdx；�
 ok(stats.sliceFrames >= 30, 'thinking: 观测到足够多的 refineSearch 分片帧（search.done==false）', stats.sliceFrames)
 ok(stats.waitFrames >= 500, 'thinking: 观测到足够长的等待段（search.done==true）', stats.waitFrames)
 ok(stats.sliceFalls >= 1, 'thinking: 至少一次下落发生在 refineSearch 搜索分片帧（queue 尚未建立）', stats.sliceFalls)
-ok(stats.waitFalls >= 7, 'thinking: 等待段发生多次自然下落（不是只测很短空窗）', stats.waitFalls)
+local across=0
+for _,n in pairs(waitingSamples) do if n>=50 then across=across+1 end end
+ok(across>=7,'thinking: 至少七个活动块覆盖 50 帧以上思考，逐拍按新周期核对',across)
 local thinkFalls = stats.sliceFalls + stats.waitFalls + stats.preFalls
-ok(thinkFalls >= 8, 'thinking: 思考期下落总格数 >= 8', thinkFalls)
+ok(thinkFalls==expectedFalls and thinkFalls>0,'thinking: 思考期实际落格数与跨越重力周期数一致',thinkFalls)
 ok(stats.preFalls == 0, 'thinking: 搜索对象建立前的帧不产生下落（无第二套重力提前推进）', stats.preFalls)
 
 local thinkPieces, singleRowViolations, gapCount, gapBad, gapMin, gapMax = 0, 0, 0, 0, nil, nil
@@ -273,19 +292,18 @@ for _, c in ipairs(pieces) do
       if k > 1 then
         local gap = c.thinkFallFrames[k] - c.thinkFallFrames[k - 1]
         gapCount = gapCount + 1
-        if gap ~= 60 then gapBad = gapBad + 1 end
+        if gap ~= period then gapBad = gapBad + 1 end
         if gapMin == nil or gap < gapMin then gapMin = gap end
         if gapMax == nil or gap > gapMax then gapMax = gap end
       end
     end
   end
 end
-ok(thinkPieces >= 7, 'thinking: >= 7 块在 thinking 阶段发生下落（跨多块，非首块偶然）', thinkPieces)
+ok(thinkPieces>=1 and thinkPieces<=expectedFalls,'thinking: 落下的块数不超过实际周期数',thinkPieces)
 ok(totalThinkFalls == thinkFalls, 'track: 逐块下落累计与全局统计一致', totalThinkFalls .. ' vs ' .. thinkFalls)
 ok(singleRowViolations == 0, 'thinking: 每次自然下落只降 1 格（非硬降/多步）', singleRowViolations)
-ok(gapCount >= 1, 'thinking: 同块相邻思考期下落样本 >= 1 个间隔', gapCount)
-ok(gapCount > 0 and gapMin == 60 and gapMax == 60 and gapBad == 0,
-  'thinking: 同块相邻下落间隔恒为 60 帧=1s（Lv1 重力周期，无重复重力）',
+ok(gapBad==0 and (gapCount==0 or (gapMin==period and gapMax==period)),
+  'thinking: 同块相邻下落间隔恒为 84 帧=1.4s（Lv1 重力周期，无重复重力）',
   string.format('gaps=%d bad=%d min=%s max=%s', gapCount, gapBad, tostring(gapMin), tostring(gapMax)))
 
 -- ---- 事实 1b：直接以 core.tickGravity 调用 + tickCount 增量为证（不单凭 y；墙踢/软降另计） ----
@@ -301,8 +319,8 @@ ok(gCallsThink == stats.thinkingFrames - 1 - frozen and gTicksThink == gCallsThi
 ok(stats.gCallsSlice >= 1 and stats.gTicksSlice >= 1 and stats.gYFallsSlice >= 1,
   'gravity: 搜索分片帧内 tickGravity 被调用、tickCount 增长且产生实际下落',
   string.format('calls=%d ticks=%d yFalls=%d', stats.gCallsSlice, stats.gTicksSlice, stats.gYFallsSlice))
-ok(stats.gCallsWait >= 10 and stats.gYFallsWait >= 7,
-  'gravity: 等待段内 tickCount 增长且多次实际下落',
+ok(stats.gCallsWait>=500 and stats.gYFallsWait==stats.waitFalls,
+  'gravity: 等待阶段持续推进，实际单步重力与等待期间观测下落吻合',
   string.format('calls=%d ticks=%d yFalls=%d', stats.gCallsWait, stats.gTicksWait, stats.gYFallsWait))
 ok(math.abs(gTicksThink - (stats.thinkingFrames-frozen)) <= 2,
   'gravity: 思考期 tickCount 总增量 == 未时停的 thinking 帧数（STEP=1/60、dt=1/60，容浮点 ±2）',

@@ -155,6 +155,12 @@ local function dark(v,p,f,i)
     v.rect(k..'trail'..j,x-len*cos(angle),y-len*sin(angle),d*1.53,d*(.53-.13*j),
       j==1 and 0xcf643499 or 0x818357bd,true,nil,-angle*180/pi)
   end
+  if p.pair then
+    local u,w=x-d*cos(angle),y-d*sin(angle)
+    v.rect(k..'twin',u,w,d,d,0xff201a34)
+    v.rect(k..'twinGem',u,w,.74*d,.74*d,0xff68429a)
+    v.T.star(k..'twinEye',u,w,.55*d,0xffc6adff)
+  end
   v.rect(k,x,y,d,d,0xff201a34)
   v.rect(k..'facets',x,y,.74*d,.74*d,0xff4c3269)
   v.T.star(k..'eye',x,y,d*.56,0xffdea8ff)

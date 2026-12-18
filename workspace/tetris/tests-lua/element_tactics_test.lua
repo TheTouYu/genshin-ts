@@ -35,11 +35,11 @@ end
 local function run(a,n) for j=1,n do a:step(1/60) end end
 local function close(v,u) assert(math.abs(v-u)<1e-6, tostring(v)..' ~= '..u) end
 
--- 连续两次直落不能穿过等待，暂存即时，首格 60 帧，各次落地重新计时。
+-- 连续两次直落不能穿过等待，暂存即时，首格 84 帧，各次落地重新计时。
 do
   local a,s,c=start()
   local g=s.groups[1]
-  run(a,59);assert(g.piece.y==1)
+  run(a,83);assert(g.piece.y==1)
   run(a,1);assert(g.piece.y==2)
   local old,nextName=g.piece.name,g.nextName
   a:step(0,{{player=1,action='hold'}})
@@ -50,7 +50,7 @@ do
   run(a,47); assert(not g.piece and g.nextName==nextName)
   a:step(1/60,{{player=1,action='hard'}})
   assert(g.piece and g.piece.name==nextName and g.pieceCount==1)
-  run(a,59);assert(g.piece.y==1);run(a,1);assert(g.piece.y==2)
+  run(a,83);assert(g.piece.y==1);run(a,1);assert(g.piece.y==2)
 end
 
 -- 同一帧排队的动作在冻结命中后也要被拒。双方各自可行动的秒数独立。
@@ -72,7 +72,7 @@ for _,wait in ipairs{false,true} do
     assert(not ok and why=='iced')
   end
   assert(a:input(1,'right'));run(a,120)
-  assert(me.piece.y>=3 and me.piece.x>=5 and g.piece==p)
+  assert(me.piece.y==2 and me.piece.x>=5 and g.piece==p)
   react(c,1,20,3,I,W);close(b.chill,3)
   run(a,180);close(s.elapsed-elapsed,5)
   assert(b.chill==0 and b.ward>4.99 and g.piece==p and count==g.pieceCount)
@@ -82,7 +82,7 @@ for _,wait in ipairs{false,true} do
     close(g.entry,.5);run(a,29);assert(not g.piece);run(a,1);assert(g.piece and g.piece.y==1)
   else
     assert(x==p.x and y==p.y and rot==p.rot)
-    close(g.gravityAcc,gravity);run(a,32);assert(p.y==y);run(a,1);assert(p.y==y+1)
+    close(g.gravityAcc,gravity);run(a,56);assert(p.y==y);run(a,1);assert(p.y==y+1)
   end
   run(a,301)
   put(c,2,10,8,I);E.impact(c,2,8,W,25)
@@ -97,14 +97,14 @@ do
 end
 do
   local a,s,c=start({id=1,round=1,mode=0,host=1,players={1,2},stage='RUN'})
-  local g=s.groups[2]
+  local g=s.groups[3]
   assert(g.isAI)
   react(c,1,20,1,I,W);run(a,150)
   assert(g.aiT==0 and g.piece.y==1 and g.pieceCount==0)
   run(a,180);assert(g.aiT>.49 and g.aiT<.51)
   react(c,2,20,1,W,I)
   a:setCharge(1,40)
-  assert(a:input(2,'skill'));a:step(0)
+  assert(a:input(1,'skill'));a:step(0)
   assert(c.stop==.65 and c.boards[1].chill==5 and s.groups[1].skill.charge==0)
   run(a,39);close(c.boards[1].chill,5)
 end
@@ -296,7 +296,7 @@ end
 -- 按开局最大共盘组数缩放，双方相同。防护先抵消原值，不能影响触顶。
 for n=1,4 do
   local players={}
-  for i=1,2*n do players[i]=i end
+  for i=1,({1,2,3,8})[n] do players[i]=i end
   local a,s,c=start{id=1,round=1,mode=0,host=1,players=players,stage='RUN'}
   assert(#s.boards[1].groupIds==n)
   local scale=3/(n+2)

@@ -759,8 +759,8 @@ do
   ok(m.names[5] == '甲' and m.names[7] == '乙' and m.names[2] == 'P2', 'A buildMatch names 缺省 P<号>')
   ok(m.ready[5] == true and m.ready[7] == false and m.ready[2] == false and m.ready[11] == false and m.ready[3] == nil, 'A buildMatch ready 映射（仅 players）', tostring(m.ready[5]) .. tostring(m.ready[7]))
   C.decorateMatch(m, f, 5)
-  -- players {5,7,2,11} pvp n=4: 前半队1=[5,7], 后半队2=[2,11]；5=行动手、7=旋转手
-  ok(m.isPlayer == true and m.me and m.me.team == 1 and m.me.role == 'action', 'A buildMatch 5号=队1行动手', m.me and (m.me.team .. '/' .. m.me.role))
+  -- players {5,7,2,11} pvp n=4: 前半队1=[5,7], 后半队2=[2,11]；每队两人各自全控
+  ok(m.isPlayer == true and m.me and m.me.team == 1 and m.me.role == 'solo', 'A buildMatch 5号=队1全控', m.me and (m.me.team .. '/' .. m.me.role))
   ok(m.back.need == 3, 'A back.need=过半数 floor(4/2)+1=3', m.back.need)
   ok(m.restart.need == 4, 'A restart.need=全员 4', m.restart.need)
 
@@ -775,16 +775,20 @@ end
 -- ==========================================================================
 do
   local C = CORE
-  -- 合作 3：组1 (1行动,2旋转)，组2 单人 3
-  local a = C.assignments({ 1, 2, 3 }, 0)
-  ok(#a.groups == 2, 'B 合作3人=2组', #a.groups)
-  ok(a.groups[1].mode == 'pair' and a.groups[1].players[1] == 1 and a.groups[1].players[2] == 2,
-    'B 合作3 组1=对(1,2)')
-  ok(a.byPlayer[1].role == 'action' and a.byPlayer[2].role == 'rotate' and a.byPlayer[2].mate == 1,
-    'B 合作3 组1 前行动后旋转')
-  ok(a.groups[2].mode == 'solo' and a.groups[2].players[1] == 3 and a.byPlayer[3].role == 'solo'
-    and a.byPlayer[3].solo == true and a.byPlayer[3].team == 1, 'B 合作3 奇数尾=全控')
-
+  -- 少人数优先各自操作。
+  for n=1,8 do
+    local ids={}
+    for i=1,n do ids[i]=i end
+    local a=C.assignments(ids,0)
+    local count=({1,2,3,3,3,3,4,4})[n]
+    ok(#a.groups==count,'B 合作人数 '..n..' 配块',#a.groups)
+    for i=1,n do
+      local m=a.byPlayer[i]
+      if i<=2*(n-count) then
+        ok(m.role==(i%2==1 and 'action' or 'rotate') and m.mate==(i%2==1 and i+1 or i-1),'B 共控分工 '..i)
+      else ok(m.solo and m.mate==0,'B 独控 '..i) end
+    end
+  end
   -- 合作 5：3 组
   local a5 = C.assignments({ 1, 2, 3, 4, 5 }, 0)
   ok(#a5.groups == 3 and a5.groups[2].players[1] == 3 and a5.groups[2].players[2] == 4
@@ -800,9 +804,8 @@ do
 
   -- 2v2
   local a22 = C.assignments({ 1, 2, 3, 4 }, 1)
-  ok(#a22.groups == 2 and a22.groups[1].team == 1 and a22.groups[2].team == 2, 'B 2v2=2组(每队1对)')
-  ok(a22.byPlayer[1].role == 'action' and a22.byPlayer[2].role == 'rotate'
-    and a22.byPlayer[3].role == 'action' and a22.byPlayer[4].role == 'rotate', 'B 2v2 队内前行动后旋转')
+  ok(#a22.groups==4 and a22.groups[2].team==1 and a22.groups[3].team==2,'B 2v2 每队两块')
+  for i=1,4 do ok(a22.byPlayer[i].role=='solo','B 2v2 全控 '..i) end
 
   -- 3v3 方案 A：每队 1 对 + 1 单人全控，共 4 组
   local a33 = C.assignments({ 1, 2, 3, 4, 5, 6 }, 1)
@@ -820,11 +823,11 @@ do
     and a44.groups[3].team == 2 and a44.groups[4].team == 2, 'B 4v4=4组(每队2对)')
   ok(a44.byPlayer[8].role == 'rotate' and a44.byPlayer[8].mate == 7, 'B 4v4 队内配对')
 
-  -- 奇数对抗 5 人：队1=2人(1对)，队2=3人(1对+1全控)
+  -- 奇数对抗 5 人：队1=2人(独控)，队2=3人(1对+1全控)
   local a5p = C.assignments({ 1, 2, 3, 4, 5 }, 1)
   ok(a5p.team1Count == 2 and a5p.team2Count == 3, 'B 对抗5人 2/3 分队')
-  ok(#a5p.groups == 3 and a5p.groups[2].team == 2 and a5p.groups[2].mode == 'pair'
-    and a5p.groups[3].team == 2 and a5p.groups[3].mode == 'solo', 'B 对抗5人 队2=对+全控')
+  ok(#a5p.groups==4 and a5p.groups[3].team==2 and a5p.groups[3].mode=='pair'
+    and a5p.groups[4].team==2 and a5p.groups[4].mode=='solo','B 对抗5人 队2=对+全控')
 
   -- arrangePlayers：队/职责偏好
   local picks = {
@@ -836,8 +839,7 @@ do
   ok(out[1] == 4 and out[2] == 3, 'B arrange 队1 行动(4)在前 旋转(3)在后', table.concat(out, ','))
   ok(out[3] == 1 and out[4] == 2, 'B arrange 队2 行动(1)在前 旋转(2)在后', table.concat(out, ','))
   local ag = C.assignments(out, 1)
-  ok(ag.byPlayer[4].role == 'action' and ag.byPlayer[3].role == 'rotate'
-    and ag.byPlayer[1].role == 'action' and ag.byPlayer[2].role == 'rotate', 'B arrange 后分组角色匹配偏好')
+  for i=1,4 do ok(ag.byPlayer[i].solo,'B 排序保留，2v2 仍然独控') end
 
   -- arrangePlayers 合作：1 旋转, 3 行动, 2 自动 → {3,1,2}? 行动偏好3→奇位1；旋转偏好1→偶位2；自动2→空位3(全控)
   local coopOut = C.arrangePlayers({ 1, 2, 3 }, 0, {
@@ -846,8 +848,7 @@ do
   ok(#coopOut == 3, 'B arrange 合作保留 3 人')
   ok(coopOut[1] == 3 and coopOut[2] == 1 and coopOut[3] == 2, 'B arrange 合作 行动/旋转/自动尾', table.concat(coopOut, ','))
   local cg = C.assignments(coopOut, 0)
-  ok(cg.byPlayer[3].role == 'action' and cg.byPlayer[1].role == 'rotate' and cg.byPlayer[2].role == 'solo',
-    'B arrange 合作后 3=行动 1=旋转 2=全控')
+  for i=1,3 do ok(cg.byPlayer[i].solo,'B 合作3人全控') end
 
   -- 偏好超额：三人抢行动位
   local ov = C.arrangePlayers({ 1, 2, 3 }, 0, {
@@ -1273,8 +1274,8 @@ do
   ok(#m.players == 3, 'D2 START 并入 pendingJoin → 3 人', #m.players)
   ok(m.players[1] == 1 and m.players[2] == 2 and m.players[3] == 3, 'D2 排序=1,2,3')
   ok(m.pendingJoin.list and #m.pendingJoin.list == 0, 'D2 pendingJoin 清空')
-  ok(m.groups and #m.groups == 2 and m.groups[1].mode == 'pair' and m.groups[2].mode == 'solo',
-    'D2 合作3 分组=对+尾全控')
+  ok(m.groups and #m.groups == 3 and m.groups[1].mode == 'solo' and m.groups[2].mode == 'solo' and m.groups[3].mode == 'solo',
+    'D2 合作3 分组=三人独控')
   ok(c3.S.match() and c3.S.match().isPlayer == true and c3.S.model().members[3].activity == 2,
     'D2 c3 并入后成为玩家(activity=2)')
   ok(c3.S.screenName() == 'ready', 'D2 c3 进 ready 屏')
@@ -1717,17 +1718,11 @@ do
   -- 偏好：1→队2/旋转，2→队2/行动，3→队1/旋转，4→队1/行动；START 后队1=[4,3]、队2=[2,1]
   ok(m.players[1] == 4 and m.players[2] == 3 and m.players[3] == 2 and m.players[4] == 1,
     'D4 START 按偏好排座 [4,3 | 2,1]', table.concat(m.players, ','))
-  ok(#m.groups == 2 and m.groups[1].team == 1 and m.groups[1].mode == 'pair'
-    and m.groups[2].team == 2 and m.groups[2].mode == 'pair', 'D4 2v2 两组各1对')
-  ok(m.groups[1].players[1] == 4 and m.groups[1].players[2] == 3
-    and m.groups[2].players[1] == 2 and m.groups[2].players[2] == 1, 'D4 分组按排座成对')
-  ok(m.assignments[4].team == 1 and m.assignments[4].role == 'action'
-    and m.assignments[3].team == 1 and m.assignments[3].role == 'rotate'
-    and m.assignments[2].team == 2 and m.assignments[2].role == 'action'
-    and m.assignments[1].team == 2 and m.assignments[1].role == 'rotate',
-    'D4 偏好落位：4=队1行动、3=队1旋转、2=队2行动、1=队2旋转',
-    m.assignments[4].team .. '/' .. m.assignments[4].role)
-  ok(m.assignments[4].mate == 3 and m.assignments[2].mate == 1, 'D4 teammate 对应')
+  ok(#m.groups==4,'D4 2v2 四组')
+  for i,p in ipairs{4,3,2,1} do
+    ok(m.groups[i].players[1]==p and m.groups[i].mode=='solo','D4 排座独控')
+    ok(m.assignments[p].team==(i<=2 and 1 or 2) and m.assignments[p].mate==0,'D4 队伍及分工')
+  end
 
   -- c3 观战：直接 43 JOIN b=1（已在场玩家不能观战；这里用新场：先用另一个 2 人场）
   -- 另起干净 sim
@@ -1798,7 +1793,7 @@ do
   ok(p3.S.isSpectator() == false and p3.S.match().isPlayer == true, 'D4b p3 下一轮成为玩家')
   ok(p3.S.model().members[3].activity == 2, 'D4b p3 活动=对局中')
   ok(p3.S.screenName() == 'ready', 'D4b p3 进 ready 屏')
-  ok(p1.S.match().groups and #p1.S.match().groups == 2, 'D4b 3人合作重开仍 对+尾全控')
+  ok(p1.S.match().groups and #p1.S.match().groups == 3, 'D4b 3人合作重开三人独控')
 end
 
 -- ==========================================================================

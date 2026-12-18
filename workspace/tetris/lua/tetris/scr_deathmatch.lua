@@ -1,7 +1,7 @@
 -- 本地死斗复用联机房主的输入、AI、战斗与反馈。内部对手不占房间座位。
 local M={}
 local held={left=true,right=true,soft=true}
-function M.new(env,arenaSpec,now,onEnd)
+function M.new(env,arenaSpec,now,onEnd,goal)
   local load,cfg=env.load,env.config
   local s=load('scr_arena').new{
     selfId=1,arena=load('core_arena'),arenaSpec=arenaSpec,elementWire=load('core_element_wire'),
@@ -9,7 +9,7 @@ function M.new(env,arenaSpec,now,onEnd)
   }
   local fx=load('fx').arenaFeedback{audio=env.audio,sfx=env.sfx,direct=true,log=env.log}
   local lv=env.skillProfile('nahida').lv
-  assert(s:setMatch{id=math.floor(now()*1000)%31+1,round=1,host=1,mode=0,stage='RUN',players={1},levels={[1]=lv},matchSeconds=0})
+  assert(s:setMatch{id=math.floor(now()*1000)%31+1,round=1,host=1,mode=0,stage='RUN',players={1},levels={[1]=lv},matchSeconds=0,goal=goal})
   local D={}
   local key,age=nil,0
   function D.press(k,down)
@@ -26,7 +26,7 @@ function M.new(env,arenaSpec,now,onEnd)
   function D.model(dt)
     if key then
       age=age-dt
-      if age<=0 then s:input(key); age=.2 end
+      if age<=0 then s:input(key); age=key=='soft' and cfg.NUM.TACTIC.DROP or .2 end
     end
     s:tick(dt)
     local a=s:getSnapshot()
