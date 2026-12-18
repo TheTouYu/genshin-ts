@@ -291,7 +291,15 @@ M.new = function(spec)
     if cached then
       local ok, ctl = pcall(function() return game.InstantiateClientUIControl(cached, parent) end)
       if ok and ctl then return register(ctl), cached end
-      S.guidOf[tplKey] = nil
+      -- 本局已经成功使用的模板不会在切画面时改号。暂时拒建时保留缓存并交给
+      -- 下一次绘制重试，避免在同一帧为每个碎片重复扫描 375 个候选编号。
+      S.stats.deferred=(S.stats.deferred or 0)+1
+      if not S.stats.firstDeferred then
+        S.stats.firstDeferred=liveCount
+        record('inst:'..tplKey,'cached guid='..cached..' live='..liveCount..' created='..S.stats.inst..
+          ' result='..(ok and 'nil' or tostring(ctl):sub(1,120)))
+      end
+      return nil,nil
     end
     local cands = templates[tplKey] or {}
     -- 🔴 v6.22 诊断（真机文字全灭第二次返工的产物）：**候选表为空**和**候选被试完**是两回事，
@@ -360,6 +368,7 @@ M.new = function(spec)
         end
       end
       ctl.__parent = nil
+      S.seqOf[ctl] = nil
       return true
     end
     local ok, err = pcall(function() game.DestroyClientUIControl(ctl) end)

@@ -172,7 +172,7 @@ M.new = function(spec)
   local function create(n)
     local ctl = P.inst(n.tpl, parentCtlOf(n))
     if not ctl then
-      issues[#issues + 1] = { code = 'R0', key = n.key, msg = '实例化失败 tpl=' .. tostring(n.tpl) }
+      if #issues<128 then issues[#issues + 1] = { code = 'R0', key = n.key, msg = '实例化失败 tpl=' .. tostring(n.tpl) } end
       return nil
     end
     P.set(ctl, 'name', n.name or n.key)
@@ -230,6 +230,14 @@ M.new = function(spec)
 
   function R.apply(list)
     local arr = sorted(list)
+    -- 同一屏前后帧更换大量层时，先释放上一帧废弃的控件，再创建新控件。
+    local keep,dead={},{}
+    for i=1,#arr do keep[arr[i].key or arr[i].name]=true end
+    for key in pairs(prev) do if not keep[key] then dead[#dead+1]=key end end
+    table.sort(dead)
+    discard(dead)
+    local failed={}
+    stats.incomplete=false
     local builtMax, prevMax = 0, 0
     for i = 1, #arr do
       local n = arr[i]
@@ -244,24 +252,21 @@ M.new = function(spec)
         if ent.applied.__layer and ent.applied.__layer > layerOf(n) then
           checkOrder(n, ent.applied.__layer, 0)
         end
+      elseif failed[n.tpl] or (n.parentKey and not prev[n.parentKey]) then
+        -- 子节点必须等自己的锚点。挂到根会让一整块飞到画面中央。
+        stats.incomplete=true
       else
         local ctl, applied = create(n)
         if ctl then
           checkOrder(n, builtMax, 0)
           if layerOf(n) > builtMax then builtMax = layerOf(n) end
           prev[key] = { ctl = ctl, applied = applied, node = n }
+        else
+          failed[n.tpl or 'unknown']=true
+          stats.incomplete=true
         end
       end
     end
-    -- 销毁本帧不再需要的节点
-    local keep = {}
-    for i = 1, #arr do keep[arr[i].key or arr[i].name] = true end
-    local dead = {}
-    for key in pairs(prev) do
-      if not keep[key] then dead[#dead + 1] = key end
-    end
-    table.sort(dead)
-    discard(dead)
     return R
   end
 

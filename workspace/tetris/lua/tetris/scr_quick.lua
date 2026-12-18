@@ -91,6 +91,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   end
   local function draw(page,nodes)
     view.draw(page,nodes,true)
+    -- A rejected creation is not a fully painted static page. Retry on the next update.
+    if (env.render and env.render.stats and env.render.stats().incomplete) or
+      (nodes.demo and env.demoRender and env.demoRender.stats and env.demoRender.stats().incomplete) then q.stamp=nil end
     if pulses then pulses.show(page,nodes.motion) end
   end
   local function pageStep(delta)

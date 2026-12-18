@@ -31,7 +31,7 @@ export function run({client,frame,ctl,has}) {
     for(const e of list)assert(e.playSoundEffect&&e.layer==='AboveAllControls'&&e.kind==='animation')
     return list
   }
-  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle','together'].includes(test),'unknown quick-play suite')
+  assert(!test||['solo','multi','six','crowd','demo','folio','keys','switch','rewards','audio','elements','lessons','burst','active','waiting','hyper','burgeon','grow','ice','finish','volts','combo','goals','shield','mixed','fresh','rounds','settle','together','return'].includes(test),'unknown quick-play suite')
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -361,6 +361,31 @@ export function run({client,frame,ctl,has}) {
     assert(reference.length>=list.length)
     for(const x of list.slice(1))assert.deepEqual(faces(x),reference,'ballot portraits diverged')
     console.log('portrait colors agree across',list.length,'clients')
+  }
+  if(test==='return'){
+    // A v9 device log ends eight seconds after returning to the title. Exercise
+    // the same late frames and full menu round trips, without releasing the app.
+    const x=client(1,mobile),homes=[]
+    for(let i=0;i<6;i++){
+      if(i%2===0)click(x,'start')
+      else {click(x,'more');click(x,'ai')}
+      if(!i)for(const k of [36,39,41])x.key(k)
+      x.step(i?10:48);x.check()
+      click(x,'hard');x.step(3)
+      click(x,'back');click(x,'quit')
+      x.step(10);x.check()
+      assert(exists(x,'start')&&!exists(x,'hard'))
+      homes.push(x.controls().length)
+      if(i===0||i===5){
+        x.step(258);x.check()
+        assert(exists(x,'start')&&ctl(x,'demo1v1')&&ctl(x,'demo2v1'))
+        x.shot('return-'+(i+1))
+      }
+    }
+    console.log('home after returns',homes.join(','))
+    assert(Math.max(...homes)-Math.min(...homes)<15,'title controls kept growing '+homes)
+    assert(!x.logs().some(t=>/platform fail inst/.test(t)))
+    x.c.playStop()
   }
   if(test==='demo'){
     const x=client(1,mobile)
