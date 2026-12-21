@@ -791,5 +791,5 @@ if (multi) {
 for (const render of renderShots) await render()
 if (out) writeFileSync(resolve(out,quick?'quick.json':testDock?'dock.json':multi?'multi.json':ux?'ux.json':practice?'practice.json':mirror?'mirror.json':endless?'endless.json':signals?'signals.json':'solo.json'), JSON.stringify({fp,pictures},null,2))
 assert.deepEqual(pictures.filter(p=>p.clipped.length),[])
-if(out&&quick)assert.deepEqual(pictures.filter(p=>p.chat.pixels||p.chat.hits.length),[],'client UI covers the system chat area')
+if(out&&quick)assert.deepEqual(pictures.filter(p=>p.chat.pixels!==p.chat.w*p.chat.h||p.chat.hits.length),[],'chat corner must have a full background and no game hit boxes')
 console.log(quick?'direct-play checks passed':'v14 client checks passed',fp,pictures.length)

@@ -5,6 +5,12 @@
 > 最近校验：2026-12-18
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## v10.10 手册与存档
+
+- 用 `node qxqy/quick-matrix.mjs .scratch/new-handbook --jobs=3 handbook lessons folio` 回放练习、等候阅读、时间变化和双槽交换。输出目录必须是新目录。
+- `lua53 tests-lua/guide_archive_test.lua` 查晚回包与 29 个稳定编号。服务端生成和实图检查见[存档工具](../server-v14/tools/guide-archive/README.md)。
+- `lua53 tools/ai-abyss.lua` 比较固定 31 局开头 30 手的堆高和空洞，不能代替对战胜率。
+
 ## v10.00 元素经营与房间交互
 
 [本版规则](multiplayer-rules-v1.md) · [数据分层与回放结论](retro-v1000-20261218.md)。以下命令从现役目录运行。模拟器输出放入新的实验目录，避免与旧版混图。

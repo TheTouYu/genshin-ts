@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import {exerciseTactics,challengeIce,finishMatch,voltTrial,giftTrial,pairTrial,together} from './element-duel.mjs'
+import {handbook} from './handbook.mjs'
 // Long cases first so a full pass does not finish on one idle worker.
 export const quickSuites=Object.freeze([
   'rounds','burst','finish','last','gift','crowd','six','grow','hyper','combo','volts','mixed','active','waiting',
   'solo','lessons','shield','fresh','burgeon','goals','together','ice','chat','return','settle','audio',
-  'multi','keys','switch','demo','folio','elements','rewards',
+  'multi','keys','switch','demo','folio','handbook','elements','rewards',
 ])
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
@@ -38,7 +39,8 @@ export function run({client,frame,ctl,has}) {
     return list
   }
   assert(!test||quickSuites.includes(test),'unknown quick-play suite')
-  const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hard:'X',skill:'Z'}
+  if(test==='handbook')return handbook({client,frame,ctl,has,click,exists,readyPiece})
+  const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hold2:'G',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
     for(const [k,key] of Object.entries(keys)){
@@ -48,12 +50,14 @@ export function run({client,frame,ctl,has}) {
     }
   }
   const cleanPad=x=>{
-    const visible=x.scene().filter(n=>['角色','回主页','◀','▶'].includes(n.text))
+    const visible=x.scene().filter(n=>['角色','回主页','◀','▶','存取'].includes(n.text))
     assert.deepEqual(visible.map(n=>n.name),[],'legacy pad visible')
-    for(const [label,names] of [['存取',['holdLabel','savetag']],['旋转',['rotLabel']],['直落',['hardLabel']]]) {
+    for(const [label,names] of [['存取一',['savetag']],['存取二',['save2tag']],['存入',['holdLabel']],
+      ['存满可换',['holdWait']],['旋转',['rotLabel']],['直落',['hardLabel']]]) {
       const n=x.scene().filter(v=>v.text===label)
       assert.deepEqual(n.map(v=>v.name).sort(),names)
     }
+    assert(exists(x,'slot1')&&!exists(x,'slot2')&&!exists(x,'hold2'),'only the first empty slot is active')
   }
   if(test==='settle'){
     const host=client(1,mobile),visitor=client(5,pc)
@@ -280,6 +284,9 @@ export function run({client,frame,ctl,has}) {
     click(x,'dismiss')
     assert(exists(x,'help'))
     click(x,'help')
+    assert(has(x,'11 条未读')&&exists(x,'read1'))
+    x.shot('11-catalog')
+    click(x,'read1')
     for(let i=1;i<=3;i++){
       x.shot('11-guide-'+i)
       assert(has(x,['消行','存取','配合'][i-1]))
@@ -289,6 +296,8 @@ export function run({client,frame,ctl,has}) {
     assert(has(x,'配合'))
     click(x,'pick1')
     assert(has(x,'消行'))
+    click(x,'catalog')
+    assert(has(x,'7 条未读')&&!exists(x,'read1'))
     click(x,'dismiss')
     click(x,'ai')
     x.step(34)
@@ -658,21 +667,31 @@ export function run({client,frame,ctl,has}) {
     tick(30)
     for(const x of clients)x.check()
     assert(exists(h,'hard')&&!exists(h,'rot')&&exists(r,'rot')&&!exists(r,'hard'))
+    let contact
     // Play the opening bag, without setting energy, board or skill state on any client.
     for(const [idx,actions] of ['','','w','wa','','wwwddd','wdd','wdd','d','','','wwwddd','dd'].entries()){
       for(const k of actions)key(k==='w'?r:h,({w:36,a:38,d:39})[k])
       key(h,41)
-      if(idx===1){
-        assert(has(h,'结晶')&&has(r,'结晶')&&has(w,'结晶'),'real contact needs no clear')
-        h.shot('23-contact')
+      if(!contact){
+        contact=['结晶','超导','蒸发','融化','感电','扩散','激化','燃烧','绽放','冻结','超载'].find(label=>clients.every(x=>has(x,label)))
+        if(contact){console.log('shared contact',idx,contact);h.shot('23-contact')}
       }
-      if(idx===5)r.shot('24-overload')
-      if(idx===7)w.shot('25-swirl')
+      if(idx===5)r.shot('24-partner')
+      if(idx===7)w.shot('25-spectator')
       assert(!ctl(h,'g1_piece1')&&ctl(h,'previewshine'),'did not lock piece '+idx)
       readyPiece(h,tick)
     }
     tick(18)
     for(const x of clients)x.check()
+    assert(contact,'all three clients showed the same live reaction')
+    // The special slot rotates once per bag. Finish charging from real locks
+    // even when an early clear has become a contact-only reaction.
+    for(let i=0;i<12&&!ctl(r,'readyLight1');i++){
+      for(let n=0;n<3;n++)key(h,i%2?39:38)
+      key(h,41)
+      readyPiece(h,tick)
+      tick(12)
+    }
     assert(ctl(r,'readyLight1'),'charge from play')
     key(r,12)
     const pose=x=>{
@@ -737,12 +756,24 @@ export function run({client,frame,ctl,has}) {
     fire(5|8|(350<<7))
     frame(pair,{players,stage:4,mode:1})
     x.step(3);click(x,'help')
+    // Six entries per page, with the most recent discovery first.
+    assert(has(x,'29 条未读')&&exists(x,'read29')&&has(x,'刚刚'))
+    x.shot('21-recent')
+    // Keep the catalog open across a minute and at least one subsequent time-bucket update.
+    for(let i=0;i<72;++i)x.c.playStep(1,{observe:false})
+    assert(x.scene().some(n=>n.name==='read29Time'&&n.text==='1 分钟前'))
+    x.shot('21-minute')
+    click(x,'forward');click(x,'forward')
+    click(x,'read12')
     for(const [j,name] of ['融化','蒸发','扩散','超导','结晶','激化','超载','冻结','感电','燃烧','绽放','碎冰','超激化','蔓激化','超绽放','烈绽放','同列飞出','消耗生命'].entries()){
-      click(x,'pick'+(j+4));assert(has(x,name),name)
-      assert(has(x,(j+4)+' / 21'))
+      if(j)click(x,'pick'+(j+12))
+      assert(has(x,name),name)
+      assert(has(x,(j+12)+' / 29'))
       x.shot('22-'+(j+4))
     }
     click(x,'forward');assert(has(x,'消行'))
+    click(x,'catalog')
+    assert(has(x,'10 条未读')&&has(x,'3 / 5'))
     click(x,'dismiss');assert(exists(x,'again'))
     for(const u of pair)u.c.playStop()
   }
@@ -831,7 +862,7 @@ export function run({client,frame,ctl,has}) {
     let last
     for(const id of [1,2,3,4,0,1]){
       if(last){
-        if(id===3)a.key(14)
+        if(id===3)a.key(40)
         else click(a,'rules')
         click(a,'rule'+(id+1))
       }
@@ -997,6 +1028,7 @@ export function run({client,frame,ctl,has}) {
     assert(has(b,'旋转')&&has(a,'直落'))
     assert(has(a,'4 分钟')&&has(b,'比生命')&&has(a,'你来移动')&&has(b,'你来旋转'))
     assert(ctl(a,'firstIce')&&ctl(b,'lessonmark5_9'))
+    assert(!exists(a,'skip')&&!exists(b,'skip'),'paired practice cannot be skipped by one partner')
     a.shot('05-action')
     b.shot('05-rotate')
     const face=portrait

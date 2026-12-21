@@ -49,7 +49,7 @@ async function worker(){
       for(const p of data.pictures){
         assert.equal(p.fp,fp)
         assert.deepEqual(p.clipped,[])
-        assert(p.chat.w>0&&p.chat.h>0&&p.chat.pixels===0&&!p.chat.hits.length,p.file)
+        assert(p.chat.w>0&&p.chat.h>0&&p.chat.pixels===p.chat.w*p.chat.h&&!p.chat.hits.length,p.file)
         assert(fs.statSync(join(folder,p.file)).size>3000,p.file)
       }
       entry.n=data.pictures.length
