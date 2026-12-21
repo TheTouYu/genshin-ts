@@ -1301,6 +1301,7 @@ M.QUICK = {
   symbols={'草','雷','水','冰','风','岩','火','星'},
   -- The visible window can extend beyond the UI canvas. Match platform.fillBackdrop.
   backdropBleed=1/8,
+  sceneVeil=0x14fcfff6,
   -- Reserve in game units. Icon centres measured from the UI canvas bottom left,
   -- separately for the PC (1600×900) and touch (1280×720) native layouts.
   chat={w=360,h=154,asset=100160,side=32,plate=42,tint=0xd0164f46,

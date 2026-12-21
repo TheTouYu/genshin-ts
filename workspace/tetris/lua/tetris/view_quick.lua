@@ -274,17 +274,17 @@ function M.new(env)
         if kind=='scene' or (not cached and kind=='opening') then veil('wash',art.soft[1][6],'wash') end
         local width=math.max(bgW,bgH*16/9)
         if kind=='scene' or kind=='opening' then
-          -- First draw the shared landscape, then only the additional detail
-          -- for pages that need it. Gameplay keeps the quiet base and a veil.
+          -- Keep the skyline and architecture in the shared scene so the
+          -- landscape stays legible when the opening overlay is hidden.
           if kind=='scene' or not cached then
             backdrop('vista',art.soft,800-width/2,450-width*9/32,width/4000)
           end
           if kind=='opening' then
             backdrop('vistaDetail',art.vista,800-width/2,450-width*9/32,width/4000)
             veil('mist',0x0affffff)
-          elseif not cached then veil('mist',0x40fcfff6) end
+          elseif not cached then veil('mist',C.sceneVeil) end
         elseif kind=='mist' then
-          veil('mist',0x40fcfff6)
+          veil('mist',C.sceneVeil)
         end
         if home then
           backdrop('cover',art.cover,0,0,.2)

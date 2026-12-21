@@ -90,6 +90,8 @@ struct Canvas {
     stat: Vec<[f32; 9]>,
     points: Vec<usize>,
     angle: Vec<f32>,
+    smooth: bool,
+    radius: f32,
 }
 impl Canvas {
     fn refresh(&mut self, i: usize) {
@@ -97,7 +99,7 @@ impl Canvas {
     }
     // Rasterize scanlines. Pixel centers are at integer indices.
     #[inline]
-    fn spans(&self, s: Shape, mut span: impl FnMut(usize, usize)) -> bool {
+    fn spans(&self, s: Shape, mut span: impl FnMut(usize, usize, f32)) -> bool {
         let Shape {
             x,
             y,
@@ -136,9 +138,8 @@ impl Canvas {
         let m = (a * a - b * b) * sn * cs / v;
         let (cx, cy) = (cs.abs().max(1e-6), sn.abs().max(1e-6));
         let (sx, sy) = (cs.signum() * sn / cx, sn.signum() * cs / cy);
-        for j in ((y - dy).ceil() as i32).max(0)..=((y + dy).floor() as i32).min(self.h - 1) {
-            let u = j as f32 - y;
-            let (l, r) = if rect {
+        let chord = |u: f32| {
+            if rect {
                 let p = x - sx * u;
                 let q = x + sy * u;
                 ((p - a / cx).max(q - b / cy), (p + a / cx).min(q + b / cy))
@@ -146,29 +147,75 @@ impl Canvas {
                 let mid = x + m * u;
                 let d = (a * b / dy) * (1. - u * u / v).max(0.).sqrt();
                 (mid - d, mid + d)
-            };
-            let lo = (l.ceil() as i32).max(0);
-            let hi = (r.floor() as i32).min(self.w - 1);
-            if lo > hi {
+            }
+        };
+        let pad = if self.smooth { 0.5 } else { 0. };
+        for j in
+            ((y - dy - pad).ceil() as i32).max(0)..=((y + dy + pad).floor() as i32).min(self.h - 1)
+        {
+            let u = j as f32 - y;
+            let row = (j * self.w) as usize;
+            let (l, r) = chord(u);
+            let lo = l.ceil().max(0.) as usize;
+            let hi = (r.floor() + 1.).clamp(0., self.w as f32) as usize;
+            if lo < hi
+                && self.mode == PORTRAIT
+                && (self.pixels[row + lo].w == 0. || self.pixels[row + hi - 1].w == 0.)
+            {
+                return false;
+            }
+            if lo < hi
+                && self.mode == INK
+                && self.pixels[row + lo..row + hi].iter().any(|p| p.w == 0.)
+            {
+                return false;
+            }
+            if !self.smooth {
+                if lo < hi {
+                    span(row + lo, row + hi, 1.)
+                }
                 continue;
             }
-            let start = (j * self.w + lo) as usize;
-            let end = (j * self.w + hi) as usize;
-            if self.mode == PORTRAIT && (self.pixels[start].w == 0. || self.pixels[end].w == 0.) {
-                return false;
+            // Integrate the horizontal intersection analytically at three
+            // heights. Only the two boundary strips need per-pixel weights.
+            let edge = |v: f32| {
+                if v.abs() <= dy {
+                    chord(v)
+                } else {
+                    (f32::INFINITY, f32::NEG_INFINITY)
+                }
+            };
+            let (l0, r0) = edge(u - 1. / 3.);
+            let (l1, r1) = edge(u);
+            let (l2, r2) = edge(u + 1. / 3.);
+            let clip = |x: f32| x.clamp(0., self.w as f32) as usize;
+            let start = clip((l0.min(l1).min(l2) + 0.5).floor());
+            let end = clip((r0.max(r1).max(r2) + 0.5).ceil());
+            if start >= end {
+                continue;
             }
-            // A zero-weight vertical gutter between lettering must stay clear.
-            if self.mode == INK && self.pixels[start..=end].iter().any(|p| p.w == 0.) {
-                return false;
+            let left = clip((l0.max(l1).max(l2) + 0.5).ceil()).min(end);
+            let right = clip((r0.min(r1).min(r2) + 0.5).floor()).max(left);
+            if left < right {
+                span(row + left, row + right, 1.)
             }
-            span(start, end + 1);
+            for i in (start..left).chain(right..end) {
+                let x = i as f32;
+                let width = |a: f32, b: f32| (b.min(x + 0.5) - a.max(x - 0.5)).max(0.);
+                let m = (width(l0, r0) + width(l1, r1) + width(l2, r2)) / 3.;
+                if m > 0. {
+                    span(row + i, row + i + 1, m)
+                }
+            }
         }
         true
     }
-    fn indices(&self, b: Brush) -> Vec<usize> {
+    fn indices(&self, b: Brush) -> Vec<(usize, f32)> {
         let mut out = Vec::new();
         if b.alpha > 0. {
-            self.spans(b.s, |start, end| out.extend(start..end));
+            self.spans(b.s, |start, end, m| {
+                out.extend((start..end).map(|i| (i, m * b.alpha)))
+            });
         }
         out
     }
@@ -186,7 +233,19 @@ impl Canvas {
             return (0., Brush::default());
         }
         let mut acc = [0f32; 9];
-        let ok = self.spans(s, |start, end| {
+        let ok = self.spans(s, |start, end, m| {
+            // Over a partial pixel the color delta is m*a*k*(c-below).
+            // Cross terms scale by m, squared terms by m*m.
+            if m < 1. {
+                let p = self.stat[start];
+                for k in [0, 1, 2, 6, 7] {
+                    acc[k] += m * m * p[k]
+                }
+                for k in [3, 4, 5, 8] {
+                    acc[k] += m * p[k]
+                }
+                return;
+            }
             for p in &self.stat[start..end] {
                 for i in 0..9 {
                     acc[i] += p[i]
@@ -202,18 +261,33 @@ impl Canvas {
         let var = (dd - weight * dot(mean, mean)).max(0.);
         let cov = ed - weight * dot(mean, e);
         let mut best = (-f32::INFINITY, Brush::default());
-        // A solution on the RGB cube boundary may need a higher opacity.
-        let mut min_a = 0.13f32;
-        for i in 0..3 {
-            let bound = if e[i] > 0. { 255. - mean[i] } else { mean[i] };
-            min_a = min_a.max(e[i].abs() / bound.max(0.001));
-        }
-        let opacity = if var > 0.1 {
+        let mut opacity = if var > 0.1 {
             (-cov / var).clamp(0.13, 1.)
         } else {
             1.
         };
-        for a in [1., opacity.min(1.).max(min_a.min(1.)), opacity] {
+        // Each clipped channel adds weight*(|e|-alpha*bound)^2 to the
+        // objective. Re-solve until no channel leaves the active set.
+        // Opacity can only increase, so at most three updates are needed.
+        for _ in 0..3 {
+            if opacity >= 1. {
+                break;
+            }
+            let (mut d, mut n) = (var, -cov);
+            for i in 0..3 {
+                let bound = if e[i] > 0. { 255. - mean[i] } else { mean[i] };
+                if e[i].abs() > opacity * bound {
+                    d += weight * bound * bound;
+                    n += weight * bound * e[i].abs();
+                }
+            }
+            let next = (n / d).clamp(0.13, 1.);
+            if next <= opacity {
+                break;
+            }
+            opacity = next;
+        }
+        for a in [1., opacity] {
             let a = if self.mode == INK {
                 1.
             } else {
@@ -246,8 +320,9 @@ impl Canvas {
             } else {
                 0.055
             };
-            let u = rng.signed() * (p.a * frac + 0.58);
-            let v = rng.signed() * (p.b * frac + 0.58);
+            let frac = frac * self.radius;
+            let u = rng.signed() * (p.a * frac + 0.58 * self.radius);
+            let v = rng.signed() * (p.b * frac + 0.58 * self.radius);
             match rng.ix(15) {
                 0..=2 => {
                     p.x += cs * u;
@@ -323,9 +398,9 @@ impl Canvas {
         self.refine(rng, best, if step < 4 { 54 } else { 145 }).1
     }
     fn draw(&mut self, brush: Brush) {
-        for i in self.indices(brush) {
+        for (i, a) in self.indices(brush) {
             let p = &mut self.pixels[i];
-            p.below = over(brush.c, brush.alpha, p.below);
+            p.below = over(brush.c, a, p.below);
             self.refresh(i);
         }
     }
@@ -353,10 +428,10 @@ impl Canvas {
         let mut gains = vec![0.; brushes.len()];
         for &b in brushes.iter() {
             let mut old = Vec::new();
-            for i in self.indices(b) {
+            for (i, a) in self.indices(b) {
                 let p = &mut self.pixels[i];
                 old.push((i, p.below));
-                p.below = over(b.c, b.alpha, p.below);
+                p.below = over(b.c, a, p.below);
                 self.refresh(i);
             }
             history.push(old);
@@ -373,12 +448,12 @@ impl Canvas {
             } else {
                 Brush::default()
             };
-            for i in self.indices(*brush) {
+            for (i, a) in self.indices(*brush) {
                 let p = &mut self.pixels[i];
                 for j in 0..3 {
-                    p.offset[j] += p.k * brush.alpha * brush.c[j];
+                    p.offset[j] += p.k * a * brush.c[j];
                 }
-                p.k *= 1. - brush.alpha;
+                p.k *= 1. - a;
                 self.refresh(i);
             }
         }
@@ -428,6 +503,55 @@ impl Canvas {
             }
         }
     }
+    // Inspired by mw_splat's annealing and periodic redistribution. Keep
+    // the native paint order and quantization, use exact color solves instead
+    // of a GPU training step. Spare strokes exist only in the offline search.
+    fn polish(
+        &mut self,
+        brushes: &mut Vec<Brush>,
+        bg: &[Rgb],
+        rng: &mut Rng,
+        limit: usize,
+        quality: usize,
+    ) {
+        self.smooth = true;
+        for extra in [limit / 8, limit / 12, limit / 18, limit / 28, 0] {
+            let mut gains = vec![];
+            for step in 0..7 {
+                self.radius = 0.18 + 0.38 * (1. + (std::f32::consts::PI * step as f32 / 6.).cos());
+                gains = self.relax(brushes, bg, rng, 32);
+            }
+            // Drop in small batches, re-evaluate after revealing lower
+            // layers. A second pass may have made a former duplicate useful.
+            while brushes.len() > limit {
+                let take = (brushes.len() - limit).min((limit / 28).max(1));
+                let mut order: Vec<_> = (0..brushes.len()).collect();
+                order.sort_by(|&i, &j| gains[i].total_cmp(&gains[j]));
+                for &i in &order[..take] {
+                    brushes[i].alpha = 0.
+                }
+                brushes.retain(|b| b.alpha > 0.);
+                gains = self.relax(brushes, bg, rng, 32);
+            }
+            brushes.retain(|b| b.alpha > 0.);
+            self.radius = 1.;
+            for _ in 0..(limit + extra - brushes.len()) * 2 {
+                if brushes.len() >= limit + extra {
+                    break;
+                }
+                // Screen many placements on the cheap center grid, then
+                // optimize only the best one at subpixel coverage.
+                self.smooth = false;
+                let b = self.propose(rng, brushes.len(), quality * 2);
+                self.smooth = true;
+                let (gain, b) = self.refine(rng, self.eval(b.s), 96);
+                if gain > 0. {
+                    self.draw(b);
+                    brushes.push(b);
+                }
+            }
+        }
+    }
 }
 fn main() {
     let args: Vec<i32> = std::env::args()
@@ -456,6 +580,8 @@ fn main() {
         stat: vec![[0.; 9]; n],
         points: Vec::new(),
         angle: Vec::new(),
+        smooth: false,
+        radius: 1.,
     };
     let mut bg = Vec::new();
     for i in 0..n {
@@ -533,6 +659,9 @@ fn main() {
                 brushes.push(b);
             }
         }
+        if mode != INK {
+            p.polish(&mut brushes, &bg, &mut rng, limit, quality)
+        }
     }
     assert_eq!(brushes.len(), limit, "could not fill budget");
     for b in brushes {
@@ -557,5 +686,77 @@ fn main() {
             b.c[2] as u8,
             if rect { ",1" } else { "" }
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Canvas {
+        let mut canvas = Canvas {
+            w: 9,
+            h: 9,
+            mode: BOUNDED,
+            smooth: true,
+            radius: 1.,
+            pixels: vec![Pixel::default(); 81],
+            stat: vec![[0.; 9]; 81],
+            points: vec![],
+            angle: vec![],
+        };
+        for i in 0..81 {
+            let k = 0.4 + (i % 3) as f32 * 0.2;
+            canvas.pixels[i] = Pixel {
+                w: 1.,
+                k,
+                offset: [10.; 3],
+                target: [200., 100., 30.],
+                below: [(i * 2) as f32, 45., 60.],
+            };
+            canvas.refresh(i);
+        }
+        canvas
+    }
+    #[test]
+    fn subpixel_rectangle_conserves_area() {
+        let c = fixture();
+        let mut mask = [0f32; 81];
+        let s = Shape {
+            x: 4.2,
+            y: 4.,
+            a: 2.,
+            b: 1.5,
+            t: 0.,
+            rect: true,
+        };
+        assert!(c.spans(s, |lo, hi, f| {
+            for m in &mut mask[lo..hi] {
+                assert_eq!(*m, 0.);
+                *m = f;
+            }
+        }));
+        assert!((mask.iter().sum::<f32>() - 12.).abs() < 1e-4);
+        assert!((mask[4 * 9 + 2] - 0.3).abs() < 1e-4);
+        assert!((mask[4 * 9 + 6] - 0.7).abs() < 1e-4);
+    }
+    #[test]
+    fn predicted_gain_matches_composited_error() {
+        for rect in [false, true] {
+            let mut c = fixture();
+            let loss = |c: &Canvas| c.pixels.iter().map(|p| p.err() as f64).sum::<f64>();
+            let before = loss(&c);
+            let (gain, b) = c.eval(Shape {
+                x: 4.1,
+                y: 4.3,
+                a: 3.3,
+                b: 1.1,
+                t: 37.,
+                rect,
+            });
+            c.draw(b);
+            assert!(gain > 0.);
+            assert!(((before - loss(&c)) / gain as f64 - 1.).abs() < 1e-5);
+        }
     }
 }

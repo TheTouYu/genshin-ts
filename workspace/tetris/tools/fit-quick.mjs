@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 import {execFileSync,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import assert from 'node:assert/strict'
+import {landmarks} from './fit-vista.mjs'
 const sim=process.env.QXQY_SIMULATOR || 'H:/@home/h/miliastra-beyond-simulator'
 const {createCanvas,loadImage}=createRequire(resolve(sim,'studio/index.js'))('@napi-rs/canvas')
 const root='art/quick'
@@ -16,9 +17,9 @@ async function pixels(name,w=64,h=64){
   const card=name==='coop'||name==='versus'
   const file=name==='profile'?'folio':card?'vote':name==='soft'?'sumeru':name
   const img=await loadImage(resolve(root,file+'.png'))
+  if(file==='sumeru')assert(img.width===1672&&img.height===941,'realign landscape landmarks')
   const ctx=createCanvas(w,h).getContext('2d')
   ctx.imageSmoothingQuality='high'
-  if(name==='soft')ctx.filter='blur(2.15px)'
   // Only the illustration above the role label is art. Every word stays live.
   if(name==='profile'){
     if(img.width!==1672||img.height!==941)throw Error('update the folio crop before fitting')
@@ -40,14 +41,14 @@ for(const k of ['g','v','b','c','o','y','r','start','key']){
 // duplicate large portraits; count all twelve instances, not just eight files.
 const PORTRAIT=1,BOUNDED=2,INK=3,LANDSCAPE=5
 const budget={
-  cover:1260,coop:242,versus:250,sumeru:95,soft:170,profile:130,skill:53,heading:61,face:46
+  cover:1000,coop:222,versus:232,sumeru:24,soft:424,profile:117,skill:53,heading:61,face:40
 }
-const fixed=187 // paper, trim, rings, wash, mist and all 21 sheet anchors
+const fixed=186 // paper, trim, rings, mist and all 21 anchors. soft[1] is the wash.
 const tally=()=>fixed+budget.face*12+Object.entries(budget).filter(([k])=>k!=='face').reduce((n,[,v])=>n+v,0)
-assert(tally()<=3000)
+assert(tally()<=2800)
 const run=promisify(execFile)
 const out={}
-const paper=[255,251,239],sky=[135,213,250]
+const paper=[255,251,239],sky=[150,203,206]
 function solid(w,h,bg){
   const p=Buffer.alloc(w*h*4)
   for(let i=0;i<w*h;i++){p.set(bg,i*4);p[i*4+3]=255}
@@ -63,24 +64,24 @@ function weight(name,x,y){
     // visible rim and leave the narrow gap between the boards untouched.
     if(y>.2&&y<.92&&((x>.266&&x<.479)||(x>.521&&x<.734)))return 0
     if(x>.47&&x<.53&&((y>.642&&y<.736)||(y>.814&&y<.865)))return 0
-    if(y<.195&&x>.31&&x<.69)return 192
+    if(y<.195&&x>.31&&x<.69)return 176
     if((x>.081&&x<.202&&y>.413&&y<.581)||(x>.797&&x<.935&&y>.355&&y<.568))return 255
     if((x<.21&&y>.28&&y<.63)||(x>.784&&y>.263&&y<.595))return 108
-    if(y<.261 && (x<.25||x>.75))return 9
-    return 32
+    if(y<.261 && (x<.25||x>.75))return 14
+    return 37
   }
   if(name==='coop'||name==='versus'){
     // Concentrate on expressions inside the two wider face windows.
     const u=300*x,v=180*y
-    if(name==='versus' && v>62&&v<105 && (u>75&&u<111||u>207&&u<248))return 255
-    if(name==='coop' && v>50&&v<97 && (u>56&&u<102||u>213&&u<261))return 255
+    if(name==='versus' && v>59&&v<105 && (u>68&&u<111||u>207&&u<255))return 255
+    if(name==='coop' && v>50&&v<100 && (u>56&&u<108||u>208&&u<261))return 255
     if(name==='versus'&&x>.448&&x<.601&&y>.43&&y<.62)return 152
     if(x>.37&&x<.66&&y>.18&&y<.77)return 53
-    if(y>.825)return 15
-    return y>.235&&y<.63&&((x>.106&&x<.39)||(x>.61&&x<.91))?108:33
+    if(y>.825)return 9
+    return y>.235&&y<.63&&((x>.106&&x<.39)||(x>.61&&x<.91))?108:43
   }
   if(name==='profile')return x>.34&&x<.78&&y>.36&&y<.8?240:48
-  if(name==='sumeru'||name==='soft')return x>.39&&x<.61?8:110
+  if(name==='sumeru'||name==='soft')return x>.395&&x<.605?22:(x<.085||x>.915||y<.09||y>.91?34:160)
   return 180
 }
 async function fit(name,w,h,count,mode,bg){
@@ -91,9 +92,12 @@ async function fit(name,w,h,count,mode,bg){
   const accents=name==='versus'?
     native(232.6,94,9,4,-39,'0xffaf6667',false)+native(233,94.4,7,2.7,-39,'0xfffff6f1',false)+
     native(89,74,2.6,2.6,0,'0xffffffe9',false)+native(235,69,2.8,2.8,0,'0xffffffe9',false):''
-  const overlay=accents+tiles
+  // view_quick stretches the color of soft[1] across the entire viewport.
+  // Reserve it explicitly: the first fitted ellipse may be translucent.
+  const wash=name==='soft'?native(w/2,h/2,w,h,0,rgb(...sky)):''
+  const overlay=name==='soft'?landmarks(native):accents+tiles
   const expected=count
-  count-=overlay.split('\n').length-1
+  count-=(wash+overlay).split('\n').length-1
   if(name==='skill'){
     // Fit the light emblem alone. Including the dark field in the fit would
     // cover the climbing charge meter and waste shapes on a second background.
@@ -104,6 +108,18 @@ async function fit(name,w,h,count,mode,bg){
     }
   }
   for(let i=0;i<w*h;i++)raw[i*4+3]=weight(name,(i%w+.5)/w,(Math.floor(i/w)+.5)/h)
+  if(name==='soft'){
+    // Solve the background under known translucent strokes. For reference T,
+    // foreground F and transmittance k, minimize k² * |(T-(1-k)F)/k - B|².
+    const layer=createCanvas(w,h).getContext('2d')
+    draw(layer,overlay)
+    const fg=layer.getImageData(0,0,w,h).data
+    for(let i=0;i<fg.length;i+=4){
+      const k=1-fg[i+3]/255
+      if(k>0)for(let j=i;j<i+3;j++)raw[j]=(raw[j]-(1-k)*fg[j])/k
+      raw[i+3]*=k*k
+    }
+  }
   // Only ignore pixels fully covered by an opaque tile.
   for(const [x,y,pitch,cs,sn] of cells){
     for(let j=Math.floor(y-pitch);j<=y+pitch;j++)for(let i=Math.floor(x-pitch);i<=x+pitch;i++){
@@ -112,23 +128,27 @@ async function fit(name,w,h,count,mode,bg){
     }
   }
   const input=Buffer.concat([Buffer.from(raw),Buffer.isBuffer(bg)?bg:solid(w,h,bg)])
-  const seeds=count<=400 && mode!==LANDSCAPE?[2947353,992273,8538714,102306,317123]:[2947353]
-  let rows,best=Infinity
-  for(const seed of seeds){
+  const seeds=[2947353,992273,8538714,102306,317123]
+  const solve=async seed=>{
     const args=[w,h,count,mode,1700,14,seed].map(String)
     const job=run(target,args,{encoding:'utf8',maxBuffer:4e6})
     job.child.stdin.end(input)
     const candidate=(await job).stdout.replace(/\r/g,'')
-    const error=seeds.length>1?loss(candidate,input,w,h):0
-    if(error<best){rows=candidate;best=error}
+    return {seed,candidate,error:loss(candidate,input,w,h)}
   }
+  // The soft → detail → cover chain runs serially. Parallelize its seeds,
+  // preserving seed order on ties, even when workers finish out of order.
+  const results=[]
+  if(name==='cover'||mode===LANDSCAPE)results.push(...await Promise.all(seeds.map(solve)))
+  else for(const seed of seeds)results.push(await solve(seed))
+  const {candidate:rows,seed}=results.reduce((best,r)=>r.error<best.error?r:best)
   const list=rows.trim().split('\n')
   assert.equal(list.length,count,name)
-  const fitted=(name==='skill'?rows.replaceAll('0xff173f41','0xfff6ffd2'):rows)+overlay
+  const fitted=wash+(name==='skill'?rows.replaceAll('0xff173f41','0xfff6ffd2'):rows)+overlay
   assert.equal(fitted.trim().split('\n').length,expected,name)
   out[name]='{\n'+fitted+'}'
-  console.log(name,expected,'solver',count,'traced',expected-count)
-  return rows
+  console.log(name,expected,'solver',count,'fixed',expected-count,'seed',seed)
+  return rows+overlay
 }
 // Measured in the vote artwork at 1120 x 630, relative to (398,14).
 // Preserve connected strokes, narrow counters and the gaps between glyphs.
@@ -201,14 +221,18 @@ function crystals(name){
   }
   return {rows,cells}
 }
-// Very small illustrations are sensitive to the initial brush order. Pick the
+// Illustrations are sensitive to the initial brush order. Pick the
 // best of several independent fits after compositing at 2x and downsampling.
 // This penalizes strokes that only matched on the solver's integer grid.
 function loss(rows,input,w,h){
   const hi=createCanvas(w*2,h*2),ctx=hi.getContext('2d')
   ctx.scale(2,2)
   const bg=input.subarray(w*h*4)
-  ctx.fillStyle='rgb('+bg[0]+','+bg[1]+','+bg[2]+')';ctx.fillRect(0,0,w,h)
+  const under=createCanvas(w,h),c=under.getContext('2d')
+  const image=c.createImageData(w,h)
+  image.data.set(bg);c.putImageData(image,0,0)
+  ctx.imageSmoothingEnabled=false
+  ctx.drawImage(under,0,0)
   draw(ctx,rows)
   const lo=createCanvas(w,h).getContext('2d')
   lo.drawImage(hi,0,0,w,h)
@@ -236,9 +260,14 @@ function draw(ctx,rows){
 // Native wide displays use an extended landscape, with the poster centered.
 function vistaUnderlay(rows,scale=2){
   const ctx=createCanvas(400*scale,225*scale).getContext('2d')
-  ctx.scale(scale,scale)
-  ctx.fillStyle='#87d5fa';ctx.fillRect(0,0,400,225)
+  ctx.fillStyle='rgb('+sky.join(',')+')';ctx.fillRect(0,0,400*scale,225*scale)
+  ctx.save()
+  ctx.translate(200*scale,112.5*scale)
+  // view_quick: H/8 overdraw on both sides, centered 16:9 poster.
+  const zoom=scale===2?1.25:1
+  ctx.scale(scale*zoom,scale*zoom);ctx.translate(-200,-112.5)
   draw(ctx,rows)
+  ctx.restore()
   if(scale===2){ctx.fillStyle='#ffffff0a';ctx.fillRect(0,0,800,450)}
   return Buffer.from(ctx.getImageData(0,0,400*scale,225*scale).data)
 }

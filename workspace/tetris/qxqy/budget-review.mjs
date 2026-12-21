@@ -41,7 +41,7 @@ assert(read(resolve(out,'rewards.log')).includes('art ready sheets='+groups+' ce
 const pairs=[
   ['solo/01-home','单人入口'],['six/04-eight','八人投票'],['solo/02-solo','单人对局'],
   ['folio/10-roster','角色技能'],['switch/home','超宽屏入口','pc-21-9'],
-  ['demo/demo-30','石块与障碍行'],['solo/03-more','更多'],['solo/03-ai','挑战 AI'],
+  ['demo/demo-30','首页演示'],['solo/03-more','更多'],['solo/03-ai','挑战 AI'],
   ['multi/05-rotate','双人首块','pc-16-9'],['crowd/six-coop','六人合作'],
   ['crowd/versus-6','六人对抗','pc-16-9'],['keys/13-castAI','技能释放','pc-16-9']
 ]
@@ -56,7 +56,8 @@ const panels=pairs.map(([name,title,size='mobile-16-9'],i)=>{
     <i></i><input aria-label="滑动比较${title}" type="range" min="0" max="100" value="0"></div>
   <footer><a href="${a.src}" target="_blank">旧版 · ${a.count} 个控件 ↗</a><button>对半看</button><a href="${b.src}" target="_blank">新版 · ${b.count} 个控件 ↗</a></footer></section>`
 })
-const awards=[['silver','四行归元 · 星银'],['bronze','小草神的援手 · 辉铜'],['gold','提瓦特之巅 · 耀金'],['stone','银蓝石块 · 四行缺口']].map(([tag,title])=>{
+const demo=cur.has('rewards/14-exhibition-mobile-16-9')?['exhibition','首页元素反应']:['stone','银蓝石块 · 四行缺口']
+const awards=[['silver','四行归元 · 星银'],['bronze','小草神的援手 · 辉铜'],['gold','提瓦特之巅 · 耀金'],demo].map(([tag,title])=>{
   const p=cur.get('rewards/14-'+tag+'-mobile-16-9')
   return `<a target="_blank" href="${p.src}"><img src="${p.src}" alt="${title}">${title} ↗</a>`
 })
@@ -66,14 +67,14 @@ const current=await assess(out,resolve(root,'art/quick'))
 const labels=['纳西妲','刻晴','少女','甘雨','梦见月瑞希','钟离','胡桃','旅行者']
 const crops=(frames,report,id)=>{
   const shot=frames.get('six/04-eight-mobile-16-9')
-  const left=800+(report.slots[id]-3.5)*174-65.4
+  const left=report.centers[report.slots[id]]-65.4
   return `<a href="${shot.src}" target="_blank"><svg role="img" aria-label="${labels[id]}投票截图" viewBox="${left} 688.6 130.8 130.8"><image href="${shot.src}" width="1600" height="900"/></svg></a>`
 }
 const faces=labels.map((v,i)=>{
   const src=png(resolve(root,'art/quick/avatar-'+(i+1)+'.png'))
   return `<figure><figcaption>${v}</figcaption><a href="${src}" target="_blank"><img src="${src}" alt="${v}原稿"></a>${crops(old,previous,i)}${crops(cur,current,i)}</figure>`
 }).join('')
-const measures={title:'封面标题',left:'左侧脸部',right:'右侧脸部',sides:'封面两侧整体',coop:'合作插画',coopFaces:'合作卡脸部',versus:'对抗插画',versusFaces:'对抗卡脸部',faces:'八人头像'}
+const measures={scene:'单人对局背景',title:'封面标题',left:'左侧脸部',right:'右侧脸部',sides:'封面两侧整体',coop:'合作插画',coopFaces:'合作卡脸部',versus:'对抗插画',versusFaces:'对抗卡脸部',faces:'八人头像'}
 const metrics=Object.entries(measures).map(([key,label])=>{
   const a=previous.scores[key],b=current.scores[key]
   return `<tr><td>${label}</td><td>${a.toFixed(2)}</td><td>${b.toFixed(2)}</td><td class="${b<=a?'better':'worse'}">${b>a?'+':''}${(b-a).toFixed(2)}</td></tr>`
@@ -105,15 +106,17 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <strong>方块大战　/　${version}　·　模拟器画质对照</strong>
 <h1>常驻美术　${title}</h1>
 <p>${fmt(+cells)} 个图元和 ${groups} 个容器，含八个头像与宽屏补景。每张图下方的控件数还包括棋盘、按钮和当时的特效。</p>
-<nav><a href="#p0">首页</a><a href="#p2">单人实战</a><a href="#p1">八人投票</a><a href="#portraits">八张头像</a><a href="#measure">误差</a><a href="#rewards">成就与石块</a><a href="#p3">角色技能</a><a href="#p4">宽屏</a><a href="#p9">六人合作</a></nav>
+<nav><a href="#p0">首页</a><a href="#p2">单人实战</a><a href="#p1">八人投票</a><a href="#portraits">八张头像</a><a href="#measure">误差</a><a href="#rewards">成就与演示</a><a href="#p3">角色技能</a><a href="#p4">宽屏</a><a href="#p9">六人合作</a></nav>
 <hr><p>默认显示新版。按住图片左右滑动，左侧为旧版，右侧为新版。点击控件数查看原尺寸。</p>
-${panels[0]}${panels[2]}${panels[1]}
+${panels[2]}
+<p>对局背景取八处无遮挡区域，共 ${fmt(current.landscape.pixels)} 个像素。与<a href="${png(resolve(root,'art/quick/sumeru.png'))}">背景原稿</a>按相同取景比较，相隔 10 像素的颜色变化与原稿的相关度从 ${previous.landscape.alignment} 变为 ${current.landscape.alignment}，越接近 1 越一致。</p>
+${panels[0]}${panels[1]}
 <section id="portraits"><h2>八人投票 · 头像细节</h2><p>每列从上到下依次为素材原图、旧版、新版。按截图中的实际配色匹配头像，避开右下角的状态徽章。</p><div class="faces">${faces}</div></section>
 <section id="measure"><h2>和设计原图的差距</h2><p>两版使用相同采样位置。RGB 均方根误差越低，像素颜色越接近原图。脸部也计入对应的整幅区域，不能把各行相加。这个数值只能辅助看图。</p>
 <table><thead><tr><th>区域</th><th>旧版</th><th>新版</th><th>变化</th></tr></thead><tbody>${metrics}</tbody></table></section>
 ${panels.slice(3).join('')}
-<section id="rewards"><header><h2>成就与石块</h2><a href="${png(resolve(root,'art/quick/rewards.png'))}" target="_blank">图片模型设计稿 ↗</a></header>
-<p>手机 16∶9。模拟服务器回执，依次展示三种稀有度。石块来自首页双 AI 实际对战。</p>
+<section id="rewards"><header><h2>成就与演示</h2><a href="${png(resolve(root,'art/quick/rewards.png'))}" target="_blank">图片模型设计稿 ↗</a></header>
+<p>手机 16∶9。前三张用模拟服务器回执展示三种稀有度，最后一张来自首页双 AI 对战。</p>
 <div class="gallery">${awards.join('')}</div></section>
 <small>旧版 ${old.values().next().value.fp}　·　新版 ${fp}　·　共校验 ${cur.size} 张新版原图，未检出文字裁切。模拟器控件数量无法代替实机帧率测试。</small>
 <script>for(const el of document.querySelectorAll('.frame')){

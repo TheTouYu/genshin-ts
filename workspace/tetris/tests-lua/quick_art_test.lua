@@ -26,8 +26,8 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   -- The landscape overdraws every physical edge, including ultrawide and 4:3.
   local wash=sheets.scene[1]
   assert(wash.key=='wash' and wash.size[1]>o.W and wash.size[2]>o.H)
-  assert(total<=3000 and total>=2900,'preload cost '..total)
-  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3<=228,'visible solo artwork')
+  assert(total==2799,'preload cost '..total)
+  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3==481,'visible solo artwork')
   assert(#sheets.home>=#art.cover-60 and #sheets.home<=#art.cover and #sheets.duelArt==#art.versus)
   assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
   local home=view(q,o)
@@ -35,9 +35,11 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   q.page='more'
   local more=view(q,o)
   assert(more.underlay==home.underlay and more.background==sheets.mist and more.poster==sheets.more)
-  assert(#sheets.scene>=#art.soft-14 and #sheets.opening>=#art.vista-15 and #sheets.mist==1)
+  assert(#sheets.scene==#art.soft and #sheets.opening==#art.vista+1 and #sheets.mist==1)
+  assert(art.soft[1][6]>>24==255 and wash.color==art.soft[1][6],'opaque viewport wash')
+  assert(#art.soft==424 and #art.vista==24 and sheets.mist[1].color>>24==20,'landscape layers')
   for i=1,8 do
-    assert(#art.faces[i]==46 and #sheets['avatar'..i]==#art.faces[i]+2)
+    assert(#art.faces[i]==40 and #sheets['avatar'..i]==#art.faces[i]+2)
     if i<=4 then assert(#sheets['detail'..i]==#sheets['avatar'..i]) end
   end
 end
