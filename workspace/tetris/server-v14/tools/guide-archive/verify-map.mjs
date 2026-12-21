@@ -71,8 +71,17 @@ function runArchiveChecks() {
       if (k === 3) assert.equal(p.connects.length, 1)
       const val = p.value.bConcreteValue
       assert.equal(val.indexOfConcrete, variable ? 22 : 10)
-      assert.equal(Number(val.value.itemType.type_server.item.structId), id)
-      assert.equal(Number(val.structs.inner.wrapper.item.structId), id)
+      const server = val.value.itemType.type_server
+      assert.equal(Number(server.item.structId), id)
+      const { type: name, kind: element } = server.toJSON()
+      assert.equal(name, type === 26 ? 'StructList' : 'Struct')
+      assert.equal(element, 'Struct')
+      const wrapper = val.structs.inner.wrapper
+      // On editor save only ArrayBase loses its redundant item. The typed
+      // list and node specialization still identify the exact guide struct.
+      const expected = { class: type === 26 ? 'ArrayBase' : 'StructBase' }
+      if (type !== 26 || wrapper.item != null) expected.item = { structId: String(id) }
+      assert.deepEqual(wrapper.toJSON(), expected)
     }
     if (variable) assert.equal(pin(n, 3, 1).value.bString.val, '1_chip_1')
     if (kind === 169) assert.equal(Number(pin(n, 3, 0).value.bInt.val), 1)
