@@ -11,6 +11,7 @@
 - [动画回归](../tests-lua/quick_actors_test.lua)测 504 帧的变换、眉眼层序、后台停更、复位和受击归属。[预载](../tests-lua/quick_art_test.lua)核算 21 个组根、各层和角色锚，合计 3,000。[切页复用](../tests-lua/quick_borrow_test.lua)验证 16 组闲置控件在主页绘制 1,275 笔细节，离开后可还原本职。精修层在方块之上，需留出运动范围。单机使用 `node qxqy/quick-motion-audit.mjs` 递归统计停用量。修改预载数量后同步核对 switch。
 - [原画对照](../qxqy/actor-fidelity.mjs)运行 `node qxqy/actor-fidelity.mjs .scratch/新目录`，在关闭角色动画的静帧比对面部、发型和衣装的颜色与边缘。比较旧正脸和新侧身时使用 `旧目录 新目录 --front-baseline`，仅纳西妲有对应的两次数据。换姿势后刻晴只比较新画面与侧身图。
 - [直接出图](../qxqy/shot-style.mjs)运行 `node qxqy/shot-style.mjs actors frame --fresh --out=.scratch/新目录`，从 1280 × 720 手机画布逐帧采样主页和施放，记录位置、旋转及缩放。施放前由测试键补充能量。[动图编码](../qxqy/actor-reel.mjs)运行 `node qxqy/actor-reel.mjs .scratch/新目录`，只编码模拟器原帧，帧率由采样步长决定。
+- [局部对照](../qxqy/actor-closeup.html)由上面的动图编码命令输出为 `portraits.html`，与 `review.html` 互链。对同一静止帧运行 `node qxqy/actor-fidelity.mjs .scratch/新目录/base-rest.png .scratch/新目录/frame-rest.png`，从左至右核对原画、隐藏精修层的基础图元和完整图元。项目对照数据和玩家反馈处理见[发布前复核](release-v1013.md)。
 - [暂停与教学](../qxqy/quick-pause.mjs)用 `--quick --suite=pause`。另用 `lone` 检查独自投票返回，`rewards` 检查手册成就，`demo` 检查主页动画开关。[提前退出候选](../server-v14/tools/early-exit/README.md)单独核验结算节点、执行边和数据边。模拟器不执行真实服务端图。
 
 ## v10.11 聊天标记与超宽屏

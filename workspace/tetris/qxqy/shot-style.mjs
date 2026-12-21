@@ -48,9 +48,14 @@ if (option) {
   viewport = {w,h,width,height}
 }
 
-function render(snap,tables) {
+function render(snap,tables,basic=false) {
   const {canvasWidth:w,canvasHeight:h} = snap
-  const paint = flattenScenePaint(snap.scene)
+  let paint = flattenScenePaint(snap.scene)
+  if (basic) {
+    const before=paint.length
+    paint=paint.filter(n=>!n.name?.startsWith('ink_'))
+    assert.equal(before-paint.length,1275,'shared portrait strokes')
+  }
   if (!viewport) return renderPaintPng(paint,w,h,tables)
   assert(Math.abs(viewport.w-w)<.5 && Math.abs(viewport.h-h)<.5,'模拟器画布与设备记录不符')
   const {width,height} = viewport
@@ -110,6 +115,12 @@ function open(canvasId) {
     const icons=snap.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false)
     const tables=await assets.prepare(icons)
     assert.deepEqual(tables.warnings,[],name+' 缺静态素材')
+    // Hold the entire scene still while omitting only the shared detail
+    // strokes. Comparing different poses would include motion in the error.
+    if(only==='actors' && name==='rest'){
+      const base=render(snap,tables,true)
+      writeFileSync(join(outDir,'base-rest.png'),Buffer.from(base.data,'base64'))
+    }
     const img=render(snap,tables)
     const buf=Buffer.from(img.data,'base64')
     assert(buf.length>20480, '画面为空或不完整 '+name)

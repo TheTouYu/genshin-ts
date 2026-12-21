@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方块大战 · 立绘与动作</title>
+<style>
+:root{color-scheme:dark;--gold:#ffdfa2;--ink:#c5d7e4}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:1.8vw 2.6vw;max-width:1640px;background:#101923;color:#f1faed;font:16px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+header,nav,footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}h1{font-size:clamp(22px,2.6vw,33px);line-height:1.2;margin:0 auto 0 0}
+button,a{background:#1f3244;color:#e8f4fc;font:inherit;padding:7px 16px;text-decoration:none;border:1px solid #365067;border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{background:#a9e8dc;color:#102730;border-color:#a9e8dc}button:hover,a:hover{border-color:var(--gold)}
+p{color:var(--ink);margin:12px 0 15px;font-size:15px}small{color:#9ab2c6}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2vw}
+figure{margin:0;min-width:0}figcaption{display:flex;align-items:baseline;justify-content:space-between;padding:0 0 7px;color:var(--gold)}
+.view{width:100%;position:relative;overflow:hidden;border-radius:10px;background:linear-gradient(165deg,#92cbeb,#c7e2d9 64%,#93cdcf)}
+img{position:absolute;max-width:none}nav{padding:14px 0}footer{padding-bottom:8px}
+input{flex-grow:1;min-width:120px;accent-color:#a9e8dc}output{font:15px ui-monospace,monospace;color:var(--ink)}
+@media(max-width:760px){main{grid-template-columns:repeat(2,minmax(0,1fr))}figure:nth-child(2){display:none}small{display:none}button,a{font-size:14px;padding:7px 9px}body{padding:4vw}}
+</style>
+<header><h1>方块大战 · 立绘与动作</h1><button id="R">刻晴</button><button id="L">纳西妲</button><a href="review.html">完整主页与对战</a></header>
+<p>对照同一姿势的原稿和手机模拟画面。中间一栏仅隐藏了 1,275 笔复用细节，右侧可播放或逐帧检查。窄屏保留原稿和最终画面。</p>
+<main>
+<figure><figcaption>图片模型原稿<small>透明底</small></figcaption><div class="view"><img id="orig" alt="角色原画"></div></figure>
+<figure><figcaption>基础图元<small>静止</small></figcaption><div class="view"><img src="base-rest.png" alt="基础层"></div></figure>
+<figure><figcaption>游戏完整图元<small id="mode">静止</small></figcaption><div class="view"><img id="game" src="FRAME_PREFIX-rest.png" alt="模拟器画面"></div></figure>
+</main>
+<nav><button id="face">脸和发饰</button><button id="hand">手势和肩颈</button><button id="all">完整侧栏</button><button id="rest">静止</button><button id="play">播放 12 秒动作</button></nav>
+<footer><button id="prev">上帧</button><input id="scrub" type="range" min="0" max="179" value="0" aria-label="动作帧"><button id="next">下帧</button><output id="num">— / 180</output></footer>
+<small>MODULE_FP　·　1280 × 720　·　每秒采样 15 帧　·　局部放大显示，源文件未经补帧或锐化。</small>
+<script>
+const $=id=>document.getElementById(id)
+const [left,right]=SOURCE_PAIR
+const stage={R:[1258,123,.51,887,1774,right],L:[-15,96,.72,1254,1254,left]}
+const clip={R:{face:[985,96,295,290],hand:[956,246,324,326],all:[956,89,324,631]},L:{face:[12,110,308,292],hand:[0,248,328,321],all:[0,89,328,631]}}
+let role='R',part='face'
+function active(ids,id){for(const name of ids)$(name).setAttribute('aria-pressed',name===id)}
+function draw(){
+  active(['L','R'],role);active(['face','hand','all'],part)
+  const [x,y,w,h]=clip[role][part], [sx,sy,k,iw,ih,src]=stage[role]
+  $('orig').src=src
+  for(const img of document.querySelectorAll('img')){
+    img.parentElement.style.aspectRatio=w+'/'+h
+    const [ix,iy,ww,hh]=img.id==='orig'?[sx*1280/1672,sy*720/941,iw*k*1280/1672,ih*k*720/941]:[0,0,1280,720]
+    Object.assign(img.style,{left:100*(ix-x)/w+'%',top:100*(iy-y)/h+'%',width:100*ww/w+'%',height:100*hh/h+'%'})
+  }
+}
+for(const a of ['L','R'])$(a).onclick=()=>{role=a;draw()}
+for(const a of ['face','hand','all'])$(a).onclick=()=>{part=a;draw()}
+function show(id,file,mode,num){
+  active(['rest','play'],id);$('mode').textContent=mode;$('game').src=file;$('num').textContent=num
+}
+$('rest').onclick=()=>show('rest','FRAME_PREFIX-rest.png','静止','— / 180')
+$('play').onclick=()=>show('play','home.webp','循环播放','12 s')
+$('scrub').oninput=()=>{const n=+$('scrub').value;show('','FRAME_PREFIX-'+String(n).padStart(3,'0')+'.png',(n/15).toFixed(2)+' 秒',(n+1)+' / 180')}
+$('prev').onclick=()=>{$('scrub').stepDown();$('scrub').oninput()}
+$('next').onclick=()=>{$('scrub').stepUp();$('scrub').oninput()}
+draw();$('rest').click()
+</script>
+</html>
