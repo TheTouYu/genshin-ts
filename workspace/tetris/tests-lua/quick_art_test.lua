@@ -26,7 +26,15 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   -- The landscape overdraws every physical edge, including ultrawide and 4:3.
   local wash=sheets.scene[1]
   assert(wash.key=='wash' and wash.size[1]>o.W and wash.size[2]>o.H)
-  assert(total==2998 and total<=3000,'preload cost '..total)
+  assert(total==3000,'preload cost '..total)
+  local used,details={},0
+  for _,layer in ipairs(sheets.home.loans) do
+    assert(layer.kind~='scene' and layer.kind~='opening' and layer.kind~='home')
+    assert(not used[layer.kind] and #layer.nodes<=#sheets[layer.kind],layer.kind)
+    used[layer.kind]=true
+    details=details+#layer.nodes
+  end
+  assert(#sheets.home.loans==16 and details==1275,'shared strokes '..details)
   assert(#sheets.scene+#sheets.mist+#sheets.emblem+#sheets.avatar1+4==524,'visible solo artwork')
   assert(#sheets.home==#art.cover+38 and #sheets.duelArt==#art.versus)
   assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
@@ -93,7 +101,7 @@ for _,v in ipairs(art.cover) do
     assert(v[1]>-1600 and v[1]<9600 and v[2]>-900 and v[2]<5400,part)
   end
 end
-assert(#safe==332)
+assert(#safe==292)
 bounded(safe,800,450)
 bounded(art.coop,300,180)
 bounded(art.versus,300,180)

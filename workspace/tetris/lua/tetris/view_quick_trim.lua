@@ -13,18 +13,24 @@ function M.cast(layer,rect,s,cover)
     rig[name]=p
     return p
   end
+  -- Landmarks use native pixels in actors.png (L) and keqing-side.png (R).
+  -- Match tools/quick-wallpaper.mjs. Gems use stage coordinates.
+  local function stage(side,x,y)
+    if side=='L' then return .72*x-15,.72*y+96 end
+    return 1258+.51*x,123+.51*y
+  end
   local function actor(side,sign)
     local left=side=='L'
     local function joint(key,x,y,u,v)
-      return pivot(key..side,left and x or u,left and y or v)
+      return pivot(key..side,stage(side,left and x or u,left and y or v))
     end
     return {sign=sign,
-      body=joint('body',141,865,1536,872),head=joint('head',202,562,1545,508),
-      tail=joint('tail',60,355,1613,305),lock=joint('lock',222,309,1418,284),
-      flower=joint('flower',78,365,1577,304),hand=joint('hand',205,751,1554,808),
-      lash=joint('lash',254,458,1448,433),look=joint('look',254,458,1448,433),
-      blink=joint('blink',254,458,1448,433),smile=joint('smile',276,513,1469,486),
-      gem=left and pivot('square',394,511) or pivot('hook',1314,574)}
+      body=joint('body',351,1005,586,1280),head=joint('head',370,560,501,620),
+      tail=joint('tail',188,233,546,277),lock=joint('lock',363,192,349,191),
+      flower=joint('flower',206,267,656,233),hand=joint('hand',320,913,312,1210),
+      lash=joint('lash',401.5,423,404,462),look=joint('look',401.5,423,404,462),
+      blink=joint('blink',401.5,423,404,462),smile=joint('smile',425,498,438,563),
+      gem=left and pivot('square',377,511) or pivot('hook',1316,459)}
   end
   local left,right=actor('L',1),actor('R',-1)
   local function mount(p,shift)
@@ -35,13 +41,15 @@ function M.cast(layer,rect,s,cover)
   end
   -- Keep the face visible through the lash shadow. On a blink only the
   -- open-eye groups move off-screen, with no skin-coloured cover patches.
-  local function lid(p,x,y,w,slope,outer,ink)
+  local function lid(side,p,cx,cy,width,slope,outer,ink)
     if not p.slot then mount(p,park) end
+    local x,y=stage(side,cx,cy)
+    local w=width*(side=='L' and .72 or .51)
     local rad=math.rad(slope)
     local sn,cs=math.sin(rad),math.cos(rad)
     local function stroke(k,dx,dy,a,b,c,angle)
       local u,v=x+dx*cs+dy*sn,y+dy*cs-dx*sn
-      local n=rect('lid'..x..k,ux*u,uy*v,ux*a,uy*b,c,true,nil,slope+angle)
+      local n=rect('lid'..cx..k,ux*u,uy*v,ux*a,uy*b,c,true,nil,slope+angle)
       n.mount=p.slot
       n.pos[2]=n.pos[2]-park
     end
@@ -58,11 +66,11 @@ function M.cast(layer,rect,s,cover)
       if not p.slot then
         -- Place the closed eyes behind the same fringe as the open eyes.
         if p==left.lash then
-          lid(left.blink,215,466,49,9,-1,0xff5e321c)
-          lid(left.blink,294,450,30,14,1,0xff5e321c)
+          lid('L',left.blink,337,434,72,9,-1,0xff562e22)
+          lid('L',left.blink,466,412,55,10,1,0xff562e22)
         elseif p==right.lash then
-          lid(right.blink,1414,454,34,28,-1,0xff482035)
-          lid(right.blink,1482,412,53,11,1,0xff482035)
+          lid('R',right.blink,322,493,80,-16,-1,0xff4b2a44)
+          lid('R',right.blink,486,432,97,23,1,0xff4b2a44)
         end
         mount(p)
       end
@@ -110,39 +118,38 @@ function M.cast(layer,rect,s,cover)
     local follow=beat(phase,2.12,.62,.46,1.59)
     local watch=beat(phase,6.12,.46,1.68,.88)
     local lean=beat(phase,6.43,.92,.54,1.32)
-    local weight=sin(.87*t+d*.9)
-    local wind=sin(.86*t-.2)+.27*sin(1.72*t+.2)
-    local trail=sin(.86*t-.67)+.31*sin(1.72*t-.46)
+    local weight=sin(.81*t+d*.9)
+    local wind=sin(.86*t-.2)+.14*sin(1.72*t+.2)
+    local trail=sin(.86*t-.67)+.17*sin(1.72*t-.46)
     local sway=sin(breath-.59)
-    pose(move,a.body,nil,2.2*weight,3.4*sin(breath)-2*dip+3*cast,
-      .53*weight+d*(.32*sway-.45*nod+.67*follow))
-    local tilt=d==1 and 1.39 or 1
-    pose(move,a.head,a.body,d*(2*nod-2*follow+lean),2.6*sway-3*nod+3*follow,
-      d*(.93*sway+tilt*(-2.04*nod+1.93*follow+1.13*lean))+.45*wind)
-    pose(move,a.tail,a.head,2.8*trail,2*sin(breath-1.07),
-      2.38*trail+.79*sin(2.38*t+d)+d*(nod-follow))
-    pose(move,a.lock,a.head,1.8*wind,1.3*sin(breath-.93),
-      .83*wind+.38*sin(2.51*t+d)+d*(.36*nod-.45*follow))
-    pose(move,a.flower,a.head,1.25*wind,.85*sway,
-      3.35*wind+1.45*sin(2.1*t+d)+d*(1.76*nod-2.25*follow))
+    -- Waist, neck, hair roots and elbows are fixed local pivots. In
+    -- particular the right pigtails share a root behind the crown.
+    pose(move,a.body,nil,.66*weight,2.65*sin(breath)+.62*(cast-dip),
+      .14*weight+d*(.043*nod-.06*follow))
+    pose(move,a.head,a.body,0,0,d*(.21*sway-1.18*nod+1.13*follow+.45*lean)+.12*wind)
+    pose(move,a.tail,a.head,0,0,.42*trail+d*.19*(nod-follow))
+    pose(move,a.lock,a.head,0,0,.31*wind+d*.09*(nod-follow))
+    pose(move,a.flower,a.head,0,0,.25*wind+.09*trail)
     if blink>=0 and blink<.18 then
       move(a.lash.name,0,-park)
       move(a.look.name,0,-park)
       pose(move,a.blink,a.head,0,0,0,nil,nil,park)
     else
       move(a.blink.name,0,0)
-      local wide=1-.16*math.max(0,1-math.abs(blink-.09)/.21)
+      local wide=1-.13*math.max(0,1-math.abs(blink-.09)/.21)
       pose(move,a.lash,a.head,0,0,0,1,wide)
-      pose(move,a.look,a.head,d*(1.2*watch-1.1*focus+.35*weight),
-        1.28*rise-1.48*focus+.69*watch+.22*sway,0,1,wide)
+      pose(move,a.look,a.head,d*(1.1*watch-.69*focus+.21*weight),
+        .76*rise-1.36*focus+.46*watch+.18*sway,0,1,wide)
     end
-    pose(move,a.smile,a.head,0,.66*sway+.85*rise,0,
-      1+.038*watch+.044*cast-.022*dip,1+.054*sway+.108*rise-.06*focus)
-    pose(move,a.hand,a.body,d*(1.36*dip-2.1*cast),1.35*sway,
-      d*(.91*sway-1.26*dip+(d==1 and 3.25 or 2.5)*cast+.45*lean))
-    local float=2.17*t+d*.96
-    pose(move,a.gem,a.hand,1.89*sin(float*.57)-3*d*dip,5.86*sin(float)+12.4*rise-2.3*dip,
-      d*(3.62*sin(float-.37)+5.4*rise-2.7*dip))
+    pose(move,a.smile,a.head,0,0,0)
+    pose(move,a.hand,a.body,0,0,d*(.18*sway-.31*dip+.91*cast+.15*lean))
+    -- The piece carries the arc. Let it float towards the board on the
+    -- upswing, clear of the jaw, without pulling the hand off its elbow.
+    local float=1.78*t+d*.96
+    local wave=sin(float)
+    local lift=6.75*wave+1.7*wave*wave+9.8*rise-1.4*dip
+    pose(move,a.gem,a.hand,d*(2.7*sin(float*.57)+6.6*rise),
+      lift,d*(3.13*sin(float-.37)+3.4*rise-1.6*dip))
     return a.gem.wx-a.gem.x,a.gem.wy-a.gem.y
   end
   function layer.pose(t,move)

@@ -4,7 +4,7 @@ local M={}
 -- The same clock drives foreground light, moving air, and the hand animation.
 -- Keep the layout in the source painting's coordinates. A nil pose is a
 -- deterministic comparison frame, including the rotation of drifting leaves.
-local air={sun=true,bokeh=true,near=true,bloom=true,logoStars=true,auraL=true,auraR=true}
+local air={sun=true,bokeh=true,logoStars=true,auraL=true,auraR=true}
 local rings={{'glintL0','glintL1',1,0},{'glintR0','glintR1',-1,1.9}}
 for _,pair in ipairs(rings) do air[pair[1]],air[pair[2]]=true,true end
 local breeze={}
@@ -22,8 +22,6 @@ local function wallpaper(layer,s)
     local wind=sin(.86*t)+.27*sin(1.72*t+.6)
     move('sun',x*17*sin(t*.48),0)
     move('bokeh',x*6*sin(t*.72),y*10*sin(t*.53))
-    move('near',x*11*wind,y*4*cos(t*.86))
-    move('bloom',x*13*wind,y*6*cos(t*.86-.13))
     local flash=.91+.19*sin(t*3.15)
     move('logoStars',0,0,0,flash,flash)
     for j,key in ipairs(breeze) do
@@ -347,6 +345,16 @@ function M.new(env)
           if cached and C.actors.home then
             trim.cast(out,rect,base,art.cover)
             wallpaper(out,base)
+            -- Reuse the already instantiated, mutually exclusive menu and
+            -- portrait sheets for ink and reflected light over the base art.
+            local homeLayer=out
+            homeLayer.loans={}
+            for _,detail in ipairs(art.loans or {}) do
+              out={}
+              backdrop('ink_'..detail.kind..'_',detail.paint,0,0,.2)
+              homeLayer.loans[#homeLayer.loans+1]={kind=detail.kind,joint=detail.joint,nodes=out}
+            end
+            out=homeLayer
           end
         elseif kind=='vote' then
           for i,k in ipairs{'coop','versus'} do

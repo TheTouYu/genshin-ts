@@ -57,7 +57,7 @@ function audit() {
   const inactive = count(outside.filter(o => !o.active && !o.visible))
   console.log({fp, live:controls.length, sheets:sheets.length, fitted:count(sheets), parked:count(outside), inactive})
   assert.equal(sheets.length,21)
-  assert.equal(count(sheets),2998)
+  assert.equal(count(sheets),3000)
   assert.equal(count(sheets)-inactive,524) // scene, veil, emblem, player portrait and anchors
   assert(inactive === count(outside))
   assert(sheets.filter(o => !outside.includes(o)).every(o => o.active && o.visible))

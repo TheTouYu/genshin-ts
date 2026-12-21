@@ -377,7 +377,7 @@ M.new = function(spec)
 
   -- 预热时整组停用，未显示的组同时移到屏外，保留旧设备的几何兜底。
   -- 只在整组切换时调用，不对上千个子控件单独开关。命中层仍由 R.apply 管理。
-  function R.sheet(nodes)
+  function R.sheet(nodes,strokes,joint)
     local count=#nodes
     local anchor=P.inst('cell')
     local offset=math.max(12000,4*math.max(nodes.w,nodes.h))
@@ -396,6 +396,25 @@ M.new = function(spec)
       enable(false)
     end
     local items, shown={},false
+    -- A hidden sheet can also paint a contiguous set of home details. Its
+    -- existing root mirrors the actor pivot, never a second set of controls.
+    local saved,origin,link,borrowed
+    if anchor and joint and strokes and #strokes>0 and #strokes<=count then
+      saved={}
+      for i,n in ipairs(nodes) do
+        if n.mount or n.joint or n.fill or not n.image or not n.pos then
+          saved=nil
+          break
+        end
+        saved[i]=n
+      end
+      if saved then
+        local pivot=joint[1]
+        origin={pivot.x,pivot.y}
+        link={ctl=anchor,x=pivot.x,y=pivot.y,angle=pivot.angle}
+        borrowed=true
+      end
+    end
     -- Keep only joint controls and their rest transforms after release().
     local joints,flat={},false
     local function move(name,dx,dy,angle,sx,sy)
@@ -416,6 +435,11 @@ M.new = function(spec)
     local function park(c,n,on)
       P.call(c,'SetAnchoredPosition',n.pos[1],n.pos[2]-(on and 0 or offset))
     end
+    local function spare(c,n,unused)
+      park(c,n,not unused)
+      P.call(c,'SetVisible',not unused)
+      P.call(c,'SetActive',not unused)
+    end
     local function step(limit)
       for i=#items+1,math.min(count,#items+limit) do
         local n=nodes[i]
@@ -430,11 +454,15 @@ M.new = function(spec)
           -- Some hosts only accept children on the root.
           P.destroy(anchor)
           anchor=nil
+          saved,borrowed=nil,nil
           c=P.inst('cell')
         end
         if not c then return false end
-        P.set(c,'name',n.name or n.key)
-        applyFields(c,n,{},parent and nodes[n.mount].pos)
+        local detail=borrowed and strokes[i]
+        local ink=detail or n
+        P.set(c,'name',ink.name or ink.key)
+        applyFields(c,ink,{},detail and origin or parent and nodes[n.mount].pos)
+        if borrowed and not detail then spare(c,n,true) end
         if anchor and n.joint then
           local part=joints[n.joint] or {dx=0,dy=0,angle=0,sx=1,sy=1}
           joints[n.joint]=part
@@ -446,8 +474,64 @@ M.new = function(spec)
       end
       return #items==count
     end
+    local lastX,lastY,lastScale,lastKey,idle,breath
+    local tilt=0
+    local function repaint(details)
+      if not saved or borrowed==details then return end
+      local from,to=saved,strokes
+      if not details then from,to=strokes,saved end
+      for i=1,#strokes do
+        local c,a,b=items[i],from[i],to[i]
+        local x,y=b.pos[1],b.pos[2]
+        if details then x,y=x-origin[1],y-origin[2] end
+        P.set(c,'name',b.name or b.key)
+        P.call(c,'SetAnchoredPosition',x,y)
+        if a.size[1]~=b.size[1] or a.size[2]~=b.size[2] then
+          P.call(c,'SetSizeDelta',b.size[1],b.size[2])
+        end
+        if a.color~=b.color then P.set(c,'imageColor',b.color) end
+        if a.image.s~=b.image.s or a.image.source~=b.image.source then
+          P.setImage(c,b.image.s,b.image.source)
+        end
+        -- The one-shot setRotation helper ignores zero, but a reused
+        -- control must also erase a previous nonzero angle.
+        if (a.rot or 0)~=(b.rot or 0) then P.call(c,'SetLocalRotation',0,0,b.rot or 0) end
+      end
+      for i=#strokes+1,count do spare(items[i],saved[i],details) end
+      borrowed=details
+    end
+    local function borrow()
+      if not saved or #items<count or shown then return false end
+      if not P.call(anchor,'SetAsLastSibling') then return false end
+      repaint(true)
+      P.set(anchor,'name','loan.'..nodes.kind)
+      P.call(anchor,'SetAnchoredPosition',link.x+joint.dx,link.y+joint.dy)
+      P.call(anchor,'SetLocalRotation',0,0,link.angle+joint.angle)
+      P.call(anchor,'SetLocalScale',joint.sx,joint.sy,1)
+      joint[#joint+1]=link
+      idle,breath=nil,nil
+      shown=true
+      enable(true)
+      return true
+    end
+    local function unlink()
+      for i=#joint,2,-1 do
+        if joint[i]==link then table.remove(joint,i) break end
+      end
+    end
+    local function restore()
+      if not borrowed then return end
+      if shown then unlink() enable(false) shown=false end
+      repaint(false)
+      P.set(anchor,'name','sheet.'..nodes.kind)
+      P.call(anchor,'SetLocalScale',1,1,1)
+      P.call(anchor,'SetLocalRotation',0,0,0)
+      lastKey,lastScale,tilt=nil,1,0
+    end
     local function show(on)
+      if on then restore() end
       if shown==on then return end
+      if borrowed and not on then unlink() end
       shown=on
       if anchor then
         if not on then P.set(anchor,'name','sheet.'..nodes.kind) end
@@ -455,8 +539,6 @@ M.new = function(spec)
         enable(on)
       else for i,c in ipairs(items) do park(c,nodes[i],on) end end
     end
-    local lastX,lastY,lastScale,lastKey,idle,breath
-    local tilt=0
     local function animate(t)
       if not shown or not anchor then return end
       if nodes.pose and not flat then nodes.pose(t,move) end
@@ -466,6 +548,7 @@ M.new = function(spec)
       end
     end
     local function place(n)
+      restore()
       local x,y,k=n.pos[1],n.pos[2],n.scale
       local idleChanged=idle~=n.idle
       if idleChanged then idle,breath=n.idle,nil end
@@ -495,6 +578,7 @@ M.new = function(spec)
       shown,lastKey,lastX,lastY,lastScale=true,n.key,x,y,k
     end
     local function dispose()
+      if shown and borrowed then unlink() end
       for i=#items,1,-1 do P.destroy(items[i]) end
       stats.destroyed=stats.destroyed+#items
       if anchor then P.destroy(anchor) end
@@ -506,7 +590,12 @@ M.new = function(spec)
         for i=count,1,-1 do nodes[i]=nil end
       end
     end
-    return {step=step,show=show,dispose=dispose,place=place,release=release,animate=animate}
+    local function findJoint(name)
+      local part=joints[name]
+      if anchor and not flat and part and #part==1 then return part end
+    end
+    return {step=step,show=show,dispose=dispose,place=place,release=release,animate=animate,
+      joint=findJoint,borrow=borrow}
   end
   return R
 end

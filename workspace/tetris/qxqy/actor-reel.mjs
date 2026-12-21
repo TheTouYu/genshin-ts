@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {join,relative,resolve} from 'node:path'
 import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
 // Encode actual captures without synthetic in-between frames. Each ANMF is
@@ -44,3 +44,45 @@ for(const section of ['home','skill']){
  writeFileSync(join(dir,section+'.webp'),stream)
  console.log(fp,section,i,stream.length)
 }
+// Keep PNGs unmodified when inspecting silhouettes or a single motion frame.
+const source=relative(dir,resolve('art/quick/actors.png')).replaceAll('\\','/')
+const right=relative(dir,resolve('art/quick/keqing-side.png')).replaceAll('\\','/')
+const n=frames.filter(f=>f.section==='home').length
+assert(/^[\da-f]{8}$/.test(fp))
+writeFileSync(join(dir,'review.html'),`<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方块大战 · 角色动作对照</title>
+<style>
+*{box-sizing:border-box}body{background:#0f1e25;color:#eff9fa;font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif;margin:auto;max-width:2160px;padding:2vw}h1{font-size:clamp(20px,2vw,30px);margin:0}p{color:#a8c0ca}main{display:grid;grid-template-columns:1fr 1.78fr;gap:1vw}main.zoom{display:block}main.zoom figure:first-child{display:none}
+figure{margin:0;min-width:0}figcaption{padding:6px 0 9px;color:#bbe7df}img{width:100%;display:block;background:#d6edf1;border-radius:9px}
+.sources{display:flex;overflow:hidden;border-radius:9px}.sources img{width:50%;aspect-ratio:1/2;object-fit:cover;object-position:left top;border-radius:0}
+nav{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:16px 0}
+button{background:#25434b;color:#fff;border:0;border-radius:9px;font:inherit;cursor:pointer;padding:9px 14px}
+button[aria-pressed=true]{background:#99efd7;color:#0c3331}input{flex:1;min-width:160px;accent-color:#9dedc9}output{font-variant-numeric:tabular-nums}
+@media(max-width:780px){main{display:flex;flex-direction:column-reverse}main figure:first-child img{max-width:430px;margin:auto}}
+</style>
+<h1>方块大战 · 角色动作对照</h1>
+<p>图片模型原稿与 1280 × 720 手机模拟画面　·　${fp}　·　每秒采样 ${fps} 帧</p>
+<nav><button id="rest">静止姿势</button><button id="play">双人动作</button><button id="cast">技能施放</button>
+<button id="wide">单看游戏画面</button></nav>
+<main><figure><figcaption>原画 · 发型、领口、手势</figcaption><div class="sources"><img src="${source}" alt="纳西妲原画"><img src="${right}" alt="刻晴侧身原画"></div></figure>
+<figure><figcaption id="label">游戏内 · 已关闭角色动画</figcaption><img id="screen" src="${prefix}-rest.png" alt="主页实拍"></figure></main>
+<nav><button id="prev">上一帧</button><input id="scrub" type="range" min="0" max="${n-1}" value="0" aria-label="主页动作帧">
+<button id="next">下一帧</button><output id="time"></output></nav>
+<script>
+const el=id=>document.getElementById(id),scrub=el('scrub')
+function show(id,src,label){
+  for(const k of ['rest','play','cast'])el(k).setAttribute('aria-pressed',String(k===id))
+  el('screen').src=src
+  el('label').textContent=label
+  el('time').textContent=id?'':(scrub.value/${fps}).toFixed(2)+' 秒'
+}
+el('rest').onclick=()=>show('rest','${prefix}-rest.png','游戏内 · 已关闭角色动画')
+el('play').onclick=()=>show('play','home.webp','主页 · 双人动作循环片段')
+el('cast').onclick=()=>show('cast','skill.webp','实战 · 测试键补能后施放')
+el('wide').onclick=()=>{el('wide').textContent=document.querySelector('main').classList.toggle('zoom')?'显示原画':'单看游戏画面'}
+scrub.oninput=()=>show('','${prefix}-'+scrub.value.padStart(3,'0')+'.png','主页 · 第 '+(+scrub.value+1)+' / ${n} 帧')
+el('prev').onclick=()=>{scrub.stepDown();scrub.oninput()}
+el('next').onclick=()=>{scrub.stepUp();scrub.oninput()}
+el('rest').click()
+</script></html>`)

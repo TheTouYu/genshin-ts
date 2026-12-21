@@ -9,7 +9,7 @@ function M.new(spec)
   local windowX, epoch, background, demoActive, lastFrame
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
-  local sheets,shown,revision={},{}
+  local sheets,shown,revision,loans={},{},nil,{}
   local function fetch(nodes)
     if revision~=nodes.canvas then
       for _,sheet in pairs(sheets) do sheet.dispose() end
@@ -17,7 +17,12 @@ function M.new(spec)
     end
     local sheet=sheets[nodes.kind]
     if not sheet then
-      sheet=spec.artRender.sheet(nodes)
+      -- Home is primed before its optional detail layers. A flat backend
+      -- has no joint to follow and will keep the ordinary sheets instead.
+      local loan=loans[nodes.kind]
+      local home=sheets.home
+      local joint=loan and home and home.joint and home.joint(loan.joint)
+      sheet=spec.artRender.sheet(nodes,loan and loan.nodes,joint)
       sheets[nodes.kind]=sheet
     end
     return sheet
@@ -34,10 +39,17 @@ function M.new(spec)
     if sizeKey~=size then
       sizeKey,stage,index,prepared=size,1,0,0
       background,S.poster,icons=nil,nil,{}
-      queue,total={},0
+      queue,total,loans={},0,{}
       for i,kind in ipairs(plan) do
         queue[i]=build(kind)
         total=total+#queue[i]
+        if kind=='home' then
+          for _,loan in ipairs(queue[i].loans or {}) do
+            if loan.kind~='home' and loan.kind~='opening' and loan.kind~='scene' then
+              loans[loan.kind]=loan
+            end
+          end
+        end
       end
       -- Include one native anchor per sheet, even when only its children draw.
       assert(total+#plan<=3000,'art budget exceeded: '..(total+#plan))
@@ -77,7 +89,17 @@ function M.new(spec)
       nextSheets[sheet]=true
     end
     for sheet in pairs(shown) do if not nextSheets[sheet] then sheet.show(false) end end
-    for sheet in pairs(nextSheets) do sheet.show(true) end
+    for _,layer in ipairs(layers) do sheets[layer.kind].show(true) end
+    local poster=nodes.poster or nodes.background
+    if poster and poster.kind=='home' and poster.loans then
+      -- SetAsLastSibling in paint order, before the demo and foreground.
+      for _,loan in ipairs(poster.loans) do
+        local sheet=sheets[loan.kind]
+        if sheet and not nextSheets[sheet] and sheet.borrow and sheet.borrow() then
+          nextSheets[sheet]=true
+        end
+      end
+    end
     shown=nextSheets
     return true
   end
@@ -132,6 +154,10 @@ function M.new(spec)
     end
     if spec.artRender and spec.artRender.sheet and (nodes.background or next(shown)) then
       if background~=nodes.background or S.poster~=nodes.poster then
+        -- A panel may replace the poster without changing the page key.
+        -- Park its portrait roots before handing them to the home sheet.
+        for sheet in pairs(icons) do sheet.show(false) end
+        icons={}
         r.clear()
         assert(present(nodes),'art layer not loaded')
         background,S.poster=nodes.background,nodes.poster

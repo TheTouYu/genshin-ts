@@ -7,8 +7,9 @@
 
 ## v10.13 主页角色、暂停与退出
 
-- [主页生成](../tools/quick-wallpaper.mjs)使用[左侧角色](../tools/actor-left.mjs)和[右侧角色](../tools/actor-right.mjs)。人物沿用项目 `art/quick/cover.png` 的 1672 × 941 坐标，九组分别跟随身体、头或手臂。改人物跑 `node tools/fit-quick.mjs --wallpaper`，核对全表跑 `node tools/fit-quick.mjs --check`。标题用上版原稿的拟合笔画。另行生成的上架图片不进游戏。
-- [动画回归](../tests-lua/quick_actors_test.lua)测 504 帧的变换、眉眼层序、后台停更、复位和受击归属。[预载](../tests-lua/quick_art_test.lua)核算 21 个组根、各层和角色锚，合计 2,998。单机使用 `node qxqy/quick-motion-audit.mjs` 递归统计停用量。修改预载数量后同步核对 switch。
+- [主页生成](../tools/quick-wallpaper.mjs)从[双人原图](../art/quick/actors.png)取左半边的纳西妲，刻晴用独立的[侧身原图](../art/quick/keqing-side.png)。[左侧分组](../tools/actor-left.mjs)和[右侧分组](../tools/actor-right.mjs)用各自原图的像素坐标。[输入与投影](../tools/fit-actors.mjs)用模拟器的 canvas 读取透明图，调用本地 rustc 编译[图元拟合器](../tools/fit-actors.rs)，输出到 1672 × 941 舞台。改人物跑 `node tools/fit-quick.mjs --wallpaper`，核对全表跑 `node tools/fit-quick.mjs --check`。上架图单独使用。
+- [动画回归](../tests-lua/quick_actors_test.lua)测 504 帧的变换、眉眼层序、后台停更、复位和受击归属。[预载](../tests-lua/quick_art_test.lua)核算 21 个组根、各层和角色锚，合计 3,000。[切页复用](../tests-lua/quick_borrow_test.lua)验证 16 组闲置控件在主页绘制 1,275 笔细节，离开后可还原本职。精修层在方块之上，需留出运动范围。单机使用 `node qxqy/quick-motion-audit.mjs` 递归统计停用量。修改预载数量后同步核对 switch。
+- [原画对照](../qxqy/actor-fidelity.mjs)运行 `node qxqy/actor-fidelity.mjs .scratch/新目录`，在关闭角色动画的静帧比对面部、发型和衣装的颜色与边缘。比较旧正脸和新侧身时使用 `旧目录 新目录 --front-baseline`，仅纳西妲有对应的两次数据。换姿势后刻晴只比较新画面与侧身图。
 - [直接出图](../qxqy/shot-style.mjs)运行 `node qxqy/shot-style.mjs actors frame --fresh --out=.scratch/新目录`，从 1280 × 720 手机画布逐帧采样主页和施放，记录位置、旋转及缩放。施放前由测试键补充能量。[动图编码](../qxqy/actor-reel.mjs)运行 `node qxqy/actor-reel.mjs .scratch/新目录`，只编码模拟器原帧，帧率由采样步长决定。
 - [暂停与教学](../qxqy/quick-pause.mjs)用 `--quick --suite=pause`。另用 `lone` 检查独自投票返回，`rewards` 检查手册成就，`demo` 检查主页动画开关。[提前退出候选](../server-v14/tools/early-exit/README.md)单独核验结算节点、执行边和数据边。模拟器不执行真实服务端图。
 

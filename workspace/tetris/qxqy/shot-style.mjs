@@ -150,13 +150,23 @@ if (only==='actors') {
     const frames=[]
     for (const section of ['home','skill']) {
       if(section==='skill') {
+        // Stop the actual pose through the player's switch. This frame is
+        // the comparison baseline for separating drawing and rig errors.
+        click('more');click('motion');click('close')
+        const still=await shot('rest')
+        const rest=still.find(n=>n.name==='art_headR')?.matrix
+        assert(rest)
+        step(12)
+        const after=flattenScenePaint(s.playGet({view:true}).scene)
+        assert.deepEqual(after.find(n=>n.name==='art_headR')?.matrix,rest)
+        click('more');click('motion');click('close')
         for(const name of ['start','rot','right','hard']) click(name)
         step(32)
         for(let i=0;i<3;++i) key(27)
         step(16)
       }
       const track=[]
-      const length=section==='home'?126:35
+      const length=section==='home'?180:35
       for(let i=0;i<length;++i) {
         if(section==='skill' && i===6)key(12)
         else if(i)step(2)
@@ -169,7 +179,7 @@ if (only==='actors') {
         const lids=nodes.filter(n=>n.name?.startsWith('lid')&&n.matrix.ty>0&&n.matrix.ty<720)
         const frame={name,section,tx,ty,a,lids:lids.length}
         if(section==='home'){
-          for(const id of ['headL','headR','handL','handR','tailL','tailR','petal0','sun','hook']){
+          for(const id of ['headL','headR','handL','handR','tailL','tailR','smileL','smileR','petal0','sun','hook']){
             const m=nodes.find(n=>n.name==='art_'+id)?.matrix
             assert(m,'missing '+id)
             frame[id]=[m.tx,m.ty,Math.atan2(m.b,m.a)]
@@ -183,6 +193,13 @@ if (only==='actors') {
       if(section==='home') {
         assert(track.some(f=>f.lids===8)&&track.some(f=>!f.lids),'blink')
         assert(span('ty')>10,'hover')
+        for(const side of ['L','R']){
+          const dist=track.map(f=>{
+            const [x,y]=f['head'+side], [u,v]=f['smile'+side]
+            return Math.hypot(u-x,v-y)
+          })
+          assert(Math.max(...dist)-Math.min(...dist)<.1,'mouth slides independently of face '+side)
+        }
         for (const id of ['headL','headR','handL','handR','tailL','tailR','petal0','sun','hook']){
           const spread=[0,1,2].map(d=>{
             const v=track.map(f=>f[id][d])
