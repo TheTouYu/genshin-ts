@@ -1,5 +1,89 @@
 -- Direct-play subpages. Units match the 1600 x 900 parent; no second scaling pass.
 local M={}
+local function native(rect,k,x,y,d,id)
+  rect(k,x,y,d,d,0xffffffff).image={s=id,source='StaticReference'}
+end
+function M.badge(rect,k,x,y)
+  rect(k..'Rim',x,y,26,26,0xfffffcf5,true)
+  rect(k,x,y,20,20,0xffd63b35,true)
+  rect(k..'Glint',x-3,y-4,6,5,0xffffb39b,true)
+end
+function M.opening(C,T,rect,text)
+  -- The two marks shown here are the ones on the teaching piece and its landing site.
+  T.panel('practiceElements',1349,259,409,282,28)
+  native(rect,'practiceIce',1236,173,66,103010)
+  text('practicePlus',1290,173,36,'+',32,C.gold)
+  native(rect,'practiceFire',1349,173,66,103009)
+  T.arrow('practiceContact',1408,173,1,29,C.gold)
+  native(rect,'practiceMelt',1464,173,68,103024)
+  text('practiceReaction',1349,231,378,'冰与火相碰，触发融化',30,C.teal)
+  rect('practiceRule',1349,262,331,2,C.gold)
+  text('practiceAttach',1349,293,383,'有些方块会带上元素能量',25)
+  text('practiceTransfer',1349,333,383,'消行时，元素可能转给对方',25)
+  text('practiceContactTip',1349,373,383,'不同元素相碰，可能发生反应',25)
+end
+local function countdown(q)
+  local left=q.m and q.m.left
+  return left and left>0 and '还剩 '..math.ceil(left)..' 秒' or '即将开局'
+end
+function M.joining(q,C,T,text,button)
+  T.cardFrame('waitingRoom',800,440,829,457,C.paper,C.teal)
+  for i=-1,1,2 do T.flourish('waitLeaf'..i,800+201*i,287,i,1.1) end
+  text('waitLabel',800,284,342,'等待其他玩家',48)
+  T.timer('waitClock',695,365,21)
+  text('waitTime',834,365,225,countdown(q),38,C.teal)
+  text('waitHint',800,452,768,'趁大家还在准备，先看看完整的玩法说明吧',30)
+  text('waitResume',800,507,662,'开局时会自动回到棋盘',25,C.teal)
+  button('help',800,591,358,78,'查看玩法说明',true,33)
+end
+
+local function fitted(label,w,font)
+  -- Allow for mixed CJK, numbers and key names, including labels from the reaction table.
+  local _,ascii=label:gsub('[%z\1-\127]','')
+  local units=(#label-ascii)/3+ascii*.63
+  return math.min(font,math.floor((w-15)/math.max(1,units)))
+end
+local function catalog(q,C,v)
+  local T,rect,text,pill=v.T,v.rect,v.text,v.pill
+  local entries=q.helpItems or {}
+  local pages=math.max(1,math.ceil(#entries/6))
+  local page=math.min(pages,math.max(1,q.helpPage or 1))
+  local unread=q.unread or 0
+  pill('readStatus',351,134,210,51,0xffe1f3eb)
+  if unread>0 then M.badge(rect,'unreadDot',275,134) end
+  text('unreadCount',unread>0 and 368 or 351,134,164,unread>0 and unread..' 条未读' or '全部已读',26)
+  local hint=v.pc and '最近遇到的未读内容优先    W / S 选择    A / D 翻页    X 打开' or
+    '红点表示未读，最近遇到的内容排在前面'
+  text('catalogHint',800,198,1070,hint,26,C.teal)
+  for i=1,6 do
+    local position=(page-1)*6+i
+    local item=entries[position]
+    if not item then break end
+    local k='read'..item.index
+    local y=267+84*(i-1)
+    local down=q.pressed==k
+    local active=q.hover==k or not q.hover and q.helpFocus==position
+    local cy=y+(down and 3 or active and -2 or 0)
+    local tint=down and 0xffffd680 or active and 0xffffebbd or item.unread and 0xffe3f4ed or 0xfff2eee4
+    T.round(k..'Band',800,cy,1156,75,18,tint)
+    rect(k..'Seal',275,cy,63,63,0xfffffcf5,true)
+    if item.icon then native(rect,k..'Icon',275,cy,55,item.icon)
+    else T.diamond(k..'Mark',275,cy,28,C.teal) end
+    if item.unread then M.badge(rect,k..'Unread',300,cy-21) end
+    text(k..'Title',471,cy,278,item.title,fitted(item.title,278,30),C.ink,nil,'Left')
+    local sub=item.subtitle or ''
+    text(k..'Sub',874,cy,526,sub,fitted(sub,526,24),0xff3b625a,nil,'Left')
+    text(k..'Time',1225,cy,164,item.time or '',23,0xff486b68)
+    T.arrow(k..'Tip',1336,cy,1,25,active and C.ink or C.gold)
+    v.hit(k,800,y,1156,78)
+  end
+  if pages>1 then
+    v.button('previous',625,771,72,72,'←',false,39)
+    v.button('forward',975,771,72,72,'→',false,39)
+  end
+  text('pageCount',800,771,240,page..' / '..pages,30,C.teal)
+end
+
 function M.draw(q,env,v)
   local T,rect,text,pill=v.T,v.rect,v.text,v.pill
   local C=env.config.QUICK
@@ -8,8 +92,16 @@ function M.draw(q,env,v)
   local index=q.panelIndex
   if not roster or index~=1 then T.cardFrame('folio',800,450,1300,770,0xfffffcf5,C.teal) end
   for i=-1,1,2 do T.flourish('heading'..i,800+206*i,132,i,1.28) end
-  text('folioTitle',800,129,320,roster and '角色技能' or '玩法说明',52)
+  local title=roster and '角色技能' or '玩法说明'
+  if not roster and not q.helpList then
+    -- The list is sorted independently of the illustrations, including after a read.
+    for _,item in ipairs(q.helpItems or {}) do
+      if item.index==index then title=item.title break end
+    end
+  end
+  text('folioTitle',800,129,302,title,fitted(title,302,52))
   v.button('dismiss',1360,137,62,62,'×',false,40)
+  if q.page=='joining' then text('waitTime',1193,135,224,countdown(q),27,C.teal) end
   for i=-1,1,2 do for j=-1,1,2 do
     local k='corner'..i..'_'..j
     for a=0,2 do
@@ -29,7 +121,7 @@ function M.draw(q,env,v)
       rect('rule'..i,800+i*(lo+hi)/2,y,hi-lo,2,0x88d3af60)
       T.flourish('leaf'..i,800+i*(lo-35),y,i,.85)
     end
-    text('folioTip',800,y,width+20,str,31)
+    text('folioTip',800,y,width+20,str,fitted(str,width+20,31))
   end
   local function star(k,x,y,d)
     T.star(k..'light',x,y,d+9,0xcaffffee)
@@ -131,9 +223,13 @@ function M.draw(q,env,v)
     end
     return
   end
+  if q.helpList then return catalog(q,C,v) end
+  v.button('catalog',348,134,204,62,'返回目录',false,28)
   local steps={
     {'旋转','对准','消行','填满一整行，就能消除'},
-    {'存取','加速','直落','存取可交换方块，直落会立即锁定'},
+    {'存取','加速','直落','每手存取一次，存满两槽才能换出。直落会立即锁定',
+      detail=v.pc and '按 F 依次存满。存满后，按 F 换第一槽，按 G 换第二槽。' or
+        '先依次存满两槽，再点想取出的槽位，换入手中的方块。'},
     {'移动','旋转','配合','合作各控一块，连着头像时两人分工'},
   }
   local learned=q.lessons or {}
@@ -188,9 +284,15 @@ function M.draw(q,env,v)
     rect('beam',1185,415,325,3,0xffffffff)
     for j=-1,1,2 do star('glint'..j,1185+150*j,415,45) end
   elseif index==2 then
-    v.shape('store','O',415,300,44)
-    T.arrow('swap',415,367,1,85,gold,true)
-    v.shape('swapIn','T',415,439,42)
+    for i=1,2 do
+      local x=415+(i-1.5)*154
+      T.panel('slot'..i,x,301,139,148,19,i==1 and 0xffffedb5 or paper)
+      v.shape('store'..i,i==1 and 'O' or 'S',x,280,36)
+      text('slotKey'..i,x,346,124,v.pc and (i==1 and 'F' or 'G') or '槽位 '..i,26)
+    end
+    T.arrow('swap',415,435,1,72,gold,true)
+    v.shape('swapIn','T',520,435,37)
+    v.shape('swapOut','O',320,435,37)
     for i=1,2 do
       local x=415+385*i
       grid('fall'..i,x,6,6)
@@ -211,10 +313,7 @@ function M.draw(q,env,v)
     star('joint',1185,274,44)
     T.check('done',1263,447,62)
   else
-    local function icon(k,x,y,d,id)
-      local n=rect(k,x,y,d,d,0xffffffff)
-      n.image={s=id,source='StaticReference'}
-    end
+    local function icon(k,x,y,d,id) native(rect,k,x,y,d,id) end
     local function gem(k,x,y,d,el,product)
       local name=({'T','Z','I','S','O','J','L'})[el]
       v.gem(k,x,y,d,env.config.SHAPES[name].color,true)
@@ -294,15 +393,93 @@ function M.draw(q,env,v)
         end
       end
       output()
-    elseif row.el then
+    elseif row.el or row.key=='transfer' then
+      local el=row.el or 2
       for i=-2,2 do
-        if i==0 then gem('fire',415,361,48,row.el)
+        if i==0 then gem('fire',415,361,48,el)
         else v.gem('side'..i,415+50*i,361,48,C.colors[2+i+2],true) end
       end
       for i=1,4 do rect('ray'..i,800,317+i*26,45-i*8,56,0x38f1b63a,true) end
-      icon('aim',800,298,80,103007+row.el)
-      gem('received',1185,361,99,row.el)
+      icon('aim',800,298,80,103007+el)
+      gem('received',1185,361,99,el)
       star('hit',1231,322,41)
+    elseif row.key=='attach' then
+      for i=0,3 do
+        v.gem('iceBar'..i,325+i*60,360,58,C.colors[4],true)
+        v.gem('iceTurn'..i,800,272+i*60,58,C.colors[4],true)
+      end
+      icon('iceMark',325,360,54,103010)
+      icon('rotatedMark',800,272,54,103010)
+      T.turn('iceSpin',895,310,65,C.teal)
+      gem('contactIce',1144,382,80,3)
+      gem('contactFire',1226,382,80,2)
+      icon('contactResult',1185,280,85,103024)
+      star('spark',1185,342,26)
+    elseif row.key=='charge' then
+      grid('chargeBoard',415,5,5,48)
+      for i=-2,2 do
+        v.gem('chargeRow'..i,415+48*i,459,46,C.colors[3],true)
+      end
+      rect('lineFlash',415,459,260,5,0xfffff1ad)
+      star('clearHit',526,457,36)
+      for i=-1,1,2 do rect('falling'..i,415+i*16,369,47,12,C.teal,false,nil,i*42) end
+      icon('particle',800,346,85,103008)
+      for i=-2,2 do
+        local u,y=800+i*49,430-math.abs(i)*28
+        rect('chargeAura'..i,u,y,35,35,0x44b775fe,true)
+        rect('chargeOrb'..i,u,y,18,18,0xff9852da,true)
+        star('chargeGlint'..i,u-6,y-6,10)
+      end
+      T.skill('castReady',1185,360,93,1,v.art)
+      T.leaf('castLeaf',1271,279,49,39)
+    elseif row.key=='chain' then
+      for i=1,3 do
+        local x=800+(i-2)*385
+        for j=-1,1,2 do gem('volt'..i..'_'..j,x+j*42,391,82,1) end
+        if i==2 then gem('newIce',x-42,307,82,3)
+        elseif i==3 then icon('conduct',x,281,78,103028) end
+      end
+    elseif row.key=='gauge' then
+      gem('freshWater',415,357,118,6)
+      T.arc('full',415,357,96,1,C.teal)
+      gem('freshFire',758,390,82,2)
+      gem('oldWater',842,390,82,6)
+      icon('vapor',800,279,83,103027)
+      gem('leftWater',1185,357,118,6)
+      T.arc('rest',1185,357,96,.5,C.teal)
+    elseif row.key=='abyss' then
+      v.shape('target','T',418,302,48)
+      v.gem('chaser',336,437,46,env.config.COL_GRAY,true)
+      for i=1,3 do rect('path'..i,336+13*i,437-22*i,8,8,C.violet,true) end
+      T.turn('escape',800,268,60,C.teal)
+      v.shape('evade','T',800,355,48)
+      T.arrow('dodge',800,450,1,66,C.teal,true)
+      T.panel('corruptSlot',1185,361,253,193,24)
+      v.shape('tainted','T',1209,361,48)
+      v.gem('taint',1113,385,46,env.config.COL_GRAY,true)
+    elseif row.key=='gift' then
+      gem('water',415,360,106,6)
+      for j=-2,2 do
+        if j~=0 then v.gem('giftLine'..j,800+j*51,416,49,C.colors[j+3],true) end
+      end
+      gem('ice',800,416,49,3)
+      for j=1,4 do rect('giftWake'..j,800,298+18*j,29-5*j,21,0x6684c7ff,true) end
+      icon('flyingIce',800,280,70,103010)
+      for j=-1,1 do v.gem('frost'..j,1185+j*65,404,63,C.colors[4],true) end
+      icon('frozen',1185,311,94,103022)
+      star('frostStar',1092,370,29)
+    elseif row.key=='air' then
+      for i=1,2 do
+        local x=415+(i-1)*385
+        local gap=i==1 and 25 or 0
+        v.shape('skyThunder'..i,'T',x-gap,316-gap,46)
+        icon('skyThunderMark'..i,x-gap,339-gap,41,103008)
+        v.shape('skyRock'..i,'O',x+23+gap,408+gap,46)
+        icon('skyRockMark'..i,x+gap,385+gap,41,103012)
+      end
+      icon('skyCrystal',1185,325,100,103016)
+      icon('skyShield',1185,426,75,C.shields[1])
+      star('crystalFlash',1244,366,28)
     else
       local num=env.load('core_element').NUM
       local rows=num.rows+3
@@ -321,12 +498,15 @@ function M.draw(q,env,v)
       text('loss',800,420,225,'−'..num.top,45,0xffcf4d36)
     end
   end
-  line(647,row[4],index==1 and 408 or index>=4 and 868 or 634)
+  line(row.detail and 613 or 647,row[4],index==1 and 408 or index==3 and 634 or 868)
+  if row.detail then
+    text('folioDetail',800,668,1130,row.detail,fitted(row.detail,1130,26),C.teal)
+  end
   local count=3+#learned
   local window=math.min(12,count)
   local first=math.max(1,math.min(index-5,count-window+1))
   local spread=math.max(238,76+(window-1)*36)
-  if count>window then text('pageCount',800,802,152,index..' / '..count,20,C.teal) end
+  text('pageCount',800,802,152,index..' / '..count,20,C.teal)
   v.button('previous',800-spread,752,74,74,'←',false,39)
   v.button('forward',800+spread,752,74,74,'→',false,39)
   for i=first,first+window-1 do

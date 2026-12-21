@@ -11,7 +11,7 @@ local function soloStamp(q,o)
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
   local parts={'solo',o.W,o.H,o.mobile and 1 or 0,o.pad and 1 or 0,
     q.pressed or '',q.hover or '',q.settleText or '',q.confirmLeave and 1 or 0,g.charge or 0,
-    math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.nextName or '',g.holdAura or 0,g.nextAura or 0}
+    math.ceil((g.cd or 0)*10),g.chargeMax or 40,g.holdName or '',g.hold2Name or '',g.hold2Aura or 0,g.nextName or '',g.holdAura or 0,g.nextAura or 0}
   if a.combat then
     if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
     for _,b in ipairs(a.combat.boards) do
@@ -62,10 +62,23 @@ end
 function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
-  local book=env.load('core_discovery').new(env.load('core_element'))
-  q.lessons=book.pages
+  local book=env.load('core_discovery').new(env.load('core_element'),now)
+  q.lessons,q.unread=book.pages,book.unread
+  local function catalog(page,focus)
+    q.helpItems,q.helpList=book.list(),true
+    local n=#q.helpItems
+    q.helpPage=((page or 1)-1)%math.ceil(n/6)+1
+    q.helpFocus=math.min(n,focus or (q.helpPage-1)*6+1)
+    q.panelIndex=1
+  end
+  local function detail(i)
+    if not i or i<1 or i>#q.lessons+3 then return end
+    q.panelIndex,q.helpList=i,false
+    book.read(i)
+    q.unread=book.unread
+  end
   local render=env.load('view_quick').new(env)
-  local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,skill=true}
+  local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,hold2=true,skill=true}
   local held={left=true,right=true,soft=true}
   local bloom=env.load('view_quick_bloom')
   local skillCues=(env.audio or env.load('audio')).skillCues(env.sound)
@@ -97,19 +110,23 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if pulses then pulses.show(page,nodes.motion) end
   end
   local function pageStep(delta)
+    if q.panel=='help' and q.helpList then catalog(q.helpPage+delta);return end
     local size=q.panel=='rules' and 10 or q.panel=='help' and 3+#q.lessons or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
+    if q.panel=='help' then detail(q.panelIndex) end
     q.profileDetails=false
   end
   local function openPanel(k)
     if k=='help' and env.onReadHelp then env.onReadHelp() end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
+    if k=='help' then catalog() end
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then
       for key in pairs(held) do play(key,false) end
     end
   end
-  local S={packet=q.packet}
+  local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log)
+  local S={packet=function(pkt) return receive(pkt) or q.packet(pkt) end}
   -- Share the guard between touch, mouse, controller and both PC bindings.
   local dropAt=-1
   local function acceptDrop()
@@ -118,6 +135,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     return true
   end
   local function action(k)
+    if k=='slot1' then k='hold' elseif k=='slot2' then k='hold2' end
     if pulses then pulses.tap(k) end
     if k=='hard' and not acceptDrop() then return end
     q.hover=nil
@@ -128,18 +146,22 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         if k=='dismiss' then q.rules(false)
         elseif k:match('^rule%d+$') then q.rules(false,tonumber(k:sub(5))) end
       elseif k=='dismiss' then q.panel=nil
+      elseif q.panel=='help' and k=='catalog' then catalog(q.helpPage)
+      elseif q.panel=='help' and k:match('^read%d+$') then detail(tonumber(k:sub(5)))
+      elseif q.panel=='help' and k:match('^pick%d+$') then detail(tonumber(k:sub(5)))
       elseif k=='details' then q.profileDetails=not q.profileDetails
       elseif k=='previous' or k=='forward' then pageStep(k=='previous' and -1 or 1)
       elseif k:match('^pick%d+$') then q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false end
       return
     end
-    if k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
+    if k=='skip' and (q.page=='multi' or q.page=='single') and q.piece and not q.piece.paired then q.piece.skipped=true
+    elseif k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='deathmatch' then q.begin='deathmatch'
     elseif k=='rules' then q.rules(true)
     elseif k=='goal' then q.pickGoal()
     elseif k=='lesson' and q.page=='soloPlay' and book.current then
       openPanel('help')
-      q.panelIndex=3+book.current
+      detail(3+book.current)
     elseif k=='more' then q.page='more'
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
@@ -158,7 +180,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     elseif controls[k] then
       if q.page=='single' or q.page=='multi' then
         if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
-      elseif q.page=='arena' then social.activate('arena.'..k)
+      elseif q.page=='arena' then
+        if k=='hold2' and env.swapSecond then env.swapSecond() else social.activate('arena.'..k) end
       elseif q.page=='soloPlay' then play(k,true) end
     end
   end
@@ -178,6 +201,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if not view.modal() then return false end
     if view.page()=='direct.loading' then return true end
     local p=q.page
+    if a=='hold' and key=='KeyboardCraftspersonKey14Down' and (p=='arena' or p=='soloPlay') then
+      if phase~='up' and not q.panel and q.arena and not q.arena.spectator and (not q.arena.combat or q.arena.combat.stop<=0) then action('hold2') end
+      return true
+    end
     if a=='settle' and q.settle then
       if phase~='up' then action('settle') end
       return true
@@ -185,7 +212,12 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     local ok=a=='confirm' or a=='restart' or a=='hard'
     if q.panel then
       if phase~='up' then
-        if a=='back' or a==q.panel then action(q.profileDetails and 'details' or 'dismiss')
+        if q.panel=='help' and a=='back' and not q.helpList then catalog(q.helpPage)
+        elseif q.panel=='help' and q.helpList and (a=='rot' or a=='soft' or a=='down') then
+          local n=(q.helpFocus-1+(a=='rot' and -1 or 1))%#q.helpItems+1
+          catalog(math.ceil(n/6),n)
+        elseif q.panel=='help' and q.helpList and ok then detail(q.helpItems[q.helpFocus].index)
+        elseif a=='back' or a==q.panel then action(q.profileDetails and 'details' or 'dismiss')
         elseif q.panel=='rules' then
           if ok then action('rule'..q.panelIndex)
           elseif a=='rot' or a=='soft' or a=='down' then pageStep(a=='rot' and -1 or 1)
@@ -241,7 +273,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       return not (controls[a] or a=='skill1')
     end
     if phase=='up' then return true end
-    if p=='home' then
+    if (p=='joining' or p=='result') and a=='help' then action('help')
+    elseif p=='home' then
       if q.depart then return true end
       if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') elseif a=='mode3' then action('deathmatch') end
     elseif p=='more' then
@@ -333,10 +366,22 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel=nil,nil,nil,nil end
     q.settleText=q.settle and q.settle.tick(q.panel or p)
+    if now()>=(q.checkSave or 0) then
+      q.checkSave=now()+.12
+      local data=persist(book.pack(q))
+      if data and book.restore(q,data) then
+        q.unread,q.stamp=book.unread,nil
+        if q.panel=='help' and q.helpList then catalog(q.helpPage) end
+      end
+    end
     if q.panel then
       frames.mode=nil
+      if q.panel=='help' and q.helpList and q.timeBucket~=math.floor(now()/10) then
+        q.timeBucket=math.floor(now()/10); q.helpItems=book.list()
+      end
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)..'/'..(q.settleText or '')
+      if q.panel=='help' then state=table.concat({state,tostring(q.helpList),q.helpPage or 0,q.helpFocus or 0,book.revision,q.timeBucket or 0,q.m and q.m.left or 0},'/') end
       if q.panel=='rules' then
         state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
       end
@@ -348,6 +393,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     local arena=(p=='soloPlay' or p=='arena') and q.arena
     q.reactionHint=book.tick(arena,dt)
+    q.unread=book.unread
     skillCues(arena or nil)
     bloom.tick(q,p,dt)
     q.page=p
@@ -370,7 +416,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if skip then return false end
     else frames.mode=nil end
     if p=='home' or p=='vote' or p=='more' or p=='result' or p=='waiting' or p=='joining' then
-      stamp=table.concat({page,o.W,o.H,q.settleText or '',tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
+      stamp=table.concat({page,o.W,o.H,q.unread,q.m and q.m.left or 0,q.settleText or '',tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.deathmatch),q.ruleKey or '',q.myRule or 0,q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end

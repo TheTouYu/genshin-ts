@@ -32,7 +32,7 @@ function M.new(games,load,cfg,pieces,goal,seed)
   function self.release()
     for _,s in ipairs(games) do
       s.elementFight=nil; s.elementSide=nil; s.entry=nil
-      s.nextAura,s.outAura,s.heldPiece=nil,nil,nil
+      s.nextAura,s.outAura,s.heldPiece,s.heldPiece2=nil,nil,nil,nil
     end
   end
   function self.frozen(s)
@@ -133,7 +133,7 @@ function M.new(games,load,cfg,pieces,goal,seed)
   for i,s in ipairs(games) do
     s.elementSide=i; s.elementFight=self; s.entry=nil
     s.auraSeed=((seed or 20261023)+7919*i)%2147483646+1
-    s.nextAura,s.outAura,s.heldPiece,s.drawn=nil,nil,nil,0
+    s.nextAura,s.outAura,s.heldPiece,s.heldPiece2,s.drawn=nil,nil,nil,nil,0
     if s.piece then self.born(s) end
   end
   bind()

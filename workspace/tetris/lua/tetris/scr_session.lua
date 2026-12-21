@@ -213,6 +213,8 @@ function M.new(env)
     onEnd=function() arenaFx.playOver(arenaKey or roundKeyOf()) end,
     arenaSpec=arenaSpec,
   }
+  -- Slot two has the same role gate as the original hold. The host checks it again.
+  env.swapSecond=function() return net:input('hold2') end
   local quick=env.direct and load("scr_quick").new(env,room,view,social,court,now,pid,
     arenaSpec,function(done) S.soloEnded(done) end)
   room.open()

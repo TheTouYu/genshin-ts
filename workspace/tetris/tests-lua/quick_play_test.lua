@@ -46,7 +46,7 @@ b.receive(queue[2])
 check(a.cleared and b.cleared and clears==3)
 local idle=piece(4,7,'rotate')
 check(not idle.tick(5) and not idle.can('left'))
-check(not idle.tick(24.99) and idle.tick(.01) and not idle.cleared and clears==3)
+check(not idle.tick(24.99) and not idle.tick(.01) and not idle.cleared and clears==3)
 check(a.combo and b.combo)
 local missed=piece(5,1,'rotate')
 missed.receive(queue[3])
@@ -56,7 +56,7 @@ check(not a.tick(.7) and a.tick(.36))
 local late=piece(1,5,'action')
 check(not late.tick(29.9))
 late.cleared=late.age
-check(late.tick(.1),'celebration cannot extend the 30s deadline')
+check(not late.tick(.1) and late.tick(1.3),'completion, not local age, ends practice')
 local t,packets,start=0,{},0
 local ids={1,2,3,4,5,6,7,8}
 local f={members={}}
@@ -120,7 +120,9 @@ m.me={mate=5,role='action'}
 q.seen.action=true
 check(stage(.01)=='multi')
 check(stage(29)=='multi')
-check(stage(1)=='joining' and not q.piece.cleared)
+check(stage(1)=='multi' and not q.piece.cleared)
+m.left=1
+check(stage(0)=='joining' and not q.piece.cleared)
 last(48,1)
 m.stage='RUN'
 check(stage(.1)=='arena' and q.piece==nil)

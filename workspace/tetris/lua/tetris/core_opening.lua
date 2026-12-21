@@ -100,10 +100,9 @@ function M.new(spec)
       send(true)
       retries,repeatAt=retries-1,P.age+.28
     end
-    -- A late joint clear still cannot extend the shared deadline.
-    if P.paired and P.age>=30 then return true end
+    if P.skipped then return true end
     if P.cleared then return P.age-P.cleared>=(P.paired and 1.05 or .68) end
-    return not P.paired and P.age>=10
+    return false
   end
   return P
 end

@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v10.00'
+BUILD_TAG = 'v10.10'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -2291,19 +2291,23 @@ end
 
 -- T5：Hold 换块的唯一实现（玩家 G 键与 AI 自演共用一套，lead 指示"AI 复用此语义，别另写一套"）。
 -- 挂 NUM 表函数而不是 local function——main 函数 200 个 local 已满（D612/D616 两次实测爆）。
-NUM.doHold = function()
+NUM.doHold = function(second)
   -- v2.8 用户定版语义（防滥用）：空槽=纯存入；非空槽=交换且**两块各推进一格**——
   -- 当前块先 y+1（撞底=直接锁定 hold forced lock，也是代价）；换出块到出生位后立刻再落一格。
   if g.gameOver or not g.piece or not g.st.can or (g.elementFight and g.elementFight.frozen(g)) then return false end
+  local dual=g.elementFight~=nil
+  if second and (not dual or not g.st.name2) then return false end
+  local alt=second or (dual and g.st.name and not g.st.name2)
+  local nk,bk,pk=alt and 'name2' or 'name',alt and 'bag2' or 'bag',alt and 'heldPiece2' or 'heldPiece'
   g.st.can = false
   local cur, curBag = g.piece.name, g.nextBag
   local outName, outBag
-  if g.st.name then
-    outName, outBag = g.st.name, g.st.bag   -- 槽内有块：换出
+  if g.st[nk] then
+    outName, outBag = g.st[nk], g.st[bk]   -- 槽内有块：换出
   end
   if not outName then
-    g.st.name, g.st.bag = cur, curBag or 0
-    if g.elementFight then g.heldPiece=g.piece end
+    g.st[nk], g.st[bk] = cur, curBag or 0
+    if g.elementFight then g[pk]=g.piece end
     print('hold in=' .. cur .. ' out=-')
     sfx(SFX.rotate)
     spawn()                      -- 空槽首换：bag 自然出下一块（nextName 已就位）
@@ -2324,8 +2328,8 @@ NUM.doHold = function()
     return true
   end
   -- 当前块已落一格：存入槽，换出块出生位+立刻再落一格
-  g.st.name, g.st.bag = cur, curBag or 0
-  if g.elementFight then g.outAura,g.heldPiece=g.heldPiece,g.piece end
+  g.st[nk], g.st[bk] = cur, curBag or 0
+  if g.elementFight then g.outAura,g[pk]=g[pk],g.piece end
   print('hold swap in=' .. cur .. ' out=' .. outName .. ' cur_drop=1')
   sfx(SFX.rotate)
   spawn(outName, outBag)               -- 换出块走 override 路径（不消耗 bag，日志带 holdswap=1）
@@ -8039,8 +8043,8 @@ function OnStart()
         g.softHeld = { piece=g.piece, key=keyName, wait=NUM.UI_KIT.HOLD_DELAY }
       end
       stepDown(true)
-    elseif action == 'hold' then
-      NUM.doHold()
+    elseif action == 'hold' or action=='hold2' then
+      NUM.doHold(action=='hold2')
     elseif action == 'hard' then
       -- v6：硬降（落点/加分/即时锁定/hardDrop 标记）都在 core_state.hardDrop
       CORE.dispatch(g.core.hardDrop(g))
@@ -8054,7 +8058,7 @@ function OnStart()
   FN.quickInput=function(k,down)
     if down and G[1].elementFight and G[1].elementFight.state.stop>0 then return end
     if guideStage~=1 or MODE_OVER or G[1].gameOver then return end
-    local key=({left=38,right=39,soft=37,rot=36,hard=41,hold=14})[k]
+    local key=({left=38,right=39,soft=37,rot=36,hard=41,hold=14,hold2=14})[k]
     g=G[1]
     if not down then
       if k=='soft' then g.softHeld=nil

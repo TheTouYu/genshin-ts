@@ -1310,14 +1310,14 @@ M.new = function(spec)
       code = W.ACT[a]; name = (code and W.ACT_NAME[code]) or nil
     end
     if not code or code == 0 or not name then return false, 'bad-action' end
-    -- 所有设备的七个游戏动作汇入这里。抬键、观战和网络控制包不参与。
+    -- 所有设备的游戏动作汇入这里。抬键、观战和网络控制包不参与。
     local at = now()
-    local gate = code >= 1 and code <= 7
+    local gate = (code >= 1 and code <= 7) or name == 'hold2'
     local timing=CFG.NUM and CFG.NUM.TACTIC or {}
     local cd=name=='soft' and (timing.DROP or .10) or name=='hard' and (timing.HARD_GAP or .12) or .2
     local combat=(S.hostSnap or S.m or {}).combat
     if gate and combat and combat.stop>0 then return false,'freeze' end
-    if combat and code>=1 and code<=6 then
+    if combat and gate and name~='skill' then
       if S.phase==M.PHASE.HOST then
         for _,grp in ipairs(S.hostSnap.groups) do
           if inList(grp.players,me) then
@@ -2586,7 +2586,7 @@ M.new = function(spec)
         gr.piece = (m.pieces[b] and m.pieces[b][slot]) or nil
         local rune=m.combat and m.combat.runes and m.combat.runes[gid]
         if rune then
-          gr.nextAura,gr.holdAura=rune.next,rune.hold
+          gr.nextAura,gr.holdAura,gr.hold2Aura=rune.next,rune.hold,rune.hold2
           if gr.piece then gr.piece.aura=rune.cur end
         end
         local gh = (m.ghosts[b] and m.ghosts[b][slot]) or nil

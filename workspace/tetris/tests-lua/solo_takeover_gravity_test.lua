@@ -98,7 +98,7 @@ local stats = {
   aiFrames = 0, entryFrames=0, thinkingFrames = 0, sliceFrames = 0, waitFrames = 0,
   actingFrames = 0, droppingFrames = 0,
   sliceFalls = 0, waitFalls = 0, preFalls = 0, actingFalls = 0, droppingFalls = 0,
-  ldNonNegThinking = 0, locks = 0, softLogs = 0, paceSoft = 0, clearEvents = 0, clearedLines = 0,
+  ldNonNegThinking = 0, locks = 0, softLogs = 0, paceSoft = 0, softActions = 0, clearEvents = 0, clearedLines = 0,
   chargeGuideDuringAI = 0, endLogs = 0, skillAiStart = nil,
   gCallsSlice = 0, gCallsWait = 0, gCallsActing = 0, gCallsDropping = 0, gCallsOther = 0,
   gTicksSlice = 0, gTicksWait = 0, gTicksActing = 0, gTicksDropping = 0, gTicksOther = 0,
@@ -239,7 +239,10 @@ for i = 1, MAX_FRAMES do
     if s:find('lock ', 1, true) then stats.locks = stats.locks + 1 end
     if s:find('demo act soft', 1, true) then stats.softLogs = stats.softLogs + 1 end
     local ps = s:match('demo pace .* soft=(%d+)')
-    if ps then stats.paceSoft = stats.paceSoft + tonumber(ps) end
+    if ps then
+      stats.paceSoft = stats.paceSoft + tonumber(ps)
+      if tonumber(ps)>0 then stats.softActions = stats.softActions + 1 end
+    end
     -- 只认真正落块消行的 'clear n='（带 score=）；talent nahida-seed clear 是另一条天赋日志，不混入
     local n = s:match('clear n=(%d+) score=')
     if n then stats.clearEvents = stats.clearEvents + 1; stats.clearedLines = stats.clearedLines + tonumber(n) end
@@ -341,7 +344,7 @@ ok(stats.droppingFalls == 0, 'acting/dropping: 硬降落锁过程没有额外重
 -- 'demo act soft' 只在一次 soft 动作的最后一步打日志（soft=2 只打 1 条），故用 pace 日志里的 soft=格数 对照
 ok(stats.actingFalls == stats.paceSoft, 'acting: 非 thinking 的下落格数 == 各块 pace soft= 软降格数之和',
   stats.actingFalls .. ' vs ' .. stats.paceSoft .. ' (softLogs=' .. stats.softLogs .. ')')
-ok(stats.paceSoft == stats.softLogs, 'acting: 实际软降日志和计划数一致', stats.paceSoft .. ' steps / ' .. stats.softLogs .. ' logs')
+ok(stats.softActions == stats.softLogs, 'acting: 每组软降结束记录一次', stats.softActions .. ' actions / ' .. stats.softLogs .. ' logs')
 ok(stats.entryFrames>=7*48 and stats.entryFrames<=stats.locks*48,'entry: 每次等待48帧，末块允许未等完',stats.entryFrames)
 ok(stats.ldNonNegThinking == 0, 'lock: thinking 全程 ld.t<0（不推锁定延迟、不提前锁死）', stats.ldNonNegThinking)
 ok(stats.actingFrames >= 100 and stats.droppingFrames >= 8, 'acting/dropping: 两类阶段都真实经历',

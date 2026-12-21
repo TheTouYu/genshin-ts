@@ -436,6 +436,7 @@ function M.new(spec)
     s.bagQ, s.bagSeq = {}, 0
     if R.reset then R.reset() end          -- 每局重洗 7-bag（首袋排 S/Z 开局）
     s.st.name, s.st.bag, s.st.can = nil, 0, true
+    s.st.name2,s.st.bag2=nil,nil
     s.ld.t, s.ld.resets = -1, 0
     s.lastRot = false
     s.piece = nil

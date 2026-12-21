@@ -1295,7 +1295,7 @@ M.QUICK = {
     line={id=10001148,count=8,span=360,life=1.233},
   },
   stone={0xff94a8e0,0xffd3dfff,0xff374e78,0xffb1c4f0,0xff8394d0,0xff617caf,seal=0xff30486b,rune=0xfff1f7ff},
-  keys={left='A',right='D',rot='W',soft='S',hold='F',hard='X',skill='Z'},
+  keys={left='A',right='D',rot='W',soft='S',hold='F',hold2='G',hard='X',skill='Z'},
   skillRoles={'nahida','keqing','columbina','ganyu'},
   colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},
   symbols={'草','雷','水','冰','风','岩','火','星'},

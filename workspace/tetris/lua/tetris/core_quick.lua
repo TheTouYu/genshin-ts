@@ -358,7 +358,7 @@ function M.new(env,room,now,pid)
       end
       -- Both partners enter together. Local completion history must never strand a new mate.
       if Q.piece.tick(dt) or (not Q.piece.paired and Q.seen['online'..Q.piece.role] and not Q.piece.cleared)
-          or (m.left or 60)<=3 then
+          or (m.left or 60)<=1 then
         if not m.ready[pid()] and now()>=(Q.readyAt or 0) then
           room.send(48,m.id,1,m.round)
           Q.readyAt=now()+1.6

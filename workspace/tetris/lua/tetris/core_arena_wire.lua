@@ -61,9 +61,9 @@ M.KIND = {
 -- STATE 子类型（c 的低 4 位）
 M.SUB = { ROW = 1, PIECE = 2, GROUP = 3, CLOCK = 4, EVENT = 5, SYNC_DONE = 6, GHOST = 7, ROWX = 8 }
 
--- 输入动作（与 core_arena.A:input 一致；1..7 与 arena 数字码同序；8/9 为松手清理）
-M.ACT = { left = 1, right = 2, soft = 3, hard = 4, rot = 5, hold = 6, skill = 7, leftUp = 8, rightUp = 9 }
-M.ACT_NAME = { [1] = 'left', [2] = 'right', [3] = 'soft', [4] = 'hard', [5] = 'rot', [6] = 'hold', [7] = 'skill', [8] = 'leftUp', [9] = 'rightUp' }
+-- 1..7 与 arena 数字码同序。8/9 是旧协议松手清理，右槽用空闲的 10。
+M.ACT = { left = 1, right = 2, soft = 3, hard = 4, rot = 5, hold = 6, skill = 7, leftUp = 8, rightUp = 9, hold2 = 10 }
+M.ACT_NAME = { [1] = 'left', [2] = 'right', [3] = 'soft', [4] = 'hard', [5] = 'rot', [6] = 'hold', [7] = 'skill', [8] = 'leftUp', [9] = 'rightUp', [10] = 'hold2' }
 M.ACT_ALIAS = { rotate = 'rot', skill1 = 'skill', skill2 = 'skill', skillP2 = 'skill' }
 
 -- RESYNC 原因码
@@ -438,7 +438,10 @@ function M.new(spec)
     -- v6.91：g 的低 20 位仍是两名玩家 PID（原语义不变）；高位 20..22 顺带 next2Name 预览。
     -- 旧端只读低 20 位（高位忽略）；旧包高位为 0 → 解出 nil。不增包数/字数，不改服务端定义。
     local next2 = M.nameIdx(group.next2Name) & 7
+    -- 23..25 第二槽形状，26..29 两个槽位各有几格深渊污染。沿用 30 位单字。
     local g = (p1 & 1023) | ((p2 & 1023) << 10) | (next2 << 20)
+      | ((M.nameIdx(group.hold2Name) & 7) << 23)
+      | (clamp(group.holdPollution or 0,0,2) << 26) | (clamp(group.hold2Pollution or 0,0,2) << 28)
     return c, d, e, f, g
   end
   function W.unpackGroup(c, d, e, f, g)
@@ -475,7 +478,8 @@ function M.new(spec)
       waitingSpawn = ((c >> 15) & 1) == 1,
       topout = ((c >> 16) & 1) == 1,
       ghost = nil,
-      holdName = holdName, nextName = nextName,
+      holdName = holdName, hold2Name = M.idxName((g >> 23) & 7), nextName = nextName,
+      holdPollution = (g >> 26) & 3, hold2Pollution = (g >> 28) & 3,
       next2Name = M.idxName((g >> 20) & 7),
       score = score, lines = lines, level = level, combo = combo, b2b = b2b,
       charge = charge, cd = cd, skillLeft = skillLeft, skillDuration = skillDuration,

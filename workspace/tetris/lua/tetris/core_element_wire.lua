@@ -161,9 +161,9 @@ function M.encode(c,base,send)
     base.runes=base.runes or {}
     for i,r in ipairs(c.runes) do
       local last=base.runes[i]
-      if not last or r.cur~=last.cur or r.next~=last.next or r.hold~=last.hold then
-        send(14 | (i<<4) | (r.cur<<7),r.next,r.hold,0,0)
-        base.runes[i]={cur=r.cur,next=r.next,hold=r.hold}
+      if not last or r.cur~=last.cur or r.next~=last.next or r.hold~=last.hold or r.hold2~=last.hold2 then
+        send(14 | (i<<4) | (r.cur<<7),r.next,r.hold,r.hold2 or 0,0)
+        base.runes[i]={cur=r.cur,next=r.next,hold=r.hold,hold2=r.hold2}
       end
     end
   end
@@ -254,7 +254,7 @@ function M.apply(m,el,w,d,e,f,g)
     end
   elseif sub==14 then
     c.runes=c.runes or {}
-    c.runes[(w>>4)&7]={cur=(w>>7)&65535,next=d&65535,hold=e&65535}
+    c.runes[(w>>4)&7]={cur=(w>>7)&65535,next=d&65535,hold=e&65535,hold2=f&65535}
   elseif sub==13 then
     c.goal=el.goal((w>>4)&7)
     local a,b=c.boards[1],c.boards[2]

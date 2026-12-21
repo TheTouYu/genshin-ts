@@ -31,8 +31,7 @@ function M.new(env)
     local page,sel,me,m=q.panel or q.page,q.choice,q.self,q.m
     local w,h=o.W,o.H
     local s=math.min(w/1600,h/900)
-    -- Native chat lives in the official layout, outside the client control tree.
-    -- Leave real empty pixels. No invisible cursor catcher or fake chat button.
+    -- Keep gameplay hits away from the native chat controls. The landscape is full bleed.
     local base,dy=s,0
     local cx,cy=800-w/(2*s)+C.chat.w,450+h/(2*s)-C.chat.h
     local function fit(bottom)
@@ -69,10 +68,10 @@ function M.new(env)
         size={b*s,d*s},color=color,image={s=circle and 'circle' or 'rect'},rot=angle}
       return out[#out]
     end
-    local function text(k,x,y,b,str,font,col,layer)
+    local function text(k,x,y,b,str,font,col,layer,align)
       local u,v=place(x,y)
       add(kit.text{key=k,x=u,y=v,w=b*s,text=tostring(str),
-        font=math.max(11,math.floor(s*font)),color=col or ink,layer=layer or 'touch',align='Middle'})
+        font=math.max(11,math.floor(s*font)),color=col or ink,layer=layer or 'touch',align=align or 'Middle'})
     end
     local function pill(k,x,y,b,d,col)
       local a=(b-d)/2
@@ -197,6 +196,9 @@ function M.new(env)
       end
       keycap(k,x,y+d/2+6)
       hit(k,x,y-(held and 3 or 0),b+8,d+8,hold)
+      if (k=='help' or k=='more') and (q.unread or 0)>0 then
+        guide.badge(rect,k..'Unread',x+b/2-12,y-d*.37)
+      end
     end
     local function paint(k,faces,x,y,scale,limit)
       for i=1,math.min(#faces,limit or #faces) do
@@ -247,29 +249,13 @@ function M.new(env)
       out=fg
       return scenes[kind]
     end
-    -- Split full-bleed rectangles. Fitted artwork consists of rotated ovals,
-    -- so constrain their actual half-extents only once, during warmup.
     local function veil(k,color,layer)
-      local l,r,t,b=800-w/(2*s)-5,800+w/(2*s)+5,450-h/(2*s)-5,450+h/(2*s)+5
-      rect(k,(l+r)/2,(t+cy)/2,r-l,cy-t,color,false,layer)
-      rect(k..'Tail',(cx+r)/2,(cy+b)/2,r-cx,b-cy,color,false,layer)
+      rect(k,800,450,w/s+24,h/s+24,color,false,layer)
     end
     local function backdrop(k,faces,x,y,scale)
       for i,a in ipairs(faces) do
-        local u,v,b,d=x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale
-        local ang=(a[5] or 0)*math.pi/180
-        local sn,cs=math.abs(math.sin(ang)),math.abs(math.cos(ang))
-        local function extent(j,l) return a[7] and j+l or math.sqrt(j*j+l*l) end
-        local dx,dh=extent(b*cs,d*sn)*.5,extent(b*sn,d*cs)*.5
-        local z=1
-        if u-dx<cx and v+dh>cy then
-          local right=(u+dx-cx)/(dx*2)
-          local above=(cy-v+dh)/(dh*2)
-          z=math.max(right,above)
-          if right>above then u=u+dx*(1-z) else v=v-dh*(1-z) end
-        end
-        if z>.12 and not (k=='vista' and i==1) then
-          rect(k..i,u,v,b*z,d*z,a[6],not a[7],nil,a[5])
+        if k~='vista' or i~=1 then
+          rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],not a[7],nil,a[5])
         end
       end
     end
@@ -282,7 +268,7 @@ function M.new(env)
         out=sheet(kind)
         local B=trim.new(C,rect,pill)
         if kind=='scene' or (not cached and kind=='opening') then veil('wash',art.soft[1][6],'wash') end
-        local width=math.max(w/s,h/s*16/9)
+        local width=math.max(w/s,h/s*16/9)+24
         if kind=='scene' or kind=='opening' then
           -- First draw the shared landscape, then only the additional detail
           -- for pages that need it. Gameplay keeps the quiet base and a veil.
@@ -496,6 +482,7 @@ function M.new(env)
         text(k..'Label',x+26,642,240,i==1 and '角色技能' or '玩法说明',29)
         T.arrow(k..'Tip',x+161,642,1,24,gold)
         hit(k,x,642,402,138)
+        if k=='help' and (q.unread or 0)>0 then guide.badge(rect,'helpUnread',x+184,588) end
       end
     end
     local function vote()
@@ -681,6 +668,8 @@ function M.new(env)
       text('practiceHands',242,302,386,hand,26,ink)
       rect('introLine',242,332,328,2,gold)
       text('practiceTip',242,372,380,tip,28,0xff936115)
+      if p.combat then guide.opening(C,T,rect,text) end
+      if not p.paired then button('skip',1349,461,203,58,'跳过练习',false,26) end
       local y=p.landing()
       local hint=p.hint()
       local u,b=pos(6,9)
@@ -963,7 +952,7 @@ function M.new(env)
         local col=b==own and ink or purple
         local value=tally and EL.format(activeGoal,tally[b][activeGoal]) or amount(a.teams[b].score or 0)
         if combat and combat.boards[b] then
-          local hx,hy=solo and 207 or x,solo and 157 or 64
+          local hx,hy=solo and 155 or x,solo and 157 or 64
           vfx.headers[b]={x=hx,y=hy}
           EV.hp(vfx,k,hx,hy,tag,value,combat.boards[b],col,activeGoal)
         elseif solo then
@@ -1034,7 +1023,24 @@ function M.new(env)
       -- role strip and one-row controls can use the taller gap between them.
       local crowded=cx>48 and cy<866
       local compact=crowded and split
-      if actions.hold then preview('save',solo and 455 or left,solo and 168 or compact and 232 or split and 260 or crowded and 345 or 392,'存取',g.holdName,g.holdAura) end
+      if actions.hold then
+        local x,y=solo and 455 or left,solo and 168 or compact and 232 or split and 260 or crowded and 345 or 392
+        for i=1,2 do
+          local k=i==1 and 'save' or 'save2'
+          local xx=x+(i==1 and -75 or 75)
+          local tag=i==1 and '存取一' or '存取二'
+          local name=g[i==1 and 'holdName' or 'hold2Name']
+          local dirt=g[i==1 and 'holdPollution' or 'hold2Pollution'] or 0
+          local selectable=g.canHold~=false and (i==1 or g.hold2Name)
+          T.panel(k,xx,y,141,109,16)
+          text(k..'tag',xx,y-32,130,tag,21,selectable and teal or 0xff829693)
+          if name then
+            shape(k..'tet',name,xx,y+13,23,g[i==1 and 'holdAura' or 'hold2Aura'])
+            for j=1,dirt do gem(k..'pollute'..j,xx+52,y-12+(j-1)*20,17,cfg.COL_GRAY,true) end
+          else text(k..'empty',xx,y+14,118,'—',26,0xffa6b9b6) end
+          if selectable then hit(i==1 and 'slot1' or 'slot2',xx,y,139,106) end
+        end
+      end
       preview('preview',solo and 1145 or left,solo and 168 or compact and 361 or split and 401 or actions.hold and (crowded and 476 or 531) or 392,'下一块',g.nextName,g.nextAura)
       local row=pc and 751 or 765
       local upper=split and 553 or pc and 576 or 610
@@ -1042,7 +1048,15 @@ function M.new(env)
       local saveY=crowded and (all and (pc and 491 or 504) or leftY) or (all and upper or row)
       if actions.left then button('left',118,leftY,118,118,'',false,nil,true) end
       if actions.right then button('right',275,leftY,118,118,'',false,nil,true) end
-      if actions.hold then button('hold',split and left or 194,saveY,206,92,'存取') end
+      if actions.hold then
+        local x=split and left or 194
+        button('hold',x-71,saveY,132,82,g.hold2Name and '换一' or '存入',false,27)
+        if g.hold2Name then button('hold2',x+71,saveY,132,82,'换二',false,27)
+        else
+          T.panel('hold2wait',x+71,saveY,124,67,25,0xffe6ede8)
+          text('holdWait',x+71,saveY,121,'存满可换',21,0xff607977)
+        end
+      end
       if actions.rot then button('rot',split and 1366 or 1401,all and upper or row,218,92,'旋转') end
       if actions.soft then button('soft',1251,row,157,96,'加速',false,30,true) end
       if actions.hard then button('hard',1452,row,157,96,'直落') end
@@ -1217,18 +1231,16 @@ function M.new(env)
     elseif page=='single' or page=='multi' then opening()
     elseif page=='arena' or page=='soloPlay' then arena(q.arena)
     elseif page=='result' then result()
+    elseif page=='joining' then guide.joining(q,C,T,text,button)
     else
       pill('wait',800,444,456,97,paper)
-      text('waitLabel',800,444,432,page=='joining' and '即将开局' or '等待开局',38)
-      if page~='joining' then button('exit',800,600,204,68,'退出') end
+      text('waitLabel',800,444,432,'等待开局',38)
+      button('exit',800,600,204,68,'退出')
     end
     s,dy=base,0
-    -- A fine gold edge marks the cutout without creating an input surface.
-    rect('chatLip',cx-C.chat.w/2,cy-2,C.chat.w+6,4,0xfffff4d5)
-    rect('chatLipR',cx+2,cy+C.chat.h/2,4,C.chat.h+5,0xfffff4d5)
-    rect('chatGold',cx-C.chat.w/2,cy-2,C.chat.w+6,2,gold)
-    rect('chatGoldR',cx+2,cy+C.chat.h/2,2,C.chat.h+5,gold)
-    T.diamond('chatTip',cx+10,cy-10,16,teal)
+    -- Only the native control owns the tap. Repeat the editor's asset above the opaque landscape.
+    local chat=rect('chatCue',800-w/(2*s)+121,450+h/(2*s)-44,55,55,white,false,'touch')
+    chat.image={s=100160,source='StaticReference'}
     if q.settleText then
       local active=page=='arena' or page=='soloPlay'
       local watch=active and q.arena.spectator
@@ -1263,7 +1275,8 @@ function M.single(games,board,skill,fb)
   for i,game in ipairs(games) do
     a.boards[i]={cells=game.board,cols=#game.board[1]}
     a.teams[i]={score=game.score or 0,lines=game.lines or 0}
-    local g={id=i,board=i,nextName=game.nextName,holdName=game.st and game.st.name,
+    local g={id=i,board=i,nextName=game.nextName,holdName=game.st and game.st.name,hold2Name=game.st and game.st.name2,
+      hold2Aura=game.heldPiece2 and game.heldPiece2.aura,canHold=game.st and game.st.can,
       nextAura=game.nextAura,holdAura=game.heldPiece and game.heldPiece.aura}
     if game.piece then
       local p=game.piece

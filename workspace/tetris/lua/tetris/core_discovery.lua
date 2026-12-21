@@ -1,4 +1,4 @@
--- 只认结算过的战斗事件。同一次进图内跨局保留发现，旁观和落点预览不记。
+-- 只认结算过的战斗事件。以稳定编号保存，旁观和落点预览不记。
 local M={}
 local N={'雷','火','冰','草','岩','水','风'}
 local rules={
@@ -19,9 +19,126 @@ local rules={
   hyper={'追踪目标','用雷触碰草原核，草弹优先追击对面能继续反应的列','一枚草弹优先追击能反应的列',103011,'雷 + 草原核'},
   burgeon={'分列攻击','用火触碰草原核，打出三枚草弹，分别落在相邻三列','三枚草弹飞向相邻三列',103009,'火 + 草原核'},
 }
-function M.new(element)
-  local D={pages={},seen={},pending={}}
+-- 稳定编号只追加。首次发现顺序不参与存档身份，最后五条按五位一组存入 order。
+local ids={'move','hold','coop','attach','transfer','charge','chain','gauge','abyss','gift','air',
+  'vapor','melt','swirl','conduct','crystal','quicken','overload','freeze','charged','burn','bloom',
+  'aggravate','spread','shatter','hyper','burgeon','shot','rescue'}
+local index={}
+for i,k in ipairs(ids) do index[k]=i end
+local basics={
+  {'移动与四消','旋转长条，填满整行',103001},
+  {'双槽存取','先存两块，再选一块交换',103046},
+  {'联机合作','看头像，确认自己能做什么',103102},
+}
+local library={
+  {'找到图标','转动方块','贴边反应','有些方块会获得元素能量，图标会跟着方块旋转。','把两枚不同图标贴在一起试试。落稳时共边才算接触，斜角不算。',103002,'元素附着'},
+  {'消除横行','同列飞出','附着实格','元素能量会转移。消行时，剩余的附着飞向对面。','同列没有方块时会寻找附近的实格。浅色的扩散印记不会飞出。',103006,'元素转移'},
+  {'落块消行','收集微粒','释放技能','落块和消行会充能。雷元素微粒也能补充能量。','能量满且冷却结束时，点亮起的技能键。冻结期间先观察下一手。',103046,'充能与技能'},
+  {'雷格相连','冰碰到雷','两格留雷','同种附着连成一片时，会合并计算元素量。','两份新鲜的雷连在一起，碰一份冰后，两格都能留下雷。',103001,'连片反应'},
+  {'新鲜水格','碰火蒸发','余水再用','普通附着持续 36 秒，越淡代表剩余元素越少。','在新鲜的水旁落火，蒸发后余水还能接冰。水落在火旁则伤害更高。',103027,'元素量和顺序'},
+  {'深渊追击','移动旋转','粘住入槽','追击时移动或旋转，可以改变深渊块粘住的位置。','已经粘住的部分会一起存入槽。还在飞行的追击会继续追踪。',103004,'深渊污染'},
+  {'对面有水','消行送冰','自己冻结','消行本身有伤害，送达的元素只触发特殊效果。','受赠反应由接收方获得。对面有水时，试着先用掉自己的冰。',103022,'受赠反应'},
+  {'各控一块','空中贴边','直接反应','合作时，两位队友可以在空中让两枚图标相碰。','看准图标再旋转，给队友留好位置。已经消耗的元素不会因存取恢复。',103007,'空中配合'},
+}
+local function valid(n,max)
+  return type(n)=='number' and n>=0 and n<=max and n%1==0
+end
+-- The server owns a one-entry archive on the individual player. Never issue a
+-- write until that seat has returned a valid read. Retry dropped requests with
+-- a bounded cadence and coalesce simultaneous discoveries into a single packet.
+function M.storage(send,pid,now,log)
+  local ack,incoming,nextTry,tries,seat=nil,nil,0,0,0
+  local function equal(a,b)
+    return a and b and a.flags==b.flags and a.found==b.found and a.read==b.read and a.order==b.order
+  end
+  local function receive(pkt)
+    if pkt.kind~=71 then return false end
+    if seat<=0 or pkt.e~=seat or pid()~=seat or (pkt.f~=55 and pkt.f~=56) then return true end
+    if (pkt.f==55 and ack) or (pkt.f==56 and not ack) then return true end
+    if not valid(pkt.a,31) or not valid(pkt.b,0x1fffffff) or not valid(pkt.c,0x1fffffff)
+        or not valid(pkt.d,0x1ffffff) then return true end
+    local data={flags=pkt.a,found=pkt.b,read=pkt.c,order=pkt.d}
+    if ack and ((data.flags&ack.flags)~=ack.flags or (data.found&ack.found)~=ack.found
+        or (data.read&ack.read)~=ack.read) then return true end
+    if not ack or not equal(ack,data) then incoming=data end
+    if log then log(('guide-save %s seat=%d flags=%d found=%d read=%d'):format(
+      pkt.f==55 and 'load' or 'ack',seat,pkt.a,pkt.b,pkt.c)) end
+    ack,tries,nextTry=data,0,now()+.35
+    return true
+  end
+  local function sync(value)
+    local p=pid()
+    if not p or p<1 or p>16 then return end
+    if seat==0 then seat=p end
+    if p~=seat then return end
+    if incoming then local v=incoming; incoming=nil; return v end
+    if now()<nextTry or equal(value,ack) then return end
+    tries=tries+1
+    nextTry=now()+math.min(24,1.5*2^math.min(tries-1,4))
+    if not ack then send(55,0,0,0,0)
+    else send(56,value.flags,value.found,value.read,value.order) end
+    if log and tries==3 then log('guide-save retry seat='..seat) end
+  end
+  return sync,receive
+end
+function M.new(element,clock)
+  local D={pages={},seen={},pending={},items={},unread=0,revision=0}
+  local found,read,order,flags,seq=0,0,0,0,0
+  local function register(key,title,subtitle,icon,idx,initial)
+    local id=assert(index[key])
+    local v={id=id,index=idx,title=title,subtitle=subtitle,icon=icon,unread=true,seq=0}
+    D.items[key]=v
+    if not initial then
+      found=found | (1<<(id-1))
+      seq=seq+1; v.seq=seq; v.at=clock and clock() or 0
+      order=((order<<5)|id)&0x1ffffff
+    end
+    D.unread=D.unread+1
+    D.revision=D.revision+1
+  end
+  if clock then
+    for i,t in ipairs(basics) do register(ids[i],t[1],t[2],t[3],i,true) end
+    for i,t in ipairs(library) do
+      local key=ids[i+3]
+      D.pages[i]={t[1],t[2],t[3],t[4],detail=t[5],art=t[6],key=key}
+      register(key,t[7],t[4],t[6],i+3,true)
+    end
+  end
+  function D.list()
+    local arr={}
+    for _,v in pairs(D.items) do
+      local age=v.at and math.max(0,math.floor((clock and clock() or 0)-v.at))
+      v.time=age and (age<60 and '刚刚' or age<3600 and math.floor(age/60)..' 分钟前' or math.floor(age/3600)..' 小时前')
+        or v.id<=11 and (v.id<=6 and '基础' or '进阶') or '此前发现'
+      arr[#arr+1]=v
+    end
+    table.sort(arr,function(a,b)
+      if a.unread~=b.unread then return a.unread end
+      if a.seq~=b.seq then return a.seq>b.seq end
+      if (a.id>11)~=(b.id>11) then return a.id>11 end
+      return a.id<b.id
+    end)
+    return arr
+  end
+  function D.read(idx)
+    for k,v in pairs(D.items) do
+      if v.index==idx and v.unread then
+        read=read|(1<<(v.id-1));v.unread=false
+        D.unread=D.unread-1;D.revision=D.revision+1
+        return true
+      end
+    end
+    return false
+  end
+  function D.pack(q)
+    local s=q.seen or {}
+    flags=flags | (q.aiUnlocked and 1 or 0) | (s.solo and 2 or 0) | (s.onlinesingle and 4 or 0)
+      | (s.onlinerotate and 8 or 0) | (s.onlineaction and 16 or 0)
+    return {flags=flags,found=found,read=read,order=order}
+  end
   local function add(key,info)
+    info.key=key
+    register(key,info[2],info[4],info.pair and info.pair.icon or info.art,4+#D.pages)
     D.seen[key]=true
     D.pages[#D.pages+1]=info
     D.pending[#D.pending+1]=#D.pages
@@ -48,6 +165,54 @@ function M.new(element)
       add('rescue',{'触顶','消耗生命','腾出空间','触顶清掉顶部 '..element.NUM.rows..' 行。生命耗尽时，死斗按本局目标判胜',
         brief='触顶会消耗生命，趁现在整理盘面',art=103102})
     end
+  end
+  function D.restore(q,data)
+    if type(data)~='table' or not valid(data.flags,31) or not valid(data.found,0x1fffffff)
+      or not valid(data.read,0x1fffffff) or not valid(data.order,0x1ffffff) then return false end
+    flags=flags|data.flags
+    if flags&1~=0 then q.aiUnlocked=true end
+    for i,k in ipairs{'solo','onlinesingle','onlinerotate','onlineaction'} do
+      if flags&(1<<i)~=0 then q.seen[k]=true end
+    end
+    local prev,queue=order,D.pending
+    D.pending={}
+    for id=12,#ids do
+      local key=ids[id]
+      if not D.seen[key] and data.found&(1<<(id-1))~=0 then
+        if key=='shot' then learn({kind='shot',fromBoard=1,el=3},1)
+        elseif key=='rescue' then learn({kind='rescue',board=1},1)
+        else
+          for _,group in ipairs{element.REACTIONS,element.EXTRAS} do
+            for _,p in ipairs(group) do
+              if p.kind==key then learn({kind='reaction',owner=1,icon=p.icon,variant=p.variant},1) end
+            end
+          end
+        end
+        local v=D.items[key]
+        if v then v.at,v.seq=nil,0 end
+      end
+    end
+    D.pending=queue
+    -- A first discovery may precede a delayed load. Merge by stable ID, keeping
+    -- this session first and filling the remaining places from the archive.
+    local used,n={},0
+    order=0
+    for _,packed in ipairs{prev,data.order} do
+      for j=0,4 do
+        local id=(packed>>(5*j))&31
+        local v=D.items[ids[id]]
+        if v and id>11 and not used[id] and n<5 then
+          used[id]=true
+          v.seq=5-n
+          order=order|(id<<(5*n)); n=n+1
+        end
+      end
+    end
+    seq=math.max(seq,5)
+    for _,v in pairs(D.items) do
+      if data.read&(1<<(v.id-1))~=0 then D.read(v.index) end
+    end
+    return true
   end
   function D.tick(a,dt)
     local c=a and not a.spectator and a.combat

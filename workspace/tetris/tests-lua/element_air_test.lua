@@ -27,7 +27,7 @@ local draws,counts,triggered=70000,{0,0,0,0},0
 do
   local rng={auraSeed=1522749}
   local c=board()
-  local mixed=0
+  local mixed,special=0,0
   for i=1,draws do
     local name=C.BAG[(i-1)%7+1]
     local word=E.draw(rng,name)
@@ -41,6 +41,8 @@ do
         if id~=E.ELEMENT[name] then hetero=true end
       end
     end
+    if n>1 then special=special+1 end
+    if i%7==0 then assert(special==1); special=0 end
     counts[n]=counts[n]+1
     if hetero then
       mixed=mixed+1
@@ -50,8 +52,8 @@ do
       c.boards[2].hp=1000
     end
   end
-  for i,ratio in ipairs{.73,.21,.05,.01} do assert(math.abs(counts[i]/draws-ratio)<.006) end
-  assert(mixed/draws>.06 and mixed/draws<.10 and triggered/draws>.018 and triggered/draws<.06)
+  for i,ratio in ipairs{6/7,21/189,5/189,1/189} do assert(math.abs(counts[i]/draws-ratio)<.006) end
+  assert(mixed/draws>.035 and mixed/draws<.06 and triggered/draws>.015 and triggered/draws<.035)
 end
 -- 新块内部只在共边处反应。反复换出不再次触发，不把已经花掉的印补回来。
 do

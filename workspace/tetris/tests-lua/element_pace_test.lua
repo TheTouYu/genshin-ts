@@ -23,7 +23,7 @@ for _,id in ipairs{1,2} do
     arenaSpec=spec(),now=function()return now end,send=function()return true end}
   local match={id=1,round=1,stage='RUN',players={1,2},mode=1,host=1}
   s:setMatch(match)
-  for _,a in ipairs{'left','right','rot','soft','hold','hard','skill'} do
+  for _,a in ipairs{'left','right','rot','soft','hold','hold2','hard','skill'} do
     assert(s:input(a),a)
     local ok,why=s:input(a=='rot' and 'rotate' or a)
     assert(not ok and why=='cooldown',a..' duplicated '..tostring(why))
@@ -69,9 +69,15 @@ for mode=0,1 do
     for i=1,n do players[i]=i end
     local args=spec()
     args.combat,args.burst=E,B
+    if mode==0 and n==2 then args.seed=20261214 end -- no birth reaction during the movement check
     local game=mod('core_arena').new(args)
     assert(game:begin{mode=mode,players=players,host=1,stage='RUN'})
     local live=game._active
+    -- A birth reaction can freeze an opponent before their first piece.
+    if live.combat.boards[2].chill>0 then
+      assert(not live.groups[#live.groups].piece)
+      for i=1,152 do game:step(1/30) end
+    end
     local groups=Room.assignments(players,mode)
     assert(#groups.groups==#live.groups-(mode==0 and 1 or 0))
     for id,r in ipairs(groups.groups) do
@@ -119,4 +125,4 @@ for _,deep in ipairs{false,true} do
   freq[deep and 2 or 1]=chases..'/'..pairs
 end
 print('party/air cooldown test, abyss per 10000 timed and deep (total/pair): '..table.concat(freq,' '))
-print('four-minute clocks, host/mirror 7 independent cooldowns, releases, reset, AI spacing '..actions..' passed')
+print('four-minute clocks, host/mirror 8 independent cooldowns, releases, reset, AI spacing '..actions..' passed')

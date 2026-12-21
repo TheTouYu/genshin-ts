@@ -113,7 +113,7 @@ function M.snapshot(c,groups)
   if groups then
     s.runes={}
     for i,g in ipairs(groups) do
-      s.runes[i]={cur=g.piece and g.piece.aura or 0,next=g.nextAura or 0,hold=g.heldPiece and g.heldPiece.aura or 0}
+      s.runes[i]={cur=g.piece and g.piece.aura or 0,next=g.nextAura or 0,hold=g.heldPiece and g.heldPiece.aura or 0,hold2=g.heldPiece2 and g.heldPiece2.aura or 0}
     end
   end
   s.seeds,s.pursuit,s.fx,s.boards=list(c.seeds),list(c.pursuit),list(c.fx),{}
@@ -866,12 +866,16 @@ function M.draw(g,name)
     return floor(g.auraSeed/2147483647*n)+1
   end
   g.drawn=(g.drawn or 0)+1
-  local roll=rand(100)
-  local count=roll<=73 and 1 or roll<=94 and 2 or roll<=99 and 3 or 4
+  if (g.drawn-1)%7==0 then g.specialAt=rand(7) end
+  local count=1
+  if (g.drawn-1)%7+1==g.specialAt then
+    local roll=rand(27)
+    count=roll<=21 and 2 or roll<=26 and 3 or 4
+  end
   local pos={1,2,3,4}
   local word=0
   for i=1,count do
-    local pick=i-1+rand(5-i)
+    local pick=count==1 and (name=='S' and 2 or 1) or i-1+rand(5-i)
     pos[i],pos[pick]=pos[pick],pos[i]
     local el=primary
     if i>1 and rand(100)<=26 then

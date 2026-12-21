@@ -71,11 +71,11 @@ local M = {}
 
 M.VERSION = 'v1.0-arena'
 
-M.ACT = { LEFT = 1, RIGHT = 2, SOFT = 3, HARD = 4, ROTATE = 5, HOLD = 6, SKILL = 7 }
-M.ACT_NAME = { [1] = 'left', [2] = 'right', [3] = 'soft', [4] = 'hard', [5] = 'rot', [6] = 'hold', [7] = 'skill' }
+M.ACT = { LEFT = 1, RIGHT = 2, SOFT = 3, HARD = 4, ROTATE = 5, HOLD = 6, SKILL = 7, HOLD2 = 8 }
+M.ACT_NAME = { [1] = 'left', [2] = 'right', [3] = 'soft', [4] = 'hard', [5] = 'rot', [6] = 'hold', [7] = 'skill', [8] = 'hold2' }
 M.ACT_INDEX = {
   left = 1, right = 2, soft = 3, hard = 4, rot = 5, rotate = 5,
-  hold = 6, skill = 7, skill1 = 7, skill2 = 7,
+  hold = 6, skill = 7, skill1 = 7, skill2 = 7, hold2 = 8,
 }
 M.STAGE = { PLAY = 'PLAY', RUN = 'RUN', SETTLE = 'SETTLE' }
 M.ROLE = { ACTION = 'action', ROTATE = 'rotate', DOUBLE = 'double', SINGLE = 'single' }
@@ -502,11 +502,12 @@ trySpawnBoard = function(self, bi)
       local name = override and override.name or g.nextName
       if name ~= nil then
         local spawnBag = override and (override.bag or 0) or (g.nextBag or 0)
-        local piece, why = AB.spawn(board, gid, name)
+        local saved = override and override.saved
+        local piece, why = AB.spawn(board, gid, name, saved)
         if why == 'stack' and st.combat then
           self._combat.rescue(st.combat, bi)
           if checkHealth(self) then return false end
-          piece, why = AB.spawn(board, gid, name)
+          piece, why = AB.spawn(board, gid, name, saved)
         end
         if why == 'ok' then
           local wasWaiting = g.waitingSpawn
@@ -516,7 +517,8 @@ trySpawnBoard = function(self, bi)
             piece.aura=g.nextAura
             self._combat.open(st.combat,bi,piece,gid,override and override.saved)
           end
-          if self._burst then self._burst.chase(st.combat,g,st.abyssSeed) end
+          -- 每手只抽一次追击。存取不重抽，飞行中的追击仍跟随本组。
+          if self._burst and g.canHold then self._burst.chase(st.combat,g,st.abyssSeed) end
           g.waitingSpawn = false
           g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
           if g.isAI then resetAIState(g) else g.aiT = 0 end
@@ -737,7 +739,7 @@ local function castSkill(self, g)
   return true
 end
 
-local function doHold(self, g)
+local function doHold(self, g, second)
   local st = self._active
   local AB = self._board
   local board = st.boards[g.board]
@@ -747,33 +749,32 @@ local function doHold(self, g)
   local piece = g.piece
   local curName = piece.name
   local curBag = g.pieceBag or 0
-  if g.holdName == nil then
-    g.holdName, g.holdBag, g.heldPiece = curName, curBag, piece
-    if self._burst then self._burst.hold(g) end
-    AB.removePiece(board, gid)
-    g.piece = nil
-    g.canHold = false
-    g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
-    emit(self, { type = 'hold', board = g.board, group = gid, inName = curName, outName = nil })
-    trySpawnBoard(self, g.board)
-    return true
-  end
+  -- F 按顺序填满两个槽，满后只交换左槽。G 仅交换右槽，两键共用本手额度。
+  if second and (not g.hold2Name or not g.holdName) then return false, 'hold-empty' end
+  local slot2 = second or (st.combat and g.holdName and not g.hold2Name)
   local outName, outBag, saved = g.holdName, g.holdBag or 0, g.heldPiece
-  if not AB.canMove(board, gid, 0, 1) then
+  if slot2 then outName, outBag, saved = g.hold2Name, g.hold2Bag or 0, g.heldPiece2 end
+  if outName and not AB.canMove(board, gid, 0, 1) then
     if not AB.canLock(board, gid) then return false, 'supported' end
     emit(self, { type = 'hold', board = g.board, group = gid, inName = curName,
       outName = nil, forced = true })
     lockGroup(self, gid, { hold = true, hard = true })
     return true
   end
-  piece.y = piece.y + 1
-  g.holdName, g.holdBag, g.heldPiece = curName, curBag, piece
-  if self._burst then self._burst.hold(g) end
+  if outName then piece.y = piece.y + 1 end
+  -- 换出的是污染块时，两次追击不能占用同一组第五、第六格。
+  -- 在途追击提前贴上即将存入的块，两边都保留原来的数量和相对位置。
+  if g.tracker and saved and saved.cells[5] and not self._burst.attach(st.combat,g,AB) then
+    piece.y = piece.y - 1
+    return false, 'supported'
+  end
+  if slot2 then g.hold2Name, g.hold2Bag, g.heldPiece2 = curName, curBag, piece
+  else g.holdName, g.holdBag, g.heldPiece = curName, curBag, piece end
   AB.removePiece(board, gid)
   g.piece = nil
   g.canHold = false
   g.ldT, g.ldResets, g.gravityAcc = -1, 0, 0
-  g.pendingSpawn = { name = outName, bag = outBag, dropOne = true, saved = saved }
+  if outName then g.pendingSpawn = { name = outName, bag = outBag, dropOne = true, saved = saved } end
   emit(self, { type = 'hold', board = g.board, group = gid, inName = curName, outName = outName })
   trySpawnBoard(self, g.board)
   return true
@@ -787,7 +788,7 @@ local function applyAction(self, g, act, player, arg)
   local gid = g.id
   local full = isFullControl(g)
   local moveAct = (act == 'left' or act == 'right' or act == 'soft' or act == 'hard')
-  local rotAct = (act == 'rot' or act == 'hold' or act == 'skill')
+  local rotAct = (act == 'rot' or act == 'hold' or act == 'hold2' or act == 'skill')
   if not moveAct and not rotAct then return false, 'bad-action' end
   if moveAct then
     if not (full or g.actionPlayer == player) then return false, 'role' end
@@ -800,8 +801,8 @@ local function applyAction(self, g, act, player, arg)
     return ok, why
   end
   if iced(st,g.board) then return false,'iced' end
-  if act == 'hold' then
-    local ok, why = doHold(self, g)
+  if act == 'hold' or act == 'hold2' then
+    local ok, why = doHold(self, g, act == 'hold2')
     return ok, why
   end
   if not g.piece then return false, 'no-piece' end
@@ -1056,10 +1057,41 @@ local function aiEvalPlacement(stack, rows, cols, cells, x, y, bw)
     + bw.HO * holes + bw.CW * cw + bw.HD * hdepth + bw.RH * rowsWithHoles
 end
 
-local function defaultAIPlan(self, g, board)
+-- 同一个候选只计一次战术收益，避免为多枚标记牺牲地形。按真实朝向和格号查共边，
+-- 不写棋盘、不消耗元素，也不在每个候选上完整执行扩散和地形结算。
+local function aiTactics(self,g,p)
+  local c,E = self._active.combat, self._combat
+  if not c or not p.aura or p.aura==0 or #c.boards[g.board].marks==0 then return end
+  local targets={}
+  local foe=c.boards[3-g.board]
+  for i=1,4 do
+    local el=E.rune(p.aura,i,p.name)
+    if el and el<=7 then
+      local choices={}
+      targets[i]=choices
+      for _,m in ipairs(c.boards[g.board].marks) do
+        local r=E.match(el,m)
+        if r and m.left>0 then
+          local value=16
+          if r.kind=='freeze' then value=foe.chill>0 and 6 or (c.goal==3 and 28 or 22)
+          elseif r.kind=='overload' then value=8
+          elseif r.kind=='crystal' and c.boards[g.board].shield>0 then value=9 end
+          local k=m.row*32+m.col
+          for _,d in ipairs({-32,32,-1,1}) do
+            choices[k+d]=math.max(choices[k+d] or 0,value)
+          end
+        end
+      end
+    end
+  end
+  return targets
+end
+
+local function defaultAIPlan(self, g, board, piece)
   local AB = self._board
   local P = self._pieces
-  local p = g.piece
+  local p = piece or g.piece
+  local targets=aiTactics(self,g,p)
   local rows, cols = board.rows, board.cols
   local NUM = self._num
   local bw = AI_BW_FALLBACK
@@ -1094,15 +1126,55 @@ local function defaultAIPlan(self, g, board)
       local y = y0
       while y < rows and not AB.collidesStack(board, cells, x, y + 1) do y = y + 1 end
       local score = aiEvalPlacement(stack, rows, cols, cells, x, y, bw)
+      if targets and y>5 then
+        local gain=0
+        for i=1,4 do
+          local v=cells[i]
+          local k=(y+v[1]-1)*32+x+v[2]-1
+          if targets[i] then gain=math.max(gain,targets[i][k] or 0) end
+        end
+        score=score+gain
+      end
       if (not best) or score > best.score + 1e-9
         or (math.abs(score - best.score) <= 1e-9 and (x < best.x or (x == best.x and t < best.rot))) then
-        best = { x = x, rot = t, score = score }
+        best = { x = x, y = y, rot = t, score = score }
       end
     end
     cells = P.rotateCells(cells, p.n, 1)
     ok = not AB.collidesStack(board, cells, x0, y0)
   end
   return best
+end
+
+-- 污染块、危险高位或已经存满两槽时比较换块。只读取界面公开的下一块与存取槽。
+-- 需要至少抵过一个洞和部分落高的代价，才值得动用这一手的存取机会。
+local function aiSwap(self,g,board,plan)
+  local AB=self._board
+  if not self._active.combat or not g.canHold or not plan or g.tracker or
+      self._active.aiLevel==1 or not AB.canMove(board,g.id,0,1) then return false end
+  if not g.piece.cells[5] and not g.hold2Name and plan.y>10 then return false end
+  local score=plan.score+24
+  local chosen
+  for i=1,g.hold2Name and 2 or 1 do
+    local saved
+    if g.hold2Name then saved=i==1 and g.heldPiece or g.heldPiece2 end
+    local name=saved and saved.name or g.nextName
+    if name then
+      local p=AB.spawnShape(board,g.id,name,saved)
+      p.aura=saved and saved.aura or g.nextAura
+      if not AB.collides(board,g.id,p.cells,p.x,p.y) then
+        if saved and not AB.collides(board,g.id,p.cells,p.x,p.y+1) then p.y=p.y+1 end
+        local alt=defaultAIPlan(self,g,board,p)
+        if alt and alt.score>score then chosen,score=i,alt.score end
+      end
+    end
+  end
+  if not chosen then return false end
+  local elapsed=g.aiT
+  if not doHold(self,g,chosen==2) then return false end
+  -- 当前帧只执行存取。下个时步重读实际形状及空中反应，用剩余时间完成动作。
+  g.aiT=elapsed
+  return true
 end
 
 local function planAI(self, g, board)
@@ -1115,7 +1187,7 @@ local function planAI(self, g, board)
     cells = AB.copyCells(board),
     piece = { name = g.piece.name, n = g.piece.n, rot = g.piece.rot,
       x = g.piece.x, y = g.piece.y, cells = copyBox(g.piece.cells) },
-    nextName = g.nextName, holdName = g.holdName, canHold = g.canHold,
+    nextName = g.nextName, holdName = g.holdName, hold2Name = g.hold2Name, canHold = g.canHold,
     level = g.level, aiLevel = self._active.aiLevel,
   }
   return self._ai.plan(ctx)
@@ -1139,10 +1211,24 @@ local function aiDelayFor(self, g)
 end
 
 -- 决策：只定目标（不动方块）。目标表 {x=锚点列, rot=顺时针步数}；nil/越界/不可达由执行面兜底。
+local function aiSurface(board,previous)
+  local heights=previous or {}
+  for x=1,board.cols do
+    local top=board.rows+1
+    for y=1,board.rows do
+      if board.cells[y][x]~=0 then top=y;break end
+    end
+    if previous and top~=previous[x] then return false end
+    heights[x]=top
+  end
+  return heights
+end
+
 local function aiBeginPlan(self, g, board, forceFallback)
   local p = g.piece
   local plan = nil
   if not forceFallback then plan = planAI(self, g, board) end
+  if not g.aiStats and not self._ai and aiSwap(self,g,board,plan) then return end
   local fallback = forceFallback or type(plan) ~= 'table'
   local tx = type(plan) == 'table' and tonumber(plan.x) or nil
   if tx == nil then tx = p.x; fallback = true end
@@ -1150,7 +1236,8 @@ local function aiBeginPlan(self, g, board, forceFallback)
   if tx < -3 or tx > board.cols + 3 then tx = p.x; fallback = true end
   local rot = 0
   if not fallback then rot = math.floor(numOr(plan.rot, 0)) % 4 end
-  g.aiWork = { x = tx, rot = rot }
+  g.aiWork = { x = tx, rot = rot, size=#p.cells,
+    surface = self._active.combat and aiSurface(board) or nil }
   local stt = g.aiStats
   if not stt then
     stt = { rot = 0, move = 0, hardDropped = 0, plans = 0, replans = 0,
@@ -1183,6 +1270,8 @@ local function aiDoAction(self, g)
   local p = g.piece
   local w = g.aiWork
   local stt = g.aiStats
+  if w.surface and stt.replans<AI_REPLAN_LIMIT and
+     (#p.cells~=w.size or not aiSurface(board,w.surface)) then return 'replan' end
   if w.rot > 0 then
     if not AB.rotate(board, g.id, 1) then return 'replan' end
     w.rot = w.rot - 1
@@ -1226,7 +1315,8 @@ local function tickAI(self, dt)
       local delay = aiDelayFor(self, g)
       if g.aiPhase ~= 'act' then
         -- 思考期：只观察与累积（重力由 tickGravity 自然施加），到点才做决定
-        if g.aiT >= delay * AI_THINK_SHARE then
+        -- 已知追击存在时让实格先粘住，期间照常受重力影响。封闭格不能无限等待。
+        if g.aiT >= delay * AI_THINK_SHARE and (not g.tracker or g.tracker.t>=g.tracker.dur) then
           g.aiPhase = 'act'
           g.aiActT = 0
           aiBeginPlan(self, g, st.boards[g.board], false)
@@ -1863,8 +1953,10 @@ function M:snapshot()
       fullControl = full, takeover = (g.role == M.ROLE.DOUBLE and #offList == 1 and g.active and not g.offline) and true or false,
       waitingSpawn = g.waitingSpawn and true or false, topout = g.topout and true or false,
       piece = pieceOut, ghost = ghostOut,
-      nextName = g.nextName, next2Name = g.next2Name, holdName = g.holdName,
-      nextAura=g.nextAura,holdAura=g.heldPiece and g.heldPiece.aura,
+      nextName = g.nextName, next2Name = g.next2Name, holdName = g.holdName, hold2Name = g.hold2Name,
+      nextAura=g.nextAura, holdAura=g.heldPiece and g.heldPiece.aura, hold2Aura=g.heldPiece2 and g.heldPiece2.aura,
+      holdPollution=g.heldPiece and (#g.heldPiece.cells-4) or 0,
+      hold2Pollution=g.heldPiece2 and (#g.heldPiece2.cells-4) or 0,
       canHold = g.canHold and true or false,
       score = g.score or 0, lines = g.lines or 0, level = g.level or 1,
       skillLevel = g.skillLevel or 1,

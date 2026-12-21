@@ -223,17 +223,33 @@ function M.new(spec)
     return x, idx, total
   end
 
-  -- 出生：堆叠占位 → 'stack'（整盘 over）；其它活动块占位 → 'busy'（等待，不消耗队列）
-  function AB.spawn(board, gid, name)
-    if board.over then return nil, 'over' end
-    if board.pieces[gid] then return nil, 'busy' end
+  -- 试算存取和真正换入共用同一形状，包含盒外第五、第六格及出生位修正。
+  function AB.spawnShape(board, gid, name, saved)
     local n = P.nOf(name)
     local cells = P.cellsOf(name)
     local x = AB.slotX(board, gid, n)
-    if AB.collidesStack(board, cells, x, 1) then return nil, 'stack' end
-    if AB.collidesPieces(board, cells, x, 1, gid) then return nil, 'busy' end
-    local piece = { name = name, n = n, color = P.colorOf(name), cells = cells,
-                    x = x, y = 1, rot = 0 }
+    local y = 1
+    if saved and saved.cells[5] then
+      -- 暂存按原形状方向取出，连污染一起旋回。格子可超出原盒两格。
+      cells = {}
+      for i,v in ipairs(saved.cells) do cells[i]={v[1],v[2]} end
+      for i=1,saved.rot or 0 do cells = P.rotateCells(cells,n,-1) end
+      for i=5,#cells do
+        local dr,dc = cells[i][1],cells[i][2]
+        y = math.max(y,2-dr)
+        x = math.min(math.max(x,2-dc),board.cols+1-dc)
+      end
+    end
+    return { name = name, n = n, color = P.colorOf(name), cells = cells, x = x, y = y, rot = 0 }
+  end
+
+  -- 出生：堆叠占位 → 'stack'；其它活动块占位 → 'busy'（等待，不消耗队列）
+  function AB.spawn(board, gid, name, saved)
+    if board.over then return nil, 'over' end
+    if board.pieces[gid] then return nil, 'busy' end
+    local piece = AB.spawnShape(board,gid,name,saved)
+    if AB.collidesStack(board, piece.cells, piece.x, piece.y) then return nil, 'stack' end
+    if AB.collidesPieces(board, piece.cells, piece.x, piece.y, gid) then return nil, 'busy' end
     board.pieces[gid] = piece
     return piece, 'ok'
   end
