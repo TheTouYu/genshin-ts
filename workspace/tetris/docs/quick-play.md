@@ -37,6 +37,29 @@ v7.09 的 `core_quick.name` 会把空名或 P 号替换成头像别名。`scr_se
 - 在试验目录的 `trial/` 先用 `node qxqy/build.mjs --out=.` 生成对应存档并保留 `tests/23-casual-takeover.json`，再执行 `node qxqy/run-l0.mjs` 和 `node qxqy/v14-entry.mjs --quick --suite=six --out=../trialshots`。90 项通过。三个模拟客户端用样例信号检查了投票、队友、六位选手与观战中途更名，未在模拟器执行服务端图。
 - 真机待验为字符串参数、中文和长名、重连与同号换人。短名相同时应保留玩家号用于区分。未取得可靠昵称时暂用 P 号，不能按头像编名。头像分配与昵称到达顺序独立。
 
+## 对局背景拟合与验收
+
+| 触发条件 | 入口与判据 | 本轮结果 |
+| --- | --- | --- |
+| 少图元后画面变糊 | 用 `solo/02-solo-mobile-16-9.png` 对照原稿，避开控件，连同最终雾层一起测 | 1280×720，九块互不重叠的窗口共 355,724 像素，RGB RMSE 33.23 → 27.15 |
+| 颜色接近但轮廓破碎 | [画质采样](../qxqy/fit-quality.mjs)比较横纵各相隔 10 px 的 RGB 差分向量 | 与原图的余弦相似度 0.229 → 0.383，差分幅度与原图的比值 0.224 → 0.675。两项都要看，噪点也会提高幅度 |
+| 图元调配 | [实际预载](../tests-lua/quick_art_test.lua)与 `node qxqy/quick-motion-audit.mjs --detail` 分开记录 | 驻留 2,999 → 2,799，含 21 个组根。单人可见 227 → 481，停用 2,318。横移连发 7 次，各写 2 次位置，没有新建或销毁控件 |
+| 投票头像匹配重复 | 先用白色外圈定位，再对八张原图分别匹配，避开右下徽章 | 在 1600×900 设计坐标下，现役中心从 461 到 1492，八张各命中一次。旧版等距居中裁框会重复命中第 5 张 |
+
+### 方法与取舍
+
+原有对局层只显示预先模糊的 170 笔，另有 95 笔细节在开场显示。现在共享层直接取 [1672×941 原稿](../art/quick/sumeru.png)，424 笔含不透明底色、272 个自动拟合图元和 151 笔[结构轮廓](../tools/fit-vista.mjs)。开场再加 24 笔。雾层透明通道从 64 降到 20，保留四周 H/8 外扩。单纯自动拟合的试稿虽然颜色误差低，但拱门断开，最终保留连续的柱、拱顶和瀑布，按上层透光率反算底色。远景仍是简化插画。手机负载需要实测。
+
+借鉴 [mw_splat 的调度](https://github.com/BillGoldenWater/mw_splat/blob/main/src/learn/scheduler.rs)和[重分配](https://github.com/BillGoldenWater/mw_splat/blob/main/src/learn.rs)，在离线 Rust 拟合器里周期性缩小几何扰动，临时加笔再分批淘汰。用三条水平采样线算边缘覆盖率，颜色和不透明度按量化后的原生形状求解。五个固定种子按两倍绘制后缩小的误差择优，封面计入实际放大的背景。运行时沿用原有控件。
+
+同批回放的标题误差 18.08 → 16.06，封面左右脸 17.22 → 17.19 和 16.64 → 15.50，两侧整体 29.72 → 28.85。合作与对抗卡 31.72 → 31.29 和 32.02 → 30.94，两张卡的脸部 22.54 → 20.37 和 21.62 → 21.17。八头像 23.39 → 22.21，单张 46 → 40 笔。固定开销按 186 计，第一笔铺底已含在共享层里。旧表的 3,000 不能代替现场回读。
+
+### 复跑
+
+1. `rustc --test -O tools/fit-primitives.rs -o .scratch/fit-tests.exe` 后运行该程序，验证覆盖面积与合成收益。再跑 `node tools/fit-quick.mjs --check` 和 `node qxqy/run-l0.mjs`。
+2. 两版各用独立目录，分别运行 `node qxqy/v14-entry.mjs --quick --suite=solo --out=.scratch/<版本>/solo`。替换套件名和输出末段，补齐 six、multi、switch、folio、demo、keys、crowd、rewards。将 switch 与 rewards 的标准输出按 UTF-8 保存在各版本目录的 switch.log、rewards.log。另跑 chat 检查画布和点击区。
+3. 本次用 `node qxqy/budget-review.mjs .scratch/splat21/final .scratch/splat21/base` 出 12 组滑动对照和 quality.json。图层与 HUD 位置若变化，先在两版截图重新核对背景窗口和投票白圈。裁框改变后必须对同一批图重新采样。
+
 ## 三千控件拟合
 
 ### 检查方法

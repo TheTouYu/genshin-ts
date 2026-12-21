@@ -35,7 +35,7 @@ function scenery(frame,original){
   const img=data()
   let error=0,count=0,energy=0,sourceEnergy=0,aligned=0
   const windows=[[5,6,465,83],[5,190,466,360],[284,361,465,705],[810,192,1140,436],
-    [992,88,1275,295],[811,437,1010,530],[811,540,920,704],[934,657,1269,715]]
+    [992,88,1275,192],[1140,192,1275,295],[811,437,1010,530],[811,540,920,704],[934,657,1269,715]]
   for(const [left,top,right,bottom] of windows){
     for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)for(let k=0;k<3;k++){
       const i=4*(y*1280+x)+k
@@ -49,7 +49,7 @@ function scenery(frame,original){
       }
     }
   }
-  return {pixels:count/3,rmse:+Math.sqrt(error/count).toFixed(2),
+  return {windows:windows.length,pixels:count/3,rmse:+Math.sqrt(error/count).toFixed(2),
     contrast:+Math.sqrt(energy/sourceEnergy).toFixed(3),
     alignment:energy?+(aligned/Math.sqrt(energy*sourceEnergy)).toFixed(3):0}
 }

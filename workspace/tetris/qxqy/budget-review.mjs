@@ -109,7 +109,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,t
 <nav><a href="#p0">首页</a><a href="#p2">单人实战</a><a href="#p1">八人投票</a><a href="#portraits">八张头像</a><a href="#measure">误差</a><a href="#rewards">成就与演示</a><a href="#p3">角色技能</a><a href="#p4">宽屏</a><a href="#p9">六人合作</a></nav>
 <hr><p>默认显示新版。按住图片左右滑动，左侧为旧版，右侧为新版。点击控件数查看原尺寸。</p>
 ${panels[2]}
-<p>对局背景取八处无遮挡区域，共 ${fmt(current.landscape.pixels)} 个像素。与<a href="${png(resolve(root,'art/quick/sumeru.png'))}">背景原稿</a>按相同取景比较，相隔 10 像素的颜色变化与原稿的相关度从 ${previous.landscape.alignment} 变为 ${current.landscape.alignment}，越接近 1 越一致。</p>
+<p>对局背景取 ${current.landscape.windows} 处无遮挡区域，共 ${fmt(current.landscape.pixels)} 个像素。与<a href="${png(resolve(root,'art/quick/sumeru.png'))}">背景原稿</a>按相同取景比较，相隔 10 像素的颜色变化与原稿的相关度从 ${previous.landscape.alignment} 变为 ${current.landscape.alignment}，越接近 1 越一致。</p>
 ${panels[0]}${panels[1]}
 <section id="portraits"><h2>八人投票 · 头像细节</h2><p>每列从上到下依次为素材原图、旧版、新版。按截图中的实际配色匹配头像，避开右下角的状态徽章。</p><div class="faces">${faces}</div></section>
 <section id="measure"><h2>和设计原图的差距</h2><p>两版使用相同采样位置。RGB 均方根误差越低，像素颜色越接近原图。脸部也计入对应的整幅区域，不能把各行相加。这个数值只能辅助看图。</p>
