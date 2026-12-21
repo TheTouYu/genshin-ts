@@ -100,7 +100,7 @@ M.new = function(spec)
     return true
   end
 
-  local function applyFields(ctl, n, applied)
+  local function applyFields(ctl, n, applied, origin)
     local touched = false
     if n.size then
       local w, h = n.size[1] or 0, n.size[2] or 0
@@ -113,6 +113,7 @@ M.new = function(spec)
     end
     if n.pos then
       local x, y = n.pos[1] or 0, n.pos[2] or 0
+      if origin then x,y=x-origin[1],y-origin[2] end
       local key = x .. ',' .. y
       if applied.__pos ~= key then
         applied.__pos = key
@@ -395,13 +396,36 @@ M.new = function(spec)
       enable(false)
     end
     local items, shown={},false
+    -- Keep only joint controls and their rest transforms after release().
+    local joints,flat={},false
+    local function move(name,dx,dy,angle,sx,sy)
+      local part=joints[name]
+      if not part then return end
+      angle,sx,sy=angle or 0,sx or 1,sy or sx or 1
+      local shift=part.dx~=dx or part.dy~=dy
+      local turn=part.angle~=angle
+      local resize=part.sx~=sx or part.sy~=sy
+      if not (shift or turn or resize) then return end
+      part.dx,part.dy,part.angle,part.sx,part.sy=dx,dy,angle,sx,sy
+      for _,v in ipairs(part) do
+        if shift then P.call(v.ctl,'SetAnchoredPosition',v.x+dx,v.y+dy) end
+        if turn then P.call(v.ctl,'SetLocalRotation',0,0,v.angle+angle) end
+        if resize then P.call(v.ctl,'SetLocalScale',sx,sy,1) end
+      end
+    end
     local function park(c,n,on)
       P.call(c,'SetAnchoredPosition',n.pos[1],n.pos[2]-(on and 0 or offset))
     end
     local function step(limit)
       for i=#items+1,math.min(count,#items+limit) do
         local n=nodes[i]
-        local c=P.inst('cell',anchor)
+        local parent=anchor and not flat and n.mount and items[n.mount]
+        local c=P.inst('cell',parent or anchor)
+        if not c and parent then
+          -- A backend accepting only one level still gets the intact rest pose.
+          c=P.inst('cell',anchor)
+          if c then flat,parent=true,nil end
+        end
         if not c and anchor and i==1 then
           -- Some hosts only accept children on the root.
           P.destroy(anchor)
@@ -410,7 +434,12 @@ M.new = function(spec)
         end
         if not c then return false end
         P.set(c,'name',n.name or n.key)
-        applyFields(c,n,{})
+        applyFields(c,n,{},parent and nodes[n.mount].pos)
+        if anchor and n.joint then
+          local part=joints[n.joint] or {dx=0,dy=0,angle=0,sx=1,sy=1}
+          joints[n.joint]=part
+          part[#part+1]={ctl=c,x=n.pos[1],y=n.pos[2],angle=n.rot or 0}
+        end
         if not anchor and not shown then park(c,n,false) end
         items[i]=c
         stats.created=stats.created+1
@@ -426,18 +455,34 @@ M.new = function(spec)
         enable(on)
       else for i,c in ipairs(items) do park(c,nodes[i],on) end end
     end
-    local lastX,lastY,lastScale,lastKey
+    local lastX,lastY,lastScale,lastKey,idle,breath
+    local tilt=0
+    local function animate(t)
+      if not shown or not anchor then return end
+      if nodes.pose and not flat then nodes.pose(t,move) end
+      if idle and (t or breath) then
+        breath=t and math.sin(t*2.8+idle*1.71)*.023 or nil
+        P.call(anchor,'SetAnchoredPosition',lastX,lastY+(breath or 0)*lastScale*nodes.unit)
+      end
+    end
     local function place(n)
       local x,y,k=n.pos[1],n.pos[2],n.scale
+      local idleChanged=idle~=n.idle
+      if idleChanged then idle,breath=n.idle,nil end
       local raise=not shown or lastKey~=n.key
-      if not raise and lastX==x and lastY==y and lastScale==k then return end
+      local angle=n.tilt or 0
+      if not raise and not idleChanged and lastX==x and lastY==y and lastScale==k and tilt==angle then return end
       if anchor then
         if raise then
           P.set(anchor,'name',n.key..'@'..nodes.kind)
           P.call(anchor,'SetAsLastSibling')
         end
         if k~=lastScale then P.call(anchor,'SetLocalScale',k,k,1) end
-        P.call(anchor,'SetAnchoredPosition',x,y)
+        if tilt~=angle then
+          P.call(anchor,'SetLocalRotation',0,0,angle)
+          tilt=angle
+        end
+        P.call(anchor,'SetAnchoredPosition',x,y+(breath or 0)*k*(nodes.unit or 0))
         if not shown then enable(true) end
       else
         for i,c in ipairs(items) do
@@ -450,7 +495,7 @@ M.new = function(spec)
       shown,lastKey,lastX,lastY,lastScale=true,n.key,x,y,k
     end
     local function dispose()
-      for _,c in ipairs(items) do P.destroy(c) end
+      for i=#items,1,-1 do P.destroy(items[i]) end
       stats.destroyed=stats.destroyed+#items
       if anchor then P.destroy(anchor) end
     end
@@ -461,7 +506,7 @@ M.new = function(spec)
         for i=count,1,-1 do nodes[i]=nil end
       end
     end
-    return {step=step,show=show,dispose=dispose,place=place,release=release}
+    return {step=step,show=show,dispose=dispose,place=place,release=release,animate=animate}
   end
   return R
 end

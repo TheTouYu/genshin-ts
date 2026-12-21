@@ -1282,6 +1282,9 @@ M.READY_KEYS = {
 
 -- v15. Keep the piece / wire indices intact. The L slot is Anemo.
 M.QUICK = {
+  -- 可分别关闭实验动作。关掉主页动作后不预热眼睑笔画。
+  actors={home=true,portraits=true,fps=15},
+  touch={left=138,right=297,side=134,rotLift=22,hard=1440},
   volt={0xab64ff,0x7026e0,0xf7cfff},
   -- 七色晶石沿用拟合高光，统一提亮底色；原生元素图不染色。
   pastel=0.46,

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 直接开局出图。默认内存构建当前 Lua，--saved 可检查已导出的同版本模拟器存档。
-// 用法：node qxqy/shot-style.mjs [title|titlepc|game|dual|settle|help|charge|charge-mobile|all] [前缀] [--fresh] [--out=目录]
+// 用法：node qxqy/shot-style.mjs [title|titlepc|game|dual|settle|help|charge|charge-mobile|all|actors] [前缀] [--fresh] [--out=目录]
 // 实机比例复现：--viewport=2013.33325x899.99976@2560x1080（日志画布 @ 可见窗口）
 // 产物：docs/<前缀>-<屏>.png   前缀默认 st
 // 判据：每张 >20KB；每个 textbox 的 textLayout.fits 必须为 true（框高 h>=1.45*size+4 硬判据）
@@ -117,6 +117,7 @@ function open(canvasId) {
     writeFileSync(file,buf)
     console.log(canvasId,file,Math.round(buf.length/1024)+'KB',icons.length+' image nodes')
     audit(snap.scene)
+    if(only==='actors')return flattenScenePaint(snap.scene)
   }
   return {s,step,find,click,key,shot}
 }
@@ -140,7 +141,63 @@ function audit(scene) {
 }
 
 const pages=['title','titlepc','game','dual','settle','help','charge','charge-mobile']
-assert(only==='all'||pages.includes(only),'未知画面 '+only)
+assert(only==='all'||only==='actors'||pages.includes(only),'未知画面 '+only)
+// Directly rendered simulator frames, 15 samples per simulated second.
+// The skill key is real. Key 27 is a test-only shortcut for filling energy.
+if (only==='actors') {
+  const {s,step,click,key,shot}=open('mobile-16-9')
+  try {
+    const frames=[]
+    for (const section of ['home','skill']) {
+      if(section==='skill') {
+        for(const name of ['start','rot','right','hard']) click(name)
+        step(32)
+        for(let i=0;i<3;++i) key(27)
+        step(16)
+      }
+      const track=[]
+      const length=section==='home'?126:35
+      for(let i=0;i<length;++i) {
+        if(section==='skill' && i===6)key(12)
+        else if(i)step(2)
+        const name=String(frames.length).padStart(3,'0')
+        const nodes=await shot(name)
+        const target=nodes.find(n=>n.name===(section==='home'?'art_square':'avatar1outer'))
+        assert(target?.matrix,section+' missing animated layer')
+        const {tx,ty}=target.matrix
+        const a=Math.hypot(target.matrix.a,target.matrix.b)
+        const lids=nodes.filter(n=>n.name?.startsWith('lid')&&n.matrix.ty>0&&n.matrix.ty<720)
+        const frame={name,section,tx,ty,a,lids:lids.length}
+        if(section==='home'){
+          for(const id of ['headL','headR','handL','handR','tailL','tailR','petal0','sun','hook']){
+            const m=nodes.find(n=>n.name==='art_'+id)?.matrix
+            assert(m,'missing '+id)
+            frame[id]=[m.tx,m.ty,Math.atan2(m.b,m.a)]
+          }
+        }
+        track.push(frame)
+        frames.push(frame)
+      }
+      const span=k=>Math.max(...track.map(f=>f[k]))-Math.min(...track.map(f=>f[k]))
+      console.log(section,'vertical',span('ty'),'scale',span('a'),'blink frames',track.filter(f=>f.lids).map(f=>f.name))
+      if(section==='home') {
+        assert(track.some(f=>f.lids===8)&&track.some(f=>!f.lids),'blink')
+        assert(span('ty')>10,'hover')
+        for (const id of ['headL','headR','handL','handR','tailL','tailR','petal0','sun','hook']){
+          const spread=[0,1,2].map(d=>{
+            const v=track.map(f=>f[id][d])
+            return Math.max(...v)-Math.min(...v)
+          })
+          console.log(id,'span px/rad',spread.map(v=>v.toFixed(2)).join(' '))
+          assert(Math.hypot(...spread.slice(0,2))>3,id+' remained still')
+          if(id.startsWith('head'))assert(spread[2]>.02,id+' has no tilt')
+        }
+      } else assert(span('a')>.06 && span('ty')>6,'cast reaction')
+    }
+    assert.deepEqual(s.playGet().logs.filter(n=>/error|stack traceback|attempt to |module FAIL|session fail|invalid argument/i.test(n.text)),[])
+    writeFileSync(join(outDir,'actors.json'),JSON.stringify({fp,prefix,fps:15,frames},null,2))
+  } finally {s.playStop()}
+}
 for (const page of pages.filter(want)) {
   const mobile=['title','settle','charge-mobile'].includes(page)
   const {s,step,click,key,find,shot}=open(mobile?'mobile-16-9':'pc-16-9')

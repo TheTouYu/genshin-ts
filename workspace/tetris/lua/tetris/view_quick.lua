@@ -1,6 +1,51 @@
 -- Direct-play screens use a single 1600 x 900 coordinate system (origin at top left).
--- Shapes remain native controls. Fitted art is static; taps and text never enter the fit.
+-- Fitted actors only move paint. Hit targets and labels keep their layout.
 local M={}
+-- The same clock drives foreground light, moving air, and the hand animation.
+-- Keep the layout in the source painting's coordinates. A nil pose is a
+-- deterministic comparison frame, including the rotation of drifting leaves.
+local air={sun=true,bokeh=true,near=true,bloom=true,logoStars=true,auraL=true,auraR=true}
+local rings={{'glintL0','glintL1',1,0},{'glintR0','glintR1',-1,1.9}}
+for _,pair in ipairs(rings) do air[pair[1]],air[pair[2]]=true,true end
+local breeze={}
+for i=0,5 do breeze[i+1]='petal'..i;air[breeze[i+1]]=true end
+local function wallpaper(layer,s)
+  local cast=layer.pose
+  local x,y=s*1600/1672,s*900/941
+  local sin,cos=math.sin,math.cos
+  function layer.pose(t,move)
+    local lx,ly,rx,ry=cast(t,move)
+    if not t then
+      for id in pairs(air) do move(id,0,0) end
+      return
+    end
+    local wind=sin(.86*t)+.27*sin(1.72*t+.6)
+    move('sun',x*17*sin(t*.48),0)
+    move('bokeh',x*6*sin(t*.72),y*10*sin(t*.53))
+    move('near',x*11*wind,y*4*cos(t*.86))
+    move('bloom',x*13*wind,y*6*cos(t*.86-.13))
+    local flash=.91+.19*sin(t*3.15)
+    move('logoStars',0,0,0,flash,flash)
+    for j,key in ipairs(breeze) do
+      local a=.73*t+j*2.13
+      local width=.45+.55*math.abs(cos(1.7*a))
+      move(key,x*(36*sin(a)+9*wind),y*(26*cos(a)+11*sin(2*a)),27*sin(a*1.7),width,1)
+    end
+    -- Counter-rotating sparks, each with a separate rise and fall. The
+    -- highlights run around the crystal, clear of the eyes and fingers.
+    for i,pair in ipairs(rings) do
+      local a=t*2.1+pair[4]
+      local hx,hy=i==1 and lx or rx,i==1 and ly or ry
+      local k=1+.09*cos(a*2)
+      move(i==1 and 'auraL' or 'auraR',hx,hy,0,k,k)
+      local dx=x*54*(cos(a)-1)
+      local dy=41*sin(a)*pair[3]+13*cos(a)
+      local scale=.73+.26*sin(a)
+      move(pair[1],hx+dx,hy+y*dy,a*57.29578*pair[3]%360,scale,scale)
+      move(pair[2],hx-dx,hy-y*dy,a*57.29578*pair[3]%360,1.46-scale,1.46-scale)
+    end
+  end
+end
 function M.new(env)
   local cfg,kit=env.config,env.kit
   local C=cfg.QUICK
@@ -166,8 +211,6 @@ function M.new(env)
       local tx=x
       if k=='left' or k=='right' or k=='previous' or k=='forward' then
         T.arrow(k..'arrow',x,y,(k=='left' or k=='previous') and -1 or 1,d*.38,color)
-      elseif k=='back' then
-        for i=-1,1 do rect(k..'dot'..i,x+i*13,y,8,8,ink,true) end
       else
         if k=='cheer' then T.heart('cheerHeart',x-39,y,27) tx=x+19 end
         if k=='watch' then T.eye('eye',x-62,y,45) tx=x+29 end
@@ -196,7 +239,7 @@ function M.new(env)
       end
       keycap(k,x,y+d/2+6)
       hit(k,x,y-(held and 3 or 0),b+8,d+8,hold)
-      if (k=='help' or k=='more') and (q.unread or 0)>0 then
+      if k=='help' and (q.unread or 0)>0 then
         guide.badge(rect,k..'Unread',x+b/2-12,y-d*.37)
       end
     end
@@ -213,11 +256,17 @@ function M.new(env)
     if cached then
       T.emblem=function(k,x,y,r) sprite(k..'emblem','emblem',x,y,(r-4)/60) end
     end
-    local function portrait(k,id,x,y,r,limit)
+    local function portrait(k,id,x,y,r,limit,side,group)
+      local live=C.actors.portraits and not q.stillActors and side
+      local tilt
+      if live then
+        x,y,r,tilt=trim.react(q,side,group,x,y,r)
+      end
       if cached then
         -- Large portrait + selected thumbnail, or cast badge + partner row.
         local big=k=='hero' or k=='castFace'
         sprite(k..'Portrait',(big and 'detail' or 'avatar')..id,x,y,r/60)
+        if live then out[#out].idle,out[#out].tilt=id,tilt end
         return
       end
       local face=assert(art.faces[id],'missing portrait '..tostring(id))
@@ -242,6 +291,7 @@ function M.new(env)
         T.insignia(kind,800,450,132/960,art)
       else
         local id=tonumber(kind:match('%d+$'))
+        out.unit=60*base
         rect(kind..'outer',800,450,126,126,gold,true)
         rect(kind..'inner',800,450,124,124,paper,true)
         paint(kind..'p',art.faces[id],800-65.4,450-65.4,130.8/960)
@@ -257,9 +307,15 @@ function M.new(env)
       rect(k,800,450,bgW,bgH,color,false,layer)
     end
     local function backdrop(k,faces,x,y,scale)
+      local last
       for i,a in ipairs(faces) do
         if k~='vista' or i~=1 then
-          rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],not a[7],nil,a[5])
+          local id=a[8]
+          local key=id and id~=last and 'art_'..id or k..i
+          local n=rect(key,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],(a[7] or 0)==0,nil,a[5])
+          if a[7]==2 then n.image.s='triangle' elseif a[7]==3 then n.image.s='fourstar' end
+          if air[id] then n.joint=id end
+          last=id
         end
       end
     end
@@ -288,6 +344,10 @@ function M.new(env)
         end
         if home then
           backdrop('cover',art.cover,0,0,.2)
+          if cached and C.actors.home then
+            trim.cast(out,rect,base,art.cover)
+            wallpaper(out,base)
+          end
         elseif kind=='vote' then
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
@@ -464,7 +524,9 @@ function M.new(env)
       if q.depart then pill('leaving',800,620,331,85,paper) text('departing',800,620,301,'正在退出',36) return end
       button('start',800,523,427,102,'休闲模式',true,45)
       button('deathmatch',800,654,427,102,'AI 对决',false,36)
-      button('more',800,776,224,66,'更多',false,30)
+      button('help',602,776,176,66,'玩法说明',false,27)
+      button('roster',800,776,176,66,'角色技能',false,27)
+      button('more',998,776,176,66,'更多',false,27)
       if q.count>=2 or m then button('online',1360,789,288,71,'多人游戏',false,30) end
     end
     local function more()
@@ -473,6 +535,7 @@ function M.new(env)
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
+      button('motion',800,753,334,58,q.stillActors and '角色动画　关' or '角色动画　开',false,26)
       text('challenge',1013,299,345,'挑战 AI',33)
       button('goal',1013,355,302,44,'目标 · 比'..EL.GOALS[q.soloGoal or 1],false,24)
       T.arrow('goalTip',1121,355,1,17,gold)
@@ -492,11 +555,14 @@ function M.new(env)
     local function vote()
       if cached then sprite('versusPic','duelArt',1093,310.6,1) end
       local n=math.min(8,#q.members)
-      if q.waiting then button('exit',130,75,172,64,'退出',false,26)
-      elseif q.myRule then
+      if q.loneVoter then button('leaveVote',130,75,172,64,'回主页',false,26)
+      elseif q.waiting then button('exit',130,75,172,64,'退出',false,26) end
+      if q.myRule and not q.waiting then
         local mine=q.myRule
-        T.rim('myPick',315,80,340,54)
-        text('myRule',315,80,316,'已投 '..(mine>5 and '死斗' or '限时')..' · 比'..EL.GOALS[(mine-1)%5+1],25,ink)
+        -- Keep the vote between the return button and the left title ornament.
+        local x,width=q.loneVoter and 340 or 270,q.loneVoter and 206 or 340
+        T.rim('myPick',x,80,width,54)
+        text('myRule',x,80,width-12,'已投 '..(mine>5 and '死斗' or '限时')..' · 比'..EL.GOALS[(mine-1)%5+1],q.loneVoter and 21 or 25,ink)
       end
       T.rim('timer',1290,81,154,53)
       T.timer('timeIcon',1253,81,15)
@@ -590,10 +656,11 @@ function M.new(env)
         else T.arrow(k,u,y,1,37*z+2,teal,true) end
       end
       local r=large and 43 or 27
-      portrait('self',q.faces[me] or 1,x-211*z,y,r,325)
+      local side=not large and q.arena and q.arena.myBoard
+      portrait('self',q.faces[me] or 1,x-211*z,y,r,325,side,side and q.arena.myGroup)
       text('mine',x-125*z,y,65*z,'我',large and 29 or 20)
       hand('selfRole',x-62*z,role=='rotate')
-      portrait('mate',q.faces[mate] or 2,x+75*z,y,r,325)
+      portrait('mate',q.faces[mate] or 2,x+75*z,y,r,325,side,side and q.arena.myGroup)
       local nick=q.name(mate)
       text('other',x+166*z,y,97*z,nick,math.min(large and 29 or 20,math.floor(96*z/math.max(1,(select(2,nick:gsub('[^\128-\191]','')))))))
       hand('mateRole',x+242*z,role~='rotate')
@@ -625,7 +692,9 @@ function M.new(env)
       local pos=board('first',800,119,61,12,10,p.grid,teal,true)
       pair(p.mate,p.role,800,55,true)
       if not p.mate or p.mate==0 then
-        for i=1,3 do T.diamond('goal'..i,724+38*i,60,18,i==2 and gold or teal) end
+        T.rim('practiceTitle',800,60,273,62)
+        for i=-1,1,2 do T.diamond('goal'..i,800+i*103,60,17,teal) end
+        text('practiceTitleText',800,60,181,page=='single' and '新手练习' or '赛前练习',34,teal)
       end
       if p.cleared then
         local age=p.age-p.cleared
@@ -655,12 +724,12 @@ function M.new(env)
         if p.vertical then T.check('turnDone',p.role=='rotate' and 552 or 838,80,30) end
         if p.x==6 then T.check('alignDone',p.role=='action' and 552 or 838,80,30) end
       end
-      local duel=page=='multi' or q.mode=='ai' or q.mode=='deathmatch'
+      local duel=page=='multi' or q.mode=='ai-battle' or q.mode=='deathmatch'
       local goal=page=='multi' and m and m.goal or q.soloGoal or 1
       local death=page=='multi' and m and m.matchSeconds==0 or page=='single' and q.mode=='deathmatch'
       local label=duel and ((death and '死斗' or '4 分钟')..' · 比'..EL.GOALS[goal]) or '休闲 · 试试四消'
       local hand=p.paired and (p.role=='rotate' and '你来旋转，队友负责移动' or '你来移动和直落，队友旋转')
-        or page=='multi' and m and m.mode==0 and '各控一块，一起填满横行' or '转动长条，填满四行'
+        or page=='multi' and m and m.mode==0 and '各控一块，一起填满横行' or '转竖长条，填满四行即过关'
       local tip
       if not p.vertical then tip=p.can('rot') and '先把长条转竖' or '等队友把长条转竖'
       elseif not p.can('hard') then tip='转好了，等队友直落'
@@ -673,6 +742,7 @@ function M.new(env)
       rect('introLine',242,332,328,2,gold)
       text('practiceTip',242,372,380,tip,28,0xff936115)
       if p.combat then guide.opening(C,T,rect,text) end
+      if page=='single' then button('exit',137,65,173,64,'回主页',false,28) end
       if not p.paired then button('skip',1349,461,203,58,'跳过练习',false,26) end
       local y=p.landing()
       local hint=p.hint()
@@ -696,8 +766,8 @@ function M.new(env)
       end
       if p.can('left') then
         -- Pre-create under both arrows. Late creation would hide their ink.
-        button('left',150,627,121,121,'',hint=='left')
-        button('right',313,627,121,121,'',hint=='right')
+        button('left',150,627,121,121,'',hint=='left',nil,true)
+        button('right',313,627,121,121,'',hint=='right',nil,true)
         button('hard',1325,752,305,96,'直落',hint=='hard',40)
       end
       if p.can('rot') then button('rot',1325,p.can('hard') and 586 or 752,305,96,'旋转',hint=='rot',40) end
@@ -800,7 +870,7 @@ function M.new(env)
           for i,id in ipairs(slot.ids) do
             local py=y+(i-(#slot.ids+1)*.5)*h*.44
             local r=math.min(32,h*(pair and .19 or .34))
-            portrait('viewer'..id,q.faces[id] or 8,x-55,py,r,332)
+            portrait('viewer'..id,q.faces[id] or 8,x-55,py,r,332,b,live)
             text('pname'..id,x+(role and 16 or 32),py,role and 76 or 105,q.name(id),22)
             if role then
               if slot.roles[id]=='rotate' then T.turn(k..'role'..i,x+73,py,23,c)
@@ -845,7 +915,7 @@ function M.new(env)
             local mine=g==a.myGroup and not spec
             local k='g'..g.id..'_'
             local aura=g.piece.aura
-            if mine and g.ghost then
+            if mine and g.ghost and not q.hideGhost then
               for i,c in ipairs(g.ghost.cells or {}) do
                 local r=c.row or c[2]
                 if r>=1 and r<=20 then
@@ -970,6 +1040,11 @@ function M.new(env)
         end
       end
       score('us',spec and 457 or 264,solo and '得分' or spec and '青队' or '我方',own)
+      -- A paired player's two faces already live in the role strip.
+      if not spec and (not team.mate or team.mate==0) then
+        local id=q.faces and q.faces[me] or 1
+        portrait('pilot',id,solo and 67 or 65,64,39,40,own,a.myGroup)
+      end
       if not solo then score('them',spec and 1140 or 1295,coop and 'AI' or spec and '紫队' or '对方',3-own) end
       if q.unlockUntil and solo then
         T.rim('newMode',207,266,265,50)
@@ -998,7 +1073,7 @@ function M.new(env)
         if combat then EFX.draw(vfx) end
         return
       end
-      button('back',1520,65,62,62,'')
+      button('back',1515,65,110,62,a.single and '暂停' or q.confirmLeave and '取消' or '退局',false,27)
       local left=split and 207 or (coop and 241 or 191)
       local fan=not a.single and q.encourage
       if not (fan and split) then pair(team.mate,team.role,left,split and 145 or 247) end
@@ -1050,8 +1125,10 @@ function M.new(env)
       local upper=split and 553 or pc and 576 or 610
       local leftY=crowded and (pc and 635 or 657) or row
       local saveY=crowded and (all and (pc and 491 or 504) or leftY) or (all and upper or row)
-      if actions.left then button('left',118,leftY,118,118,'',false,nil,true) end
-      if actions.right then button('right',275,leftY,118,118,'',false,nil,true) end
+      local pad=C.touch
+      local size=o.mobile and pad.side or 118
+      if actions.left then button('left',o.mobile and pad.left or 118,leftY,size,size,'',false,nil,true) end
+      if actions.right then button('right',o.mobile and pad.right or 275,leftY,size,size,'',false,nil,true) end
       if actions.hold then
         local x=split and left or 194
         button('hold',x-71,saveY,132,82,g.hold2Name and '换一' or '存入',false,27)
@@ -1061,9 +1138,9 @@ function M.new(env)
           text('holdWait',x+71,saveY,121,'存满可换',21,0xff607977)
         end
       end
-      if actions.rot then button('rot',split and 1366 or 1401,all and upper or row,218,92,'旋转') end
+      if actions.rot then button('rot',split and 1366 or 1401,all and upper-(o.mobile and not split and pad.rotLift or 0) or row,218,92,'旋转') end
       if actions.soft then button('soft',1251,row,157,96,'加速',false,30,true) end
-      if actions.hard then button('hard',1452,row,157,96,'直落') end
+      if actions.hard then button('hard',o.mobile and pad.hard or 1452,row,157,96,'直落') end
       local sx=split and 1366 or 1496
       local sy=split and 311 or all and (pc and 383 or 440) or 563
       local passive=not actions.skill and not a.single and team.mate and team.mate~=0
@@ -1114,10 +1191,20 @@ function M.new(env)
           end
         end
       end
-      if q.confirmLeave then
-        button('quit',1477,160,187,64,'确认退出',true,24)
-        if a.single then button('help',1477,241,187,64,'玩法说明',false,24) end
+      if not a.single and q.confirmLeave then
+        button('quit',1477,160,187,64,'确认退局',true,25)
       end
+    end
+    local function pause()
+      T.cardFrame('pauseCard',800,450,780,600,paper,teal)
+      for i=-1,1,2 do T.flourish('pauseLeaf'..i,800+i*159,230,i,1) end
+      text('pauseTitle',800,230,218,'已暂停',49,teal)
+      text('pauseHint',800,300,702,'回主页会放弃本局。结束关卡请点右上角的结算。',28)
+      button('resume',800,406,410,99,'继续游戏',true,41)
+      button('ghost',800,530,365,70,q.hideGhost and '落点虚影　关' or '落点虚影　开',false,29)
+      button('help',643,635,240,72,'玩法说明',false,29)
+      button('quit',957,635,240,72,'回主页',false,29)
+      if pc then text('pauseKeys',800,709,682,'V 继续　　H 说明　　2 切换虚影　　1 回主页',23,teal) end
     end
     local function result()
       local localEnd=q.localEnd
@@ -1221,11 +1308,12 @@ function M.new(env)
     end
     landscape()
     if warm then return out.background end
-    if q.panel or page=='result' then fit(858)
+    if (q.panel and page~='pause') or page=='result' then fit(858)
     elseif page=='more' then fit(789)
     elseif page=='arena' and q.arena.spectator then fit(882) end
     if page=='home' then title()
     elseif page=='rules' then rules()
+    elseif page=='pause' then pause()
     elseif q.panel then
       if q.panel=='roster' and q.panelIndex==1 then out.poster=card('folio') end
       guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,

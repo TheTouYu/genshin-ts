@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 // Real client controls and room frames. The relay never sets the client's tutorial flags.
 export function handbook({client,frame,ctl,has,click,exists,readyPiece}) {
   const pc=client(1,'pc-16-9')
+  const reads=()=>pc.c.playGet().server.inbound.filter(s=>s.name==='tetris_ach'&&Number(s.values[0])===6).length
   const value=(x,name)=>x.scene().find(n=>n.name===name)?.text
   const rows=x=>x.controls().filter(n=>/^quick\.read\d+$/.test(n.name))
-  assert(ctl(pc,'moreUnread'))
+  assert(ctl(pc,'helpUnread')&&!ctl(pc,'moreUnread'))
+  click(pc,'help');assert.equal(rows(pc).length,6)
+  click(pc,'dismiss');assert.equal(reads(),0)
+  click(pc,'roster');assert(exists(pc,'dismiss'))
+  click(pc,'dismiss')
   click(pc,'more');assert(ctl(pc,'helpUnread'))
   click(pc,'help')
   assert.equal(rows(pc).length,6)
@@ -16,8 +21,11 @@ export function handbook({client,frame,ctl,has,click,exists,readyPiece}) {
   assert(exists(pc,'read11')&&!exists(pc,'read1')&&has(pc,'2 / 2'))
   pc.shot('02-advanced')
   click(pc,'previous')
-  pc.key(37);pc.key(41) // S, X select and open the second entry.
+  pc.key(37) // S moves the highlight without opening the entry.
+  assert.equal(reads(),0)
+  pc.key(41)
   assert(has(pc,'按 G 换第二槽')&&has(pc,'2 / 11'))
+  assert.equal(reads(),1)
   pc.shot('03-slots')
   pc.key(22) // V goes back one level.
   assert(has(pc,'10 条未读')&&!exists(pc,'read2'))
@@ -35,7 +43,7 @@ export function handbook({client,frame,ctl,has,click,exists,readyPiece}) {
   assert(has(pc,'全部已读')&&!ctl(pc,'read1Unread'))
   pc.shot('05-read')
   click(pc,'dismiss');assert(!ctl(pc,'helpUnread'))
-  click(pc,'close');assert(!ctl(pc,'moreUnread'))
+  click(pc,'close');assert(!ctl(pc,'helpUnread'))
   click(pc,'start')
   assert(ctl(pc,'practiceAttach')&&ctl(pc,'practiceTransfer')&&ctl(pc,'practiceContactTip'))
   pc.shot('06-practice')

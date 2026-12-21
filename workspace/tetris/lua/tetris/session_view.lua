@@ -6,7 +6,7 @@ local M = {}
 function M.new(spec)
   local r, page, modal = spec.render, nil, false
   local callbacks, S = {}, {}
-  local windowX, epoch, background, demoActive
+  local windowX, epoch, background, demoActive, lastFrame
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
   local sheets,shown,revision={},{}
@@ -104,6 +104,7 @@ function M.new(spec)
     local nextEpoch = not full and name and spec.epoch and spec.epoch() or nil
     local switching=page~=name or epoch~=nextEpoch
     if switching then
+      lastFrame=nil
       callbacks = {}
       for sheet in pairs(icons) do sheet.show(false) end
       icons={}
@@ -179,6 +180,16 @@ function M.new(spec)
     end
   end
 
+  -- Advance a few preloaded strokes even on frames that skip the foreground.
+  function S.animate(now,fps,still)
+    local frame=still and -1 or math.floor(now*fps)
+    if frame==lastFrame then return end
+    lastFrame=frame
+    local t
+    if not still then t=frame/fps end
+    for sheet in pairs(shown) do if sheet.animate then sheet.animate(t) end end
+    for sheet in pairs(icons) do if sheet.animate then sheet.animate(t) end end
+  end
   function S.modal() return modal end
   function S.windowed() return windowX ~= nil end
   function S.page() return page end

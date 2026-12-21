@@ -76,6 +76,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.panelIndex,q.helpList=i,false
     book.read(i)
     q.unread=book.unread
+    -- Only player actions reach detail. Restoring read flags and opening the list do not qualify.
+    if env.onReadHelp then env.onReadHelp() end
   end
   local render=env.load('view_quick').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,hold2=true,skill=true}
@@ -89,7 +91,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     return env.play(k,down)
   end
   local function localModel(dt)
-    if q.panel then dt=0 end
+    -- Freeze both boards, including the local deathmatch host. Even a zero
+    -- delta can drain queued effects. The room and stage clocks still run.
+    if q.panel and q.page=='soloPlay' and q.arena then return q.arena end
     if not duel then
       local model=env.localModel(dt)
       if q.recordCasual(model.placed) then
@@ -117,7 +121,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.profileDetails=false
   end
   local function openPanel(k)
-    if k=='help' and env.onReadHelp then env.onReadHelp() end
+    if q.panel=='pause' then q.fromPause=true end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     if k=='help' then catalog() end
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
@@ -127,12 +131,46 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   end
   local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log)
   local S={packet=function(pkt) return receive(pkt) or q.packet(pkt) end}
+  -- Q.members excludes people playing solo. Require the complete room snapshot:
+  -- removing the last entrant also dissolves the match for any spectators.
+  local function aloneInVote()
+    local m,f=room.match(),room.frame()
+    return m and m.stage=='VOTE' and m.isPlayer and #m.players==1 and m.players[1]==pid()
+      and f and #f.members==1 and f.members[1].id==pid()
+  end
   -- Share the guard between touch, mouse, controller and both PC bindings.
   local dropAt=-1
   local function acceptDrop()
     if now()<dropAt then return false end
     dropAt=now()+env.config.QUICK.hardGap
     return true
+  end
+  local practiceHold
+  local function practiceAction(k)
+    if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
+  end
+  -- Bind repeat to one practice piece. A missed Up must never move the first
+  -- live piece or a partner's replacement puzzle on the next room snapshot.
+  local function repeatPractice(dt)
+    local r=practiceHold
+    if not r then return end
+    if q.piece~=r.piece or r.piece.cleared or r.piece.skipped or (q.page~='single' and q.page~='multi') then
+      practiceHold=nil
+      return
+    end
+    local num=env.config.NUM
+    r.elapsed=r.elapsed+dt
+    if r.elapsed<num.DAS_DELAY then return end
+    r.held=r.held+dt
+    r.arr=r.arr+dt
+    while r.arr>=num.ARR_RATE do
+      r.arr=r.arr-num.ARR_RATE
+      local x=r.piece.x
+      practiceAction(r.key)
+      if r.piece.x==x then practiceHold=nil break end
+    end
+    if r.held>=num.DAS_HOLD then practiceHold=nil end
+    if not practiceHold and q.pressed==r.key then q.keyLight=.12 end
   end
   local function action(k)
     if k=='slot1' then k='hold' elseif k=='slot2' then k='hold2' end
@@ -142,10 +180,16 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if env.sound and not controls[k] then env.sound('press') end
     if k=='settle' and q.settle then q.settle.tap(q.panel or q.page);return end
     if q.panel then
-      if q.panel=='rules' then
+      if q.panel=='pause' then
+        if k=='resume' then q.panel=nil
+        elseif k=='quit' then q.panel=nil q.finish='exit'
+        elseif k=='ghost' then q.hideGhost=not q.hideGhost
+        elseif k=='help' then openPanel('help') end
+      elseif q.panel=='rules' then
         if k=='dismiss' then q.rules(false)
         elseif k:match('^rule%d+$') then q.rules(false,tonumber(k:sub(5))) end
-      elseif k=='dismiss' then q.panel=nil
+      elseif k=='dismiss' then
+        if q.fromPause then q.fromPause=nil openPanel('pause') else q.panel=nil end
       elseif q.panel=='help' and k=='catalog' then catalog(q.helpPage)
       elseif q.panel=='help' and k:match('^read%d+$') then detail(tonumber(k:sub(5)))
       elseif q.panel=='help' and k:match('^pick%d+$') then detail(tonumber(k:sub(5)))
@@ -163,6 +207,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       openPanel('help')
       detail(3+book.current)
     elseif k=='more' then q.page='more'
+    elseif k=='motion' and q.page=='more' then q.stillActors=not q.stillActors q.stamp=nil
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
     elseif k=='help' or k=='roster' then openPanel(k)
@@ -172,14 +217,20 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     elseif k:match('^focus%d+$') or k:match('^follow%d+$') then q.focusGroup(tonumber(k:match('%d+$')))
     elseif k=='next' then
       if room.setNextRound(not q.next) then q.next=not q.next end
+    elseif k=='leaveVote' then
+      if q.page=='vote' and aloneInVote() then q.exit(false) end
+    elseif k=='exit' and q.page=='single' then
+      -- No game or room seat was started. Leaving practice is not a clear.
+      q.piece,q.pressed,q.page=nil,nil,'home'
     elseif k=='exit' or k=='again' then
       if q.localEnd then q.finish=k else q.exit(k=='again') end
+    elseif k=='back' and q.page=='soloPlay' then openPanel('pause')
     elseif k=='back' then q.confirmLeave=not q.confirmLeave
     elseif k=='quit' then
       if q.page=='arena' then q.confirmLeave=nil q.exit(false) else q.finish='exit' end
     elseif controls[k] then
       if q.page=='single' or q.page=='multi' then
-        if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
+        practiceAction(k)
       elseif q.page=='arena' then
         if k=='hold2' and env.swapSecond then env.swapSecond() else social.activate('arena.'..k) end
       elseif q.page=='soloPlay' then play(k,true) end
@@ -192,9 +243,15 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if hold and pulses then pulses.tap(k) end
       if k=='soft' and env.sound then env.sound('drop') end
     elseif q.pressed==k then q.keyLight=.12 end
-    if held[k] then
+    if held[k] and not q.panel then
       if q.page=='arena' then social.press('arena.'..k,down)
-      elseif q.page=='soloPlay' then play(k,down) end
+      elseif q.page=='soloPlay' then play(k,down)
+      elseif (q.page=='single' or q.page=='multi') and k~='soft' then
+        if down and q.piece.can(k) then
+          practiceAction(k)
+          practiceHold={piece=q.piece,key=k,elapsed=0,held=0,arr=0}
+        elseif practiceHold and practiceHold.key==k then practiceHold=nil end
+      end
     end
   end
   function S.key(a,key,phase)
@@ -212,7 +269,12 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     local ok=a=='confirm' or a=='restart' or a=='hard'
     if q.panel then
       if phase~='up' then
-        if q.panel=='help' and a=='back' and not q.helpList then catalog(q.helpPage)
+        if q.panel=='pause' then
+          if a=='back' or a=='confirm' then action('resume')
+          elseif a=='help' then action('help')
+          elseif a=='mode2' then action('ghost')
+          elseif a=='mode1' then action('quit') end
+        elseif q.panel=='help' and a=='back' and not q.helpList then catalog(q.helpPage)
         elseif q.panel=='help' and q.helpList and (a=='rot' or a=='soft' or a=='down') then
           local n=(q.helpFocus-1+(a=='rot' and -1 or 1))%#q.helpItems+1
           catalog(math.ceil(n/6),n)
@@ -231,6 +293,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if (p=='soloPlay' or p=='arena') and q.arena and q.arena.combat and q.arena.combat.stop>0
         and phase~='up' and (controls[a] or a=='skill1' or a=='skill2') then return true end
+    if (p=='single' or p=='multi') and (a=='left' or a=='right') then
+      press(a,phase~='up',true)
+      return true
+    end
     if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
       local cmd=a=='skill1' and 'skill' or a
       if controls[cmd] and phase~='up' and (p=='arena' or p=='soloPlay') then
@@ -248,7 +314,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         if phase~='up' then action(a) end
         return true
       end
-      if a=='back' and phase~='up' then action(q.confirmLeave and 'quit' or 'back') end
+      if a=='back' and phase~='up' then action('back') end
       if duel then
         local cmd=a=='skill1' and 'skill' or a
         if controls[cmd] then play(cmd,phase~='up') end
@@ -279,12 +345,15 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') elseif a=='mode3' then action('deathmatch') end
     elseif p=='more' then
       if a=='back' then action('close')
+      elseif a=='hold' then action('motion')
       elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai')
       elseif a=='mode2' then action('deathmatch') elseif a=='rot' or a=='mode3' then action('goal') end
     elseif p=='vote' then
-      if a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
+      if a=='back' and q.loneVoter then action('leaveVote')
+      elseif a=='left' or a=='mode1' then action('coop') elseif a=='right' or a=='mode2' then action('versus')
       elseif a=='mode3' then action('watch') elseif a=='rot' or a=='hold' then action('rules') end
     elseif p=='multi' or p=='single' then
+      if a=='back' and p=='single' then action('exit') end
       if a=='confirm' then a='hard' end
       if controls[a] then action(a) end
     elseif p=='result' then
@@ -332,6 +401,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       q.localGame(q.begin)
       q.begin=nil
     end
+    repeatPractice(dt)
     local opening=q.page=='single'
     local p=q.update(dt,room.match(),room.isSpectator(),running or opening or q.localEnd)
     if q.localEnd then p='result'
@@ -364,7 +434,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       q.piece.chimed=true
       if env.sound then env.sound('clear') end
     end
-    if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel=nil,nil,nil,nil end
+    if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel,q.fromPause=nil,nil,nil,nil,nil end
     q.settleText=q.settle and q.settle.tick(q.panel or p)
     if now()>=(q.checkSave or 0) then
       q.checkSave=now()+.12
@@ -381,6 +451,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       end
       local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)..'/'..(q.settleText or '')
+      if q.panel=='pause' then state=state..tostring(q.hideGhost)..'/'..q.unread end
       if q.panel=='help' then state=table.concat({state,tostring(q.helpList),q.helpPage or 0,q.helpFocus or 0,book.revision,q.timeBucket or 0,q.m and q.m.left or 0},'/') end
       if q.panel=='rules' then
         state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
@@ -401,12 +472,18 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       q.demo=q.demo or env.load('core_exhibition').new(env.load,env.config,env.demoSound)
       q.demo.tick(dt)
     else q.demo=nil end
+    if view.animate and (p=='home' or p=='arena' or p=='soloPlay') and not q.confirmLeave then
+      view.animate(now(),env.config.QUICK.actors.fps,q.stillActors)
+    end
     local page='direct.'..p
     -- The opening success and role expansion change the stacking order and hit set.
     if p=='multi' or p=='single' then
       page=page..(q.piece.cleared and '.clear' or '')
     end
-    if p=='vote' then page=page..'.'..(q.signature or '') end
+    if p=='vote' then
+      q.loneVoter=aloneInVote()
+      page=page..'.'..(q.signature or '')
+    end
     -- Static pages have no per-frame Lua allocation / sorting cost.
     local stamp
     if p=='soloPlay' or p=='arena' then

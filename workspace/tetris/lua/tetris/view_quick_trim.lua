@@ -1,5 +1,196 @@
 -- Shared motifs in 1600 × 900 design coordinates. The parent performs the one scale.
 local M={}
+-- One transform per contiguous group of the 1672 × 941 painting. The actual
+-- controls are siblings, so the back hair can follow the head from behind
+-- the torso and the forearm still passes in front of both.
+function M.cast(layer,rect,s,cover)
+  local ux,uy=1600/1672,900/941
+  local px,py=s*ux,s*uy
+  local park=layer.h+900*s
+  local rig={}
+  local function pivot(name,x,y)
+    local p={name=name,x=x*px,y=-y*py}
+    rig[name]=p
+    return p
+  end
+  local function actor(side,sign)
+    local left=side=='L'
+    local function joint(key,x,y,u,v)
+      return pivot(key..side,left and x or u,left and y or v)
+    end
+    return {sign=sign,
+      body=joint('body',141,865,1536,872),head=joint('head',202,562,1545,508),
+      tail=joint('tail',60,355,1613,305),lock=joint('lock',222,309,1418,284),
+      flower=joint('flower',78,365,1577,304),hand=joint('hand',205,751,1554,808),
+      lash=joint('lash',254,458,1448,433),look=joint('look',254,458,1448,433),
+      blink=joint('blink',254,458,1448,433),smile=joint('smile',276,513,1469,486),
+      gem=left and pivot('square',394,511) or pivot('hook',1314,574)}
+  end
+  local left,right=actor('L',1),actor('R',-1)
+  local function mount(p,shift)
+    local n=rect('actor.'..p.name,p.x/s,-p.y/s,1,1,0)
+    n.joint=p.name
+    n.pos[2]=n.pos[2]-(shift or 0)
+    p.slot=#layer
+  end
+  -- Keep the face visible through the lash shadow. On a blink only the
+  -- open-eye groups move off-screen, with no skin-coloured cover patches.
+  local function lid(p,x,y,w,slope,outer,ink)
+    if not p.slot then mount(p,park) end
+    local rad=math.rad(slope)
+    local sn,cs=math.sin(rad),math.cos(rad)
+    local function stroke(k,dx,dy,a,b,c,angle)
+      local u,v=x+dx*cs+dy*sn,y+dy*cs-dx*sn
+      local n=rect('lid'..x..k,ux*u,uy*v,ux*a,uy*b,c,true,nil,slope+angle)
+      n.mount=p.slot
+      n.pos[2]=n.pos[2]-park
+    end
+    stroke('shade',0,2,w*.97,10,0x50e69b97,0)
+    stroke('a',-w*.2,0,w*.59,5,ink,13)
+    stroke('b', w*.2,0,w*.59,5,ink,-13)
+    stroke('tip',outer*w*.42,.9,w*.31,3,ink,outer*17)
+  end
+  local strokes={}
+  for i=#layer,1,-1 do strokes[i],layer[i]=layer[i],nil end
+  for i,n in ipairs(strokes) do
+    local p=rig[cover[i][8]]
+    if p then
+      if not p.slot then
+        -- Place the closed eyes behind the same fringe as the open eyes.
+        if p==left.lash then
+          lid(left.blink,215,466,49,9,-1,0xff5e321c)
+          lid(left.blink,294,450,30,14,1,0xff5e321c)
+        elseif p==right.lash then
+          lid(right.blink,1414,454,34,28,-1,0xff482035)
+          lid(right.blink,1482,412,53,11,1,0xff482035)
+        end
+        mount(p)
+      end
+      n.mount=p.slot
+    end
+    layer[#layer+1]=n
+  end
+
+  -- All deltas are evaluated from the original anchors. No pose depends on
+  -- the previous frame, including after suspending, resizing or skipping time.
+  local sin,cos=math.sin,math.cos
+  local function pose(move,p,parent,dx,dy,angle,sx,sy,shift)
+    local x,y=p.x+dx*px,p.y+dy*py
+    if parent then
+      local u,v=x-parent.x,y-parent.y
+      x=parent.wx+u*parent.cs-v*parent.sn
+      y=parent.wy+u*parent.sn+v*parent.cs
+      angle=angle+parent.angle
+    end
+    p.wx,p.wy,p.angle=x,y,angle
+    local a=math.rad(angle)
+    p.cs,p.sn=cos(a),sin(a)
+    move(p.name,x-p.x,y-p.y+(shift or 0),angle,sx,sy)
+  end
+  local function ease(u)
+    return u*u*(3-2*u)
+  end
+  local function beat(t,start,rise,hold,fall)
+    local u=(t-start)%12
+    if u<rise then return ease(u/rise) end
+    u=u-rise-hold
+    if u<=0 then return 1 end
+    if u<fall then return 1-ease(u/fall) end
+    return 0
+  end
+  local function act(t,move,a,phase,breath,blink)
+    -- Eyes lead the turn. The forearm dips, then tosses the piece, and
+    -- follows through while the other player takes her turn.
+    local d=a.sign
+    local focus=beat(phase,.28,.24,1.39,.44)
+    local nod=beat(phase,.48,.67,.27,1.13)
+    local dip=beat(phase,1.03,.49,.07,.4)
+    local cast=beat(phase,1.61,.58,.24,1.38)
+    local rise=beat(phase,1.78,.66,.31,1.21)
+    local follow=beat(phase,2.12,.62,.46,1.59)
+    local watch=beat(phase,6.12,.46,1.68,.88)
+    local lean=beat(phase,6.43,.92,.54,1.32)
+    local weight=sin(.87*t+d*.9)
+    local wind=sin(.86*t-.2)+.27*sin(1.72*t+.2)
+    local trail=sin(.86*t-.67)+.31*sin(1.72*t-.46)
+    local sway=sin(breath-.59)
+    pose(move,a.body,nil,2.2*weight,3.4*sin(breath)-2*dip+3*cast,
+      .53*weight+d*(.32*sway-.45*nod+.67*follow))
+    local tilt=d==1 and 1.39 or 1
+    pose(move,a.head,a.body,d*(2*nod-2*follow+lean),2.6*sway-3*nod+3*follow,
+      d*(.93*sway+tilt*(-2.04*nod+1.93*follow+1.13*lean))+.45*wind)
+    pose(move,a.tail,a.head,2.8*trail,2*sin(breath-1.07),
+      2.38*trail+.79*sin(2.38*t+d)+d*(nod-follow))
+    pose(move,a.lock,a.head,1.8*wind,1.3*sin(breath-.93),
+      .83*wind+.38*sin(2.51*t+d)+d*(.36*nod-.45*follow))
+    pose(move,a.flower,a.head,1.25*wind,.85*sway,
+      3.35*wind+1.45*sin(2.1*t+d)+d*(1.76*nod-2.25*follow))
+    if blink>=0 and blink<.18 then
+      move(a.lash.name,0,-park)
+      move(a.look.name,0,-park)
+      pose(move,a.blink,a.head,0,0,0,nil,nil,park)
+    else
+      move(a.blink.name,0,0)
+      local wide=1-.16*math.max(0,1-math.abs(blink-.09)/.21)
+      pose(move,a.lash,a.head,0,0,0,1,wide)
+      pose(move,a.look,a.head,d*(1.2*watch-1.1*focus+.35*weight),
+        1.28*rise-1.48*focus+.69*watch+.22*sway,0,1,wide)
+    end
+    pose(move,a.smile,a.head,0,.66*sway+.85*rise,0,
+      1+.038*watch+.044*cast-.022*dip,1+.054*sway+.108*rise-.06*focus)
+    pose(move,a.hand,a.body,d*(1.36*dip-2.1*cast),1.35*sway,
+      d*(.91*sway-1.26*dip+(d==1 and 3.25 or 2.5)*cast+.45*lean))
+    local float=2.17*t+d*.96
+    pose(move,a.gem,a.hand,1.89*sin(float*.57)-3*d*dip,5.86*sin(float)+12.4*rise-2.3*dip,
+      d*(3.62*sin(float-.37)+5.4*rise-2.7*dip))
+    return a.gem.wx-a.gem.x,a.gem.wy-a.gem.y
+  end
+  function layer.pose(t,move)
+    if not t then
+      for name in pairs(rig) do move(name,0,0) end
+      return
+    end
+    local l,r=t%4.8,(t+1.07)%5.6
+    local x,y=act(t,move,left,t,1.56*t,l-1.2)
+    local u,v=act(t,move,right,t+6,1.34*t+2.06,r-3.6)
+    return x,y,u,v
+  end
+end
+
+-- Read actual effect ages. No new timers or packet replay on late snapshots.
+function M.react(q,side,g,x,y,r)
+  local a=q.arena
+  local cast=g and ((a.myGroup==g and q.bloom and q.bloom.age) or (g.skillDuration or 0)-(g.skillLeft or 0))
+  local function jump(t)
+    return math.sin(math.pi*t)
+  end
+  if cast and (g.skillLeft or 0)>0 and cast>=0 and cast<.58 then
+    local k=jump(cast/.58)
+    return x,y-r*.26*k,r*(1+.14*k),-12*math.sin(cast/.58*2*math.pi)*k
+  end
+  for _,e in ipairs(a.effects or {}) do
+    if e.board==side and e.kind=='clear' and e.t>=0 and e.t<e.dur then
+      local k=jump(e.t/e.dur)
+      return x,y-r*.23*k,r*(1+.09*k),9*k
+    end
+  end
+  local fx=a.combat and a.combat.fx
+  for i=fx and #fx or 0,1,-1 do
+    local e=fx[i]
+    if e.board==side and e.age<.46 then
+      local t=e.age/.46
+      if e.kind=='hit' and (e.amount or 0)>0 then
+        local shake=(1-t)*math.sin(5*math.pi*t)
+        return x+r*.14*shake,y+r*.1*jump(t),r*(1-.08*jump(t)),-15*shake
+      elseif e.kind=='heal' then
+        return x,y-r*.16*jump(t),r*(1+.1*jump(t)),0
+      elseif e.kind=='reaction' and not e.pulse then
+        return x,y-r*.15*jump(t),r*(1+.09*jump(t)),12*jump(t)
+      end
+    end
+  end
+  return x,y,r
+end
 local ok,bottom=pcall(function() return Enum.ImageFillVerticalType.Bottom end)
 local origin=ok and bottom or 'Bottom'
 local radial,top=pcall(function() return Enum.ImageFillRadialType.Top end)

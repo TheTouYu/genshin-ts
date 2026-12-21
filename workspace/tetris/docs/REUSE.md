@@ -5,6 +5,13 @@
 > 最近校验：2026-12-22
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## v10.13 主页角色、暂停与退出
+
+- [主页生成](../tools/quick-wallpaper.mjs)使用[左侧角色](../tools/actor-left.mjs)和[右侧角色](../tools/actor-right.mjs)。人物沿用项目 `art/quick/cover.png` 的 1672 × 941 坐标，九组分别跟随身体、头或手臂。改人物跑 `node tools/fit-quick.mjs --wallpaper`，核对全表跑 `node tools/fit-quick.mjs --check`。标题用上版原稿的拟合笔画。另行生成的上架图片不进游戏。
+- [动画回归](../tests-lua/quick_actors_test.lua)测 504 帧的变换、眉眼层序、后台停更、复位和受击归属。[预载](../tests-lua/quick_art_test.lua)核算 21 个组根、各层和角色锚，合计 2,998。单机使用 `node qxqy/quick-motion-audit.mjs` 递归统计停用量。修改预载数量后同步核对 switch。
+- [直接出图](../qxqy/shot-style.mjs)运行 `node qxqy/shot-style.mjs actors frame --fresh --out=.scratch/新目录`，从 1280 × 720 手机画布逐帧采样主页和施放，记录位置、旋转及缩放。施放前由测试键补充能量。[动图编码](../qxqy/actor-reel.mjs)运行 `node qxqy/actor-reel.mjs .scratch/新目录`，只编码模拟器原帧，帧率由采样步长决定。
+- [暂停与教学](../qxqy/quick-pause.mjs)用 `--quick --suite=pause`。另用 `lone` 检查独自投票返回，`rewards` 检查手册成就，`demo` 检查主页动画开关。[提前退出候选](../server-v14/tools/early-exit/README.md)单独核验结算节点、执行边和数据边。模拟器不执行真实服务端图。
+
 ## v10.11 聊天标记与超宽屏
 
 先从设备日志 f23 读 `canvas W×H` 及设备类型，再取同次全屏截图的窗口尺寸。宽屏居中时，窗口与画布每侧的距离为 `(窗口宽 − W × 窗口高 / H) / 2`。传入窗口宽度直接布局会掩盖漏边。以下用[出图工具](../qxqy/shot-style.mjs)复现 PC 和触屏首页。先将 `QXQY_SIMULATOR` 指向本机模拟器根目录。

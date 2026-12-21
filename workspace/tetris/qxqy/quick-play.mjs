@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import {exerciseTactics,challengeIce,finishMatch,voltTrial,giftTrial,pairTrial,together} from './element-duel.mjs'
 import {handbook} from './handbook.mjs'
+import {pauseTrial} from './quick-pause.mjs'
 // Long cases first so a full pass does not finish on one idle worker.
 export const quickSuites=Object.freeze([
   'rounds','burst','finish','last','gift','crowd','six','grow','hyper','combo','volts','mixed','active','waiting',
   'solo','lessons','shield','fresh','burgeon','goals','together','ice','chat','return','settle','audio',
-  'multi','keys','switch','demo','folio','handbook','elements','rewards',
+  'multi','keys','switch','demo','folio','handbook','elements','rewards','lone','pause',
 ])
 export function run({client,frame,ctl,has}) {
   const test=process.argv.find(x=>x.startsWith('--suite='))?.slice(8)
@@ -40,6 +41,7 @@ export function run({client,frame,ctl,has}) {
   }
   assert(!test||quickSuites.includes(test),'unknown quick-play suite')
   if(test==='handbook')return handbook({client,frame,ctl,has,click,exists,readyPiece})
+  if(test==='pause')return pauseTrial({client,frame,ctl,has,click,exists,readyPiece})
   const keys={left:'A',right:'D',rot:'W',soft:'S',hold:'F',hold2:'G',hard:'X',skill:'Z'}
   function checkKeys(x,desktop){
     const scene=x.scene()
@@ -58,6 +60,45 @@ export function run({client,frame,ctl,has}) {
       assert.deepEqual(n.map(v=>v.name).sort(),names)
     }
     assert(exists(x,'slot1')&&!exists(x,'slot2')&&!exists(x,'hold2'),'only the first empty slot is active')
+  }
+  if(test==='lone'){
+    for(const canvas of [mobile,pc]){
+      const x=client(1,canvas)
+      const leaveSignals=()=>x.recv().filter(v=>[44,50,51].includes(v[2])).map(v=>v.slice(2,4))
+      frame([x],{})
+      assert(exists(x,'start')&&!exists(x,'online'),'no multiplayer entry for a lone player')
+      frame([x],{roster:[1,5]})
+      click(x,'versus')
+      assert(!exists(x,'leaveVote'),'OPEN has no confirmed seat yet')
+      frame([x],{stage:1,players:[1],watch:[5],roster:[1,5]})
+      assert(!exists(x,'leaveVote'),'a watcher is still in the room')
+      x.key(22)
+      assert.deepEqual(leaveSignals(),[])
+      frame([x],{stage:1,players:[1]})
+      assert(has(x,'回主页')&&exists(x,'leaveVote')&&!has(x,'等人加入'))
+      click(x,'rules');click(x,'rule2')
+      assert(exists(x,'leaveVote')&&has(x,'已投 限时 · 比消行'))
+      const boxes=new Map(x.controls().map(n=>[n.name,n.box]))
+      const clear=(left,right)=>{
+        const a=boxes.get(left),b=boxes.get(right)
+        assert(a&&b&&a.left+a.width<b.left,left+' should clear '+right)
+      }
+      clear('leaveVotetip1o','myPickborderL')
+      clear('myPickborderR','flourish-1wire')
+      x.shot('lone-vote')
+      if(canvas===pc)x.key(22)
+      else click(x,'leaveVote')
+      assert.deepEqual(leaveSignals(),[[44,1]])
+      frame([x],{stage:1,players:[1]}) // Old snapshot pending server acknowledgement.
+      assert(has(x,'正在退出')&&!exists(x,'start')&&!exists(x,'versus'))
+      frame([x],{})
+      frame([x],{})
+      assert(exists(x,'start')&&!exists(x,'versus')&&!exists(x,'online'))
+      assert(!x.c.playGet().server.inbound.some(s=>s.name==='tetris_settle'))
+      x.shot('lone-home')
+      x.c.playStop()
+    }
+    return
   }
   if(test==='settle'){
     const host=client(1,mobile),visitor=client(5,pc)
@@ -175,9 +216,18 @@ export function run({client,frame,ctl,has}) {
     assert(!x.logs().some(m=>m.includes('ach sent id=')),'attract mode awarded a player achievement')
     assert(!ctl(x,'achName'))
     x.shot('14-exhibition')
+    const reads=()=>x.c.playGet().server.inbound.filter(s=>s.name==='tetris_ach'&&Number(s.values[0])===6).length
     click(x,'more')
     click(x,'help')
-    assert(x.logs().some(m=>m.includes('ach sent id=6 ')),'help achievement not sent')
+    click(x,'dismiss')
+    assert.equal(reads(),0,'closing the directory must not grant a reading achievement')
+    click(x,'help');click(x,'forward');click(x,'previous')
+    assert.equal(reads(),0,'paging the directory must not count as reading')
+    click(x,'read1')
+    assert(has(x,'消行')&&exists(x,'catalog'))
+    assert.equal(reads(),1,'opening a handbook entry must count')
+    click(x,'forward')
+    assert.equal(reads(),1,'a second entry must not repeat the award')
     click(x,'dismiss');click(x,'close')
     click(x,'start');click(x,'rot');click(x,'right');click(x,'hard')
     x.step(30)
@@ -260,7 +310,7 @@ export function run({client,frame,ctl,has}) {
     assert.equal(ready.length,1)
     const [,sheets,cells]=ready[0].match(/sheets=(\d+) cells=(\d+)/)
     assert.equal(Number(sheets),21)
-    assert.equal(Number(cells)+Number(sheets),2799,ready[0])
+    assert.equal(Number(cells)+Number(sheets),2998,ready[0])
     assert(changes.length>=6&&changes.every(m=>m.endsWith('new=0')),changes)
     assert(!logs.some(l=>l.includes('session screen=local')),logs)
     console.log('transitions',logs.join(' | '))
@@ -474,6 +524,17 @@ export function run({client,frame,ctl,has}) {
     x.step(60)
     assert.deepEqual(cues(),after,'audio continued in More')
     assert(audioBefore.length>0)
+    const y=()=>x.controls().find(n=>n.name==='actor.square').box.bottom
+    click(x,'motion');assert(has(x,'角色动画　关'))
+    x.shot('motion-off')
+    click(x,'close')
+    const rest=y()
+    x.step(15);assert.equal(y(),rest,'static comparison must stay still')
+    click(x,'more');click(x,'motion');click(x,'close')
+    const first=y()
+    x.step(12)
+    assert.notEqual(y(),first,'actor motion must resume')
+    x.check()
     x.c.playStop()
     return
   }

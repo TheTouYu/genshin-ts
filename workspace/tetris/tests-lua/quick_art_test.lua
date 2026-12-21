@@ -26,9 +26,9 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   -- The landscape overdraws every physical edge, including ultrawide and 4:3.
   local wash=sheets.scene[1]
   assert(wash.key=='wash' and wash.size[1]>o.W and wash.size[2]>o.H)
-  assert(total==2799,'preload cost '..total)
-  assert(#sheets.scene+#sheets.mist+#sheets.emblem+3==481,'visible solo artwork')
-  assert(#sheets.home>=#art.cover-60 and #sheets.home<=#art.cover and #sheets.duelArt==#art.versus)
+  assert(total==2998 and total<=3000,'preload cost '..total)
+  assert(#sheets.scene+#sheets.mist+#sheets.emblem+#sheets.avatar1+4==524,'visible solo artwork')
+  assert(#sheets.home==#art.cover+38 and #sheets.duelArt==#art.versus)
   assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
   local home=view(q,o)
   assert(home.underlay==sheets.scene and home.background==sheets.opening and home.poster==sheets.home)
@@ -82,7 +82,19 @@ end
 gems(art.cover,8)
 gems(art.coop,4)
 gems(art.versus,8)
-bounded(art.cover,800,450)
+-- Foliage and costumes intentionally bleed into the wide screen edges.
+-- The logo and both crystals must still fit the original safe rectangle.
+local safe={}
+for _,v in ipairs(art.cover) do
+  local part=v[8]
+  if not part or part=='square' or part=='hook' then safe[#safe+1]=v end
+  if part then
+    assert(v[7]>=0 and v[7]<=3)
+    assert(v[1]>-1600 and v[1]<9600 and v[2]>-900 and v[2]<5400,part)
+  end
+end
+assert(#safe==332)
+bounded(safe,800,450)
 bounded(art.coop,300,180)
 bounded(art.versus,300,180)
 bounded(art.profile,222,166)
