@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 直接开局出图。默认内存构建当前 Lua，--saved 可检查已导出的同版本模拟器存档。
-// 用法：node qxqy/shot-style.mjs [title|game|dual|settle|help|charge|charge-mobile|all] [前缀] [--fresh] [--out=目录]
+// 用法：node qxqy/shot-style.mjs [title|titlepc|game|dual|settle|help|charge|charge-mobile|all] [前缀] [--fresh] [--out=目录]
+// 实机比例复现：--viewport=2013.33325x899.99976@2560x1080（日志画布 @ 可见窗口）
 // 产物：docs/<前缀>-<屏>.png   前缀默认 st
 // 判据：每张 >20KB；每个 textbox 的 textLayout.fits 必须为 true（框高 h>=1.45*size+4 硬判据）
 import assert from 'node:assert/strict'
@@ -35,9 +36,49 @@ const {fp}=moduleFingerprint(root)
 console.log(buildTag(root),fp)
 let bad = 0
 
+// Recreate a centred UI canvas inside a wider window. Replaying at window width
+// directly would let the game size itself to the window and conceal the bug.
+const option = args.find(a => a.startsWith('--viewport='))
+let viewport
+if (option) {
+  const dims = /^--viewport=(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)@(\d+)x(\d+)$/.exec(option)
+  assert(dims, '格式为 --viewport=画布宽x高@窗口宽x高')
+  const [w,h,width,height] = dims.slice(1).map(Number)
+  assert([w,h,width,height].every(n => n > 0 && Number.isFinite(n)), '宽高必须为正数')
+  viewport = {w,h,width,height}
+}
+
+function render(snap,tables) {
+  const {canvasWidth:w,canvasHeight:h} = snap
+  const paint = flattenScenePaint(snap.scene)
+  if (!viewport) return renderPaintPng(paint,w,h,tables)
+  assert(Math.abs(viewport.w-w)<.5 && Math.abs(viewport.h-h)<.5,'模拟器画布与设备记录不符')
+  const {width,height} = viewport
+  const k = height/h, left = (width-w*k)/2
+  const projected = paint.map(item => {
+    const {a,b,c,d,tx,ty} = item.matrix
+    return {...item,matrix:{a:a*k,b:b*k,c:c*k,d:d*k,tx:tx*k+left,ty:ty*k}}
+  })
+  console.log('viewport',w,h,'→',width,height,'inset',left)
+  for (const item of projected.filter(n => n.name==='wash' || n.name==='chatIcon')) {
+    console.log(item.name,'centre from bottom left',item.matrix.tx,item.matrix.ty,'width',item.sourceWidth*k)
+  }
+  return renderPaintPng(projected,width,height,{...tables,background:'transparent'})
+}
+
+const {CANVAS_PRESETS} = viewport ? await import(simUrl('studio/constants.js')) : {}
 function open(canvasId) {
   const s = createStudio(save, { workspacePath: root })
-  s.playStart({ canvasId })
+  if (viewport) {
+    // Only the local simulator process sees this temporary preset. The
+    // serialised save, installed simulator and game files are left alone.
+    const preset = CANVAS_PRESETS[canvasId]
+    const {width,height} = preset
+    try {
+      Object.assign(preset,{width:viewport.w,height:viewport.h})
+      s.playStart({canvasId})
+    } finally { Object.assign(preset,{width,height}) }
+  } else s.playStart({canvasId})
   s.playServerSet('PlayerSelf','tetris_lobby_me',1)
   s.playServerSet('PlayerSelf','tetris_seat',1)
   const step = (n) => { for (let i = 0; i < n; i++) s.playStep(1 / 30, { observe: false }) }
@@ -69,7 +110,7 @@ function open(canvasId) {
     const icons=snap.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false)
     const tables=await assets.prepare(icons)
     assert.deepEqual(tables.warnings,[],name+' 缺静态素材')
-    const img=renderPaintPng(flattenScenePaint(snap.scene),snap.canvasWidth,snap.canvasHeight,tables)
+    const img=render(snap,tables)
     const buf=Buffer.from(img.data,'base64')
     assert(buf.length>20480, '画面为空或不完整 '+name)
     const file=join(outDir,prefix+'-'+name+'.png')

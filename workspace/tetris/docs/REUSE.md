@@ -2,8 +2,23 @@
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
 > 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
-> 最近校验：2026-12-18
+> 最近校验：2026-12-22
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
+
+## v10.11 聊天标记与超宽屏
+
+先从设备日志 f23 读 `canvas W×H` 及设备类型，再取同次全屏截图的窗口尺寸。宽屏居中时，窗口与画布每侧的距离为 `(窗口宽 − W × 窗口高 / H) / 2`。传入窗口宽度直接布局会掩盖漏边。以下用[出图工具](../qxqy/shot-style.mjs)复现 PC 和触屏首页。先将 `QXQY_SIMULATOR` 指向本机模拟器根目录。
+
+```sh
+node qxqy/run-l0.mjs quick_viewport
+node qxqy/shot-style.mjs titlepc cur --fresh --viewport=2013.3332519531x899.99975585938@2560x1080 --out=.scratch/pc-window
+node qxqy/shot-style.mjs title cur --fresh --viewport=1560x720@1560x720 --out=.scratch/touch-window
+node qxqy/v14-entry.mjs --quick --suite=chat --out=.scratch/chat-new
+```
+
+- [画布测试](../tests-lua/quick_viewport_test.lua)查加载底色、远景底色和雾面。只给背景每侧多留画布高度的八分之一。棋盘与交互控件沿用原画布，翻页缩放也不改变聊天标记。上例 PC 左右各有约 72 像素在画布外，背景宽度应约 2686 像素。
+- [聊天回放](../qxqy/v14-entry.mjs)覆盖七种画布、每种五个页面。透明底上向两侧各多查 `H/15` 的像素，检查图标仅一份、圆底在下、明暗可分、游戏热区不占左下角。素材按来源加载，按元素图标的最小 ID 过滤会漏掉 `100160`。
+- 编辑器的跟随图片、系统聊天按钮和 Lua 前景提示属于三处。分别量取原生按钮中心，勿把图片的左下坐标当中心。模拟器只画 Lua 提示。正式游戏还要检查有没有双图标，在 PC 与触屏上点气泡中心能否打开原生聊天。
 
 ## v10.10 手册与存档
 
@@ -21,7 +36,7 @@
 | 日志分包 | `node ../../scripts/py.mjs tools/check-element-log.py` | [读写对照](../tools/check-element-log.py)用[真实 Lua 输出](../tests-lua/element_garden_test.lua)，抽去中段不串到下一盘。r_ 为主动，a_ 为空中，g_ 为受赠，pulse 另列。hp_ 只记录反应当下的实际入血，不能当全链总伤 |
 | 收益与稀有度 | `lua53 tools/element-balance.lua 24` | [11 组试算](../tools/element-balance.lua)给出反应类别、送出和受赠、物理及元素入血。可在次数后给出含 lua/ 和 play.lua 的旧版已冻结目录。送达次数含空盘暂存后重试 |
 | 换边与八人压力 | `lua53 tools/element-playtest.lua --duel 80`，`lua53 tools/element-playtest.lua --abyss 1 160` | [合法操作](../tools/element-playtest.lua)使用实际亮格估算落点。一个种子换边打两局比生命，另测八人轮换合作、对抗与死亡后按目标判胜 |
-| 全部现役入口和移动聊天区 | `node qxqy/quick-matrix.mjs --list` 和 `node qxqy/quick-matrix.mjs .scratch/qa-new --jobs=5` | [入口清单](../qxqy/quick-play.mjs)供[并行回放](../qxqy/quick-matrix.mjs)和独立运行共用。开始前列全清单，按套件保存命令、截图、裁字和透明像素检查。运行期间固定源码及提交。有无官方图标仍需真机确认 |
+| 全部现役入口和移动聊天区 | `node qxqy/quick-matrix.mjs --list` 和 `node qxqy/quick-matrix.mjs .scratch/qa-new --jobs=5` | [入口清单](../qxqy/quick-play.mjs)供[并行回放](../qxqy/quick-matrix.mjs)和独立运行共用。开始前列全清单，按套件保存命令、截图、裁字和左下角像素检查。运行期间固定源码及提交。原生聊天点击仍需真机确认 |
 | 试玩图册与视角检查 | `node qxqy/element-atlas.mjs --list`，完整回放后 `node qxqy/element-atlas.mjs .scratch/qa-new .scratch/qa-new/playtest.html`，再 `node qxqy/check-element-atlas.mjs .scratch/qa-new/playtest.html .scratch/qa-atlas` | [图册生成器](../qxqy/element-atlas.mjs)按[本版复现说明](../qxqy/element-atlas-v1000.json)选取 17 组里的 55 张图。[浏览器检查](../qxqy/check-element-atlas.mjs)在四种宽度逐一切换 57 个视角，查裁切、放大、快捷键和反馈草稿。默认 Edge，可指定 `ATLAS_BROWSER`。使用独立的新目录 |
 | 受赠反冻和死斗判胜 | `node qxqy/quick-matrix.mjs .scratch/qa-rules --jobs=2 gift last` | [三端实按](../qxqy/element-duel.mjs)让消行方送出冰，比较三端生命、棋盘和整窗霜边。另一局由消行领先方先倒下，三端按目标判同一胜者 |
 | 控件临时拒建与多轮返场 | `node qxqy/run-l0.mjs render_recovery`，`node qxqy/v14-entry.mjs --quick --suite=return --out=.scratch/review/return` | [拒建试验](../tests-lua/render_recovery_test.lua)和 6 次回首页比较同一时点。只证明恢复路径和模拟器读数，旧版真机尾帧的根因仍未知 |
