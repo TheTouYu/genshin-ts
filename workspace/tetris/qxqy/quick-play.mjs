@@ -392,7 +392,7 @@ export function run({client,frame,ctl,has}) {
   if(test==='chat'){
     // Probe the real pixel and cursor masks at several physical aspect ratios.
     // All views exercise the same in-memory build as live multiplayer.
-    for(const canvas of ['mobile-4-3','mobile-19.5-9','mobile-2400-1080','pc-21-9']){
+    for(const canvas of ['pc-16-9','pc-21-9','pc-3440-1440','mobile-16-9','mobile-4-3','mobile-19.5-9','mobile-2400-1080']){
       const x=client(1,canvas),room={players:[1,5,3,6],mode:0}
       x.shot('chat-home')
       frame([x],{roster:room.players});x.step(6)

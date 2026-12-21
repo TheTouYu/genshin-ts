@@ -1299,8 +1299,12 @@ M.QUICK = {
   skillRoles={'nahida','keqing','columbina','ganyu'},
   colors={COL_GREEN,COL_PURPLE,COL_BLUE,COL_CYAN,COL_ORANGE,COL_YELLOW,COL_RED},
   symbols={'草','雷','水','冰','风','岩','火','星'},
-  -- 1600×900 design units at the physical bottom-left (chat, voice, speaker list).
-  chat={w=360,h=154},
+  -- The visible window can extend beyond the UI canvas. Match platform.fillBackdrop.
+  backdropBleed=1/8,
+  -- Reserve in game units. Icon centres measured from the UI canvas bottom left,
+  -- separately for the PC (1600×900) and touch (1280×720) native layouts.
+  chat={w=360,h=154,asset=100160,side=32,plate=42,tint=0xd0164f46,
+    pc={x=49,y=34,height=900},mobile={x=49,y=60,height=720}},
   cheer={tag=15109,life=5,gap=5},
   ink=0xff164f46, violet=0xff6b3a9a, gold=0xffc6903b, paper=0xfffffbef,
   teal=0xff16806b, board=0xfffdfdff, grid=0xffd1d2ee, sky=0xff87d5fa,

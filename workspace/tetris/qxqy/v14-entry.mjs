@@ -37,21 +37,57 @@ const {fp} = moduleFingerprint(root)
 const flat = list => list.flatMap(node=>[node, ...flat(node.children||[])])
 // Official chat itself is absent from the simulator. Test the *final composited*
 // client scene, including parked legacy UI, and its cursor tree separately.
-async function checkChat(paint,width,height,tables,cursors) {
+async function checkChat(paint,width,height,tables,cursors,probe) {
   const {createCanvas,loadImage}=createRequire(resolve(sim,'studio/host-png.js'))('@napi-rs/canvas')
   const s=Math.min(width/1600,height/900)
   // Exclude only the anti-aliased edge of the frame.
   const w=Math.floor(356*s),h=Math.floor(150*s)
-  const image=renderPaintPng(paint,width,height,{...tables,background:'transparent'})
+  // Device 3769: a 2013.33 × 900 UI on a 2560 × 1080 display. Project
+  // beyond both edges without stretching the UI to the window.
+  const extra=probe?Math.ceil(height/15):0
+  const scene=extra?paint.map(p=>({...p,matrix:{...p.matrix,tx:p.matrix.tx+extra}})):paint
+  const image=renderPaintPng(scene,width+2*extra,height,{...tables,background:'transparent'})
   const png=await loadImage(Buffer.from(image.data,'base64'))
   const ctx=createCanvas(w,h).getContext('2d')
-  ctx.drawImage(png,0,height-h,w,h,0,0,w,h)
+  ctx.drawImage(png,extra,height-h,w,h,0,0,w,h)
   const data=ctx.getImageData(0,0,w,h).data
   let pixels=0
   for(let i=3;i<data.length;i+=4)if(data[i])pixels++
   const hits=cursors.filter(n=>n.box&&n.visible!==false&&n.box.left<w&&n.box.bottom<h
     &&n.box.left+n.box.width>0&&n.box.bottom+n.box.height>0).map(n=>n.name)
-  return {w,h,pixels,hits}
+  const result={w,h,pixels,hits}
+  if(probe){
+    const strip=createCanvas(extra,height).getContext('2d')
+    for(const left of [0,width+extra]){
+      strip.clearRect(0,0,extra,height)
+      strip.drawImage(png,left,0,extra,height,0,0,extra,height)
+      const rgba=strip.getImageData(0,0,extra,height).data
+      for(let i=3;i<rgba.length;i+=4)assert.equal(rgba[i],255,probe+' exposed edge '+left)
+    }
+    const icons=paint.filter(p=>p.imageId===100160)
+    assert.equal(icons.length,1,probe+' chat sprites')
+    const icon=icons[0],plate=paint.find(p=>p.name==='chatPlate')
+    assert(plate && paint.indexOf(plate)<paint.indexOf(icon))
+    assert.equal(icon.name,'chatIcon')
+    const {tx:x,ty:y}=icon.matrix
+    const touch=probe.startsWith('mobile-'),scale=s*(touch?1.25:1)
+    const near=(a,b)=>assert(Math.abs(a-b)<.1,probe+' chat '+a+' vs '+b)
+    near(x,49*scale);near(y,(touch?60:34)*scale)
+    near(x,plate.matrix.tx);near(y,plate.matrix.ty)
+    near(icon.sourceWidth,32*scale);near(icon.sourceHeight,32*scale)
+    // Verify contrast in the composited image, even if a later sibling was added.
+    const side=Math.floor(30*scale)
+    const rgb=ctx.getImageData(Math.round(x-side/2),Math.round(h-y-side/2),side,side).data
+    let ink=0,white=0
+    for(let i=0;i<rgb.length;i+=4){
+      if(rgb[i]<110&&rgb[i+1]<170&&rgb[i+2]<170)ink++
+      if(Math.min(rgb[i],rgb[i+1],rgb[i+2])>236)white++
+    }
+    assert(Math.min(ink,white)>side*side*.13,probe+' chat contrast')
+    result.icon={x,y,side:icon.sourceWidth,ink,white}
+    result.extra=extra
+  }
+  return result
 }
 const packetName = 'tetris_mp_msg'
 const client = (id, canvasId) => {
@@ -109,13 +145,13 @@ const client = (id, canvasId) => {
       // The image store itself contains no decoded pixel table. Resolve the
       // exact assets of this frame before painting (never accept placeholders).
       const {canvasWidth:width,canvasHeight:height} = v
-      const icons = v.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false && n.imageId>=103000)
+      const icons = v.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false)
       renderShots.push(async()=>{
         const tables = await sharedImageAssets().prepare(icons)
         assert.deepEqual(tables.warnings, [], file+' missing static images: '+JSON.stringify(tables.warnings))
         const img = renderPaintPng(paint,width,height,tables)
         writeFileSync(resolve(out,file),Buffer.from(img.data,'base64'))
-        if(quick)record.chat=await checkChat(paint,width,height,tables,cursors)
+        if(quick)record.chat=await checkChat(paint,width,height,tables,cursors,label.startsWith('chat-')?canvasId:null)
       })
     }
     const clipped = v.scene.nodes.filter(n=>n.text && n.textLayout?.fits===false).map(n=>n.name)

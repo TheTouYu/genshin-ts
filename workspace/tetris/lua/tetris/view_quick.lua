@@ -249,8 +249,12 @@ function M.new(env)
       out=fg
       return scenes[kind]
     end
+    -- Size the backing and its overlays together, in canvas units. Do this
+    -- before fit() so a compact panel can never shrink the full-screen wash.
+    local pad=h*C.backdropBleed
+    local bgW,bgH=(w+2*pad)/base,(h+2*pad)/base
     local function veil(k,color,layer)
-      rect(k,800,450,w/s+24,h/s+24,color,false,layer)
+      rect(k,800,450,bgW,bgH,color,false,layer)
     end
     local function backdrop(k,faces,x,y,scale)
       for i,a in ipairs(faces) do
@@ -268,7 +272,7 @@ function M.new(env)
         out=sheet(kind)
         local B=trim.new(C,rect,pill)
         if kind=='scene' or (not cached and kind=='opening') then veil('wash',art.soft[1][6],'wash') end
-        local width=math.max(w/s,h/s*16/9)+24
+        local width=math.max(bgW,bgH*16/9)
         if kind=='scene' or kind=='opening' then
           -- First draw the shared landscape, then only the additional detail
           -- for pages that need it. Gameplay keeps the quiet base and a veil.
@@ -1201,7 +1205,7 @@ function M.new(env)
       button('exit',1167,controlsY,204,77,'退出')
     end
     if warm=='loading' then
-      rect('dawn',800,450,w/s+12,h/s+12,0xffe0f4ee)
+      veil('dawn',0xffe0f4ee,'wash')
       for i=1,4 do
         gem('bud'..i,800+(i-2.5)*55,409,50,C.colors[i],true)
       end
@@ -1238,9 +1242,15 @@ function M.new(env)
       button('exit',800,600,204,68,'退出')
     end
     s,dy=base,0
-    -- Only the native control owns the tap. Repeat the editor's asset above the opaque landscape.
-    local chat=rect('chatCue',800-w/(2*s)+121,450+h/(2*s)-44,55,55,white,false,'touch')
-    chat.image={s=100160,source='StaticReference'}
+    -- Only the native control receives input. The editor image is under the
+    -- landscape; draw one visual at the native button, independent of fit/bleed.
+    local chat=C.chat
+    local ref=o.mobile and chat.mobile or chat.pc
+    local unit=900/ref.height
+    local x,y=800-w/(2*base)+ref.x*unit,450+h/(2*base)-ref.y*unit
+    local disk,side=chat.plate*unit,chat.side*unit
+    rect('chatPlate',x,y,disk,disk,chat.tint,true,'touch')
+    rect('chatIcon',x,y,side,side,white,false,'touch').image={s=chat.asset,source='StaticReference'}
     if q.settleText then
       local active=page=='arena' or page=='soloPlay'
       local watch=active and q.arena.spectator

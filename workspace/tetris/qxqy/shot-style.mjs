@@ -65,7 +65,8 @@ function open(canvasId) {
   assert(find('quick.start'), '未进入直接开局首页')
   async function shot(name) {
     const snap=get()
-    const icons=snap.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false && n.imageId>=103000)
+    // The asset store selects the remote sprites. Chat (100160) is below the elemental IDs.
+    const icons=snap.scene.nodes.filter(n=>n.kind==='image' && n.visible!==false)
     const tables=await assets.prepare(icons)
     assert.deepEqual(tables.warnings,[],name+' 缺静态素材')
     const img=renderPaintPng(flattenScenePaint(snap.scene),snap.canvasWidth,snap.canvasHeight,tables)
@@ -73,7 +74,7 @@ function open(canvasId) {
     assert(buf.length>20480, '画面为空或不完整 '+name)
     const file=join(outDir,prefix+'-'+name+'.png')
     writeFileSync(file,buf)
-    console.log(canvasId,file,Math.round(buf.length/1024)+'KB',icons.length+' icons')
+    console.log(canvasId,file,Math.round(buf.length/1024)+'KB',icons.length+' image nodes')
     audit(snap.scene)
   }
   return {s,step,find,click,key,shot}
