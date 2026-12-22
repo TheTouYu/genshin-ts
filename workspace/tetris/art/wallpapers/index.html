@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>流光绘卷 · 动态壁纸</title>
+<style>
+  :root{color-scheme:dark;--gold:#edd7aa;--ink:#faf5ea;--dim:#b6bdcf;--air:82,105,184;
+    --serif:"Songti SC","Noto Serif CJK SC","STSong","SimSun",serif;--ratio:1.7787234}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;color:var(--ink);
+    font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif;background:#090d17;
+    background-image:radial-gradient(ellipse at 50% 36%,rgba(var(--air),.32),transparent 73%),
+      linear-gradient(115deg,#101424,#0a0f1c 55%,#101320)}
+  button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+  button{border:0;padding:0;background:none;display:inline-flex;justify-content:center;align-items:center;gap:8px}
+  button:hover{color:var(--gold)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+  svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  main{--strip:clamp(60px,8.8vh,104px);width:min(1672px,93vw,max(550px,calc((100vh - 136px - var(--strip))*var(--ratio))));padding:12px 0 16px}
+  header,.controls,.title,.actions{display:flex;align-items:center}
+  header{justify-content:space-between;gap:8px;margin-bottom:13px}
+  .title{gap:14px}
+  .seal{width:33px;height:33px;color:var(--gold);stroke-width:1.15}
+  h1{font:600 27px/1.25 var(--serif);letter-spacing:.13em;margin:0}
+  #name{font:16px var(--serif);letter-spacing:.12em;color:var(--dim);padding-left:17px;border-left:1px solid #ffffff38}
+  .actions{gap:18px}
+  .actions button{min-height:40px;color:#dddfea;letter-spacing:.06em}
+  .actions button:hover,.actions button[aria-pressed=true]{color:var(--gold)}
+  .actions button+button{position:relative;padding-left:18px}
+  .actions button+button:before{content:"";position:absolute;left:0;height:13px;border-left:1px solid #ffffff38}
+  .stage{position:relative;box-shadow:0 12px 45px #05071855;border-radius:5px;overflow:hidden;background:#0a0e18}
+  canvas{display:block;width:100%;height:auto;aspect-ratio:1672/940}
+  #message{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;background:#0a0e1866}
+  [hidden]{display:none!important}
+  .controls{gap:13px;height:51px;font:13px/1 ui-monospace,Consolas,monospace;color:var(--dim);font-variant-numeric:tabular-nums}
+  #play{width:34px;height:40px;margin-left:-6px;color:var(--gold)}
+  #play svg{width:21px;height:21px;fill:currentColor;stroke:none}
+  #elapsed{color:var(--ink)}
+  #seek{flex:1;min-width:0;margin:0 5px;height:30px;appearance:none;-webkit-appearance:none;
+    background:linear-gradient(90deg,var(--gold) var(--p,0%),#ffffff36 var(--p,0%)) center/100% 3px no-repeat}
+  #seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:10px;height:10px;border-radius:50%;
+    background:#fff7e5;box-shadow:0 0 10px #ffd58b99}
+  #seek::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#fff7e5}
+  nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.1vw,18px);margin:1px 2px}
+  nav button{position:relative;height:var(--strip);border-radius:4px;isolation:isolate;
+    overflow:hidden;box-shadow:0 0 0 1px #ffffff1f;transition:box-shadow .2s}
+  nav img,nav button:after{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+  nav img{object-fit:cover;object-position:50% var(--line);opacity:.72;transition:opacity .2s,transform .35s}
+  nav button:after{content:"";z-index:-1;background:linear-gradient(to top,#020615b8,transparent 70%)}
+  nav button[aria-current=true]{box-shadow:0 0 0 2px #101623,0 0 0 3px var(--gold)}
+  nav button:hover img,nav button[aria-current=true] img{opacity:1}
+  nav button:hover img{transform:scale(1.045)}
+  nav span{position:absolute;left:14px;bottom:8px;font:600 16px/1.4 var(--serif);letter-spacing:.12em;
+    text-shadow:0 1px 4px #050617;color:#fff}
+  nav button[aria-current=true] span:before{content:"";display:inline-block;width:7px;height:7px;
+    transform:translateY(-2px) rotate(45deg);background:var(--gold);margin-right:9px}
+  #leave{display:none}
+  @media (max-width:640px){
+    main{width:94vw}header{margin-bottom:10px}.title,.actions{gap:9px}.actions button+button{padding-left:10px}
+    .actions button{font-size:13px;gap:5px}.seal{width:24px;height:24px}h1{font-size:21px}
+    #name{display:none}.controls{height:49px;gap:7px;font-size:12px}
+    nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}nav button{height:clamp(74px,24vw,116px)}
+    nav span{font-size:15px;bottom:6px;left:10px}
+  }
+  @media (max-width:375px){.actions span{display:none}.actions button{min-width:36px}h1{font-size:20px}}
+  @media (orientation:landscape) and (max-height:530px){
+    main{padding-block:6px;width:min(94vw,max(340px,calc((100vh - 160px)*var(--ratio))))}
+    header{margin-bottom:4px}h1{font-size:21px}#name{display:none}.controls{height:37px}
+    nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    nav button{height:60px}nav span{font-size:13px;left:5px;bottom:5px;letter-spacing:.04em}
+  }
+  body.plain{height:100vh;height:100dvh;background:#000;cursor:none;overflow:hidden}
+  .plain main{width:min(100vw,calc(100vh*var(--ratio)));width:min(100vw,calc(100dvh*var(--ratio)));padding:0}
+  .plain .stage{border-radius:0;box-shadow:none}
+  .plain header,.plain nav,.plain .controls{display:none}
+  .plain #leave{position:fixed;display:flex;right:max(18px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));
+    width:43px;height:43px;border-radius:50%;border:1px solid #ffffff40;background:#0a1220aa;color:white;opacity:0;pointer-events:none;transition:opacity .18s}
+  .plain.reveal #leave,.plain #leave:focus-visible{opacity:1;pointer-events:auto}
+  .plain.reveal{cursor:default}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title">
+      <svg class="seal" viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M18 1Q15 14 2 18Q15 22 18 35Q21 22 34 18Q21 14 18 1Z"/>
+        <path d="M18 9Q17 17 10 18Q17 19 18 27Q19 19 26 18Q19 17 18 9Z" fill="currentColor"/>
+        <path d="M5 13Q7 7 13 5M23 5Q29 7 31 13M31 23Q29 29 23 31M13 31Q7 29 5 23"/>
+      </svg>
+      <h1 id="title" aria-live="polite">月潮回响</h1><span id="name">「少女」哥伦比娅</span>
+    </div>
+    <div class="actions">
+      <button id="original" type="button" aria-pressed="false" title="原画与动态切换 (O)" aria-label="原画对照">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><circle cx="8" cy="9" r="1.7"/><path d="m3 17 5-4 4 3 5-6 4 4"/></svg>
+        <span>原画</span>
+      </button>
+      <button id="full" type="button" title="全屏纯享 (F)" aria-label="全屏纯享">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg>
+        <span>全屏</span>
+      </button>
+    </div>
+  </header>
+  <div class="stage">
+    <canvas width="1672" height="940" aria-label="月潮回响"></canvas>
+    <div id="message" role="status">正在载入画面…</div>
+  </div>
+  <div class="controls">
+    <button id="play" type="button" aria-label="暂停" title="暂停 (空格)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="pauseIcon" d="M5 4h5v16H5zM14 4h5v16h-5z"/><path id="playIcon" d="M6 3 21 12 6 21Z" hidden/></svg>
+    </button>
+    <time id="elapsed">00:00</time>
+    <input id="seek" type="range" aria-label="播放进度" min="0" max="12" step=".01" value="0">
+    <time>00:12</time>
+  </div>
+  <nav aria-label="选择壁纸">
+    <button data-key="columbina" data-title="月潮回响" data-tint="82,105,184" aria-current="true" style="--line:28%">
+      <img src="columbina.png" alt=""><span>哥伦比娅</span>
+    </button>
+    <button data-key="ganyu" data-title="云海初醒" data-tint="170,107,148" style="--line:38%">
+      <img src="ganyu.png" alt=""><span>甘雨</span>
+    </button>
+    <button data-key="keqing" data-title="灯海剑鸣" data-tint="139,71,174" style="--line:31%">
+      <img src="keqing.png" alt=""><span>刻晴</span>
+    </button>
+    <button data-key="nahida" data-title="书页生春" data-tint="69,140,124" style="--line:40%">
+      <img src="nahida.png" alt=""><span>纳西妲</span>
+    </button>
+  </nav>
+</main>
+<button id="leave" type="button" aria-label="退出纯享" title="退出纯享 (Esc)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+</button>
+<script src="eyes.js"></script>
+<script src="breeze.js"></script>
+<script src="motif.js"></script>
+<script src="scene.js"></script>
+<script>
+  'use strict'
+  const $=selector=>document.querySelector(selector)
+  // An unattached canvas can hold the same paint layers in older browsers.
+  if(!globalThis.OffscreenCanvas)globalThis.OffscreenCanvas=function(width,height){
+    return Object.assign(document.createElement('canvas'),{width,height})
+  }
+  const canvas=$('canvas'),ctx=canvas.getContext('2d'),seek=$('#seek'),body=document.body
+  const tabs=Array.from(document.querySelectorAll('nav button'))
+  const args=new URLSearchParams(location.search)
+  const period=12
+  let selected,art,elapsed=0,started,request,token=0
+  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches,original=false,drag=false,leaveTimer
+
+  function stopClock(){
+    cancelAnimationFrame(request)
+    started=undefined
+  }
+  function draw(){
+    if(!art)return
+    if(original)ctx.drawImage(art.image,0,0,canvas.width,canvas.height)
+    else Wallpaper.draw(ctx,art.image,art.key,elapsed,art.clean)
+    seek.value=elapsed
+    seek.style.setProperty('--p',elapsed/period*100+'%')
+    const label='00:'+String(Math.floor(elapsed)).padStart(2,'0')
+    if($('#elapsed').textContent!==label)$('#elapsed').textContent=label
+  }
+  function frame(now){
+    request=requestAnimationFrame(frame)
+    if(started===undefined)started=now-elapsed*1000
+    const time=((now-started)/1000)%period
+    if(Math.floor(time*30)!==Math.floor(elapsed*30)){elapsed=time;draw()}
+  }
+  function sync(){
+    stopClock()
+    const still=paused||original
+    const label=still?'播放':'暂停'
+    $('#play').setAttribute('aria-label',label)
+    $('#play').title=label+' (空格)'
+    $('#playIcon').toggleAttribute('hidden',!still)
+    $('#pauseIcon').toggleAttribute('hidden',still)
+    $('#original').setAttribute('aria-pressed',String(original))
+    $('#original span').textContent=original?'动态':'原画'
+    draw()
+    if(art&&!still&&!drag&&!document.hidden)request=requestAnimationFrame(frame)
+  }
+  function togglePlay(){paused=original?false:!paused;original=false;sync()}
+  function updateLink(){
+    args.set('scene',selected.dataset.key)
+    if(body.classList.contains('plain'))args.set('plain','1')
+    else args.delete('plain')
+    // Some browsers restrict history updates from file://.
+    try{history.replaceState(null,'','?'+args)}catch{}
+  }
+  const backing=new Map()
+  async function select(tab){
+    const ticket=++token
+    selected=tab
+    stopClock()
+    elapsed=0
+    art=null
+    const {key,title,tint}=tab.dataset
+    const name=tab.querySelector('span').textContent
+    document.title=title+' · '+name
+    canvas.setAttribute('aria-label',document.title)
+    $('#title').textContent=title
+    $('#name').textContent=key==='columbina'?'「少女」'+name:name
+    body.style.setProperty('--air',tint)
+    for(const btn of tabs)btn.setAttribute('aria-current',String(btn===tab))
+    updateLink()
+    const msg=$('#message')
+    msg.textContent='正在载入画面…'
+    msg.hidden=false
+    try{
+      const image=tab.querySelector('img')
+      if(key!=='columbina'&&!backing.has(key)){
+        const img=new Image()
+        img.src=key+'-clean.png'
+        backing.set(key,img)
+      }
+      const clean=backing.get(key)||image
+      await Promise.all([image.decode(),clean.decode()])
+      if(ticket!==token)return
+      art={key,image,clean}
+      sync()
+      msg.hidden=true
+    }catch(error){
+      if(ticket!==token)return
+      msg.textContent='无法播放《'+title+'》，请确认图片和脚本位于同一目录。'
+      console.error(error)
+    }
+  }
+  function plain(on){
+    body.classList.toggle('plain',on)
+    body.classList.remove('reveal')
+    if(selected)updateLink()
+  }
+  function leave(){
+    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+    plain(false)
+  }
+  function full(){
+    if(body.classList.contains('plain'))return leave()
+    plain(true)
+    document.documentElement.requestFullscreen?.().catch(()=>{})
+  }
+  function reveal(){
+    if(!body.classList.contains('plain'))return
+    clearTimeout(leaveTimer)
+    body.classList.add('reveal')
+    leaveTimer=setTimeout(()=>body.classList.remove('reveal'),1800)
+  }
+  $('#play').onclick=togglePlay
+  $('#original').onclick=()=>{original=!original;sync()}
+  $('#full').onclick=full
+  $('#leave').onclick=leave
+  canvas.ondblclick=full
+  document.addEventListener('pointermove',reveal)
+  canvas.addEventListener('pointerdown',reveal)
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)plain(false)})
+  document.addEventListener('visibilitychange',sync)
+  for(const tab of tabs)tab.onclick=()=>select(tab)
+  seek.onpointerdown=e=>{drag=true;seek.setPointerCapture(e.pointerId);stopClock()}
+  seek.oninput=()=>{elapsed=seek.valueAsNumber;original=false;sync()}
+  seek.onlostpointercapture=()=>{drag=false;sync()}
+  document.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return
+    const key=e.key.toLowerCase()
+    if(key==='escape')leave()
+    else if(key==='f')full()
+    else if(key==='o')$('#original').click()
+    else if(key===' '&&!e.target.closest('button')){e.preventDefault();togglePlay()}
+    else if(e.target!==seek&&(key==='arrowleft'||key==='arrowright')){
+      const i=tabs.indexOf(selected)+(key==='arrowleft'?-1:1)
+      select(tabs[(i+tabs.length)%tabs.length])
+    }
+  })
+  plain(args.get('plain')==='1')
+  select(tabs.find(tab=>tab.dataset.key===args.get('scene'))||tabs[0])
+</script>
+</body>
+</html>
