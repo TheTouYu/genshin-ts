@@ -28,15 +28,45 @@ function M.new(spec)
     return sheet
   end
   local icons={}
-  local plan={'scene','opening','home','mist','more','folio','vote','duelArt','emblem'}
-  for id=1,8 do plan[#plan+1]='avatar'..id end
-  for id=1,4 do plan[#plan+1]='detail'..id end
+  local function makePlan(custom)
+    local p=custom and {'panorama'} or {'scene','opening','home'}
+    for _,kind in ipairs{'mist','more','folio','vote','duelArt','emblem'} do p[#p+1]=kind end
+    for id=1,8 do p[#p+1]='avatar'..id end
+    for id=1,4 do p[#p+1]='detail'..id end
+    return p
+  end
+  local plan=makePlan(false)
   local stage,index,prepared=1,0,0
-  local sizeKey,queue,total
-  function S.prime(w,h,build)
+  local sizeKey,queue,total,painting,paintingCount
+  function S.prime(w,h,build,selection)
     if not spec.artRender or not spec.artRender.sheet then return 1 end
-    local size=w..'/'..h
+    local custom=selection and selection~='default'
+    local size=w..'/'..h..(custom and '/panorama' or '')
+    if custom and sizeKey==size and painting~=selection then
+      local wall=build('panorama')
+      local current=sheets.panorama
+      if stage>#plan and current and current.replace and current.replace(wall) then
+        shown[current]=nil
+        background,lastFrame=nil,nil
+        prepared=total-paintingCount
+        queue[1],stage,index,painting,paintingCount=wall,1,0,selection,#wall
+        total=prepared+paintingCount
+        assert(total+#plan<=4500,'wallpaper budget exceeded')
+      else
+        -- Device without hierarchical controls, or an interrupted preload.
+        sizeKey='rebuild'
+      end
+    end
     if sizeKey~=size then
+      -- Keep exactly one landscape resident. Retire sprites before dropping
+      -- their native parents. Changing the wallpaper never changes the match.
+      if sizeKey then
+        r.clear()
+        if demoActive then spec.demoRender.clear() demoActive=nil end
+        for _,old in pairs(sheets) do old.dispose() end
+        sheets,shown,revision={},{},nil
+      end
+      plan=makePlan(custom)
       sizeKey,stage,index,prepared=size,1,0,0
       background,S.poster,companions,icons,lastFrame=nil,nil,nil,{},nil
       queue,total,loans={},0,{}
@@ -52,7 +82,8 @@ function M.new(spec)
         end
       end
       -- Include one native anchor per sheet, even when only its children draw.
-      assert(total+#plan<=3000,'art budget exceeded: '..(total+#plan))
+      painting,paintingCount=selection,#queue[1]
+      assert(total+#plan<=(custom and 4500 or 3000),'art budget exceeded: '..(total+#plan))
     end
     if stage>#plan then return 1 end
     local budget=1200

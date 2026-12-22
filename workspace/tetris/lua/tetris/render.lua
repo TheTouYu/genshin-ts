@@ -493,6 +493,7 @@ M.new = function(spec)
       enable(false)
     end
     local items, shown, cast={},false
+    local recycled
     -- A hidden sheet can also paint a contiguous set of home details. Its
     -- existing root mirrors the actor pivot, never a second set of controls.
     local saved,origin,link,borrowed
@@ -541,7 +542,8 @@ M.new = function(spec)
       for i=#items+1,math.min(count,#items+limit) do
         local n=nodes[i]
         local parent=anchor and not flat and n.mount and items[n.mount]
-        local c=P.inst('cell',parent or anchor)
+        local reuse=recycled and recycled[i]
+        local c=reuse or P.inst('cell',parent or anchor)
         if not c and parent then
           -- A backend accepting only one level still gets the intact rest pose.
           c=P.inst('cell',anchor)
@@ -557,8 +559,13 @@ M.new = function(spec)
         if not c then return false end
         local detail=borrowed and strokes[i]
         local ink=detail or n
-        P.set(c,'name',ink.name or ink.key)
-        applyFields(c,ink,{},detail and origin or parent and nodes[n.mount].pos)
+        if reuse then
+          repaintCell(P,c,nil,ink)
+          recycled[i]=nil
+        else
+          P.set(c,'name',ink.name or ink.key)
+          applyFields(c,ink,{},detail and origin or parent and nodes[n.mount].pos)
+        end
         if borrowed and not detail then spare(c,n,true) end
         if anchor and n.joint then
           local part=joints[n.joint] or {dx=0,dy=0,angle=0,sx=1,sy=1}
@@ -567,7 +574,7 @@ M.new = function(spec)
         end
         if not anchor and not shown then park(c,n,false) end
         items[i]=c
-        stats.created=stats.created+1
+        if not reuse then stats.created=stats.created+1 end
       end
       return #items==count
     end
@@ -631,10 +638,15 @@ M.new = function(spec)
     local function raise()
       return anchor and P.call(anchor,'SetAsLastSibling')
     end
+    local function camera(x,y,k)
+      if x~=lastX or y~=lastY then P.call(anchor,'SetAnchoredPosition',x,y) end
+      if k~=lastScale then P.call(anchor,'SetLocalScale',k,k,1) end
+      lastX,lastY,lastScale=x,y,k
+    end
     local function animate(t)
       if not shown or not anchor then return end
       if cast and cast.animate(t) then return end
-      if nodes.pose and not flat then nodes.pose(t,move) end
+      if nodes.pose and not flat then nodes.pose(t,move,camera) end
       if idle and (t or breath) then
         breath=t and math.sin(t*2.8+idle*1.71)*.023 or nil
         P.call(anchor,'SetAnchoredPosition',lastX,lastY+(breath or 0)*lastScale*nodes.unit)
@@ -672,11 +684,26 @@ M.new = function(spec)
     end
     local function dispose()
       if shown and borrowed then unlink() end
+      for _,c in pairs(recycled or {}) do P.destroy(c) stats.destroyed=stats.destroyed+1 end
       for i=#items,1,-1 do P.destroy(items[i]) end
       stats.destroyed=stats.destroyed+#items
       if anchor then P.destroy(anchor) end
     end
+    -- Two full paintings have the same unparented base, followed by different
+    -- rigs. Reuse that base in paint order. Only the articulated tail changes.
+    local function replace(nextNodes)
+      local keep=nodes.staticCount
+      if not keep or keep~=nextNodes.staticCount or not anchor or flat or count~=#items then return false end
+      show(false)
+      for i=count,keep+1,-1 do P.destroy(items[i]) items[i]=nil end
+      stats.destroyed=stats.destroyed+count-keep
+      recycled,items,joints=items,{},{}
+      nodes,count=nextNodes,#nextNodes
+      lastX,lastY,lastScale=nil,nil,nil
+      return true
+    end
     local function release()
+      recycled=nil
       -- Home keeps the original mounted brushes to restore them on return.
       -- Unparented backends still need their local positions.
       if anchor and #items==count then
@@ -691,7 +718,7 @@ M.new = function(spec)
       if anchor and not flat and part and #part==1 then return part end
     end
     return {step=step,show=show,dispose=dispose,place=place,release=release,animate=animate,
-      joint=findJoint,borrow=borrow,raise=raise}
+      joint=findJoint,borrow=borrow,raise=raise,replace=replace}
   end
   return R
 end

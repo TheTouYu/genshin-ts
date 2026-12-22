@@ -63,6 +63,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
   local book=env.load('core_discovery').new(env.load('core_element'),now)
+  local walls=env.load('core_wallpaper').new(book)
+  q.wallpaper=walls
   q.lessons,q.unread=book.pages,book.unread
   local function catalog(page,focus)
     q.helpItems,q.helpList=book.list(),true
@@ -109,6 +111,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   end
   local function draw(page,nodes)
     view.draw(page,nodes,true)
+    if nodes.background and nodes.background.frame and view.animate then
+      view.animate(now(),env.config.QUICK.actors.fps,q.stillActors)
+    end
     -- A rejected creation is not a fully painted static page. Retry on the next update.
     if (env.render and env.render.stats and env.render.stats().incomplete) or
       (nodes.demo and env.demoRender and env.demoRender.stats and env.demoRender.stats().incomplete) then q.stamp=nil end
@@ -125,6 +130,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if q.panel=='pause' then q.fromPause=true end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     if k=='help' then catalog() end
+    if k=='wallpaper' then
+      for i,e in ipairs(walls.entries) do if e.id==walls.selected then q.panelIndex=i end end
+    end
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then
       for key in pairs(held) do play(key,false) end
@@ -186,6 +194,17 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif k=='quit' then q.panel=nil q.finish='exit'
         elseif k=='ghost' then q.hideGhost=not q.hideGhost
         elseif k=='help' then openPanel('help') end
+      elseif q.panel=='wallpaper' then
+        if k=='dismiss' then q.panel=nil
+        else
+          local n=tonumber(k:match('^wall(%d+)$'))
+          local entry=n and walls.entries[n+1]
+          if entry then
+            q.panelIndex,q.pressed=n+1,nil
+            local applied=walls.choose(entry.id)
+            if env.log then env.log('wallpaper '..(applied and 'use ' or 'locked ')..entry.id) end
+          end
+        end
       elseif q.panel=='rules' then
         if k=='dismiss' then q.rules(false)
         elseif k:match('^rule%d+$') then q.rules(false,tonumber(k:sub(5))) end
@@ -208,6 +227,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       openPanel('help')
       detail(3+book.current)
     elseif k=='more' then q.page='more'
+    elseif k=='wallpaper' and q.page=='more' then openPanel(k)
     elseif k=='motion' and q.page=='more' then q.stillActors=not q.stillActors q.stamp=nil
     elseif k=='close' then q.page='home'
     elseif k=='online' then q.returnRoom()
@@ -275,6 +295,15 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
           elseif a=='help' then action('help')
           elseif a=='mode2' then action('ghost')
           elseif a=='mode1' then action('quit') end
+        elseif q.panel=='wallpaper' then
+          local hovered=q.hover and tonumber(q.hover:match('^wall([0-4])$'))
+          local index=hovered or q.panelIndex-1
+          if a=='back' or a=='help' or a=='mode4' then action('dismiss')
+          elseif ok then action('wall'..index)
+          elseif a=='left' or a=='right' or a=='rot' or a=='soft' or a=='down' then
+            local d=(a=='left' or a=='rot') and -1 or 1
+            q.hover,q.panelIndex=nil,(index+d)%#walls.entries+1
+          end
         elseif q.panel=='help' and a=='back' and not q.helpList then catalog(q.helpPage)
         elseif q.panel=='help' and q.helpList and (a=='rot' or a=='soft' or a=='down') then
           local n=(q.helpFocus-1+(a=='rot' and -1 or 1))%#q.helpItems+1
@@ -347,6 +376,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     elseif p=='more' then
       if a=='back' then action('close')
       elseif a=='hold' then action('motion')
+      elseif a=='mode4' or a=='soft' then action('wallpaper')
       elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai')
       elseif a=='mode2' then action('deathmatch') elseif a=='rot' or a=='mode3' then action('goal') end
     elseif p=='vote' then
@@ -368,7 +398,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   function S.done(result) q.localEnd=result end
   function S.prepare(o)
     if not view.prime then return true end
-    q.loadRatio=view.prime(o.W,o.H,function(kind) return render(q,o,nil,nil,kind) end)
+    q.loadRatio=view.prime(o.W,o.H,function(kind) return render(q,o,nil,nil,kind) end,walls.selected)
     if q.loadRatio>=1 then return true end
     view.draw('direct.loading',render(q,o,nil,nil,'loading'),true)
     return false
@@ -386,6 +416,20 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if duel and not running and not q.localEnd then duel.exit(); duel=nil end
     o.pad=env.isPad and env.isPad()
+    -- A restored wallpaper changes the sheets that must be warmed. Process the
+    -- reply before prepare(), even if the current page can skip its next draw.
+    if now()>=(q.checkSave or 0) then
+      q.checkSave=now()+.12
+      local previous=walls.selected
+      local data=persist(walls.pack(q))
+      if data and walls.restore(q,data) then
+        q.unread,q.stamp,q.panelStamp=book.unread,nil,nil
+        if q.panel=='wallpaper' and previous~=walls.selected and walls.entries[q.panelIndex].id==previous then
+          openPanel('wallpaper')
+        end
+        if q.panel=='help' and q.helpList then catalog(q.helpPage) end
+      end
+    end
     if not S.prepare(o) then return true end
     if q.keyLight then
       q.keyLight=q.keyLight-dt
@@ -437,22 +481,15 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel,q.fromPause=nil,nil,nil,nil,nil end
     q.settleText=q.settle and q.settle.tick(q.panel or p)
-    if now()>=(q.checkSave or 0) then
-      q.checkSave=now()+.12
-      local data=persist(book.pack(q))
-      if data and book.restore(q,data) then
-        q.unread,q.stamp=book.unread,nil
-        if q.panel=='help' and q.helpList then catalog(q.helpPage) end
-      end
-    end
     if q.panel then
       frames.mode=nil
       if q.panel=='help' and q.helpList and q.timeBucket~=math.floor(now()/10) then
         q.timeBucket=math.floor(now()/10); q.helpItems=book.list()
       end
-      local id=table.concat({'direct',q.panel,q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
+      local id=table.concat({'direct',q.panel,q.panel=='wallpaper' and 0 or q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)..'/'..(q.settleText or '')
       if q.panel=='pause' then state=state..tostring(q.hideGhost)..'/'..q.unread end
+      if q.panel=='wallpaper' then state=state..walls.selected..'/'..book.revision..'/'..q.panelIndex end
       if q.panel=='help' then state=table.concat({state,tostring(q.helpList),q.helpPage or 0,q.helpFocus or 0,book.revision,q.timeBucket or 0,q.m and q.m.left or 0},'/') end
       if q.panel=='rules' then
         state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
@@ -461,6 +498,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         q.panelStamp=state
         draw(id,render(q,o,action,press))
       end
+      if q.panel=='wallpaper' and view.animate then view.animate(now(),env.config.QUICK.actors.fps,q.stillActors) end
       return true
     end
     local arena=(p=='soloPlay' or p=='arena') and q.arena
@@ -469,11 +507,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     skillCues(arena or nil)
     bloom.tick(q,p,dt)
     q.page=p
-    if p=='home' and not q.depart then
+    if p=='home' and not q.depart and walls.selected=='default' then
       q.demo=q.demo or env.load('core_exhibition').new(env.load,env.config,env.demoSound)
       q.demo.tick(dt)
     else q.demo=nil end
-    if view.animate and (p=='home' or p=='vote' or p=='arena' or p=='soloPlay') and not q.confirmLeave then
+    if view.animate and (walls.selected~='default' or p=='home' or p=='vote' or p=='arena' or p=='soloPlay') and not q.confirmLeave then
       view.animate(now(),env.config.QUICK.actors.fps,q.stillActors)
     end
     local page='direct.'..p
@@ -503,7 +541,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     q.stamp=stamp
     local nodes=render(q,o,action,press)
-    nodes.companions=companions(p,arena,o)
+    if walls.selected=='default' then nodes.companions=companions(p,arena,o) end
     draw(page,nodes)
     return p~='soloPlay' or duel~=nil or q.arena.paused==true or q.localEnd~=nil
   end

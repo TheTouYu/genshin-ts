@@ -84,7 +84,9 @@ function M.new(env)
     local function place(x,y)
       return (x-800)*s,(450-y)*s+dy
     end
-    local signature=w..'/'..h
+    local selected=q.wallpaper and q.wallpaper.selected
+    local custom=selected and selected~='default'
+    local signature=w..'/'..h..(custom and '/panorama' or '')
     if signature~=canvas then scenes,canvas={},signature end
     local function sheet(kind)
       local layer={canvas=canvas,kind=kind,w=w,h=h}
@@ -321,8 +323,25 @@ function M.new(env)
         end
       end
     end
+    local function voteScale(active)
+      if not custom then return end
+      s=active and base*.79 or base
+      dy=(450-355)*(base-s)
+    end
     local function landscape()
-      local home=warm=='home' or not warm and page=='home'
+      if custom and (warm=='panorama' or not warm) then
+        local panorama=scenes.panorama
+        if not panorama or panorama.subject~=selected then
+          panorama=sheet('panorama')
+          panorama.subject=selected
+          env.load('view_panorama').build(panorama,env,selected)
+        end
+        panorama.frame(page,q.arena)
+        out.background=panorama
+        if page=='vote' and not warm then out.poster=scenes.vote end
+        return
+      end
+      local home=warm=='home' or not warm and (page=='home' or page=='wallpaper')
       local kind=warm or home and 'home' or page=='vote' and 'vote'
         or (page=='single' or page=='multi') and 'opening' or (cached and 'mist' or 'scene')
       if not scenes[kind] then
@@ -361,11 +380,13 @@ function M.new(env)
             out=homeLayer
           end
         elseif kind=='vote' then
+          voteScale(true)
           for i,k in ipairs{'coop','versus'} do
             local x=i==1 and 507 or 1093
             B.cardFrame(k..'art',x,355,540,414,paper,i==1 and teal or purple,true)
             if i==1 or not cached then paint(k..'photo',art[k],x-266,151,532/3000) end
           end
+          voteScale(false)
           -- Ink from the design. Share a single ivory ground under the fitted strokes.
           pill('parchment',800,75,510,92,0xfffffbf2)
           paint('title2_',art.heading,398/.7,20/.7,1/7)
@@ -439,6 +460,7 @@ function M.new(env)
       end
     end
     local function title()
+      if custom then paint('panTitle',art.cover,0,0,.2,260) end
       local demo=q.demo
       if demo then
         local controls=out
@@ -547,7 +569,8 @@ function M.new(env)
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
       button('close',1213,198,52,52,'×',false,34)
-      button('motion',800,753,334,58,q.stillActors and '角色动画　关' or '角色动画　开',false,26)
+      button('motion',576,753,334,58,q.stillActors and '角色动画　关' or '角色动画　开',false,26)
+      button('wallpaper',1024,753,334,58,pc and '角色壁纸　·　4' or '角色壁纸',false,26)
       text('challenge',1013,299,345,'挑战 AI',33)
       button('goal',1013,355,302,44,'目标 · 比'..EL.GOALS[q.soloGoal or 1],false,24)
       T.arrow('goalTip',1121,355,1,17,gold)
@@ -565,7 +588,11 @@ function M.new(env)
       end
     end
     local function vote()
-      if cached then sprite('versusPic','duelArt',1093,310.6,1) end
+      if cached then
+        voteScale(true)
+        sprite('versusPic','duelArt',1093,310.6,1)
+        voteScale(false)
+      end
       local n=math.min(8,#q.members)
       if q.loneVoter then button('leaveVote',130,75,172,64,'回主页',false,26)
       elseif q.waiting then button('exit',130,75,172,64,'退出',false,26) end
@@ -580,6 +607,7 @@ function M.new(env)
       T.timer('timeIcon',1253,81,15)
       for i=-1,1,2 do T.diamond('timerCap'..i,1290+i*78,81,14,teal) end
       text('timerText',1310,81,107,q.waiting and '等人加入' or q.left>0 and (q.left..' 秒') or '投票中',q.waiting and 23 or 28)
+      voteScale(true)
       for i=0,1 do
         local k=i==0 and 'coop' or 'versus'
         local x=i==0 and 507 or 1093
@@ -596,6 +624,7 @@ function M.new(env)
         T.diamond(k..'tip',x,557,23,teal)
         hit(k,x,355,540,414)
       end
+      voteScale(false)
       local winner=(q.goal or 1)+(q.deathmatch and 5 or 0)
       local votes=m and m.ruleCounts and m.ruleCounts[winner] or (q.myRule==winner and 1 or 0)
       local label=(q.deathmatch and '死斗' or '4 分钟')..' · 比'..EL.GOALS[q.goal or 1]
@@ -618,6 +647,7 @@ function M.new(env)
           rect(k..'badge',x+47,795,43,43,paper,true)
           T.eye(k..'spectator',x+47,795,31)
         elseif v.activity>=2 then T.check(k..'ready',x+47,795,44) end
+        if custom then pill(k..'nameplate',x,854,math.min(178,gap-2),45,paper) end
         text(k..'name',x,854,math.min(168,gap-2),q.name(v.id),29)
       end
     end
@@ -1105,17 +1135,21 @@ function M.new(env)
         T.star('receivedFlash',x+130,y-25,24+9*pop,0xffffd63a)
         text('encouragement',x+19,y,242,fan.label,26,ink,'toast')
       end
+      -- Keep all three pieces together over the left portrait, on the
+      -- player's side of the board, including both touch targets.
+      local strip=custom and split and (selected=='ganyu' or selected=='nahida')
+      local stripY=(fan or team.mate and team.mate~=0) and 241 or 193
       local function preview(k,x,y,label,name,aura)
-        T.panel(k,x,y,split and 206 or 153,112,17)
+        T.panel(k,x,y,strip and 114 or split and 206 or 153,112,17)
         local pending=k=='preview' and combat and name and not g.piece
         local icy=pending and (combat.boards[own].chill or 0)>0
         if pending then
           local color=icy and 0xff47cbe6 or 0xffffbb35
-          for i=-1,1,2 do T.diamond(k..'cue'..i,x+54*i,y-33,11,color) end
-          rect(k..'shine',x,y+51,108,4,color,true)
+          for i=-1,1,2 do T.diamond(k..'cue'..i,x+(strip and 42 or 54)*i,y-33,11,color) end
+          rect(k..'shine',x,y+51,strip and 97 or 108,4,color,true)
         end
-        text(k..'tag',x,y-33,149,icy and '冻结中' or label,21,icy and 0xff086a98 or ink)
-        shape(k..'tet',name,x,y+16,24,aura)
+        text(k..'tag',x,y-33,strip and 112 or 149,icy and '冻结中' or label,21,icy and 0xff086a98 or ink)
+        shape(k..'tet',name,x,y+16,strip and 20 or 24,aura)
       end
       -- Full control gets two previews ABOVE the two rows of input. A pair's
       -- role strip and one-row controls can use the taller gap between them.
@@ -1125,31 +1159,34 @@ function M.new(env)
       ice=cold and vfx or nil
       if actions.hold then
         local x,y=solo and 455 or left,solo and 168 or compact and 232 or split and 260 or crowded and 345 or 392
+        if strip then x,y=146,stripY end
+        local width=strip and 114 or 141
         for i=1,2 do
           local k=i==1 and 'save' or 'save2'
-          local xx=x+(i==1 and -75 or 75)
+          local xx=x+(i==1 and -1 or 1)*(strip and 61 or 75)
           local tag=i==1 and '存取一' or '存取二'
           local name=g[i==1 and 'holdName' or 'hold2Name']
           local dirt=g[i==1 and 'holdPollution' or 'hold2Pollution'] or 0
           local selectable=g.canHold~=false and (i==1 or g.hold2Name)
-          T.panel(k,xx,y,141,109,16,ice and selectable and 0xffd6f5ff or nil)
-          text(k..'tag',xx,y-32,130,tag,21,selectable and teal or 0xff829693)
+          T.panel(k,xx,y,width,109,16,ice and selectable and 0xffd6f5ff or nil)
+          text(k..'tag',xx,y-32,width-11,tag,21,selectable and teal or 0xff829693)
           if name then
-            shape(k..'tet',name,xx,y+13,23,g[i==1 and 'holdAura' or 'hold2Aura'])
-            for j=1,dirt do gem(k..'pollute'..j,xx+52,y-12+(j-1)*20,17,cfg.COL_GRAY,true) end
-          else text(k..'empty',xx,y+14,118,'—',26,0xffa6b9b6) end
+            shape(k..'tet',name,xx,y+13,strip and 20 or 23,g[i==1 and 'holdAura' or 'hold2Aura'])
+            for j=1,dirt do gem(k..'pollute'..j,xx+(strip and 45 or 52),y-12+(j-1)*20,17,cfg.COL_GRAY,true) end
+          else text(k..'empty',xx,y+14,strip and 112 or 118,'—',26,0xffa6b9b6) end
           if selectable then
             local slot=i==1 and 'slot1' or 'slot2'
-            if ice then EFX.iceKey(ice,slot,xx,y,141,109,true) end
-            hit(slot,xx,y,139,106)
+            if ice then EFX.iceKey(ice,slot,xx,y,width,109,true) end
+            hit(slot,xx,y,width-2,106)
           end
         end
       end
-      preview('preview',solo and 1145 or left,solo and 168 or compact and 361 or split and 401 or actions.hold and (crowded and 476 or 531) or 392,'下一块',g.nextName,g.nextAura)
+      preview('preview',strip and 329 or solo and 1145 or left,strip and stripY or solo and 168 or compact and 361 or split and 401 or actions.hold and (crowded and 476 or 531) or 392,'下一块',g.nextName,g.nextAura)
       local row=pc and 751 or 765
       local upper=split and 553 or pc and 576 or 610
       local leftY=crowded and (pc and 635 or 657) or row
       local saveY=crowded and (all and (pc and 491 or 504) or leftY) or (all and upper or row)
+      if strip and compact then saveY=519 end
       local pad=C.touch
       local size=o.mobile and pad.side or 118
       if actions.left then button('left',o.mobile and pad.left or 118,leftY,size,size,'',false,nil,true) end
@@ -1169,6 +1206,7 @@ function M.new(env)
       ice=nil
       local sx=split and 1366 or 1496
       local sy=split and 311 or all and (pc and 383 or 440) or 563
+      if custom and split and not strip then sx,sy=1324,378 end
       local passive=not actions.skill and not a.single and team.mate and team.mate~=0
       if actions.skill or passive then
         local value=(g.charge or 0)/math.max(1,g.chargeMax or 40)
@@ -1330,7 +1368,7 @@ function M.new(env)
       pill('progressFill',800-(479-done)/2,495,done,12,teal)
       return out
     end
-    if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='mist' and warm~='vote' then
+    if warm and warm~='home' and warm~='opening' and warm~='scene' and warm~='panorama' and warm~='mist' and warm~='vote' then
       if warm=='folio' then fit(858) elseif warm=='more' then fit(789) end
       return card(warm)
     end
@@ -1342,6 +1380,8 @@ function M.new(env)
     if page=='home' then title()
     elseif page=='rules' then rules()
     elseif page=='pause' then pause()
+    elseif page=='wallpaper' then
+      env.load('view_quick_wallpaper').draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
     elseif q.panel then
       if q.panel=='roster' and q.panelIndex==1 then out.poster=card('folio') end
       guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,
