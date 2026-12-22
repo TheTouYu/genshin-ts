@@ -1,5 +1,12 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
+## 2026-12-22｜v10.15 多人入口和对局角色动效已写入本地，待重载
+
+- **地图实读**　1073741834，`v10.15 · 12-22 13:01 fb4e69c2`，90 模块，指纹 `3514afe2`。写前 Save、Temp 均为上版的 `54c3fa77917df1f5a269be85b6e601a5c5931e13fdf57fa32795748874c0e794`。主仓 `.gsts/backups/1073741834-v1015-54c3fa77/` 已核对 95 项。准备期间玩家档变化，写前重新锁定并保留。13:05:44 写入，13:06:38 独立读回 Save、Temp 各 4,290,521 字节，SHA-256 均为 `db6add11ca9082a8b8f0ab8111791048fb1219407833199cd0a81fa6d1616300`。证据在 `.scratch/release1015-eyes-637e/{candidate,live}-readback.json`。
+- **范围**　根字段 50 及对应外置脚本。更新双入口、render、scr_quick、session_view，新增 view_companion_art 和 view_companions。逐项核对 92 个脚本登记、94 个外置文件。四图 124/897/397/572、41 个复合、527 个变量节点名、五个挂载、成就 2 至 6 和 UI 保留。本次使用已审阅的睁眼少女与甘雨版本。独立制作的四人新壁纸尚未写入。
+- **自动验证**　L0 112/112。L1 `node qxqy/quick-matrix.mjs .scratch/portraits-637e/v1015-matrix --jobs=5 switch multi six chat demo rounds` 6/6，81 张，峰值 4794。L2 `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/portraits-637e/v1015-style` 8 张。
+- **日志与待验**　写后最新 3779 共 27 秒，f23 仍为 v10.13 `b8ffb309`。f22 第 3 秒 boot，4 至 26 秒 22 拍，19 秒缺记录。未见启动前 tick、同秒簇、异常阶段迁移或无主动作。先重载地图核对新指纹，再查多人入口、单机与多人开局的角色切换和棋盘可读性。
+
 ## 2026-12-22｜v10.14 元素反应、九格地形和冻结表现已写入本地，待重载
 
 - **地图实读**　1073741834，`v10.14 · 12-22 12:20 431448f1`，88 模块，指纹 `2e803bee`。写前 Save、Temp 均为 `87fcde01cbd62428911bf58815d6847b7fa294414f8fd3fa56759139eb4848a8`，脚本登记与外置文件逐项匹配上次交付。主仓 `.gsts/backups/1073741834-v1014-87fcde01/` 的 95 项已核对。12:29:47 写入，12:30:22 独立读回 Save、Temp 各 4,242,902 字节，SHA-256 均为 `54c3fa77917df1f5a269be85b6e601a5c5931e13fdf57fa32795748874c0e794`。保留候选与实读 `.scratch/release1014-01a29b84/{candidate,live}-readback.json`。
@@ -931,8 +938,8 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
 
 ```json
 {
-  "stage": "v10.11 聊天提示与超宽屏背景已注入，用户已在真机确认本轮调整正常。",
-  "round": "v10.11 · 12-22 01:09 12c2f656 / fp=ac676240",
+  "stage": "v10.15 多人入口和对局角色动效已注入，独立新壁纸尚未注入。",
+  "round": "v10.15 · 12-22 13:01 fb4e69c2 / fp=3514afe2",
   "goal": "单房单场、最多 8 名参赛者；合作最多四组，对抗 1v1–4v4",
   "current_scope": {
     "coop": "合作分工、技能共享规则见 v14；自动客户端覆盖六人及八人合作序列，真机未验证",
@@ -950,16 +957,16 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
     "mobile": "docs/quick-play.md 三千控件拟合"
   },
   "evidence": {
-    "l0_headless": "107/107 PASS，发布指纹 ac676240",
+    "l0_headless": "112/112 PASS，发布指纹 3514afe2",
     "room_v14_model": "历史自动回放见各版交接",
     "server_model": "存档分支 117 次调用，实际四图未改",
     "server_graph_verify": "三张业务图与冻结 IR 逐边对照，结算和原图相同",
-    "auto_client_sequence": "七组通过，共 99 张回放图，另有常规 8 张与两种窗口投影",
-    "map_readback": "写后 079895c8，试玩后 Save 与 Temp 同为 142a1a06b318301e4612922c67e29d7939c8f686eedbbea15de7f16208bd62c1，4,137,939 字节",
-    "backup": ".gsts/backups/1073741834-v1011-b37846d9/，95 项原件",
-    "latest_device_log": "3775 有 f22，首 30 秒 28 拍。无 f23，最近有客户端版本的是 3774 的 v10.10",
-    "new_build_device_behavior": true,
-    "device_confirmation": "用户已在真机确认聊天与背景调整正常，未区分机型。没有新版客户端日志。",
+    "auto_client_sequence": "六组通过，共 81 张回放图，另有常规 8 张",
+    "map_readback": "写后 Save 与 Temp 同为 db6add11ca9082a8b8f0ab8111791048fb1219407833199cd0a81fa6d1616300，4,290,521 字节",
+    "backup": ".gsts/backups/1073741834-v1015-54c3fa77/，95 项原件",
+    "latest_device_log": "3779，f22 首 27 秒 22 拍，第 19 秒缺记录。f23 v10.13 b8ffb309",
+    "new_build_device_behavior": false,
+    "device_confirmation": "重载后查 f23 版本与入口及实战角色动效。",
     "motion": "v7.09 单人开局常驻拟合控件 3000，228 显示，2772 停用。连发位置写入 2，起手 41。",
     "mobile_feedback": "v7.08 用户试玩反馈性能明显提升。未量化，尚未拆分常驻和可见控件各自的影响。"
   },
