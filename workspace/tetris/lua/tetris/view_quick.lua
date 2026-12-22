@@ -260,16 +260,20 @@ function M.new(env)
     if cached then
       T.emblem=function(k,x,y,r) sprite(k..'emblem','emblem',x,y,(r-4)/60) end
     end
+    local portraits={}
     local function portrait(k,id,x,y,r,limit,side,group)
       local live=C.actors.portraits and not q.stillActors and side
       local tilt
       if live then
         x,y,r,tilt=trim.react(q,side,group,x,y,r)
       end
-      if cached then
-        -- Large portrait + selected thumbnail, or cast badge + partner row.
-        local big=k=='hero' or k=='castFace'
-        sprite(k..'Portrait',(big and 'detail' or 'avatar')..id,x,y,r/60)
+      -- Two players may own the same portrait. A native sheet has one parent,
+      -- so draw an additional copy in place instead of moving the first one.
+      local big=k=='hero' or k=='castFace'
+      local asset=(big and 'detail' or 'avatar')..id
+      if cached and not portraits[asset] then
+        portraits[asset]=true
+        sprite(k..'Portrait',asset,x,y,r/60)
         if live then out[#out].idle,out[#out].tilt=id,tilt end
         return
       end
@@ -568,6 +572,7 @@ function M.new(env)
       if cached then sprite('challengePic','duelArt',586,394.4,418/532) end
       for i=-1,1,2 do T.flourish('moreTip'..i,800+i*109,205,i,1) end
       text('moreTitle',800,204,240,'更多',46)
+      button('music',495,204,202,54,pc and '音乐  ·  D' or '音乐',false,26)
       button('close',1213,198,52,52,'×',false,34)
       button('motion',576,753,334,58,q.stillActors and '角色动画　关' or '角色动画　开',false,26)
       button('wallpaper',1024,753,334,58,pc and '角色壁纸　·　4' or '角色壁纸',false,26)
@@ -1380,6 +1385,8 @@ function M.new(env)
     if page=='home' then title()
     elseif page=='rules' then rules()
     elseif page=='pause' then pause()
+    elseif page=='music' then
+      env.load('view_quick_music').draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
     elseif page=='wallpaper' then
       env.load('view_quick_wallpaper').draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
     elseif q.panel then

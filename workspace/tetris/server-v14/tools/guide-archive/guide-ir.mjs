@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import {addMusic} from './music-ir.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { readRegisteredSignalsFromGil } from '../../../../../dist/src/cli/gil_signals.js'
@@ -198,6 +199,21 @@ const length = add('get_list_length', [c(367, 0, 'struct_list')])
 const nonempty = add('greater_than', [c(length), int(0)])
 const entry = ifElse(supported, ifElse(6, ifElse(10, ifElse(nonempty, choose, init))))
 lookup(19).next.push({ node_id: entry, source_index: 1 })
+// Upgrade an installed 397-node relay without rebuilding its other branches.
+// Keep #370 at 31. The old tutorial bits are monotone, but the upper bits
+// hold replaceable balances. OR-ing the old high bits would refund purchases.
+const profile = process.argv.includes('--profile')
+const existing = structuredClone(ir)
+const limitsByNode = new Map([[353, 32], [359, 2 ** 25], [381, 31], [384, 2 ** 25 - 1]])
+if (profile) {
+  for (const [id, limit] of limitsByNode) {
+    const node = lookup(id)
+    assert.equal(node.args[1].value, limit)
+    node.args[1].value = 2 ** 30 - Number(node.type === 'bitwise_and')
+  }
+  assert.equal(lookup(370).args[1].value,31)
+  addMusic(ir)
+}
 assert(ir.nodes.length < 2000)
 for (const n of original.nodes) if (n.id !== 19) assert.deepEqual(lookup(n.id), n)
 fs.writeFileSync(irPath, JSON.stringify([ir], null, 2))
@@ -260,51 +276,75 @@ const findRun = (b) => {
   assert.equal(xs.length, 1)
   return xs[0]
 }
-// Retain the original editor layout and previous graph nodes verbatim. Only append
-// the false edge of branch #19 and the new nodes, laid out below the original graph.
+// Retain the original editor layout. Append at #19 for the guide, #397 for
+// music. Only the four field bounds above change on the installed guide.
 function appendBranch(before, after) {
+  const count = profile ? existing.nodes.length : original.nodes.length
+  const fork = profile ? 397 : 19
+  const dest = profile ? lookup(397).next[1].node_id : entry
   const decode = (x) => proto.nodeGraphMessage.decode(readFieldBytes(x.value, 1))
   const oldGraph = decode(before),
     newGraph = decode(after)
   assert.equal(
     oldGraph.nodes.length,
-    original.nodes.length,
+    count,
     'already installed or wrong graph baseline'
   )
   assert.equal(newGraph.nodes.length, ir.nodes.length)
   const idx = (x) => Number(x.nodeIndex)
   const oldById = new Map(oldGraph.nodes.map((n) => [idx(n), n]))
-  for (const n of newGraph.nodes.filter((x) => idx(x) <= original.nodes.length)) {
+  for (const n of newGraph.nodes.filter((x) => idx(x) <= count)) {
     const prior = oldById.get(idx(n))
     assert.equal(prior?.genericId?.nodeId, n.genericId.nodeId, 'mismatched node ' + idx(n))
   }
-  const oldBranch = oldById.get(19)
+  const oldBranch = oldById.get(fork)
   const outputs = oldBranch.pins.filter((p) => Number(p.i1.kind) === 2)
   assert.equal(outputs.length, 1)
-  assert.equal(Number(outputs[0].connects[0].id), 33)
-  assert.equal(Number(oldBranch.pins.find((p) => Number(p.i1.kind) === 3).connects[0].id), 18)
+  assert.equal(Number(outputs[0].connects[0].id), profile ? 396 : 33)
+  assert.equal(Number(oldBranch.pins.find((p) => Number(p.i1.kind) === 3).connects[0].id), profile ? 351 : 18)
   const prior = parse(readFieldBytes(before.value, 1)),
     newFields = parse(readFieldBytes(after.value, 1))
   const nodeIndex = (x) => parse(x.value).find((a) => a.number === 1).value
-  const node19 = (items) => items.find((x) => x.number === 3 && nodeIndex(x) === 19)
-  const oldNode = node19(prior),
+  const record = (items,id) => items.find((x) => x.number === 3 && nodeIndex(x) === id)
+  const oldNode = record(prior,fork),
     oldFields = parse(oldNode.value)
   const pinType = proto.root.lookupType('NodePin')
-  const extra = parse(node19(newFields).value)
+  if(profile) for(const [id,expected] of limitsByNode) {
+    const target=record(prior,id), parts=parse(target.value)
+    function bound(fields) {
+      const matches=fields.filter(p=>{
+        if(p.number!==4) return false
+        const pin=pinType.decode(p.value)
+        return Number(pin.i1.kind)===3 && Number(pin.i1.index)===1
+      })
+      assert.equal(matches.length,1)
+      return matches[0]
+    }
+    const before=bound(parts), after=bound(parse(record(newFields,id).value))
+    function number(field) {
+      const val=pinType.decode(field.value).value
+      return Number((val.bConcreteValue?.value ?? val).bInt.val)
+    }
+    assert.equal(number(before),expected)
+    assert.equal(number(after),lookup(id).args[1].value)
+    before.value=after.value
+    target.value=emit(parts)
+  }
+  const extra = parse(record(newFields,fork).value)
     .filter((x) => x.number === 4)
     .find((x) => {
       const pin = pinType.decode(x.value)
       return (
         Number(pin.i1.kind) === 2 &&
         Number(pin.i1.index) === 1 &&
-        Number(pin.connects[0].id) === entry
+        Number(pin.connects[0].id) === dest
       )
     })
   assert(extra)
   oldFields.splice(oldFields.findIndex((x) => x.number === 4) + 1, 0, extra)
   oldNode.value = emit(oldFields)
-  const added = newFields.filter((x) => x.number === 3 && nodeIndex(x) > original.nodes.length)
-  assert.equal(added.length, ir.nodes.length - original.nodes.length)
+  const added = newFields.filter((x) => x.number === 3 && nodeIndex(x) > count)
+  assert.equal(added.length, ir.nodes.length - count)
   const offset = Math.max(...oldGraph.nodes.map((n) => n.y)) + 400
   for (const record of added) {
     const fields = parse(record.value)
@@ -333,8 +373,12 @@ assert.equal(unchanged(archive), unchanged(built))
 assert.equal(sha(findRun(built).value), sha(updated.value))
 assert.equal(sha(archive), sha(read(input)))
 fs.writeFileSync(result, built, { flag: 'wx' })
+// An early-exit candidate ships its own clock. Never verify a new C against
+// the historical tick copied from the compiler baseline.
+const clock = profile && fs.existsSync(path.join(path.dirname(input), 'tick.json'))
+  ? path.dirname(input) : base
 for (const file of ['graph.json', 'graph.gia', 'tick.json', 'tick.gia'])
-  fs.copyFileSync(path.join(base, file), path.join(work, file))
+  fs.copyFileSync(path.join(file.startsWith('tick.') ? clock : base, file), path.join(work, file))
 const report = {
   base,
   input,
@@ -349,7 +393,7 @@ const report = {
   choose,
   save,
   reply,
-  prev: original.nodes.length,
+  prev: profile ? existing.nodes.length : original.nodes.length,
   total: nodes.length,
   sourceSha: sha(archive),
   candidateSha: sha(built),

@@ -63,8 +63,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local frames={}
   local q=env.load('core_quick').new(env,room,now,pid)
   local book=env.load('core_discovery').new(env.load('core_element'),now)
-  local walls=env.load('core_wallpaper').new(book)
+  local wallpaper=env.load('core_wallpaper')
+  local walls=wallpaper.new(book)
+  local affinity=env.load('core_affinity').new(walls,env.load('core_element'))
   q.wallpaper=walls
+  q.music=env.load('core_music').new(env.load('music_catalog'),room.send,pid,now,env.log)
   q.lessons,q.unread=book.pages,book.unread
   local function catalog(page,focus)
     q.helpItems,q.helpList=book.list(),true
@@ -130,6 +133,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if q.panel=='pause' then q.fromPause=true end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     if k=='help' then catalog() end
+    if k=='music' then q.music.open(q) end
     if k=='wallpaper' then
       for i,e in ipairs(walls.entries) do if e.id==walls.selected then q.panelIndex=i end end
     end
@@ -138,7 +142,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       for key in pairs(held) do play(key,false) end
     end
   end
-  local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log)
+  local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log,wallpaper.valid)
   local S={packet=function(pkt) return receive(pkt) or q.packet(pkt) end}
   -- Q.members excludes people playing solo. Require the complete room snapshot:
   -- removing the last entrant also dissolves the match for any spectators.
@@ -194,6 +198,20 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif k=='quit' then q.panel=nil q.finish='exit'
         elseif k=='ghost' then q.hideGhost=not q.hideGhost
         elseif k=='help' then openPanel('help') end
+      elseif q.panel=='music' then q.music.action(q,k)
+      elseif q.panel=='roster' and (k=='unlockLook' or k=='equipAvatar' or k=='equipWall') then
+        local role=env.config.QUICK.skillRoles[q.panelIndex]
+        local changed
+        if k=='unlockLook' then changed=walls.unlock(role)
+        elseif k=='equipAvatar' then changed=walls.chooseAvatar(walls.avatar==role and 'default' or role)
+        else changed=walls.choose(walls.selected==role and 'default' or role) end
+        if changed then
+          q.checkSave,q.panelStamp,q.stamp=nil,nil,nil
+          if env.log then env.log('appearance '..k..' '..role..' wall='..walls.selected..' avatar='..walls.avatar) end
+        end
+      elseif q.panel=='roster' and k=='dismiss' and q.fromWall then
+        q.fromWall=nil
+        openPanel('wallpaper')
       elseif q.panel=='wallpaper' then
         if k=='dismiss' then q.panel=nil
         else
@@ -202,6 +220,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
           if entry then
             q.panelIndex,q.pressed=n+1,nil
             local applied=walls.choose(entry.id)
+            if not applied then
+              openPanel('roster')
+              q.panelIndex,q.fromWall=n,true
+            else q.checkSave=nil end
             if env.log then env.log('wallpaper '..(applied and 'use ' or 'locked ')..entry.id) end
           end
         end
@@ -218,6 +240,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       elseif k:match('^pick%d+$') then q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false end
       return
     end
+    if controls[k] and (q.page=='soloPlay' or q.page=='arena') then affinity.input(k) end
     if k=='skip' and (q.page=='multi' or q.page=='single') and q.piece and not q.piece.paired then q.piece.skipped=true
     elseif k=='start' or k=='ai' then q.begin=k=='ai' and 'ai-battle' or 'casual'
     elseif k=='deathmatch' then q.begin='deathmatch'
@@ -227,6 +250,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       openPanel('help')
       detail(3+book.current)
     elseif k=='more' then q.page='more'
+    elseif k=='music' and q.page=='more' then openPanel(k)
     elseif k=='wallpaper' and q.page=='more' then openPanel(k)
     elseif k=='motion' and q.page=='more' then q.stillActors=not q.stillActors q.stamp=nil
     elseif k=='close' then q.page='home'
@@ -259,6 +283,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   end
   local function press(k,down,hold)
     if down then
+      if not q.panel and controls[k] and (q.page=='soloPlay' or q.page=='arena') then affinity.input(k) end
       q.keyLight=nil
       q.pressed=k
       if hold and pulses then pulses.tap(k) end
@@ -295,6 +320,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
           elseif a=='help' then action('help')
           elseif a=='mode2' then action('ghost')
           elseif a=='mode1' then action('quit') end
+        elseif q.panel=='music' then q.music.key(q,a,ok,action)
+        elseif q.panel=='roster' and (a=='mode1' or a=='mode2') then
+          local role=env.config.QUICK.skillRoles[q.panelIndex]
+          if walls.unlocked(role) then action(a=='mode1' and 'equipWall' or 'equipAvatar')
+          elseif a=='mode1' and walls.heart(role)==100 then action('unlockLook') end
         elseif q.panel=='wallpaper' then
           local hovered=q.hover and tonumber(q.hover:match('^wall([0-4])$'))
           local index=hovered or q.panelIndex-1
@@ -330,6 +360,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if p=='soloPlay' or p=='arena' or p=='single' or p=='multi' then
       local cmd=a=='skill1' and 'skill' or a
       if controls[cmd] and phase~='up' and (p=='arena' or p=='soloPlay') then
+        affinity.input(cmd)
         if pulses then pulses.tap(cmd) end
         if cmd=='hard' and not acceptDrop() then return true end
         if cmd=='soft' and env.sound then env.sound('drop') end
@@ -375,6 +406,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if a=='roster' then action(a) elseif ok or a=='mode1' then action('start') elseif a=='mode2' or a=='help' then action('more') elseif a=='mode3' then action('deathmatch') end
     elseif p=='more' then
       if a=='back' then action('close')
+      elseif a=='right' then action('music')
       elseif a=='hold' then action('motion')
       elseif a=='mode4' or a=='soft' then action('wallpaper')
       elseif a=='help' or a=='roster' then action(a) elseif ok or a=='mode1' then action('ai')
@@ -404,6 +436,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     return false
   end
   function S.tick(dt,o,mode,running,launch)
+    q.music.tick()
     if pulses then pulses.tick(dt) end
     if q.finish then
       local again=q.finish=='again'
@@ -479,7 +512,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       q.piece.chimed=true
       if env.sound then env.sound('clear') end
     end
-    if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel,q.fromPause=nil,nil,nil,nil,nil end
+    if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel,q.fromPause,q.fromWall=nil,nil,nil,nil,nil,nil end
     q.settleText=q.settle and q.settle.tick(q.panel or p)
     if q.panel then
       frames.mode=nil
@@ -489,7 +522,13 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       local id=table.concat({'direct',q.panel,q.panel=='wallpaper' and 0 or q.panelIndex,tostring(q.profileDetails),o.W,o.H},'.')
       local state=id..tostring(q.pressed)..'/'..tostring(q.hover)..'/'..(q.settleText or '')
       if q.panel=='pause' then state=state..tostring(q.hideGhost)..'/'..q.unread end
-      if q.panel=='wallpaper' then state=state..walls.selected..'/'..book.revision..'/'..q.panelIndex end
+      if q.panel=='music' then state=state..q.music.stamp() end
+      if q.panel=='wallpaper' or q.panel=='roster' then
+        state=state..walls.selected..'/'..walls.avatar..'/'..q.panelIndex
+        for _,id in ipairs(env.config.QUICK.skillRoles) do
+          state=state..'/'..(walls.unlocked(id) and 'Y' or walls.heart(id))
+        end
+      end
       if q.panel=='help' then state=table.concat({state,tostring(q.helpList),q.helpPage or 0,q.helpFocus or 0,book.revision,q.timeBucket or 0,q.m and q.m.left or 0},'/') end
       if q.panel=='rules' then
         state=table.concat({state,q.ruleKey or '',q.myRule or 0,q.goal,tostring(q.deathmatch),q.left or 0},'/')
@@ -502,6 +541,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       return true
     end
     local arena=(p=='soloPlay' or p=='arena') and q.arena
+    affinity.tick(arena,dt)
     q.reactionHint=book.tick(arena,dt)
     q.unread=book.unread
     skillCues(arena or nil)
@@ -535,6 +575,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       stamp=table.concat({page,o.W,o.H,q.unread,q.m and q.m.left or 0,q.settleText or '',tostring(q.pressed),tostring(q.hover),tostring(q.choice),q.left or 0,tostring(q.depart),q.demo and q.demo.revision or 0,
         tostring(room.frame()),tostring(q.deathmatch),q.ruleKey or '',q.myRule or 0,q.goal,q.soloGoal,tostring(q.aiUnlocked),tostring(q.lockHint),tostring(q.result),tostring(q.localEnd)},':')
       if p=='vote' or p=='result' then
+        if p=='result' then stamp=stamp..(q.signature or '') end
         for _,v in ipairs(q.members) do stamp=stamp..'/'..q.name(v.id) end
       end
       if stamp==q.stamp and view.page()==page then return true end

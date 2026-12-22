@@ -38,7 +38,7 @@ function runArchiveChecks() {
   const signature = special.map((n) => Number(n.genericId.nodeId)).sort((a, b) => a - b)
   assert.deepEqual(
     signature,
-    ir.nodes.length === 397
+    ir.nodes.length >= 397
       ? [22, 22, 50, 50, 128, 128, 142, 169, 169]
       : [22, 50, 50, 128, 128, 169]
   )
@@ -87,7 +87,7 @@ function runArchiveChecks() {
     if (kind === 169) assert.equal(Number(pin(n, 3, 0).value.bInt.val), 1)
   }
   for (const [kind, count] of [
-    ['assemble', ir.nodes.length === 397 ? 2 : 1],
+    ['assemble', ir.nodes.length >= 397 ? 2 : 1],
     ['split', 2]
   ]) {
     const def = ir.compositeDefs.find((d) => d.kind === kind && d.structId === id)
@@ -194,8 +194,9 @@ for (const [file, graphId] of [
   assert.equal(g.variables.length, ir.variables.length)
   for (const v of ir.variables) {
     const found = g.variables.find((x) => x.name === v.name)
-    assert.equal(found?.type, v.type === 'int_list' ? 'IntegerList' : 'Integer', v.name)
-    assert.deepEqual(found.value, v.value, v.name)
+    assert.equal(found?.type, { int_list: 'IntegerList', guid_list: 'GUIDList', int: 'Integer' }[v.type], v.name)
+    const expected = v.type === 'guid_list' ? v.value.map(id => ({ id })) : v.value
+    assert.deepEqual(found.value, expected, v.name)
   }
   const flow = [],
     data = []
@@ -214,6 +215,15 @@ for (const [file, graphId] of [
         i - Number(send || n.type === '__composite_call__') + Number(n.type === 'assembly_list')
       if (a.type === 'conn') data.push([a.value.node_id, a.value.index, n.id, pin].join(':'))
       if (send && a.type === 'int') assert.equal(actual.inputs[pin].value, a.value)
+      if (ir.graph.id === 1073741826 && ir.nodes.length > 397 &&
+          (n.id > 397 || [353,359,370,381,384].includes(n.id)) && a.type !== 'conn') {
+        const input = actual.inputs[pin]
+        const label = `profile/music #${n.id} input ${pin}`
+        assert(input?.present, label)
+        const literal = input.value?.value ?? input.value?.enum ?? input.value
+        if (a.type === 'float') assert(Math.abs(literal - a.value) < .0001, label)
+        else assert.equal(literal, Number(a.value), label)
+      }
     }
     if (/^(get|set)_(node_graph|custom)_variable$/.test(n.type)) {
       const i = Number(n.type.includes('custom'))

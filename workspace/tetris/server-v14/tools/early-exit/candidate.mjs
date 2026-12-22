@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url'
 const repo = fileURLToPath(new URL('../../../../../', import.meta.url))
 const scratch = realpathSync(resolve(repo, 'workspace/tetris/.scratch'))
 const graphId = '1073741825'
-const [input, target] = process.argv.slice(2)
-assert(input && target && process.argv.length === 4, 'expected <snapshot.gil> <new-directory>')
+const [input, target, mode, build] = process.argv.slice(2)
+const defer = mode === '--defer'
+assert(input && target && (defer ? process.argv.length <= 6 : process.argv.length === 4),
+  'expected <snapshot.gil> <new-directory> [--defer [previous-build]]')
 const source = realpathSync(input)
 const out = resolve(target)
 function inScratch(file) {
@@ -37,7 +39,7 @@ const run = (...args) =>
 const cli = (...args) => run('dist/src/cli/gsts.js', ...args)
 const tool = (name, ...args) => run('--import', 'tsx', 'tools/' + name + '.ts', ...args)
 const save = (name, data) => writeFileSync(resolve(out, name), data, { flag: 'wx' })
-function readGraph(file, name) {
+function readGraph(file, name, total = 124) {
   const text = tool(
     'parse-gil-node-graph',
     file,
@@ -52,7 +54,7 @@ function readGraph(file, name) {
   assert.equal(input.sha256, sha(readFileSync(file)))
   assert.equal(String(graph.id), graphId)
   assert.equal(graph.name, '_GSTS_graph')
-  assert.equal(graph.nodes.length, 124)
+  assert.equal(graph.nodes.length, total)
   return graph
 }
 
@@ -75,7 +77,7 @@ function timer(id, label, list, seconds, repeats) {
   assert.deepEqual(param(list, 1).value, { concrete: 4, value: seconds })
 }
 timer(4, 'tetris_boot', 3, 3, 0)
-timer(23, 'tetris_grace', 22, 55, 1)
+timer(23, 'tetris_grace', 22, defer ? 57 : 55, 1)
 assert.equal(param(6, 1).value.value, 'tetris_boot')
 assert.equal(param(33, 1).value.value, 'tetris_grace')
 assert.equal(param(14, 1).value.enum, 1)
@@ -122,6 +124,13 @@ for (const [from, pin, to] of [
     edges.map((e) => e.to.node),
     [to]
   )
+}
+if (defer) {
+  assert.deepEqual(param(15, 1).value, { enum: 4100 })
+  const { deferSettlement } = await import('./defer.mjs')
+  deferSettlement({ repo, scratch, source, out, before, after, original, expected,
+    sha, cli, tool, save, run, readGraph, build: build || resolve(scratch, 'release1016-wall-637e') })
+  process.exit(0)
 }
 const delay = 60 - param(3, 1).value.value
 for (const [id, oldValue, newValue] of [

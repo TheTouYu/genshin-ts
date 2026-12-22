@@ -2,6 +2,7 @@
 -- No buttons for OPEN/JOIN/START/READY, no simulated local transition to RUN.
 local M={}
 local TAG=15108
+local FACE=15110
 local function key(m) return m and m.id*32+m.round end
 -- Graph 1073741825 ends the level for the whole room. Even people practising
 -- locally are affected. One sender, never a match END/LEAVE or an automatic exit.
@@ -10,7 +11,8 @@ function M.settlement(env,room,now,pid)
   local S={}
   local base,members,count,leader,armed,early,selfId
   local votes={}
-  local serial,flash,failed,sent=0,0,0,false
+  local serial,flash,failed,retry=0,0,0,0
+  local pending,submission
   local function sync()
     local f=room.frame()
     if f==base and members and selfId==pid() then return end
@@ -62,20 +64,32 @@ function M.settlement(env,room,now,pid)
     end
     return true
   end
+  -- 发出信号只代表本机交给网络。服务端提前拒绝或信号丢失时没有回执。
+  -- 到时只撤回本人旧同意，须重新确认才可再发，绝不自动结束整房。
+  local function waiting(t)
+    if not pending then return false end
+    if t<pending then return true end
+    if members==submission and count>1 and has(pid()) then publish(false) end
+    pending,submission,S.unanimous=nil,nil,nil
+    retry=t+3
+    return false
+  end
   local function finish()
-    if sent then return end
-    sent=env.finishStage()==true
-    if not sent then
+    if pending then return end
+    if env.finishStage()==true then
+      pending,submission=now()+5,members
+    else
       failed=now()+3
       if count>1 then publish(false) end
     end
   end
   function S.tap(page)
     sync()
-    if sent then return end
     local t=now()
+    if waiting(t) then return end
     if env.settleLeft()>0 then early=t+2.5;return end
     if not has(pid()) then flash=t+2;return end
+    retry,failed=0,0
     local v=votes[pid()]
     if v and v.expires>t then publish(false);return end
     if armed and armed.page==page and t<armed.expires then
@@ -87,8 +101,8 @@ function M.settlement(env,room,now,pid)
   end
   function S.tick(page)
     sync()
-    if sent then return '已提交结算' end
     local t=now()
+    if waiting(t) then return '已提交结算' end
     if armed and (armed.page~=page or armed.expires<=t) then armed=nil end
     local mine=votes[pid()]
     if mine and mine.again and t>=mine.again and (t<mine.expires or mine.retries>0) then
@@ -100,7 +114,7 @@ function M.settlement(env,room,now,pid)
     if n==count and n>1 and pid()==leader and env.settleLeft()<=0 then
       S.unanimous=S.unanimous or t+.8
       if t>=S.unanimous then finish() end
-      if sent then return '已提交结算' end
+      if pending then return '已提交结算' end
     else S.unanimous=nil end
     if failed>t then return '结算失败' end
     if flash>t then return '同步座位中' end
@@ -110,6 +124,7 @@ function M.settlement(env,room,now,pid)
       return '结算未开放'
     end
     if armed then return count==1 and '确认结算' or '同意全房结算' end
+    if retry>t then return '结算可重试' end
     if n>0 then
       return (mine and mine.expires>t and '撤回 ' or '结算 ')..n..'/'..count
     end
@@ -124,9 +139,11 @@ function M.new(env,room,now,pid)
   if env.settleLeft and env.finishStage then Q.settle=M.settlement(env,room,now,pid) end
   local puzzle=env.load('core_opening')
   local lastRoster,leader,nextSeed
+  local pinned,expires,published,nextFace,tryFace={},{},0,0,0
   local function identities(f)
     local ids,members={},f and f.members or {}
-    for _,v in ipairs(members) do ids[#ids+1]=v.id end
+    local me,here=pid(),{}
+    for _,v in ipairs(members) do ids[#ids+1]=v.id;here[v.id]=true end
     table.sort(ids)
     local hash=table.concat(ids,',')
     if hash~=lastRoster then
@@ -134,19 +151,38 @@ function M.new(env,room,now,pid)
         Q.seed=1+math.floor((now()*1009+(f.version or 0)*29)%65534)
       end
       leader=#ids>=2 and ids[1] or nil
-      lastRoster,nextSeed=hash,0
+      lastRoster,nextSeed,nextFace,tryFace=hash,0,0,0
+      for id in pairs(pinned) do if not here[id] then pinned[id],expires[id]=nil,nil end end
+      if #ids<2 then published=0 end
     end
     if leader and leader==pid() and now()>=nextSeed then
       room.send(54,TAG,Q.seed)
       nextSeed=now()+8
     end
-    if Q.signature~=hash..'/'..Q.seed then
-      Q.signature=hash..'/'..Q.seed
+    -- The pin is cosmetic. Keep the random seed for everybody else, even
+    -- when multiple members prefer the same face. Reannounce to late joins.
+    local mine=Q.wallpaper and Q.wallpaper.face() or 0
+    if me and me>0 then pinned[me]=mine>0 and mine or nil end
+    local t=now()
+    if leader and here[me] and t>=tryFace and (mine~=published or mine>0 and t>=nextFace) then
+      if room.send(54,FACE,mine)~=false then published,nextFace=mine,t+8
+      else tryFace=t+1 end
+    end
+    local signature=hash..'/'..Q.seed..'/'..mine
+    for _,id in ipairs(ids) do
+      if id~=me and expires[id] and t>=expires[id] then pinned[id],expires[id]=nil,nil end
+      if pinned[id] then signature=signature..'/'..id..'='..pinned[id] end
+    end
+    if Q.signature~=signature then
+      Q.signature,Q.faces=signature,{}
       local taken={}
+      for id,face in pairs(pinned) do taken[face],Q.faces[id]=true,face end
       for _,id in ipairs(ids) do
-        local face=((id-1)*(Q.seed%4*2+1)+(Q.seed//4))%8+1
-        for k=1,8 do if not taken[face] then break end face=face%8+1 end
-        taken[face],Q.faces[id]=true,face
+        if not pinned[id] then
+          local face=((id-1)*(Q.seed%4*2+1)+(Q.seed//4))%8+1
+          for k=1,8 do if not taken[face] then break end face=face%8+1 end
+          taken[face],Q.faces[id]=true,face
+        end
       end
     end
   end
@@ -191,6 +227,19 @@ function M.new(env,room,now,pid)
   end
   function Q.packet(p)
     if Q.settle and Q.settle.packet(p) then return true end
+    if p.kind==70 and p.b==FACE then
+      local f=room.frame()
+      if p.from~=pid() and p.from==p.a and type(p.c)=='number' and p.c%1==0 and p.c>=0 and p.c<=4 then
+        for _,v in ipairs(f and f.members or {}) do
+          if v.id==p.from then
+            pinned[v.id]=p.c>0 and p.c or nil
+            expires[v.id]=p.c>0 and now()+25 or nil
+            break
+          end
+        end
+      end
+      return true
+    end
     if p.kind==70 and p.b==cheer.tag then
       local m=room.match()
       local own=m and m.assignments and m.assignments[pid()]

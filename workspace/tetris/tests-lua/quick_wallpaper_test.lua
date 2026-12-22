@@ -45,18 +45,25 @@ discover('bloom',1)
 a.spectator=false
 discover('bloom',2)
 assert(book.read(1) and not w.unlocked('nahida'))
-for _,role in ipairs(roles) do
+for i,role in ipairs(roles) do
   for kind,id in pairs(alternatives[role]) do
     local old,oldBook,oldQ=player()
     assert(old.restore(oldQ,archive(1<<(id-1),id)))
     assert(old.selected=='default' and oldBook.seen[kind] and #oldBook.pending==0)
-    for _,name in ipairs(roles) do assert(old.unlocked(name)==(name==role)) end
-    assert(old.choose(role) and old.selected==role)
+    assert(not old.unlocked(role) and not old.chooseAvatar(role))
+    local legacy,_,user=player()
+    assert(legacy.restore(user,archive(1<<(id-1),(1<<20)+(i-1)*19^5+id-11)))
+    assert(legacy.selected==role and legacy.chooseAvatar(role) and legacy.face()==i)
+    for _,name in ipairs(roles) do assert(legacy.unlocked(name)==(name==role)) end
     discover(kind,1)
-    assert(book.items[kind].id==id and w.unlocked(role))
+    assert(book.items[kind].id==id and not w.unlocked(role))
   end
+  assert(w.add(role,99) and not w.unlock(role) and not w.chooseAvatar(role))
+  assert(w.add(role,3) and w.heart(role)==100)
+  assert(w.unlock(role) and w.heart(role)==0 and not w.unlock(role) and not w.add(role,1))
 end
-assert(w.selected=='default','discovery must not auto-select')
+assert(w.selected=='default' and w.avatar=='default','unlock must not auto-select')
+assert(not w.add('default',100) and not w.unlock('nobody'))
 
 -- Exercise every stable discovery in every occupied slot, including the top
 -- 5 bits and the empty history. Check the wire format independently of restore.
@@ -77,24 +84,46 @@ for len=0,5 do
     assert(user.aiUnlocked and user.seen.solo and user.seen.onlineaction and user.seen.onlinerotate)
     equal(state.pack(user),data)
     for index,role in ipairs(roles) do
-      assert(state.choose(role))
+      assert(state.add(role,100) and state.unlock(role) and state.choose(role))
+      assert(state.chooseAvatar(roles[1]))
       local wire=state.pack(user)
-      assert(wire.order==(1<<20)+(index-1)*block+encoded and wire.order<1<<25)
+      assert(wire.order==(1<<27)+(1<<20)+(index-1)*block+encoded)
+      assert(wire.found==data.found+16+(1<<index)-1)
       equal(guide.pack(user),data)
       local pkt=room.pkt(2,8,56,wire.flags,wire.found,wire.read,wire.order)
       assert(pkt.d==wire.order)
       local nextState,nextGuide,nextUser=player()
-      assert(nextState.restore(nextUser,wire) and nextState.selected==role)
+      assert(nextState.restore(nextUser,wire) and nextState.selected==role and nextState.face()==1)
       assert(nextGuide.unread==guide.unread and #nextGuide.pending==0)
       equal(nextGuide.pack(nextUser),data)
       equal(nextState.pack(nextUser),wire)
-      assert(nextState.choose('default'))
-      equal(nextState.pack(nextUser),data)
+      assert(nextState.choose('default') and nextState.chooseAvatar('default'))
+      assert(nextState.pack(nextUser).order==data.order and nextState.unlocked(role))
       cases=cases+1
     end
   end
 end
 assert(cases==432)
+
+-- Highest possible balance and a concurrent first read. An out-of-date ACK
+-- cannot refund a purchase or roll back either equipped cosmetic.
+local bank,_,person=player()
+for _,role in ipairs(roles) do assert(bank.add(role,100)) end
+local full=bank.pack(person)
+assert(full.found==16 and (full.flags>>5)+(full.order&0x6000000)==101^4-1)
+local joined,_,self=player()
+assert(joined.add('ganyu',8) and joined.restore(self,full))
+for _,role in ipairs(roles) do assert(joined.heart(role)==100) end
+assert(joined.unlock('ganyu') and joined.chooseAvatar('ganyu'))
+assert(joined.restore(self,full) and joined.heart('ganyu')==0 and joined.face()==4)
+local copy,_,person2=player()
+assert(copy.restore(person2,joined.pack(self)) and copy.face()==4 and copy.selected=='default')
+for i,role in ipairs(roles) do assert(copy.heart(role)==(i==4 and 0 or 100)) end
+local pendingRead,_,q2=player()
+assert(pendingRead.add('nahida',4) and pendingRead.restore(q2,{found=16,read=0,flags=7<<5,order=0}))
+assert(pendingRead.heart('nahida')==11)
+assert(not W.valid(archive(16,5<<27)) and not W.valid(archive(32)))
+assert(not W.valid{found=16,read=0,flags=0x3fffffff,order=0x6000000})
 
 -- A malformed archive cannot select a wallpaper or modify the guide.
 local clean,readBook,readQ=player()
@@ -115,13 +144,12 @@ assert(not clean.restore(readQ,archive(0,(1<<20)+1)))
 assert(clean.selected=='default' and not readQ.aiUnlocked and readBook.unread==11)
 local ok,reason=clean.restore(readQ,archive(1<<11,(1<<20)+1))
 assert(ok and reason=='locked' and clean.selected=='default' and not clean.choose('nahida'))
-assert(readBook.seen.vapor and clean.choose('columbina') and not clean.choose('ganyu'))
-assert(clean.selected=='columbina')
+assert(readBook.seen.vapor and not clean.choose('columbina') and not clean.choose('ganyu'))
 
 -- A preference change can race both the first load and previous save replies.
 -- Exercise the same 55/56/71 transport and verify no spurious writes on ack.
 local sent={}
-local sync,receive=D.storage(function(...) sent[#sent+1]={...} end,function()return 2 end,now)
+local sync,receive=D.storage(function(...) sent[#sent+1]={...} end,function()return 2 end,now,nil,W.valid)
 local function reply(kind,value,seat)
   return receive(room.pkt(2,8,71,value.flags,value.found,value.read,value.order,seat or 2,kind,0))
 end
@@ -130,7 +158,7 @@ local function poll()
   if data then assert(w.restore(q,data)) end
 end
 local remote,_,remoteQ=player()
-assert(remote.restore(remoteQ,archive(1<<11,12)) and remote.choose('columbina'))
+assert(remote.restore(remoteQ,archive(1<<11,12)) and remote.add('columbina',100) and remote.unlock('columbina') and remote.choose('columbina'))
 local initial=remote.pack(remoteQ)
 assert(w.choose('nahida'))
 poll()
@@ -144,7 +172,7 @@ assert(q.aiUnlocked and w.selected=='nahida')
 t=1;poll()
 local pending=w.pack(q)
 assert(#sent==2 and sent[2][1]==56 and sent[2][5]==pending.order)
-assert(w.choose('ganyu') and reply(56,pending))
+assert(w.choose('ganyu') and w.chooseAvatar('keqing') and reply(56,pending))
 poll()
 assert(w.selected=='ganyu')
 t=2;poll()
@@ -161,5 +189,5 @@ t=12;poll()
 assert(#sent==4 and sent[4][5]==latest.order)
 local fresh,_,user=player()
 assert(fresh.choose('default') and fresh.restore(user,latest))
-assert(fresh.selected=='default' and fresh.unlocked('ganyu'))
-print('wallpaper: 8 reactions, '..cases..' wire round trips, legacy order, malformed data and delayed replies PASS')
+assert(fresh.selected=='default' and fresh.unlocked('ganyu') and fresh.face()==2)
+print('wallpaper: 8 migrations, '..cases..' wire round trips, purchases, malformed data and delayed replies PASS')

@@ -145,6 +145,18 @@ export function run({client,frame,ctl,has}) {
     q(one)
     assert.equal(sends(one).length,1)
     assert.deepEqual(sends(one)[0].values.map(Number),[1])
+    // No server acknowledgement in the simulator. A lost request must leave a
+    // way to retry, while the timeout itself must never submit another signal.
+    for(let i=0;i<6;i++)one.c.playStep(1,{observe:false})
+    one.step(2);one.check()
+    assert.equal(label(one),'结算可重试')
+    assert.equal(sends(one).length,1)
+    q(one);assert.equal(label(one),'确认结算')
+    assert.equal(sends(one).length,1)
+    click(one,'settle')
+    assert.equal(label(one),'已提交结算')
+    assert.equal(sends(one).length,2)
+    assert.deepEqual(sends(one)[1].values.map(Number),[1])
     one.c.playStop()
     return
   }

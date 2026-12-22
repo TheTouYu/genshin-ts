@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const dist = path.resolve(process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), '../dist'))
 const FILES = [['graph.json', 'room'], ['run.json', 'relay'], ['tick.json', 'clock']]
 const DATA = new Set(['get_node_graph_variable', 'get_custom_variable', 'get_local_variable',
+  'query_game_time_elapsed',
   'get_corresponding_value_from_list', 'get_list_of_player_entities_on_the_field',
   'get_player_guid_by_player_id', 'get_player_id_by_player_guid', 'get_player_nickname', 'query_entity_by_guid',
   'query_guid_by_entity', 'query_if_entity_is_on_the_field', 'query_if_achievement_is_completed',
@@ -17,6 +18,7 @@ const DATA = new Set(['get_node_graph_variable', 'get_custom_variable', 'get_loc
   'greater_than', 'greater_than_or_equal_to', 'less_than', 'less_than_or_equal_to', 'equal',
   'logical_and_operation', 'logical_or_operation', 'logical_not_operation'])
 const FLOW = new Set(['when_entity_is_created', 'when_timer_is_triggered', 'monitor_signal',
+  'set_player_escape_validity', 'set_player_settlement_success_status',
   'set_node_graph_variable', 'set_local_variable', 'modify_value_in_list', 'set_custom_variable',
   'print_string', 'start_timer', 'send_signal_to_client_script', 'change_achievement_progress_tally',
   'double_branch', 'multiple_branches', 'finite_loop', 'list_iteration_loop'])
@@ -49,8 +51,11 @@ class Graph {
       case 'get_list_of_player_entities_on_the_field': return this.sim.players.slice()
       case 'get_player_nickname': return this.sim.nicknames.get(v(0))
       case 'get_self_entity': return 'self'
-      case 'get_player_guid_by_player_id': case 'get_player_id_by_player_guid':
-      case 'query_entity_by_guid': case 'query_guid_by_entity': return v(0)
+      case 'query_game_time_elapsed': return this.sim.seconds
+      case 'get_player_guid_by_player_id': case 'query_guid_by_entity':
+        return this.sim.guid.get(v(0)) ?? v(0)
+      case 'query_entity_by_guid': case 'get_player_id_by_player_guid':
+        return [...this.sim.guid].find(([, guid]) => guid === v(0))?.[0] ?? v(0)
       case 'query_if_entity_is_on_the_field': return this.sim.onField.has(v(0))
       case 'query_if_achievement_is_completed': return this.sim.ach.has(`${v(0)}:${v(1)}`)
       case 'assembly_list': return a.map((x) => this.val(x))
@@ -129,6 +134,8 @@ class Graph {
       case 'modify_value_in_list': { const l = v(0); if (!Array.isArray(l)) throw new Error(`${this.label} #${n.id} not a list`); l[v(1)] = v(2); return false }
       case 'set_custom_variable': this.sim.custom.set(`${v(0)}:${v(1)}`, v(2)); return false
       case 'start_timer': this.sim.timers.push({ graph: this.label, name: v(1), repeat: v(2), intervals: v(3) }); return false
+      case 'set_player_escape_validity': case 'set_player_settlement_success_status':
+        this.sim.verdicts.push([this.sim.seconds, v(0), v(1)]); return false
       case 'send_signal_to_client_script': {
         const name = v(0)
         const keys = name === 'tetris_mp_msg' ? ['from', 'seq', 'kind', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
@@ -162,6 +169,9 @@ class Graph {
 
 class Sim {
   constructor(dir) {
+    this.guid = new Map()
+    this.seconds = 0
+    this.verdicts = []
     this.nicknames = new Map()
     Object.assign(this, { custom: new Map(), ach: new Set(), onField: new Set(), players: [], out: [], prints: [], timers: [], graphs: [], work: {} })
     for (const [file, label] of FILES) {
@@ -209,6 +219,37 @@ const test = (name, fn) => {
   catch (e) { results.push([name, false]); console.log(`FAIL ${name}: ${e.message}`); if (process.env.DEBUG) console.log(e.stack) }
 }
 const fresh = (...pids) => new Sim(dist).online(...pids)
+
+test('关卡内每位玩家单独满 61 秒才写入结果，离场、同座换人及重进重新计时', () => {
+  const s = fresh(1, 16)
+  const clock = s.graphs.find(g => g.label === 'clock')
+  assert(clock.vars.has('graceMask'))
+  clock.vars.set('graceMask', 65535)
+  clock.vars.get('graceDue').fill(1)
+  s.boot()
+  const at = sec => { s.seconds = sec; s.tick() }
+  const grant = (t, pid) => [[t, pid, true], [t, pid, 'settlement_status_victory']]
+  at(4)
+  for (let i = 0; i < 70; i++) at(5)
+  s.online(1, 16, 3); at(12)
+  s.online(1, 3); at(30)
+  s.online(1, 3, 16); at(31)
+  at(59); at(60)
+  assert.deepEqual(s.verdicts, [])
+  at(61); at(61); at(72)
+  assert.deepEqual(s.verdicts, grant(61, 1))
+  at(73); at(91)
+  assert.deepEqual(s.verdicts, [...grant(61, 1), ...grant(73, 3)])
+  s.guid.set(16, 16001); at(92); at(152)
+  assert.deepEqual(s.verdicts, [...grant(61, 1), ...grant(73, 3)])
+  at(153); at(181)
+  assert.deepEqual(s.verdicts, [...grant(61, 1), ...grant(73, 3), ...grant(153, 16)])
+  s.seconds = 0; s.verdicts = []; s.online(1); s.boot()
+  at(60)
+  assert.deepEqual(s.verdicts, [])
+  at(61)
+  assert.deepEqual(s.verdicts, grant(61, 1))
+})
 
 test('IR 形状：支持的子集、monitor_signal、B 名单和常规转发双出口', () => {
   const s = new Sim(dist)

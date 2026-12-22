@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v10.16'
+BUILD_TAG = 'v10.17'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -4695,7 +4695,7 @@ TMZ = { clock = 0, earlyT = 0, armT = 0, homeArmT = 0, mpT = 0 }
 
 -- v6.45（用户 2026-11-29）：「不要固定写 2 分钟，让玩家自己算」⇒ 闸门 120 → 60 秒，
 -- 并且所有"能不能结算"的文案都改成**直接报剩余秒数**（剩 m:ss / 还剩 m:ss），玩家不做减法。
-FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 60 end
+FN.settleMinT = function() return (NUM and NUM.SETTLE_MIN_T) or 61 end
 
 -- 每帧（任何屏都走）：走时、收「还不够」提示、收回主页的二段确认、累计对局用时
 FN.timeTick = function(d)
@@ -4747,10 +4747,10 @@ FN.settleEarly = function(via)
   print('settle early via=' .. tostring(via) .. ' left=' .. string.format('%.0f', left))
 end
 
--- 局内主动结算的落点：发一次信号（每局一次），由服务端图收尾
+-- 直开模式由 core_quick 管理等待与重新确认，旧入口仍保持每局一次。
 local function trySettleNow(via)
   if not g then return false end
-  if g.settleSignaled then return true end
+  if g.settleSignaled and via~='direct' then return true end
   if sendSettleSignal() then
     g.settleSignaled = true
     print('settle reported score=' .. tostring(g.score) .. ' lines=' .. tostring(g.lines)

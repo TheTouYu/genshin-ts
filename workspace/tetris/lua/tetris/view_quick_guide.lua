@@ -43,6 +43,46 @@ local function fitted(label,w,font)
   local units=(#label-ascii)/3+ascii*.63
   return math.min(font,math.floor((w-15)/math.max(1,units)))
 end
+
+-- The same strip is available under the skill summary and the expanded
+-- profile. Cosmetics are independent of whether this skill is playable.
+local function appearance(q,C,v,role)
+  local book,T,text=q.wallpaper,v.T,v.text
+  local entry=book.entries[q.panelIndex+1]
+  T.heart('lookHeart',292,601,38)
+  local function control(k,x,key,label,on,disabled)
+    local down=q.pressed==k
+    local hot=down or v.pc and q.hover==k
+    local y=607+(down and 3 or 0)
+    local bg=disabled and 0xffebede8 or hot and 0xffffdb8c or on and C.ink or 0xffffebbd
+    local fg=disabled and 0xff455d59 or on and not hot and C.paper or C.ink
+    v.pill(k..'Edge',x,y,320,67,disabled and 0xffd9e1d9 or on and not hot and C.teal or C.gold)
+    v.pill(k..'Face',x,y,314,61,bg)
+    if v.pc and not disabled then label=key..'　'..label end
+    text(k..'Label',x,y,300,label,fitted(label,300,28),fg)
+    if not disabled then v.hit(k,x,607,324,78) end
+  end
+  if book.unlocked(role) then
+    local wall,avatar=book.selected==role,book.avatar==role
+    text('lookTitle',440,588,245,'「'..entry.title..'」',28)
+    text('lookOwned',440,625,245,'壁纸与头像已解锁',24,C.teal)
+    control('equipWall',856,'1',wall and '恢复默认壁纸' or '使用动态壁纸',wall)
+    control('equipAvatar',1196,'2',avatar and '恢复随机头像' or '设为头像',avatar)
+  else
+    local score=book.heart(role)
+    text('lookScore',440,586,245,'心动值 '..score..'/100',27)
+    text('lookSource',440,618,245,'偏好 · '..entry.hint,22,C.teal)
+    v.pill('lookTrack',413,642,288,8,0xfff1ddc3)
+    if score>0 then
+      local length=8+280*score/100
+      v.pill('lookMeter',269+length/2,642,length,8,0xffff8530)
+    end
+    text('lookTitle',845,588,350,'动态壁纸「'..entry.title..'」',27)
+    text('lookAvatar',845,624,350,'永久头像',25,C.teal)
+    control('unlockLook',1196,'1','消耗 100 心动值解锁',false,score<100)
+  end
+end
+
 local function catalog(q,C,v)
   local T,rect,text,pill=v.T,v.rect,v.text,v.pill
   local entries=q.helpItems or {}
@@ -163,8 +203,11 @@ function M.draw(q,env,v)
       end
     end
     nameplate('identity',413,530,323,info.name..(soon and '' or '   Lv.'..data.lv))
+    text('roleHint',375,133,306,v.pc and 'A/D 换人　X 详情' or '点头像切换角色',24,C.teal)
     if q.profileDetails then
-      text('skillName',1026,243,640,info.skill,48)
+      text('skillName',1026,215,528,info.skill,44)
+      local quote=info.title..' · '..info.quotes[1].b
+      text('roleQuote',998,277,576,quote,fitted(quote,576,25),C.teal)
       local tips=index==1 and {
         '草元素球寻找空格，最多帮你消三行。',
         '单人可接管落子，操作方块就能收回。',
@@ -173,7 +216,7 @@ function M.draw(q,env,v)
       for i,tip in ipairs(tips) do
         local y=272+i*58
         T.diamond('tipMark'..i,711,y,12,info.color2)
-        text('idea'..i,1040,y,622,tip,26)
+        text('idea'..i,1040,y,622,soon and i==3 and '技能尚未开放，敬请期待。' or tip,26)
       end
       local c=data.cnt
       text('progress',1026,520,668,'累计 '..(c.games or 0)..' 局    消行 '..(c.lines or 0)..'    四消 '..(c.tetris or 0),27,C.teal)
@@ -209,7 +252,7 @@ function M.draw(q,env,v)
     T.rim('details',1330,274,43,43)
     text('info',1330,274,42,q.profileDetails and '×' or 'i',29)
     v.hit('details',1330,274,74,74)
-    line(606,q.profileDetails and '点击头像可切换角色' or soon and '当前可使用纳西妲' or '单人自动落子，合作共享按键',508)
+    appearance(q,C,v,role)
     pill('row',800,741,1010,145,0xfff8eedb)
     for i=-1,1,2 do T.diamond('rowcap'..i,800+i*462,741,12,gold) end
     for i=1,#C.skillRoles do

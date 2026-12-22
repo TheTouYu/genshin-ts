@@ -9,7 +9,7 @@ local function roster(ids,round)
 end
 local function make(pid,err)
   people[pid]=M.settlement({
-    settleLeft=function() return math.max(0,60-clock) end,
+    settleLeft=function() return math.max(0,61-clock) end,
     finishStage=function()
       sends[#sends+1]=pid
       return not err
@@ -39,9 +39,12 @@ end
 local x=make(1)
 local function view()return x.tick('arena') end
 assert(view()=='结算未开放')
-x.tap('arena');assert(view()=='还需 60 秒')
+x.tap('arena');assert(view()=='还需 61 秒')
 clock=3;assert(view()=='结算未开放')
 clock=60
+x.tap('arena');x.tap('arena');assert(view()=='还需 1 秒' and #sends==0)
+clock=60.99;assert(view()=='还需 1 秒')
+clock=61
 assert(view()=='结算')
 x.tap('arena');x.tap('arena');assert(view()=='同步座位中' and #sends==0)
 roster({3})
@@ -89,4 +92,18 @@ assert(view()=='撤回 4/4')
 clock=104
 for _=1,5 do for _,p in pairs(people) do p.tick('arena') end end
 assert(#sends==1 and sends[1]==1)
-print('stage_settle: 60s, confirmation, stage boundary, roster, spectators, solo neighbours, revoke, expiry, retry, send once')
+-- 过早到达的提交可能被服务端拒绝。等待期间不会重发，超时撤票并允许双方操作。
+clock=108.99;x.tap('arena');assert(view()=='已提交结算' and #sends==1)
+clock=109;assert(view()=='结算可重试')
+local withdrawals=deliver()
+assert(#withdrawals>0 and people[3].tick('arena')=='撤回 3/4')
+clock=113;assert(view()=='结算 3/4' and #sends==1)
+cast(1);deliver();assert(view()=='撤回 4/4')
+clock=114;assert(view()=='已提交结算' and #sends==2)
+-- 换房间不向新成员发送上一轮的撤销。单机也要超时后手动再次确认。
+packets={};roster({1})
+clock=119;assert(view()=='结算可重试' and #packets==0)
+cast(1);assert(view()=='已提交结算' and #sends==3)
+clock=124;x.tap('arena');assert(view()=='确认结算' and #sends==3)
+x.tap('arena');assert(view()=='已提交结算' and #sends==4)
+print('stage_settle: 61s, confirmation, roster, spectators, revoke, expiry, no automatic resubmit')

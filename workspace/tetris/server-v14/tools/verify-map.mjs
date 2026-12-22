@@ -69,8 +69,9 @@ for (const [file, graphId] of [['graph', 1073741827], ['run', 1073741826], ['tic
   assert.equal(g.variables.length, ir.variables.length)
   for (const v of ir.variables) {
     const found = g.variables.find(x => x.name === v.name)
-    assert.equal(found?.type, v.type === 'int_list' ? 'IntegerList' : 'Integer', v.name)
-    assert.deepEqual(found.value, v.value, v.name)
+    assert.equal(found?.type, { int_list: 'IntegerList', guid_list: 'GUIDList', int: 'Integer' }[v.type], v.name)
+    const expected = v.type === 'guid_list' ? v.value.map(id => ({ id })) : v.value
+    assert.deepEqual(found.value, expected, v.name)
   }
   const flow = [], data = []
   const byId = new Map(g.nodes.map(n => [n.index, n]))

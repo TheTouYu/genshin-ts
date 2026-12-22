@@ -90,17 +90,23 @@ async function run(canvasId,oldSave,seat=1,onReady){
     if(panel)assert.deepEqual(badges,expected(index,locked),label+' choices')
     assert.deepEqual(clipped,[],label+' clipped labels')
   }
-  async function equip(index,label){
+  function change(id){
     const previous=request(56)?.id||0
-    click('wall'+index)
+    click(id)
     const packet=wait(()=>{
       const p=request(56)
       return p?.id>previous&&p
-    },'no client save after '+keys[index])
+    },'no client save after '+id)
     const data=packet.values.slice(3,7).map(Number)
-    assert.deepEqual(data.slice(0,3),oldSave.slice(0,3),'selection changed guide progress')
-    assert.equal(data[3]===0,index===0,'default should restore the legacy order')
+    assert.deepEqual([data[0]&31,data[1]&0x1ffff800,data[2]],[31,0x1ffff800,0x1ffff800],'guide progress')
     reply(packet,data)
+    return data
+  }
+  async function equip(index,label){
+    const data=change('wall'+index)
+    assert.deepEqual(data.slice(0,3),[31,0x1ffff81f,0x1ffff800])
+    assert.equal((data[3]&0x1ffffff)===0,index===0,'default restores discovery order')
+    assert.equal(data[3]>>>27,2,'wallpaper changed avatar')
     wait(()=>lookup('quick.wall0'),'panel did not reappear after '+keys[index])
     await shot(label,index,true)
     return data
@@ -112,16 +118,62 @@ async function run(canvasId,oldSave,seat=1,onReady){
     wait(()=>logs().some(s=>s.includes('art ready sheets=')),'preload',180)
     assert(logs().some(s=>s.includes('fp='+fp)),'stale simulator build')
     const read=wait(()=>request(55),'missing archive read')
+    if(onReady==='earn'){
+      // No points supplied. Drive a real practice board for a minute and
+      // examine the client's automatic save while the piece is still live.
+      reply(read,oldSave)
+      click('start')
+      wait(()=>lookup('g1_piece1'),'practice did not start')
+      let packet
+      for(let step=0;step<24;step++){
+        click(step%2?'right':'left')
+        for(let j=0;j<50;j++)c.playStep(.1,quiet)
+        const p=request(56)
+        if(p&&packet?.id!==p.id){
+          packet=p
+          const data=p.values.slice(3,7).map(Number)
+          reply(p,data)
+          if((data[1]&16)!==0){
+            const credit=(data[0]>>>5)|(data[3]&0x6000000)
+            assert(credit>0&&credit<101**4)
+            assert.equal(data[1]&15,0,'earning hearts granted a skin')
+            assert(lookup('quick.hard'),'credit came after leaving practice')
+            console.log('PASS active practice earned credit from zero',credit)
+            report()
+            return
+          }
+        }
+      }
+      assert.fail('no automatic save of active play')
+    }
     if(!onReady){
       click('more')
       click('wallpaper')
       await shot('01-cold',0,true,true)
       click('wall3')
-      await shot('02-locked',0,true,true)
+      await shot('02-locked',0)
+      assert(lookup('lookScore')&&!lookup('quick.unlockLook'))
       assert(!request(56),'locked selection issued a save')
+      click('dismiss')
       reply(read,oldSave,5)
-      assert.deepEqual(states(),expected(0,true),'another seat unlocked wallpapers')
+      assert.deepEqual(states(),expected(0,true),'another seat granted progress')
       reply(read,oldSave)
+      click('wall1')
+      await shot('02a-ready',0)
+      for(let i=1;i<=4;i++){
+        if(i>1)click('pick'+i)
+        const purchased=change('unlockLook')
+        const balance=101**4-101**i
+        assert.deepEqual(purchased,[31|((balance&0x1ffffff)<<5),0x1ffff810+(1<<i)-1,0x1ffff800,
+          (balance&0x6000000)+(i>2?2<<27:0)])
+        assert(!lookup('quick.unlockLook')&&lookup('quick.equipAvatar')&&lookup('quick.equipWall'))
+        if(i===2){
+          const portrait=change('equipAvatar')
+          assert.equal(portrait[3]>>>27,2)
+          await shot('02b-avatar',0)
+        }
+      }
+      click('dismiss')
       await shot('03-unlocked',0,true)
       const equipped={}
       for(let i=1;i<=4;i++)equipped[keys[i]]=await equip(i,'0'+(i+3)+'-'+keys[i])
@@ -211,9 +263,15 @@ async function versus(host,guest){
     }
   }
   room(0,0)
-  const seed=host.receive().findLast(p=>p[2]===54&&p[3]===15108)
+  const outgoing=pair.map(u=>u.receive())
+  const seed=outgoing[0].findLast(p=>p[2]===54&&p[3]===15108)
   assert(seed,'roster portrait seed')
   guest.send([1,0,70,1,seed[3],seed[4],0,0,0,0])
+  for(const [i,list] of outgoing.entries()){
+    const face=list.findLast(p=>p[2]===54&&p[3]===15110)
+    assert.equal(face?.[4],2,'new client did not restore the selected portrait')
+    pair[1-i].send([face[0],0,70,face[0],face[3],face[4],0,0,0,0])
+  }
   for(const u of pair){
     u.tick(8)
     assert(u.lookup('quick.coop')&&u.lookup('quick.versus'),'missing multiplayer vote')
@@ -239,8 +297,10 @@ async function versus(host,guest){
   }
 }
 
+await run('mobile-16-9',[31,0x1ffff800,0x1ffff800,0],1,'earn')
 // IDs 12..29 are all discoverable events. The first eleven are built in.
-const saved=await run('mobile-16-9',[31,0x1ffff800,0x1ffff800,0])
+const credit=101**4-1
+const saved=await run('mobile-16-9',[31|((credit&0x1ffffff)<<5),0x1ffff810,0x1ffff800,credit&0x6000000])
 // playSetCanvas starts a fresh runtime. Replay each pair from the saved
 // preferences instead of resizing a running match or a captured image.
 for(const [a,b] of [['pc-16-9','mobile-4-3'],['mobile-4-3','mobile-16-9'],['pc-21-9','mobile-19.5-9']]){

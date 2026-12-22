@@ -46,7 +46,7 @@ end
 -- The server owns a one-entry archive on the individual player. Never issue a
 -- write until that seat has returned a valid read. Retry dropped requests with
 -- a bounded cadence and coalesce simultaneous discoveries into a single packet.
-function M.storage(send,pid,now,log)
+function M.storage(send,pid,now,log,validateProfile)
   local ack,incoming,nextTry,tries,seat=nil,nil,0,0,0
   local function equal(a,b)
     return a and b and a.flags==b.flags and a.found==b.found and a.read==b.read and a.order==b.order
@@ -55,14 +55,17 @@ function M.storage(send,pid,now,log)
     if pkt.kind~=71 then return false end
     if seat<=0 or pkt.e~=seat or pid()~=seat or (pkt.f~=55 and pkt.f~=56) then return true end
     if (pkt.f==55 and ack) or (pkt.f==56 and not ack) then return true end
-    if not valid(pkt.a,31) or not valid(pkt.b,0x1fffffff) or not valid(pkt.c,0x1fffffff)
-        or not valid(pkt.d,0x1ffffff) then return true end
     local data={flags=pkt.a,found=pkt.b,read=pkt.c,order=pkt.d}
-    if ack and ((data.flags&ack.flags)~=ack.flags or (data.found&ack.found)~=ack.found
+    if validateProfile then
+      if not validateProfile(data) then return true end
+    elseif not valid(pkt.a,31) or not valid(pkt.b,0x1fffffff) or not valid(pkt.c,0x1fffffff)
+        or not valid(pkt.d,0x1ffffff) then return true end
+    -- Only the five tutorial flags are monotone. Upper bits are balances.
+    if ack and ((data.flags&ack.flags&31)~=(ack.flags&31) or (data.found&ack.found)~=ack.found
         or (data.read&ack.read)~=ack.read) then return true end
     if not ack or not equal(ack,data) then incoming=data end
     if log then log(('guide-save %s seat=%d flags=%d found=%d read=%d'):format(
-      pkt.f==55 and 'load' or 'ack',seat,pkt.a,pkt.b,pkt.c)) end
+      pkt.f==55 and 'load' or 'ack',seat,pkt.a&31,pkt.b&0x1ffff800,pkt.c)) end
     ack,tries,nextTry=data,0,now()+.35
     return true
   end

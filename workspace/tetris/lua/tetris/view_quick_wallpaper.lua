@@ -40,15 +40,17 @@ function M.draw(q,env,v)
       T.diamond(k..'Mark',x-237,cy,29,C.teal)
     end
     text(k..'Title',x-32,cy-18,318,e.name..' · '..e.title,28,C.ink,nil,'Left')
-    text(k..'Hint',x-32,cy+20,318,e.hint,23,0xff415f5a,nil,'Left')
+    local hint=e.id=='default' and e.hint or ready and '已永久解锁'
+      or '心动值 '..book.heart(e.id)..'/100 · 去角色页'
+    text(k..'Hint',x-32,cy+20,318,hint,ready and 23 or 21,0xff415f5a,nil,'Left')
     local fill=current and C.ink or ready and 0xffffd676 or 0xffdce2e3
     local label=current and '使用中' or ready and '使用' or '未解锁'
     v.pill(k..'Badge',x+198,cy,122,49,fill)
     text(k..'State',x+198,cy,110,label,25,current and C.paper or ready and 0xff693904 or 0xff455765)
     v.hit(k,x,y,564,98)
   end
-  text('wallControls',x,762+dy,560,v.pc and 'W/S 选择    X 使用    V 返回'
-    or '点选已解锁的壁纸即可使用',23,C.ink)
+  text('wallControls',x,762+dy,560,v.pc and 'W/S 选择    X 确认    V 返回'
+    or '点选壁纸使用，未解锁可前往角色页',23,C.ink)
 end
 
 return M

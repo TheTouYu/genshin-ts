@@ -53,53 +53,106 @@ local function unpackOrder(order,found)
   return recent,choice
 end
 
+-- An archive written before v10.17 has no bits set for the eleven built-in
+-- lessons in found. The low four now mean owned, bit 4 identifies this layout.
+-- The server ORs only permanent flags; balances and choices are replaceable.
+local version=16
+local function index(id)
+  for i,key in ipairs(choices) do if id==key then return i end end
+end
+local function decode(data)
+  if type(data)~='table' or not valid(data.flags,0x3fffffff) or not valid(data.order,0x3fffffff)
+    or not valid(data.found,0x1fffffff) or not valid(data.read,0x1fffffff) then return end
+  local current=data.found&version~=0
+  if data.found&0x7e0~=0 or not current and (data.found&15~=0 or data.flags>31 or data.order>=1<<25) then return end
+  local order,choice=unpackOrder(data.order&0x1ffffff,data.found)
+  local code=(data.flags>>5)|(data.order&0x6000000)
+  local avatar=data.order>>27
+  if not order or code>=101^4 or avatar>4 then return end
+  local amounts={}
+  for _,key in ipairs(choices) do amounts[key]=code%101;code=code//101 end
+  return {guide={flags=data.flags&31,found=data.found&0x1ffff800,read=data.read,order=order},
+    owned=data.found&15,amounts=amounts,choice=choice,avatar=choices[avatar] or 'default',legacy=not current}
+end
+function M.valid(data) return decode(data)~=nil end
+
 function M.new(book)
-  local w={selected='default',entries={
+  local w={selected='default',avatar='default',entries={
     {id='default',name='默认',title='经典四人',hint='一开始就能使用'},
-    {id='nahida',name='纳西妲',title='书页生春',hint='发现绽放或激化'},
-    {id='keqing',name='刻晴',title='灯海剑鸣',hint='发现超载或感电'},
-    {id='columbina',name='哥伦比娅',title='月潮回响',hint='发现蒸发或冻结'},
-    {id='ganyu',name='甘雨',title='云海初醒',hint='发现融化或超导'},
+    {id='nahida',name='纳西妲',title='书页生春',hint='草元素与技能'},
+    {id='keqing',name='刻晴',title='灯海剑鸣',hint='雷元素与伤害'},
+    {id='columbina',name='哥伦比娅',title='月潮回响',hint='水元素与反应'},
+    {id='ganyu',name='甘雨',title='云海初醒',hint='冰元素与消行'},
   }}
-  -- A deliberate click (including default) wins over a late initial load.
-  -- Subsequent acknowledgements can add progress but never change the choice.
-  local decided=false
+  local restored,decided,portrait=false,false,false
+  local owned,hearts=0,{}
   function w.unlocked(id)
-    if id=='default' then return true end
-    local r=rules[id]
-    return r~=nil and (book.seen[r[1]]==true or book.seen[r[2]]==true)
+    local i=index(id)
+    return id=='default' or i~=nil and owned&(1<<(i-1))~=0
+  end
+  function w.heart(id) return hearts[id] or 0 end
+  function w.add(id,n)
+    if not index(id) or w.unlocked(id) or not valid(n,100) or n==0 then return false end
+    hearts[id]=math.min(100,w.heart(id)+n)
+    return true
+  end
+  function w.unlock(id)
+    if w.unlocked(id) or w.heart(id)~=100 then return false end
+    owned=owned|(1<<(index(id)-1))
+    hearts[id]=0
+    return true
   end
   function w.choose(id)
     if not w.unlocked(id) then return false end
     w.selected,decided=id,true
     return true
   end
+  function w.chooseAvatar(id)
+    if not w.unlocked(id) then return false end
+    w.avatar,portrait=id,true
+    return true
+  end
+  function w.face() return index(w.avatar) or 0 end
   function w.pack(q)
     local data=book.pack(q)
-    if w.selected~='default' and w.unlocked(w.selected) then
-      local n=compact(data.order)
-      if n then
-        for i,id in ipairs(choices) do
-          if id==w.selected then data.order=start+(i-1)*block+n;break end
-        end
-      end
+    if w.selected~='default' then
+      data.order=start+(index(w.selected)-1)*block+assert(compact(data.order))
+    end
+    -- Four base-101 digits need 27 bits. The original discovery order,
+    -- tutorials and read state keep their positions, including all five IDs.
+    local code=0
+    for i=4,1,-1 do code=code*101+w.heart(choices[i]) end
+    if code~=0 or owned~=0 then
+      data.found=data.found|version|owned
+      data.flags=data.flags|((code&0x1ffffff)<<5)
+      data.order=data.order|(code&0x6000000)|(w.face()<<27)
     end
     return data
   end
   function w.restore(q,data)
-    if type(q)~='table' or type(q.seen)~='table' or type(data)~='table'
-      or not valid(data.flags,31) or not valid(data.found,0x1fffffff)
-      or not valid(data.read,0x1fffffff) or not valid(data.order,0x1ffffff) then return false end
-    local order,choice=unpackOrder(data.order,data.found)
-    if not order then return false end
-    -- Do not mutate the transport's acknowledgement. It compares the original
-    -- wire value against the next save to suppress redundant writes.
-    if not book.restore(q,{flags=data.flags,found=data.found,read=data.read,order=order}) then return false end
-    if not decided then
-      decided=true
-      -- A locked preference cannot grant a discovery or erase valid history.
-      if not w.unlocked(choice) then return true,'locked' end
-      w.selected=choice
+    if type(q)~='table' or type(q.seen)~='table' then return false end
+    local d=decode(data)
+    if not d or not book.restore(q,d.guide) then return false end
+    owned=owned|d.owned
+    if not restored and d.legacy and d.choice~='default' then
+      -- Only the previously equipped, legitimately unlocked painting survives
+      -- migration. An ordinary reaction no longer grants a new painting.
+      local r=rules[d.choice]
+      if book.seen[r[1]] or book.seen[r[2]] then owned=owned|(1<<(index(d.choice)-1)) end
+    end
+    for _,id in ipairs(choices) do
+      if w.unlocked(id) then hearts[id]=0
+      elseif not restored then w.add(id,d.amounts[id]) end
+    end
+    -- Preserve points earned while a read was in flight. A late reply to
+    -- an older save may extend ownership but must never recredit spent points.
+    if not restored then
+      restored=true
+      if not portrait and w.unlocked(d.avatar) then w.avatar=d.avatar end
+      if not decided then
+        if not w.unlocked(d.choice) then return true,'locked' end
+        w.selected=d.choice
+      end
     end
     return true
   end
