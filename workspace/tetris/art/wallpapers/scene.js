@@ -279,5 +279,5 @@
       wind(ctx,key,p,t)
     }finally{ctx.restore()}
   }
-  globalThis.Wallpaper=Object.freeze({draw,duration:12})
+  globalThis.Wallpaper=Object.freeze({draw,plate,eyes:globalThis.drawEyes,duration:12})
 })()
