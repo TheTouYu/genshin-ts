@@ -90,7 +90,7 @@ for _,mode in ipairs{'freeze','charged','quicken','overload'} do
     assert(E.at(b,19,3,W) and E.at(b,19,3,T))
     E.tick(c,6);assert(other.hp==hp-12 and #b.marks==0)
   elseif mode=='quicken' then assert(E.at(b,19,3,8).area and #b.marks==4)
-  else assert(#c.shots==3 and b.cleared==0) end
+  else assert(#c.shots==4 and b.cleared==0) end
 end
 -- 新鲜两格雷触到一份冰，两个格都有雷余量，仅一次超导。
 do

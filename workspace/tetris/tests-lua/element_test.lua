@@ -86,7 +86,7 @@ for _,el in ipairs{A,I,F} do
   local b=c.boards[2]
   if el==F then b.shield=12; b.shieldEl=I end
   E.impact(c,2,7,el,12)
-  assert(c.fields[2].cells[19][7]~=0 and (c.fields[2].cells[20][6]~=0)==(el~=F))
+  assert((c.fields[2].cells[19][7]~=0)==(el~=F) and (c.fields[2].cells[20][6]~=0)==(el~=F))
   if el==A then
     assert(#fx(c,'reaction')==3 and E.at(b,20,8).quick and E.at(b,20,7).weak)
     assert(b.superconduct==18 and not E.at(b,20,6))
@@ -95,7 +95,7 @@ for _,el in ipairs{A,I,F} do
     local before=b.hp
     E.clear(c,1,{19,20}); assert(before-b.hp==36)
     E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==24)
-  else assert(#b.marks==0 and #c.shots==3 and b.shield==0 and b.hp==hp-12) end
+  else assert(#b.marks==0 and #c.shots==4 and b.shield==0 and b.hp==hp-12) end
 end
 -- 移行后只扫新接缝。附着跟实格落下并保持余量。
 do

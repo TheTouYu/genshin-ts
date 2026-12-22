@@ -120,7 +120,7 @@ for _,geo in ipairs{true,false} do
     piece(a,1,'I',3,1,0); a:step(0,{{player=1,action='hard'}})
   end
   assert(fx(c,'reaction')[2].label=='碎冰' and not E.at(b,20,5))
-  assert(before-c.boards[2].hp==75 and c.fields[1].cells[20][5]==0)
+  assert(before-c.boards[2].hp==84 and c.fields[1].cells[20][5]==0)
 end
 
 -- 传导被空洞截断，湿印刷新。感电与激化后续直接影响技能或生命。
@@ -223,7 +223,7 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
     end
   end
 end
--- 爆心八邻格的碎片在落地时再次查碰撞、盾和最后一格。两盘方向都测。
+-- 爆心和八邻格的碎片在落地时再次查碰撞、盾和最后一格。两盘方向都测。
 for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','lastHole'} do
   local a,s,c=start()
   local b=c.boards[2]
@@ -240,8 +240,8 @@ for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','l
     if mode=='away' then
       put(c,2,20,5,T);put(c,2,20,6);E.impact(c,2,5,F,22)
     else react(c,1,20,5,T,F) end
-    local sh=c.shots[1]
-    assert(#c.shots==1 and sh.kind=='shard' and sh.fromBoard==from and sh.board==to)
+    local sh=c.shots[1].board==to and c.shots[1] or c.shots[2]
+    assert(#c.shots==2 and sh.kind=='shard' and sh.fromBoard==from and sh.board==to)
     assert(c.fields[from].cells[sh.fromRow][sh.fromCol]==0 and not E.at(c.boards[from],sh.fromRow,sh.fromCol))
     local x=sh.col
     if mode=='stack' then put(c,2,20,x) end
@@ -249,7 +249,7 @@ for _,mode in ipairs{'safe','stack','shield','active','full','away','ceiling','l
     if mode=='active' then piece(a,2,'O',x,19,0) end
     if mode=='ceiling' then put(c,2,5,x) end
     if mode=='lastHole' then for j=1,10 do if j~=x then put(c,2,20,j) end end end
-    E.tick(c,.5);assert(#c.shots==1)
+    E.tick(c,.5);assert(#c.shots==2)
     E.tick(c,.02);assert(#c.shots==0)
     if mode=='shield' then assert(b.shield==34) end
     local stack=c.fields[to].cells
@@ -264,8 +264,8 @@ do
   put(c,1,19,4,F)
   piece(a,1,'T',3,1,2)
   a:step(0,{{player=1,action='hard'}})
-  assert(#c.shots==1)
-  for _,o in ipairs(c.shots) do assert(o.kind=='shard' and o.fromRow==18 and math.abs(o.fromCol-4)<=1) end
+  assert(#c.shots==2 and c.fields[1].cells[19][4]==0)
+  for _,o in ipairs(c.shots) do assert(o.kind=='shard' and (o.fromRow==18 or o.fromRow==19) and math.abs(o.fromCol-4)<=1) end
   assert(c.fields[1].cells[17][4]~=0 and c.fields[1].cells[18][4]==0)
   a:step(.52)
   assert(c.fields[2].cells[20][5]==cfg.SHAPES.T.color)

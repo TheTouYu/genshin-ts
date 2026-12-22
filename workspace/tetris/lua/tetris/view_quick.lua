@@ -138,10 +138,11 @@ function M.new(env)
       T.star(k..'hintLeft',x-edge-6,y+d*.4,24,white)
       if not on then for i=first,#out do out[i].color=0 end end
     end
+    local ice
     local function hit(k,x,y,b,d,hold)
       motion.hits[k]=anchor(x,y,math.max(58,math.min(108,d*.9,b*.9)))
       local held=q.pressed==k
-      if held or (pc and q.hover==k) then
+      if not ice and (held or (pc and q.hover==k)) then
         local id='react_'..k
         local tint=held and 0x55935615 or 0x44fff398
         local c=held and 0xffffc143 or 0xffffec91
@@ -174,12 +175,12 @@ function M.new(env)
       local label=pc and C.keys[k]
       if not label then return end
       local id='key_'..k
-      T.panel(id,x,y,77,41,12,q.pressed==k and 0xff318864 or 0xff09574c)
+      T.panel(id,x,y,77,41,12,ice and 0xff236697 or q.pressed==k and 0xff318864 or 0xff09574c)
       text(id..'Letter',x,y,69,label,30,white)
     end
     local function button(k,x,y,b,d,label,on,font,hold)
-      local held=q.pressed==k
-      local accent=on or held or (pc and q.hover==k)
+      local held=not ice and q.pressed==k
+      local accent=not ice and (on or held or (pc and q.hover==k))
       -- Reserve under the face before first press. A late-created halo would cover the label.
       halo(k,x,y,b,d,held or (on and (page=='single' or page=='multi')))
       if held then y=y+3 end
@@ -190,22 +191,24 @@ function M.new(env)
           local width=b-d+math.sqrt(1-yy*yy*4)*(d-9)
           local color=accent and (0xffff0000+math.floor(253-5*i)*256+math.floor(203-10.5*i))
             or 0xffff0000+(255-i//2)*256+255-i
-          if held then color=0xffe00000+(233-6*i)*256+math.max(0,164-10*i)
+          if ice then color=EFX.iceTint(i)
+          elseif held then color=0xffe00000+(233-6*i)*256+math.max(0,164-10*i)
           elseif pc and q.hover==k then color=0xffff0000+(255-4*i)*256+214-9*i end
           rect(k..'shade'..i,x,y+yy*d,width,d*.049+1,color)
         end
         for i=-1,1,2 do T.diamond(k..'tip'..i,x+i*b/2,y,16,accent and white or teal) end
       else
-        rect(k..'circle',x,y,b-7,d-7,accent and 0xffffd86a or 0xfffffbef,true)
+        rect(k..'circle',x,y,b-7,d-7,ice and 0xffb3edff or accent and 0xffffd86a or 0xfffffbef,true)
         for i=1,12 do
           local yy=(i-6.5)/13
           local tint=0xffff0000+(250-i*6)*256+183-i*14
           rect(k..'tint'..i,x,y+yy*(d-10),math.sqrt(1-4*yy*yy)*(d-14),(d-11)/13+1,tint)
-          if not accent then out[#out].color=0 end
+          if ice then out[#out].color=EFX.iceTint(i*1.5)
+          elseif not accent then out[#out].color=0 end
         end
         for i=-1,1,2 do T.diamond(k..'tip'..i,x,y+i*d/2,11,teal) end
       end
-      local color=accent and 0xff74400b or ink
+      local color=ice and 0xff174f7a or accent and 0xff74400b or ink
       local tx=x
       if k=='left' or k=='right' or k=='previous' or k=='forward' then
         T.arrow(k..'arrow',x,y,(k=='left' or k=='previous') and -1 or 1,d*.38,color)
@@ -235,6 +238,7 @@ function M.new(env)
           text('duelHint',x,y+21,b-26,tip,23,cool)
         else text(k..'Label',tx,y,b-8,label,font or 31,color) end
       end
+      if ice then EFX.iceKey(ice,k,x,y,b,d) end
       keycap(k,x,y+d/2+6)
       hit(k,x,y-(held and 3 or 0),b+8,d+8,hold)
       if k=='help' and (q.unread or 0)>0 then
@@ -787,6 +791,8 @@ function M.new(env)
       local team=not a.single and m and m.me or {}
       local fields={}
       local vfx={a=a,fields=fields,headers={},own=own,rect=rect,text=text,T=T,now=o.now,s=s,pill=pill,C=C,el=EL,viewportW=w/s,viewportH=h/s}
+      local cold=not spec and combat and (combat.boards[own].chill or 0)>0
+      if not spec and combat then EFX.polar(vfx) end
       -- The roster is authoritative even while GROUP packets arrive out of order.
       local sides={{},{}}
       if spec then
@@ -1115,6 +1121,8 @@ function M.new(env)
       -- role strip and one-row controls can use the taller gap between them.
       local crowded=cx>48 and cy<866
       local compact=crowded and split
+      -- 只覆盖当前分工的摆块操作。技能、退出、聊天不受冻结限制。
+      ice=cold and vfx or nil
       if actions.hold then
         local x,y=solo and 455 or left,solo and 168 or compact and 232 or split and 260 or crowded and 345 or 392
         for i=1,2 do
@@ -1124,13 +1132,17 @@ function M.new(env)
           local name=g[i==1 and 'holdName' or 'hold2Name']
           local dirt=g[i==1 and 'holdPollution' or 'hold2Pollution'] or 0
           local selectable=g.canHold~=false and (i==1 or g.hold2Name)
-          T.panel(k,xx,y,141,109,16)
+          T.panel(k,xx,y,141,109,16,ice and selectable and 0xffd6f5ff or nil)
           text(k..'tag',xx,y-32,130,tag,21,selectable and teal or 0xff829693)
           if name then
             shape(k..'tet',name,xx,y+13,23,g[i==1 and 'holdAura' or 'hold2Aura'])
             for j=1,dirt do gem(k..'pollute'..j,xx+52,y-12+(j-1)*20,17,cfg.COL_GRAY,true) end
           else text(k..'empty',xx,y+14,118,'—',26,0xffa6b9b6) end
-          if selectable then hit(i==1 and 'slot1' or 'slot2',xx,y,139,106) end
+          if selectable then
+            local slot=i==1 and 'slot1' or 'slot2'
+            if ice then EFX.iceKey(ice,slot,xx,y,141,109,true) end
+            hit(slot,xx,y,139,106)
+          end
         end
       end
       preview('preview',solo and 1145 or left,solo and 168 or compact and 361 or split and 401 or actions.hold and (crowded and 476 or 531) or 392,'下一块',g.nextName,g.nextAura)
@@ -1154,6 +1166,7 @@ function M.new(env)
       if actions.rot then button('rot',split and 1366 or 1401,all and upper-(o.mobile and not split and pad.rotLift or 0) or row,218,92,'旋转') end
       if actions.soft then button('soft',1251,row,157,96,'加速',false,30,true) end
       if actions.hard then button('hard',o.mobile and pad.hard or 1452,row,157,96,'直落') end
+      ice=nil
       local sx=split and 1366 or 1496
       local sy=split and 311 or all and (pc and 383 or 440) or 563
       local passive=not actions.skill and not a.single and team.mate and team.mate~=0

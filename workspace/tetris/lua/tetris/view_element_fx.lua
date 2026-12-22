@@ -24,6 +24,9 @@ local function icon(v,k,x,y,d,id,a)
   local n=v.rect(k,x,y,d,d,tint(0xffffff,a))
   n.image={s=id,source='StaticReference'}
 end
+local function facet(v,k,x,y,w,h,angle,c)
+  v.rect(k,x,y,w,h,c,false,nil,angle).image.s='triangle'
+end
 local function stroke(v,k,x,y,x2,y2,h,color)
   local dx,dy=x2-x,y2-y
   local rot=-math.atan(dy,dx)*180/pi
@@ -414,7 +417,7 @@ local function outcome(v,e)
   if id==103028 then return '物伤 +50%' end
   if id==103015 then return '沿行铺火' end
   if id==103022 then
-    if e.variant==1 then return n>0 and '击碎 '..n..' 格' or '十字破冰' end
+    if e.variant==1 then return n>0 and '粉碎 '..n..' 格' or '九格破冰' end
     if n>0 then return '冻结 '..n..' 秒' end
   end
   if id==103025 then
@@ -458,10 +461,33 @@ local function flourish(v,e,f,k,kind,color,light)
     v.T.star(k..'tip'..i,tx,ty,d*(.53-.27*t),tint(light,a))
   end
   if kind=='ice' then
-    for i=1,4 do
-      local angle=i*pi/2
-      local r=.44+1.22*u
-      trace(i,r*cos(angle),r*sin(angle))
+    -- 先让九格从中心向外结白，再让冰片沿裂纹飞散、消融。冰片没有落地事件。
+    for dy=-1,1 do for dx=-1,1 do
+      local px,py=x+d*dx,y+d*dy
+      if abs(px-f.x)<f.w/2 and py>f.y and py<f.y+20*d then
+        local id=k..'fissure'..(dy*3+dx+5)
+        local s=clamp(1-t*1.65+(abs(dx)+abs(dy))*.09,0,1)
+        local edge=d*(.64+.32*s)
+        v.rect(id,px,py,edge,edge,tint(0x37bff7,.75*s))
+        v.rect(id..'lit',px,py,edge*.84,edge*.84,tint(0xdeffff,.92*s))
+      end
+    end end
+    v.T.arc(k..'shock',x,y,d*(.32+1.55*u),1,tint(0x69daff,.91*a))
+    v.T.star(k..'flare',x,y,d*(2.3-1.8*u),tint(0xffffff,a))
+    for i=1,8 do
+      local angle=pi*i/4
+      local r=(i%2==0 and 1.48 or 2.04)*u+.26
+      local px=x+cos(angle)*d*r
+      local py=y+sin(angle)*d*r-d*.66*sin(pi*t)
+      if py<864 and py>65 then
+        local tilt=90-45*i+(i%2==0 and 1 or -1)*u*95
+        local w=d*(.48-t*.27)
+        local id=k..'chip'..i
+        stroke(v,id..'ray',x,y,px,py,2.3,tint(0xf3ffff,a))
+        facet(v,id,px,py,w,w*1.72,tilt,tint(0x1775bd,a))
+        facet(v,id..'cut',px,py-1,w*.6,w*1.54,tilt+9,tint(0x96faff,a))
+        v.T.star(id..'spark',px,py,w*.59,tint(0xffffff,a))
+      end
     end
   elseif kind=='bolt' then
     for side=-1,1,2 do
@@ -509,8 +535,19 @@ local function reaction(v,e,f,band,chain,crowded)
   for _,other in ipairs(chain) do
     if signature(other) and (not focus or focus.gift) then focus=other end
   end
-  if focus and not crowded and not focus.gift then
+  if focus and not crowded and (not focus.gift or focus.icon==103022) then
     flourish(v,focus,f,'efx_'..focus.id..'_burst_',signature(focus))
+  elseif not crowded and e.icon==103022 and e.age<.56 then
+    -- 冻结触点绽出六瓣霜花，与粉碎的方形范围区分。
+    local u=e.age/.56
+    local r=f.d*(.28+1.15*u*(2-u))
+    for i=1,6 do
+      local angle=i*pi/3+u*.3
+      local px,py=x+cos(angle)*r,y+sin(angle)*r
+      stroke(v,k..'frostRay'..i,x,y,px,py,4,tint(0x42b5de,1-u))
+      v.T.star(k..'frostTip'..i,px,py,f.d*.38,tint(0xd3ffff,1-u*u))
+    end
+    icon(v,k..'bloomIce',x,y,r*1.38,103010,1-u*u)
   end
   for i,other in ipairs(chain) do
     local key='efx_'..other.id..'_'
@@ -632,7 +669,8 @@ local function popups(v,events,named,crowded)
       local side=x<=f.x and 1 or -1
       local u,z,best
       local function try(dir,level)
-        local a=clamp(x+dir*(w*.5+.59*f.d),f.x-(f.w-w)*.5,f.x+(f.w-w)*.5)
+        local inset=e.icon==103022 and e.variant==1 and 1.62 or .59
+        local a=clamp(x+dir*(w*.5+inset*f.d),f.x-(f.w-w)*.5,f.x+(f.w-w)*.5)
         local b=clamp(y-(.65+t*.93)*f.d+level*(h+3),f.y+30,f.y+20*f.d-h*.5-2)
         local cost=abs(level)*6+(dir==side and 0 or 1)
         local function crosses(box)
@@ -715,24 +753,152 @@ local function feedback(v,events)
   end
   popups(v,events,named,#flights>10)
 end
--- 冻结作用在正在出手的一方。只有受控玩家的窗口结霜，观众只看各盘边缘。
--- 装饰全用不接收点击的色块和原生冰图标。左下角保留官方聊天和语音区。
+-- 在首帧就占好背景层。冻结才创建的同级控件会盖住既有文字和方块。
+-- 背景连同出血区通铺，前景霜晶单独避开左下聊天。
+function M.polar(v)
+  local a=clamp((v.a.combat.boards[v.own].chill or 0)*2,0,1)
+  local w,h=v.viewportW,v.viewportH
+  local bleed=h*v.C.backdropBleed
+  v.rect('polarSky',800,450,w+2*bleed,h+2*bleed,tint(0x286fc2,.15*a),false,'frame')
+  for side=-1,1,2 do
+    local x,y=800+side*w/2,450+side*h/2
+    for j,r in ipairs{.23,.164,.112,.074,.046,.024,.009} do
+      local col=tint(j<=3 and 0x58b2ed or 0xd9ffff,(.027+j*j*.0036)*a)
+      local d=h*r
+      v.rect('polarX'..side..j,x-side*(d-bleed)/2,450,d+bleed,h+2*bleed,col,false,'frame')
+      v.rect('polarY'..side..j,800,y-side*(d*.7-bleed)/2,w+2*bleed,d*.7+bleed,col,false,'frame')
+    end
+  end
+end
+
+-- 复用按键的渐变切片，不替换热区。冰凌生在轮廓上，中央留给箭头和字。
+function M.iceTint(i)
+  return 0xff0000ff | (math.floor(239-6.8*i)<<16) | (math.floor(255-2.4*i)<<8)
+end
+function M.iceKey(v,key,x,y,w,h,slot)
+  local k='efx_key_'..key..'_'
+  local left=v.a.combat.boards[v.own].chill
+  local a=min(1,left*2)
+  local d=min(h,100)*(.56+.32*a)
+  local round=w==h
+  local u=x+w/2-(slot and 10 or round and h*.19 or h*.24)
+  local t=y-h*(slot and .4 or round and .36 or .414)
+  local r=slot and d*.27 or d*.38
+  v.rect(k..'base',u,t,r+5,r+5,tint(0x347cab,a),true)
+  v.rect(k..'halo',u,t,r+2,r+2,tint(0xecffff,a),true)
+  icon(v,k..'crystal',u,t,r,103010,a)
+  if slot then return end
+  local l=x-w/2+h*(round and .25 or .28)
+  local top=y-h*.415
+  local pulse=.5+.5*sin(left*5+x*.014)
+  facet(v,k..'crest',l,top,d*.29,d*.48,186,tint(0x3ca0dd,a))
+  facet(v,k..'shine',l-3,top-1,d*.16,d*.44,191,tint(0xb8faff,a))
+  facet(v,k..'chip',l+d*.14,top-4,d*.18,d*.35,173,tint(0xffffff,a))
+  v.T.star(k..'glint',l-d*.10,top-3,12+8*pulse,tint(0xffffff,a))
+  local b=x+w/2-h*.22
+  facet(v,k..'tip',b,y+h*.44,.24*d,.45*d,175,tint(0x359cd7,a))
+  facet(v,k..'facet',b-2,y+h*.43,.16*d,.39*d,178,tint(0xb3ffff,a))
+  facet(v,k..'lip',b-.17*d,y+h*.47,.14*d,.28*d,186,tint(0x59caef,a))
+  v.T.star(k..'star',b+1,y+h*.36,15,tint(0xffffff,a))
+end
+
+-- 霜沿四角长出。底部控制条和聊天区留空，最后半秒晶尖向边缘收回。
+local function frostFrame(v,f,k,left,a,pulse,own,light)
+  local mid=f.y+10*f.d
+  local melt=1-min(1,left*2)
+  local d=min(35,f.d)
+  v.rect(k..'veil',f.x,mid,f.w,20*f.d,tint(0x65b9ff,a*(.10+pulse*.04)))
+  for side=-1,1,2 do
+    local x=f.x+side*f.w/2
+    local y=mid+side*10*f.d
+    local key=k..side
+    v.rect(k..'rim'..side,x,mid,5,20*f.d,tint(0x428bc6,a))
+    v.rect(k..'cap'..side,f.x,y,f.w,5,tint(0x428bc6,a))
+    v.rect(key..'edgeLit',x-side*2,mid,3,20*f.d,tint(0xf5ffff,a))
+    v.rect(key..'capLit',f.x,y-side*2,f.w,3,tint(0xbef7ff,a))
+    if not light then
+      v.rect(key..'mist',x-side*7,mid,12,20*f.d,tint(0x77e4ff,.25*a))
+      v.rect(key..'under',x-side*3,mid,6,20*f.d,tint(0xa3f1ff,.58*a))
+      -- 每角一簇切面。长棱沿边生长，短棱伸入盘内，露出格心。
+      for sign=-1,1,2 do
+        local id=key..'c'..sign
+        local top=mid+sign*10*f.d
+        local r=d*(1-melt*.84)
+        local angle=sign<0 and 180 or 0
+        facet(v,id..'b',x-side*.24*r,top-sign*.76*r,.74*r,1.75*r,angle-side*sign*13,tint(0x4097de,.88*a))
+        facet(v,id..'c',x-side*.32*r,top-sign*.68*r,.37*r,1.55*r,angle-side*sign*16,tint(0xb9faff,a))
+        facet(v,id..'d',x-side*.87*r,top-sign*.15*r,.54*r,1.92*r,side*90+side*sign*10,tint(0x79daf5,a))
+        v.rect(id..'jewel',x,top,.42*r,.42*r,tint(0xe6ffff,a),false,nil,45)
+        v.T.star(id..'glint',x,top,.67*r,tint(0xffffff,a))
+        if own then
+          facet(v,id..'e',x-side*.13*r,top-sign*1.86*r,.38*r,1.56*r,angle-side*sign*5,tint(0x84ddff,.75*a))
+          facet(v,id..'f',x-side*.9*r,top-sign*.1*r,.21*r,1.64*r,side*90+side*sign*8,tint(0xf4ffff,a))
+          v.T.star(id..'spark',x-side*.28*r,top-sign*(1.35+pulse*.24)*r,.38*r,tint(0xffffff,a))
+        end
+      end
+      if own then
+        for i=1,3 do
+          local id=key..'drift'..i
+          local t=(left*.32+i*.29+side*.09)%1
+          local yy=f.y+30+t*(20*f.d-60)
+          local alpha=a*sin(t*pi)
+          v.T.star(id,x-side*(6+5*cos(t*15)),yy,12+8*pulse,tint(0xffffff,alpha))
+          v.rect(id..'dust',x-side*(17+6*sin(t*12)),yy+12,5,5,tint(0x66b8ef,alpha),false,nil,45)
+        end
+      end
+    end
+  end
+end
+
+local function iceClock(v,f,k,left,a,pulse)
+  local x,y=f.x,f.y+8*f.d
+  -- 让出冻住的活动块，数字全程固定在同一枚徽章内。
+  for _,g in ipairs(v.a.groups) do
+    if v.fields[g.board]==f and g.piece then
+      for _,pt in ipairs(g.piece.cells or {}) do
+        local row=pt.row or pt[2]
+        if row>=6 and row<=10 then y=f.y+13*f.d end
+      end
+    end
+  end
+  local function band(key,w,h,col,dy)
+    local u=x+9
+    local span=(w-h)*.5
+    v.rect(k..key,u,y+dy,w-h+1,h,col)
+    for s=-1,1,2 do v.rect(k..key..s,u+s*span,y+dy,h,h,col,true) end
+  end
+  band('shadow',202,62,tint(0x175297,.24*a),4)
+  band('glint',204,62,tint(0xf7ffff,a),0)
+  band('trim',199,57,tint(0x4fb4de,a),0)
+  band('plate',193,51,tint(0x143c67,a),0)
+  v.rect(k..'sheen',x+23,y-20,123,2,tint(0x89ecff,.69*a),true)
+  v.rect(k..'jewel',x+103,y,16,16,tint(0xbffbff,a),false,nil,45)
+  v.rect(k..'inlay',x+103,y,10,10,tint(0x218cb8,a),false,nil,45)
+  v.T.star(k..'pin',x+103,y,10,tint(0xffffff,a))
+  local u=x-74
+  for i,color in ipairs{0x2078b3,0xf2ffff,0x194979,0xe5fbff} do
+    local d=81-i*6
+    v.rect(k..'disc'..i,u,y,d,d,tint(color,a),true)
+  end
+  v.T.arc(k..'timer',u,y,32,math.min(1,left/5),tint(0x53e4ff,a))
+  icon(v,k..'crystal',u,y,47+3*pulse,103010,a)
+  v.T.star(k..'crown',u-21,y-25,19+pulse*7,tint(0xffffff,a))
+  v.T.star(k..'gleam',u+24,y+20,12,tint(0xc1fcff,a))
+  v.text(k..'count',x+28,y,130,'冻结 '..math.ceil(left)..' 秒',26,tint(0xf2ffff,a),'toast')
+end
+
+-- 只有受控者的窗口结霜，观战和进攻方只看棋盘边缘。密集飞行时保留轮廓与读秒。
 local function winter(v,c)
   if not c.boards then return end
+  local light=c.fx and #c.fx>16
   for i,b in ipairs(c.boards) do
-    local f=v.fields[i]
-    local left=b.chill or 0
+    local f,left=v.fields[i],b.chill or 0
     if f and left>0 then
       local k='efx_ice'..i..'_'
       local pulse=.5+.5*sin(left*pi*2)
       local a=min(1,left*3)
-      local mid=f.y+10*f.d
       local own=i==v.own and not v.a.spectator
-      v.rect(k..'veil',f.x,mid,f.w,20*f.d,tint(0x35caff,a*(.1+pulse*.04)))
-      for sign=-1,1,2 do
-        v.rect(k..'rim'..sign,f.x+sign*(f.w/2+3),mid,7,20*f.d,tint(0x66eafa,.97*a))
-        v.rect(k..'cap'..sign,f.x,mid+sign*(10*f.d-2),f.w,5,tint(0x87efff,.97*a))
-      end
+      frostFrame(v,f,k,left,a,pulse,own,light)
       if own then
         local w,h=v.viewportW or 1600,v.viewportH or 900
         local xmin,xmax,ymin,ymax=800-w/2,800+w/2,450-h/2,450+h/2
@@ -743,28 +909,25 @@ local function winter(v,c)
           local y=sign<0 and ymin or ymax
           local vh=h-(sign<0 and cut.h+4 or 0)
           local ww=w-(sign>0 and cut.w+4 or 0)
-          for j,d in ipairs{48,24,10} do
-            local color=tint(j==3 and 0xb1f9ff or 0x52d7ff,a*(j*.10+pulse*.05))
-            v.rect(t..'side'..j,x-sign*d/2,ymin+vh/2,d,vh,color)
-            v.rect(t..'edge'..j,xmax-ww/2,y-sign*d/2,ww,d,color)
-          end
-          for j=1,4 do
-            local u=xmax-ww*({.06,.31,.66,.93})[j]
-            local r=j%2==0 and 27 or 43
-            v.rect(t..'icicle'..j,u,y-sign*3,r,r,tint(0xaffaff,.76*a),false,nil,45)
-            v.rect(t..'facet'..j,u+5,y-sign*4,r*.64,r*.64,tint(0xffffff,.85*a),false,nil,45)
-          end
-          for j=1,2 do
-            icon(v,t..'snow'..j,x-sign*(28+8*j),ymin+vh*(j==1 and .27 or .81),46+pulse*6,103010,a)
+          if not light then
+            -- 冰层从上下沿向内生长。下沿左端从聊天区右侧开始。
+            local depth=(.4+.6*min(1,left*2))
+            for j,fraction in ipairs{.054,.091,.238,.47,.635,.89,.955} do
+              local u=xmax-ww+ww*fraction
+              local r=((j==1 or j==7) and 58 or j*17%23+13)*depth
+              local breadth=min(ww*.085,r*1.9)
+              local angle=sign<0 and 180 or 0
+              local tilt=(fraction-.5)*54*sign
+              facet(v,t..'shelf'..j,u,y-sign*r*.29,breadth,r,angle+tilt,tint(0xb4f8ff,.43*a))
+              facet(v,t..'floe'..j,u+breadth*.12,y-sign*r*.28,breadth*.43,r*1.14,angle+tilt,tint(0xe3ffff,.53*a))
+            end
+            for j=1,3 do
+              local s=(j*.31+left*.051+sign*.13)%1
+              v.T.star(t..'snow'..j,x-sign*(18+9*cos(11*s)),ymin+22+s*(vh-48),12+j*4,tint(0xf4ffff,a*sin(pi*s)))
+            end
           end
         end
-        if (c.stop or 0)<=0 then
-          local y=f.y+8*f.d
-          v.rect(k..'glint',f.x,y,178,53,tint(0xa4f3ff,.94*a))
-          v.rect(k..'plate',f.x,y,173,48,tint(0x0e527c,.94*a))
-          icon(v,k..'crystal',f.x-58,y,39,103010,a)
-          v.text(k..'count',f.x+22,y,124,'冻结 '..math.ceil(left)..' 秒',24,tint(0xffffff,a),'toast')
-        end
+        if (c.stop or 0)<=0 then iceClock(v,f,k,left,a,pulse) end
       end
     end
   end

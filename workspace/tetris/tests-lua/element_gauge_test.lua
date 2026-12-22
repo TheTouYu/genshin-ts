@@ -85,7 +85,7 @@ for _,new in ipairs{T,W} do for _,near in ipairs{false,true} do
     if nextHit then
       E.apply(c,1,20,3,{el=F})
       assert(names(c)=='超载/蒸发' and enemy.hp==935,names(c))
-      close(E.units(E.at(b,20,3,W)),.25)
+      assert(not E.at(b,20,3) and c.fields[1].cells[20][3]==0)
       E.tick(c,.01)
       assert(enemy.hp==935 and b.energy==8 and not E.at(b,20,3,T))
     else
@@ -152,11 +152,12 @@ for _,el in ipairs{T,W} do
   tile(c,17,4)
   E.land(c,1,17,4,F)
   assert(names(c)=='感电/超载/蒸发' and E.units(water)==.25 and not water.pulseAt)
+  assert(not E.at(b,18,4) and c.fields[1].cells[18][4]==0)
   local hp=enemy.hp
   E.tick(c,5.5)
   assert(enemy.hp==hp)
 end
--- 环形爆破与中心共边或共角，同列飞石落点不同，远处不受影响。
+-- 九格爆破与中心共边或共角，同列飞石落点不同，远处不受影响。
 for _,kind in ipairs{'row','diag','col','gap'} do
   local c,b=board()
   tile(c,19,5,T);tile(c,18,5)
@@ -165,16 +166,18 @@ for _,kind in ipairs{'row','diag','col','gap'} do
   elseif kind=='col' then tile(c,20,5)
   else tile(c,18,7) end
   E.land(c,1,18,5,F)
-  local p,q=c.shots[1],c.shots[2]
+  local p,q=c.shots[1],c.shots[kind=='row' and 2 or 3]
+  local center=c.shots[kind=='row' and 3 or 2]
+  assert(center.fromRow==19 and center.fromCol==5 and center.board==1)
   if kind=='gap' then assert(p and not q and c.fields[1].cells[18][7]~=0)
   else
-    assert(p and q and #c.shots==2)
+    assert(p and q and #c.shots==3)
     if kind=='row' then assert(p.fromRow==q.fromRow)
     elseif kind=='diag' then assert(p.fromCol~=q.fromCol and p.fromRow~=q.fromRow)
     else
       assert(p.fromCol==q.fromCol and p.board==2 and q.board==1)
       E.tick(c,E.NUM.debris/2)
-      assert(p.row==20 and q.row==20)
+      assert(p.row==20 and center.row==20 and q.row==19)
       E.tick(c,E.NUM.debris/2)
       assert(c.fields[2].cells[20][p.col]~=0 and c.fields[1].cells[20][q.col]~=0)
     end

@@ -144,8 +144,8 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
       const labels=nodes(x,/^efx_\d+_name$/).sort((a,b)=>Number(a.name.split('_')[1])-Number(b.name.split('_')[1])).map(n=>n.text)
       assert.deepEqual(labels,['超载','蒸发'])
       assert.deepEqual(marks(x).filter(([_,id])=>id===103008),[])
-      assert(marks(x).some(([_,id])=>id===103013))
-      assert.equal(nodes(x,/^efx_\d+_head$/).length,6)
+      assert(!marks(x).some(([_,id])=>id===103013),'center is also ejected after vapor')
+      assert.equal(nodes(x,/^efx_\d+_head$/).length,7)
       assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-37'))
       assert.deepEqual(nodes(x,/^efx_\d+_localValue$/).map(n=>n.text).sort(),['-13','-24'])
       x.shot('50-chain-'+x.id)
@@ -196,7 +196,7 @@ export function giftTrial({client,frame,ctl,has}) {
     x.shot('62-ice-'+x.id)
     assert(has(x,'受赠')&&has(x,'冻结'),'who gained the freeze? '+x.id)
     assert(ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice2_veil'),'sender must freeze')
-    assert.equal(!!ctl(x,'efx_ice1_1edge1'),x===host,'only the sender sees screen frost')
+    assert.equal(!!ctl(x,'efx_key_left_crystal'),x===host,'only the sender sees frozen keys')
   }
   checkLife('990')
   run(127)
@@ -251,7 +251,8 @@ export function pairTrial({client,frame,ctl,has},branch){
       console.log('mixed',x.id,labels(x),JSON.stringify(marks(x)))
       assert.deepEqual(labels(x),late?['冻结','绽放']:['冻结'])
       assert(ctl(x,(x===guest?'them':'us')+'iced'))
-      assert.equal(marks(x).some(([k,id])=>id===103026),late)
+      assert.equal(x.scene().filter(n=>/^b2zoneB\d+icon$/.test(n.name)&&n.imageId===103026).length,late?1:0)
+      assert.equal(x.scene().filter(n=>/^b2zoneB\d+_\d+glow$/.test(n.name)).length,late?4:0)
       x.shot('58-'+branch+'-'+x.id)
     }
   }
@@ -432,6 +433,13 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     assert(ctl(x,(i===1?'them':'us')+'iced'),'missing ice countdown '+x.id)
     assert(ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice2_veil'))
     assert.equal(!!ctl(x,'efx_ice1_count'),x===host,'only the frozen player sees full window frost')
+    assert(ctl(x,'efx_ice1_1c1glint'))
+    assert.equal(!!ctl(x,'efx_ice1_timer'),x===host)
+    assert.equal(!!ctl(x,'efx_ice1_1shelf1'),x===host)
+    for(const key of ['left','right','rot','soft','hard','hold']){
+      assert.equal(!!ctl(x,'efx_key_'+key+'_crystal'),x===host,'frozen button '+x.id+' '+key)
+    }
+    assert(!ctl(x,'efx_key_skill_crystal')&&!ctl(x,'efx_key_back_crystal'))
     assert.equal(start[i].length,pending?0:4,'missing target')
     assert(has(x,'冻结'))
     x.shot('31-'+label+'-'+x.id)
@@ -446,9 +454,10 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   assert(guest.controls().find(n=>n.name==='g2_piece1').box.left>enemy)
   run(98)
   assert.deepEqual(clients.map(pose),start,'frozen too short')
+  host.shot('31-melt-'+label)
   run(8);check()
   assert(!ctl(host,'usiced')&&ctl(host,'usward'),'reduced freeze window')
-  for(const x of clients)assert(!ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice1_count'))
+  for(const x of clients)assert(!ctl(x,'efx_ice1_veil')&&!ctl(x,'efx_ice1_count')&&!ctl(x,'efx_ice1_1shelf1')&&!ctl(x,'efx_key_left_crystal'))
   if(pending){
     assert(!ctl(host,'g1_piece1'),'entry interval was consumed while frozen')
     run(22)
@@ -498,6 +507,9 @@ export function challengeIce({client,ctl,has},mobile) {
     }
   }
   assert(has(x,'碎冰'))
+  assert(ctl(x,'themiced'))
+  assert(x.scene().some(n=>/^efx_\d+_burst_fissure5$/.test(n.name)))
+  assert(x.scene().some(n=>/^efx_\d+_localValue$/.test(n.name)&&n.text==='-56'))
   x.shot('44-smash')
   x.step(20);x.check()
   assert.deepEqual(opponent(),frozen)

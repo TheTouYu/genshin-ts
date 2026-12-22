@@ -6,7 +6,7 @@ M.ELEMENT = { T=E, Z=F, I=I, S=D, O=G, J=W, L=A }
 M.NUM = { hp=1000, raceHp={2000,3200,3600,4000}, top=350, rows=5, life=36, spread=22, quick=20, shred=18, shield=76, shieldGrace=2, shieldLoss=4,
   physical={10,24,43,70}, attack=14, heal=8, flight=.36, freeze=.65,
   -- 碎冰、超激化和蔓激化加在主击上。两种原核追击按每发独立结算。
-  shatterBonus=36, aggravateBonus=50, spreadBonus=38, hyperPower=82, burgeonPower=26,
+  shatterBonus=42, aggravateBonus=50, spreadBonus=38, hyperPower=82, burgeonPower=26,
   chill=5, repeatChill=3, immunity=5, step=.25, reserve=3, pulse=6, drain=.5,
   burnBonus=6, overloadBonus=10, meltBonus=6, vaporBonus=4, volt=14, voltArc=4, pulseDamage=16, pulseEnergy=4,
   reactionTime=1.18, frozen=20, core=18, burn=20, flameStep=4, debris=.52, sprout=.4 }
@@ -422,18 +422,17 @@ local function breakZone(c,e,rows)
   if not f then return 0 end
   local count=0
   for dr=-1,1 do for dx=-1,1 do
-    local dist=math.abs(dr)+math.abs(dx)
-    if e.cross and dist<=1 or not e.cross and dist>0 then
+    if e.r+dr>=1 and e.r+dr<=f.rows and e.x+dx>=1 and e.x+dx<=f.cols then
       local orig=e.r+dr
       local y,j=orig,e.x+dx
       local lost=false
       for _,r in ipairs(rows) do
         if r==orig then lost=true elseif r>orig then y=y+1 end
       end
-      if not lost and orig>=1 and occupied(c,bi,y,j) then
+      if not lost and occupied(c,bi,y,j) then
         local color=erase(c,bi,y,j)
         count=count+1
-        if not e.cross then
+        if not e.smash then
           -- 爆心上方和外侧碎块偏向敌盘，下方、中央部分回落。按棋格决定，回放无需随机同步。
           local out=dr<0 or dr==0 and dx~=0 or dr>0 and dx~=0 and (j+y)%2==0
           local to=out and 3-bi or bi
@@ -446,7 +445,7 @@ local function breakZone(c,e,rows)
       end
     end
   end end
-  credit(c,e.owner,e.cross and 'broken' or 'lifted',count)
+  credit(c,e.owner,e.smash and 'broken' or 'lifted',count)
   return count
 end
 local function terrain(c,e,rows)
@@ -738,7 +737,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
     else benefit=0 end
     product=M.put(c,bi,r,x,I,N.frozen,false,false,'frozen',nil,source)
   elseif kind=='shatter' then
-    zone={owner=owner,bi=bi,r=r,x=x,cross=true,gift=c.muted}
+    zone={owner=owner,bi=bi,r=r,x=x,smash=true,gift=c.muted}
     attr,amount=0,physical(enemy,base+N.shatterBonus)
   elseif kind=='charged' then
     local n=arc(c,owner,bi,r,x)
@@ -764,7 +763,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
       local loc=c.air.cells[r*32+x]
       if loc then
         loc.p.fuses=loc.p.fuses or {}
-        loc.p.fuses[loc.i]=zone.cross and 'cross' or 'ring'
+        loc.p.fuses[loc.i]=zone.smash and 'smash' or 'blast'
       end
     elseif c.placing then c.terrain[#c.terrain+1]=zone
     else terrain(c,zone,{}) end
@@ -900,7 +899,11 @@ function M.apply(c,bi,r,x,src)
   b.used=used or {}
   local was=c.muted
   c.muted=src.gift or was
+  -- 爆心也要移走，先让同一施加内余下的元素完成反应（例如先超载再蒸发）。
+  local defer=not c.placing and not c.air
+  if defer then c.placing=true end
   local n=apply(c,bi,r,x,src)
+  if defer then c.placing=nil;settleTerrain(c,bi,{}) end
   c.muted=was
   b.used=used
   return n
@@ -1116,7 +1119,7 @@ function M.land(c,bi,r,x,el,p,hard,source)
       if c.fields[bi].cells[y] and holes(c.fields[bi],y)==0 then pending=true;break end
     end
   end
-  c.placing=pending
+  c.placing=true
   if p and hard then
     for _,v in ipairs(p.cells) do
       local m=at(b,p.y+v[1],p.x+v[2]-1,slots.frozen)
@@ -1155,7 +1158,7 @@ function M.land(c,bi,r,x,el,p,hard,source)
       for i=1,4 do
         if p.fuses[i] then
           local y,j=point(p,i)
-          c.terrain[#c.terrain+1]={bi=bi,r=y,x=j,owner=bi,cross=p.fuses[i]=='cross'}
+          c.terrain[#c.terrain+1]={bi=bi,r=y,x=j,owner=bi,smash=p.fuses[i]=='smash'}
         end
       end
     end
@@ -1163,6 +1166,7 @@ function M.land(c,bi,r,x,el,p,hard,source)
     n=M.apply(c,bi,r,x,{el=el,near=true,piece=p,units=p and p.units,source=source})
   end
   c.placing=nil
+  if not pending then settleTerrain(c,bi,{}) end
   b.landing,b.used=nil,nil
   return n
 end

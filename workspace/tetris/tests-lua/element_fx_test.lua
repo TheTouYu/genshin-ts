@@ -87,10 +87,16 @@ for _,watch in ipairs{true,false} do
     c.boards[own].chill=4.2
     local cold,count=frame(v)
     local k='efx_ice'..own..'_'
-    assert(cold[k..'veil'] and not cold['efx_ice'..(3-own)..'_veil'] and count<=46)
+    assert(cold[k..'veil'] and not cold['efx_ice'..(3-own)..'_veil'] and count<=(watch and 36 or 116),count)
+    assert(cold[k..'1c1glint'] and cold[k..'-1c-1b'].image.s=='triangle')
     if watch then assert(not cold[k..'count'])
     else
       assert(cold[k..'count'].text=='冻结 5 秒')
+      assert(cold[k..'timer'].fill.amount==4.2/5)
+      c.boards[own].chill=.15
+      local melting=frame(v)
+      assert(melting[k..'1c1b'].h<cold[k..'1c1b'].h and melting[k..'count'].text=='冻结 1 秒')
+      c.boards[own].chill=4.2
       for _,v in pairs(cold) do
         assert(v.x-v.w/2>=360 or v.y+v.h/2<=746,'frost over chat')
       end

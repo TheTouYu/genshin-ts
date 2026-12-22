@@ -90,7 +90,7 @@ for _,full in ipairs{false,true} do
   local r=AB.collapse(c.fields[1])
   E.clear(c,1,r.rows)
   assert(b.cleared==(full and 1 or 0) and #c.terrain==0)
-  assert(#c.shots==(full and 6 or 8))
+  assert(#c.shots==(full and 6 or 9))
   local to={}
   for _,s in ipairs(c.shots) do to[s.board]=true;assert(s.kind=='shard') end
   assert(to[1] and to[2] and #b.marks==0)
@@ -103,9 +103,30 @@ do
   E.put(c,1,19,5,I,20,false,false,'frozen')
   E.land(c,1,19,4,G)
   for y=18,20 do for x=4,6 do
-    assert((c.fields[1].cells[y][x]==0)==(y==19 or x==5))
+    assert(c.fields[1].cells[y][x]==0)
   end end
-  assert(#b.marks==0 and c.metrics[1].broken==5)
+  assert(#b.marks==0 and c.metrics[1].broken==9 and #c.shots==0 and b.damage==56)
+end
+-- 贴墙时只取盘内交集，不向另一边平移补足九格。满行先结算，不误伤上方移入区域的格子。
+for _,smash in ipairs{false,true} do
+  local c,b=board()
+  for y=18,20 do for x=1,3 do put(c,1,y,x) end end
+  if smash then E.put(c,1,20,1,I,20,false,false,'frozen') else E.put(c,1,20,1,T) end
+  E.land(c,1,20,2,smash and G or F)
+  for y=18,20 do for x=1,3 do
+    assert((c.fields[1].cells[y][x]==0)==(y>=19 and x<=2))
+  end end
+  assert(#c.shots==(smash and 0 or 4) and #b.marks==0)
+end
+do
+  local c,b=board()
+  for y=17,20 do for x=4,6 do put(c,1,y,x) end end
+  for x=1,10 do put(c,1,19,x) end
+  E.put(c,1,19,5,I,20,false,false,'frozen')
+  E.land(c,1,19,4,G,{x=4,y=19,cells={{1,1}}})
+  E.clear(c,1,AB.collapse(c.fields[1]).rows)
+  assert(b.cleared==1 and c.metrics[1].broken==6 and #c.shots==0 and #c.terrain==0)
+  for y=18,20 do for x=4,6 do assert((c.fields[1].cells[y][x]~=0)==(y==18)) end end
 end
 -- 两段缓冲、线性耗尽、刷新及断线全量，无每帧发盾值。
 do
@@ -176,4 +197,4 @@ for goal=1,5 do for _,seconds in ipairs{0,240} do
     else assert(s.result.winner==1 and s.result.board==1 and s.result.loserTeam==2) end
   end
 end end
-print('element_garden: linked / forked / 49 gifts / followups / 8 and 6 blasts / cross / shield wire / 20 endings OK')
+print('element_garden: linked / forked / 49 gifts / followups / 9 and 6 blasts / 3x3 smash / shield wire / 20 endings OK')
