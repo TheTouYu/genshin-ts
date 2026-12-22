@@ -7,6 +7,7 @@
   const patches={
     // Feather over the original subjects once. Keep all faces, hands and the
     // rest of the painted scenery at the original sampling resolution.
+    columbina:[[766,270,91,133,-.35],[801,320,111,57,-.34],[710,333,89,23,.07]],
     nahida:[[1053,410,93,111]],
     ganyu:[[1139,343,84,79],[1069,400,86,24,-.31],[1012,418,60,15,-.39],
            [1110,117,52,33],[1178,137,48,32]],
@@ -65,49 +66,46 @@
     c.save();c.globalAlpha=a;line(c,x0,y0,x,y,g,1.45);glint(c,x,y,6,a);c.restore()
   }
   function moon(c,p,t){
-    glow(c,344,148,340,312,'#c4bcff',.08+.23*pulse(p*2))
-    meteor(c,773,-9,(t-.43)/1.44,-245,122)
-    meteor(c,688,38,(t-1.05)/1.14,-141,76)
-    meteor(c,841,8,(t-7.65)/1.65,-324,133)
-    for(let i=0;i<36;i++){
-      const u=noise(i+19),x=65+u*720,y=noise(i+80)*380
-      glint(c,x,y,3+noise(i+11)*6,pulse((i%4+2)*p+7*i,10)*.9,'#e3ecff')
+    glow(c,446,139,364,335,'#c4bcff',.06+.18*pulse(p*2))
+    meteor(c,944,0,(t-.47)/1.34,-262,149)
+    meteor(c,823,14,(t-1.07)/1.1,-146,89)
+    meteor(c,881,34,(t-7.81)/1.51,-232,147)
+    for(let i=0;i<34;i++){
+      const x=601+noise(i+19)*374,y=6+noise(i+80)*344
+      glint(c,x,y,3+noise(i+11)*6,pulse((i%4+2)*p+7*i,10)*.86,'#e3ecff')
     }
-    // The reflection is made of broken horizontal crests, brighter near the moon.
-    for(let i=0;i<110;i++){
-      const v=noise(130+i),x=392+(noise(35+i)-.5)*(148+175*v)+sin(3*p+i)*9
-      const y=481+v*186+sin(5*p+i/3)*2
-      const a=pulse((3+i%3)*p+i,3)*(.3+.67*v)
-      glow(c,x,y,5+noise(i)*26,1.4+v*2,'#fce2ff',a)
-      if(i%11===0)glint(c,x,y,11,a)
+    // Moonlight broken up by the waves. Stay clear of the hair on the right.
+    for(let i=0;i<93;i++){
+      const v=noise(130+i),x=343-44*v+(noise(35+i)-.5)*(120+125*v)+sin(3*p+i)*7
+      const y=451+v*182+sin(5*p+i/3)*2
+      const a=pulse((3+i%3)*p+i,3)*(.34+.63*v)
+      glow(c,x,y,5+noise(i)*26,1.6+v*2,'#e2edff',a)
+      if(i%9===0)glint(c,x,y,9,a)
     }
-    // Phases start at the two fingertips. Broken arcs refract to rose and blue.
-    c.save();c.translate(372,765);c.rotate(.056)
-    for(let i=0;i<7;i++){
-      const u=frac(t/4+(i%4)*.25+(i>3?.13:0))
-      const r=(i<4?310:157)*(1-(1-u)**1.6)+6
-      c.save();c.translate(i<4?0:81,i<4?0:10)
-      c.globalAlpha=.85*pow(sin(PI*u),.64)*(1-.55*u)
-      for(let k=0;k<9;k++){
-        const a=2*p+.71*k+i*1.4+.12*sin(k*3+p*5)
-        const x=r*cos(a),y=r*.147*sin(a)
-        const g=c.createLinearGradient(x,y,x+Math.sign(-sin(a)||1)*22,y+3)
-        g.addColorStop(0,'#e2e1ff22');g.addColorStop(.5,'#fff5f6');g.addColorStop(1,'#92ddff85')
-        c.beginPath();c.ellipse(0,0,r,.147*r,0,a,a+.2+.27*noise(k+i*5))
-        c.lineWidth=.65+1.45*noise(i*11+k);c.strokeStyle=g;c.stroke()
-        glow(c,x,y,24,5,k%2?'#96dfff':'#fcaafe',.78)
+    // Three little water flowers. Each ripple expands away from its own stem.
+    for(const [x,y,scale,delay] of [[110,525,1,.03],[200,503,.61,.28],[290,496,.43,.6]]){
+      c.save();c.translate(x,y);c.scale(scale,scale)
+      for(let j=0;j<4;j++){
+        const u=frac(t/4+delay+j/4),r=23+99*(1-(1-u)**1.4)
+        c.globalAlpha=.84*sin(PI*u)**.75
+        for(let k=0;k<8;k++){
+          const a=p+.79*k+j*1.39+.11*sin(k*3+4*p)
+          c.strokeStyle=k%2?'#cef7ffce':'#b5c6ff99'
+          c.lineWidth=1+noise(k+j)*1.27
+          c.beginPath();c.ellipse(0,0,r,r*.151,0,a,a+.48);c.stroke()
+          glow(c,r*cos(a),r*.151*sin(a),15,3,'#94e7ff',.81)
+        }
       }
       c.restore()
+      glow(c,x,y-13*scale,88*scale,32*scale,'#98e9fc',.18+.36*pulse(p*3+delay*tau))
     }
-    for(let i=0;i<17;i++){
-      const u=frac(t/2+i*.06), x=(noise(100+i)-.5)*u*95, y=-4*u*(1-u)*(12+noise(69+i)*36)
-      glow(c,x,y,3,4,'#efffff',sin(PI*u))
+    for(const [x,y] of [[117,693],[349,864],[48,561],[90,58],[1555,383]]){
+      const a=pulse(p*2+x*.037,4)
+      glow(c,x,y,91,83,'#adecef',.31*a)
+      glint(c,x-2,y-5,15,a)
     }
-    c.restore()
-    glow(c,371,766,92,35,'#ffc5f6',.48+.39*cos(6*p))
-    glint(c,375,765,19,pulse(6*p,3))
-    glint(c,1308,435,15,pulse(2*p+2,7));glint(c,616,597,11,pulse(3*p+3,12))
-    glow(c,1290,124,102,78,'#d7d1ff',.22*pulse(3*p+2))
+    glint(c,1100,632,10,pulse(3*p+1.3,11));glint(c,1400,635,9,pulse(3*p+2.4,12))
+    glow(c,1021,120,154,140,'#bec8ff',.17*pulse(2*p+2))
   }
   function lantern(c,x,y,scale,tilt,beat){
     c.save();c.translate(x,y);c.rotate(tilt);c.scale(scale,scale)
@@ -225,7 +223,7 @@
     }
   }
   const palette={
-    columbina:['#ded8ff','#9abcff','#fff8ff',1120,243,1],
+    columbina:['#ded8ff','#9abcff','#fff8ff',1225,308,-1],
     ganyu:['#fff7ed','#ffc2d1','#fff3c6',615,356,-1],
     keqing:['#ffb2ca','#e179af','#ffdda2',1171,323,1],
     nahida:['#cced69','#70aa4f','#fffc92',591,367,-1]

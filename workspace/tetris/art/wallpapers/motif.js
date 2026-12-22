@@ -266,13 +266,137 @@
     flightWing(c,lift,tip,false)
     c.restore()
   }
+  const moonFlight=track([
+    [0,808,315,1],[1.48,880,248,.94],[2.9,830,212,.8],
+    [4.3,732,251,.69],[5.98,631,352,.63],[7.63,604,387,.74],
+    [9.18,681,320,.86],[10.48,732,301,.95],[11.32,762,324,.98]
+  ])
+  // A curved shaft with asymmetrical vanes. Rotate each feather in its own
+  // plane, so a wing passing edge-on still has volume at the wrist.
+  function plume(c,x,y,u,v,width,bend,dark){
+    const len=Math.hypot(u-x,v-y)
+    c.save()
+    c.translate(x,y)
+    c.rotate(Math.atan2(v-y,u-x))
+    c.scale(len,width)
+    const g=c.createLinearGradient(0,-.2,1,.05)
+    g.addColorStop(0,dark?'#787bd8':'#9395ed')
+    g.addColorStop(.52,dark?'#b3baff':'#cad1ff')
+    g.addColorStop(.91,'#fbfaff')
+    g.addColorStop(1,'#ffffff')
+    c.beginPath()
+    c.moveTo(0,-.15)
+    c.bezierCurveTo(.36,bend-.55,.93,bend-.57,.998,0)
+    c.bezierCurveTo(1.02,.22,.58,bend+.84,0,.2)
+    c.fillStyle=g
+    c.fill()
+    c.beginPath()
+    c.moveTo(.12,0)
+    c.quadraticCurveTo(.72,bend*1.36,.98,0)
+    c.quadraticCurveTo(.72,bend*1.36+.18,.12,0)
+    c.fillStyle='#ffffff88'
+    c.fill()
+    c.restore()
+  }
+  // Reference coordinates at the apex, relative to the scapula. The elbow
+  // sweeps forward first, then the wrist, then each successive primary.
+  const fan=[[-78,-134],[-87,-130],[-99,-108],[-101,-79],[-97,-58],
+    [-88,-38],[-77,-21],[-67,-8],[-56,-2],[-44,5],[-32,7]]
+  function doveWing(c,a,far){
+    const lift=cos(a),sweep=sin(a),side=far?-1:1
+    const arm=.83*lift+.17*side
+    const wx=-19+10*sweep,wy=-44*arm
+    c.save()
+    c.translate(far?17:13,far?-11:-7)
+    if(far)c.transform(.57,0,-.56*lift,.81,0,0)
+    const tips=fan.map(([x,y],i)=>{
+      const r=i/10,s=1-r
+      const lag=a-.43*s
+      const spread=1-.2*Math.max(0,-sweep)
+      return [x*spread+13*sweep-19*s*sin(lag)**2,
+        wy*s+(y+44*s)*(.83*cos(lag)+.17*side)-10*s*sin(lag)]
+    })
+    const down=Math.tanh(arm*2)
+    for(let i=0;i<tips.length;i++){
+      const t=i/10, k=1-t
+      const [x,y]=tips[i]
+      plume(c,wx*k-4,wy*k,x,y,(23-9*t)*(1-.31*sweep*sweep),
+        (.87-1.29*t)*down,far)
+    }
+    for(let i=0;i<tips.length;i++){
+      const t=i/10,k=1-t,[x,y]=tips[i]
+      plume(c,wx*k*.71,wy*k*.68,x*.58,y*.59,14-5*t,-.12*down,true)
+    }
+    c.beginPath()
+    c.moveTo(11,-2)
+    c.bezierCurveTo(-10,-8*arm,wx+15,wy+3*arm,wx-12,wy-6*arm)
+    c.quadraticCurveTo(wx-2,wy*.54,-12,1)
+    c.quadraticCurveTo(-5,4,11,-2)
+    const g=c.createLinearGradient(0,0,-29,wy)
+    g.addColorStop(0,'#eef0ff')
+    g.addColorStop(.55,'#a1a7f2')
+    g.addColorStop(1,'#dfe3ff')
+    c.fillStyle=g
+    c.fill()
+    c.beginPath()
+    c.moveTo(13,-1)
+    c.bezierCurveTo(-8,-8*arm,wx+15,wy+6*arm,wx-11,wy-5*arm)
+    c.bezierCurveTo(wx+9,wy+6*arm,-12,4*arm,13,-1)
+    c.fillStyle='#ffffffea'
+    c.fill()
+    c.restore()
+  }
+  function dove(c,t){
+    const p=t*tau/12
+    const [x,y,size]=moonFlight(t)
+    const a=24*p+1.5*sin(3*p)+.55*sin(7*p)
+    const bank=.085*sin(3*p)+.07*sin(2*p)
+    c.save()
+    for(let i=0;i<17;i++){
+      const f=(t/1.5+i/17)%1,[u,v,s]=moonFlight(t-f*1.5)
+      const X=u-56*s-114*f,Y=v+28*s+f*(29*sin(14*i)+12*sin(p*4+5*f))
+      c.globalAlpha=.79*sin(PI*f)**2
+      glow(c,X,Y,i%4?4:8,'#9c9bff')
+      if(i%4)dot(c,X,Y,.82,'#ffffff')
+      else gleam(c,X,Y,4,'#fffaff')
+    }
+    c.globalAlpha=1
+    c.translate(x,y+3.6*size*(cos(a)-1))
+    c.scale(size,size)
+    c.rotate(bank+.029*sin(a))
+    c.globalAlpha=.42
+    glow(c,-12,-14,119,'#8f9fff')
+    glow(c,-57,-85*cos(a),64,'#949bff')
+    c.globalAlpha=1
+    doveWing(c,a,true)
+    c.save()
+    c.rotate(.072*sin(a-.65)+.09*sin(2*p))
+    for(let i=0;i<5;i++)
+      plume(c,-1,7,-86+15*i,43+7*sin(i*.93),14,-.18,false)
+    c.restore()
+    path(c,'M4 16 L1 25 -6 29 M1 25 L-1 30 M7 16 L6 25 3 28',null,'#eda7a5',1.2)
+    const g=c.createLinearGradient(18,-20,29,26)
+    g.addColorStop(0,'#ffffff')
+    g.addColorStop(.43,'#e2e5ff')
+    g.addColorStop(.85,'#afb6f7')
+    g.addColorStop(1,'#e5eaff')
+    path(c,'M-38 22 Q-23 16 -12 5 C1-12 10-19 25-18 C34-18 39-29 48-28 Q58-28 60-18 C40-13 48 4 29 16 Q10 28-18 23 L-15 21Z',g,'#f3f5ff',1.3)
+    path(c,'M-23 19 Q9 14 24-1 Q22 5 15 8 Q24 6 30 1 Q21 14-23 19 M19-11 Q32-11 45-22 Q34-10 28-9 L31-8 Q26-7 19-11','#ffffffaf')
+    path(c,'M57-20 Q62-21 67-16 L57-17Z','#f39b9d','#fff1ea',.62)
+    dot(c,50,-21,2.6,'#ffffff')
+    dot(c,50,-21,1.96,'#38355a')
+    dot(c,50.65,-21.8,.73,'#ffffff')
+    doveWing(c,a,false)
+    c.restore()
+  }
   globalThis.drawMotif=function(c,image,key,seconds){
-    if(key!=='ganyu'&&key!=='nahida')return
+    if(key!=='ganyu'&&key!=='nahida'&&key!=='columbina')return
     const t=cycle(seconds)
     c.save()
     c.lineCap='round'
     c.lineJoin='round'
     if(key==='nahida')flutter(c,t)
+    else if(key==='columbina')dove(c,t)
     else{crane(c,t,0);crane(c,t,1);frost(c,t)}
     c.restore()
   }

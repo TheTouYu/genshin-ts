@@ -22,7 +22,7 @@ function distance(a,b){
 }
 for(const [row,[key,times]] of Object.entries(scenes).entries()){
   const image=await loadImage(join(root,key+'.png'))
-  const clean=key==='columbina'?null:await loadImage(join(root,key+'-clean.png'))
+  const clean=await loadImage(join(root,key+'-clean.png'))
   function render(t){
     c.clearRect(0,0,screen.width,screen.height)
     wallpaper.draw(c,image,key,t,clean)

@@ -87,7 +87,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const wallpaper=loadScene()
   for(const {key,file} of jobs){
     const image=await loadImage(join(art,key+'.png'))
-    const clean=key==='columbina'?null:await loadImage(join(art,key+'-clean.png'))
+    const clean=await loadImage(join(art,key+'-clean.png'))
     await encode({wallpaper,image,clean,key,file,width:Number(values.width),fps:Number(values.fps)})
   }
 }

@@ -4,16 +4,20 @@
 
 ## 先完成一幅横向插画
 
-每张的第一张参考图来自本工程，用来锁定人物身份和造型。第二张使用高清插画，参考色彩、五官、材质和光线。新构图独立成立，先保留完整空间和动作。参考图不随项目分发。人物设定还见[角色故事](../companions/README.md)和[四人设计](../../docs/characters-design.md)。
+第一张参考图来自本工程，用来锁定人物身份。另附高清插画，分别核对服装、色彩、五官、材质和光线。先让新构图独立成立，保留完整空间和动作。参考图不随项目分发。人物设定还见[角色故事](../companions/README.md)和[四人设计](../../docs/characters-design.md)。
 
 | 原画 | 身份底图 | 高清配图所在页 | 12 秒中的主要动作 |
 | --- | --- | --- | --- |
-| [哥伦比娅 · 月潮回响](columbina.png) | [睁眼版](../companions/columbina.png) | [月色与睁眼参考](https://www.hoyolab.com/article/43294279) | 指尖附近两组水纹交叠。流星先后掠过月侧。保留紫粉色双瞳，三秒和九秒附近短暂眨眼。 |
+| [哥伦比娅 · 月潮回响](columbina.png) | [项目头像](../quick/avatar-3.png) | [白鸽横版壁纸](https://pbs.twimg.com/media/G-MM_46WIAANipf.jpg?name=orig)和[正面服装近景](https://x.com/columbinaday/status/1990484914232525052) | 月下白鸽振翅，长发向左飘，湖中三朵花各有一圈涟漪。保留紫粉色双瞳，在第 3 秒和第 9 秒附近短暂眨眼。 |
 | [甘雨 · 云海初醒](ganyu.png) | [甘雨](../companions/ganyu.png) | [晨光与头发参考](https://www.hoyolab.com/article/47629504) | 云海中的白鹤振翼。她渐渐入睡，冰花靠近后在约 6.9 秒重新睁眼。 |
 | [刻晴 · 灯海剑鸣](keqing.png) | [侧身像](../quick/keqing-side.png) | [紫与金的配色参考](https://www.hoyolab.com/article/47503136) | 近处灯笼升空，灯穗摆动，背景摇曳。高光沿剑锋移动，电弧从刃口分叉。 |
 | [纳西妲 · 书页生春](nahida.png) | [主页双人图左侧](../quick/actors.png) | [叶影与眼睛参考](https://www.hoyolab.com/article/22576421) | 书中浮起光点，蝴蝶靠近指尖、收翅、转向飞离。树冠下的斜光和瀑布缓缓移动。 |
 
-源图为 1672×941。图像模型还补画了三张移除特定物体后的背景。仅对蝴蝶、冰花、白鹤和天灯原位做局部羽化替换，保留其他区域的原画。场景缓存只在首次使用时构建。[眼部](eyes.js)按每只眼睛的上下缘绘制，[发梢与飘带](breeze.js)按离根部的距离延迟摆动，[蝴蝶、白鹤和冰花](motif.js)有独立轨迹和局部关节。[主场景](scene.js)使用同一时钟绘制水波、灯笼、电光和景深层。视频与浏览器调用同一绘图入口。
+哥伦比娅需单独检查正面肩颈和领口。旧半身像的服装细节和回头越肩姿势会把圆饰与过高的肩线带进新图。定稿输入依次为项目头像、2560×1440 白鸽壁纸和 2048×2048 正面近景。另用[睁眼立绘](https://www.hoyolab.com/article/43294279)核对瞳色。双肩自然下垂，保留白色交叉带、镂空菱形和两侧酒红发束。胸前无圆形宝石。试装也单画这两组白带，飞鸽远离领口。
+
+源图为 1672×941。图像模型还补画了四张移除特定物体后的背景。仅对白鸽、蝴蝶、冰花、白鹤和天灯原位做局部羽化替换，保留其他区域的原画。场景缓存只在首次使用时构建。[眼部](eyes.js)按每只眼睛的上下缘绘制，[发梢与飘带](breeze.js)按离根部的距离延迟摆动，[蝴蝶、白鸽、白鹤和冰花](motif.js)有独立轨迹和局部关节。[主场景](scene.js)使用同一时钟绘制水波、灯笼、电光和景深层。视频与浏览器调用同一绘图入口。
+
+游戏试装按[复用入口](../../docs/REUSE.md)单独运行。`node tools/wallpaper-stage.mjs --geometry-only` 在临时副本中检查三种画布、六种布局和 12 秒的眼位。正式版本与试装版分别保留自己的眨眼时序。
 
 ## 检查与导出
 
@@ -28,13 +32,16 @@ node tools/wallpaper-export.mjs .scratch/wallpaper-draft columbina --fps=6 --wid
 第一条按原生画幅检查不透明度、第 0 秒与第 12 秒相等、跨边界帧差、不同姿势发生变化。第二条按半开区间 [0,12) 导出四段 1672×940、30 fps、360 帧 H.264 视频。最后一条只导出单人的小样。若改动原图，先校准眼睛、发饰、手指和背景补画范围，再做控件拟合。视频文件不随地图注入。
 
 <details>
-<summary>生成原画使用的共同要求与各角色补充</summary>
+<summary>原画提示词</summary>
+
+### 哥伦比娅独立提示词
+
+Make a gorgeous new 16:9 anime desktop wallpaper of the project avatar in image 1, Columbina, WITHOUT any eye mask. Luminous OPEN lilac and pink irises, dewy reflections in both eyes. Use image 2 for her true outfit and moonlight palette, image 3 for exact hair and white neckline. New composition, waist up centered on right third, front facing, calm soft gaze slightly left. Clear graceful neck under the chin, two natural, level, lowered shoulders. Front white crossed straps, open geometric white collar and pale periwinkle feathered silk sleeves. Absolutely NO round ornament, gem, badge, brooch or jewel at her chest. Straight black fringe, plum full flowing long hair and the two short burgundy tresses with X-shaped white bands and hollow clasps, white head wings. Front pose with her arms relaxed down, hands out of frame. Dazzling yet serene face. A small luminous white dove in the air on her left, moonlit lake lined with iridescent blue lilies and ruined marble arcades under an enormous glowing full moon at upper left, distant sparkling stars, pale turquoise wavelets. Intimate wondrous cinematic scene, incredibly rich layered painterly anime detail, hair rimlit, jewel-like stars, dewy cold air, dark ultramarine shadows contrasted with shimmering silver. Full head in frame. No blindfold. No logos, text, borders or signatures.
+
+### 甘雨、刻晴与纳西妲的共同要求
 
 Make a single cinematic 16:9 horizontal edge-to-edge luxury anime desktop wallpaper as an entirely new painted scene. This is an illustration adaptation of the user's project art (first image). Keep that character's recognizable face, silhouette, characteristic clothing and costume motifs. The additional HD art is a visual reference for richness of light, palette, eye details and surface materials only; invent a completely different setting, action and composition, do not reproduce that illustration or any logo. Build a self-contained narrative moment, a collectable key visual, with sweeping diagonals and grand depth. Luminous layered gouache, luminous translucent hair locks with fine tapered flyaways, rich deep colored shadows against directional rimlight, sculpted hands and cloth, brilliant faceted jewel eyes, tight confident line accents at focal points, magical natural atmosphere, delicate hand-painted distant environment and expressive large graphic silhouettes. Controlled value grouping, sharp expressive face including BOTH OPEN eyes and eyelids occupying a substantial part of the frame. Asymmetric composition, medium close cinematic framing, dynamic but serene. Do NOT use the old cutout pose. No letterboxing, no game UI, text, logo, title, watermark, border, signature, collages, decorative panel or other people. Never use chibi proportions. No typographic elements. One illustration.
 
-### columbina
-
-Reimagine the user's open-eyed dark-haired, white-winged Columbina on the RIGHT third, looking tenderly out across a bay. Title mood 'when the rising moon remembers a song'. DO NOT USE A BLINDFOLD. Both exquisite lilac ice-pink glowing eyes open with a soft intelligent look into the viewer, violet to pink irises, silver white lunar reflections inside. Long black plum bangs, fine trailing rose streaks, radiant white feather hair ornaments sweeping back and out to the right. Slightly turning back over her shoulder in the cool night breeze, one delicate hand hangs down so its fingertip skims the reflective surface of a glasslike midnight tide near the horizontal center and makes precise elliptical luminous ripples. White pearl moon ceremonial dress, blue ribbons and gossamer veils drifting like waves. Camera at the surface of the water. LEFT third an enormous luminous detailed waning moon, open water, broken colonnades and submerged pale blue flowers fading into starlight, bright reflected moon-path. Hair trails into the wind behind her to frame the right edge. Ink blue, deep ultramarine, luminous turquoise and ice-white, sparse accents of dusky rose. Visual silence amidst the details. Her face is primary, not the moon. No giant wings on her body.
 
 ### ganyu
 

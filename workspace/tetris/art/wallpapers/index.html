@@ -211,12 +211,12 @@
     msg.hidden=false
     try{
       const image=tab.querySelector('img')
-      if(key!=='columbina'&&!backing.has(key)){
+      if(!backing.has(key)){
         const img=new Image()
         img.src=key+'-clean.png'
         backing.set(key,img)
       }
-      const clean=backing.get(key)||image
+      const clean=backing.get(key)
       await Promise.all([image.decode(),clean.decode()])
       if(ticket!==token)return
       art={key,image,clean}
