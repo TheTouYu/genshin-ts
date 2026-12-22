@@ -6,9 +6,12 @@ import assert from 'node:assert/strict'
 // an opaque 1280 × 720 keyframe, with time rounded over the entire sequence.
 const sim=process.env.QXQY_SIMULATOR || 'H:/@home/h/miliastra-beyond-simulator'
 const {createCanvas,loadImage}=createRequire(resolve(sim,'studio/index.js'))('@napi-rs/canvas')
-assert(process.argv[2],'usage: node qxqy/actor-reel.mjs <shot-style actors output>')
+assert(process.argv[2],'usage: node qxqy/actor-reel.mjs <capture directory> [--companions]')
 const dir=resolve(process.argv[2])
-const {fps,frames,fp,prefix='frame'}=JSON.parse(readFileSync(join(dir,'actors.json')))
+const companions=process.argv.includes('--companions')
+const scenes=companions?['vote','solo','multi']:['home','skill']
+const read=k=>JSON.parse(readFileSync(join(dir,k+'.json')))
+const {fps,frames,fp,prefix='frame'}=read(companions?'vote':'actors')
 assert(Number.isInteger(fps)&&fps>0&&fps<=60)
 assert(/^[\w-]+$/.test(prefix))
 const canvas=createCanvas(1280,720)
@@ -18,12 +21,35 @@ function chunk(key,...parts){
  const p=Buffer.concat(parts)
  return Buffer.concat([Buffer.from(key),pack(p.length),p,Buffer.alloc(p.length%2)])
 }
-for(const section of ['home','skill']){
+function files(section){
+ if(!companions)return frames.filter(f=>f.section===section).map(f=>{
+  assert(/^\d+$/.test(f.name))
+  return prefix+'-'+f.name+'.png'
+ })
+ const report=read(section)
+ assert.equal(report.scene,section)
+ assert.equal(report.fp,fp)
+ assert.equal(report.fps,fps)
+ assert.equal(report.frames.length,8*fps,'capture a full 8-second loop')
+ assert.equal(report.baseline,false)
+ for(const name of ['bodyL','bodyR','square','hook']){
+  const poses=report.frames.map(f=>f.joints['actor.'+name])
+  assert(poses.every(p=>p.ty>0 && p.ty<720))
+  // Breathing repeats twice per loop. Compare complete transforms, not height alone.
+  assert(new Set(poses.map(p=>JSON.stringify(p))).size>fps*6,section+' stalled '+name)
+ }
+ const closed=report.frames.filter(f=>f.joints['actor.blinkL'].ty>0).length
+ assert(closed>0 && closed<fps,section+' missing blink or stuck eyelids')
+ return report.frames.map((f,i)=>{
+  assert.equal(f.file,section+'-'+String(i).padStart(3,'0')+'.png')
+  return f.file
+ })
+}
+for(const section of scenes){
  const data=[chunk('VP8X',pack(2),pack(1279,3),pack(719,3)),chunk('ANIM',Buffer.alloc(6))]
  let i=0
- for(const f of frames.filter(f=>f.section===section)){
-  assert(/^\d+$/.test(f.name))
-  const img=await loadImage(join(dir,prefix+'-'+f.name+'.png'))
+ for(const file of files(section)){
+  const img=await loadImage(join(dir,file))
   assert.equal(img.width,1280);assert.equal(img.height,720)
   ctx.drawImage(img,0,0)
   const raw=canvas.toBuffer('image/webp',91)
@@ -44,6 +70,14 @@ for(const section of ['home','skill']){
  writeFileSync(join(dir,section+'.webp'),stream)
  console.log(fp,section,i,stream.length)
 }
+if(companions){
+ assert(/^[\da-f]{8}$/.test(fp))
+ const template=readFileSync(new URL('companion-review.html',import.meta.url),'utf8')
+ const art=relative(dir,resolve('art/companions')).replaceAll('\\','/')
+ writeFileSync(join(dir,'review.html'),template.replace('MODULE_FP',fp)
+  .replace('ART_DIR',()=>encodeURI(art)).replace('REEL_FPS',String(fps)))
+}else writeHomePage()
+function writeHomePage(){
 // Keep PNGs unmodified when inspecting silhouettes or a single motion frame.
 const source=relative(dir,resolve('art/quick/actors.png')).replaceAll('\\','/')
 const right=relative(dir,resolve('art/quick/keqing-side.png')).replaceAll('\\','/')
@@ -93,3 +127,4 @@ el('prev').onclick=()=>{scrub.stepDown();scrub.oninput()}
 el('next').onclick=()=>{scrub.stepUp();scrub.oninput()}
 el('rest').click()
 </script></html>`)
+}

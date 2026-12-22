@@ -5,6 +5,19 @@
 > 最近校验：2026-12-22
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 联机首页与实战角色动图
+
+画角色前先核对[四人设定](characters-design.md)、[当前文案](../lua/tetris/copy.lua)和[原画来源与故事](../art/companions/README.md)。只照主页风格选人会漏掉角色身份。主页保留纳西妲与刻晴，联机投票和实战用甘雨、哥伦比娅。多人席位的随机头像另算。
+
+- [甘雨](../tools/companion-left.mjs)与[哥伦比娅](../tools/companion-right.mjs)按各自原图坐标分层。[重新拟合](../tools/fit-companions.mjs)用 `node tools/fit-companions.mjs`，只核对[笔画数据](../lua/tetris/view_companion_art.lua)加 `--check`。需要本机 rustc 与模拟器的 canvas。
+- [动作和构图](../lua/tetris/view_companions.lua)使用主页的 22 个挂点。进入实战时复用同一批控件，返回主页要还原颜色、图形、尺寸、位置与旋转。用[切换回归](../tests-lua/quick_alternate_test.lua)和[角色回归](../tests-lua/quick_companions_test.lua)核对。六人分工看 `six` 的搭档画面，检查甘雨双眼避开预览卡。平板看 `chat` 的 4∶3 画面，检查衣摆到达画布底部。
+- [实景采样](../qxqy/companion-reel.mjs)在 1280 × 720 手机模拟器运行，以 15 帧/秒采一轮。多人用两个客户端转发输入与状态。执行以下命令后打开同目录的 `review.html`。[预览页](../qxqy/companion-review.html)可看原画、切场景和逐帧检查。[编码](../qxqy/actor-reel.mjs)检查完整变换，因为呼吸每 4 秒重复一次，只看纵坐标会漏判其他动作。角色循环 8 秒，对局计时和方块保留采样时的进度。
+
+```sh
+node qxqy/companion-reel.mjs .scratch/companions --frames=120
+node qxqy/actor-reel.mjs .scratch/companions --companions
+```
+
 ## v10.13 主页角色、暂停与退出
 
 - [主页生成](../tools/quick-wallpaper.mjs)从[双人原图](../art/quick/actors.png)取左半边的纳西妲，刻晴用独立的[侧身原图](../art/quick/keqing-side.png)。[左侧分组](../tools/actor-left.mjs)和[右侧分组](../tools/actor-right.mjs)用各自原图的像素坐标。[输入与投影](../tools/fit-actors.mjs)用模拟器的 canvas 读取透明图，调用本地 rustc 编译[图元拟合器](../tools/fit-actors.rs)，输出到 1672 × 941 舞台。改人物跑 `node tools/fit-quick.mjs --wallpaper`，核对全表跑 `node tools/fit-quick.mjs --check`。上架图单独使用。

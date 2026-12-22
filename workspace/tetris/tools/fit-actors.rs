@@ -125,6 +125,7 @@ fn reseed(
     quota: usize,
     detail: Option<[usize; 5]>,
     left: bool,
+    spare: Option<[usize; 9]>,
 ) {
     let n = w * h;
     let mut trans = vec![1.; n];
@@ -153,6 +154,7 @@ fn reseed(
     order.sort_by(|&i, &j| cost[i].total_cmp(&cost[j]));
     let mut candidates = Vec::new();
     let mut limits = detail.unwrap_or([0; 5]);
+    let mut seats = spare.unwrap_or([0; 9]);
     for y in 2..h - 2 {
         for x in 2..w - 2 {
             let i = y * w + x;
@@ -161,7 +163,7 @@ fn reseed(
             }
             // Don't paint fitted highlights across the single-pixel smile when
             // the head moves. It already has an articulated outline at UI scale.
-            if !left && (114..=138).contains(&x) && (156..=167).contains(&y) {
+            if spare.is_none() && !left && (114..=138).contains(&x) && (156..=167).contains(&y) {
                 continue;
             }
             if detail.is_some() && (y > if left { 475 } else { 457 }) {
@@ -197,6 +199,14 @@ fn reseed(
         let x = (i % w) as i32;
         let y = (i / w) as i32;
         let mut group = owner[i].unwrap_or(if y < 245 { 2 } else { 1 });
+        if spare.is_some() {
+            // Each secondary painting must fit the original parent's capacity.
+            // Never draw an iris on the skin layer: it would survive a blink.
+            if seats[group] == 0 || matches!(group, 3 | 4 | 5) {
+                continue;
+            }
+            seats[group] -= 1;
+        }
         if detail.is_some() {
             let eyes = if left {
                 [(337., 435., 50., 42.), (463., 417., 39., 43.)]
@@ -262,7 +272,7 @@ fn reseed(
         for j in -(a as i32)..=b as i32 {
             let u = x + (j as f32 * c).round() as i32;
             let v = y + (j as f32 * s).round() as i32;
-            let pad = if detail.is_some() { 2 } else { 5 };
+            let pad = if detail.is_some() || spare.is_some() { 2 } else { 5 };
             for dy in -pad..=pad {
                 for dx in -pad..=pad {
                     if (0..w as i32).contains(&(u + dx)) && (0..h as i32).contains(&(v + dy)) {
@@ -295,7 +305,7 @@ fn reseed(
             break;
         }
     }
-    if detail.is_none() {
+    if detail.is_none() && spare.is_none() {
         order.truncate(extra.len());
         order.sort_unstable();
         for &k in order.iter().rev() {
@@ -326,7 +336,13 @@ fn main() {
             v: [0.; 9],
         });
     }
-    let left = std::env::args().nth(1).unwrap() == "L";
+    let mode = std::env::args().nth(1).unwrap();
+    let left = mode == "L" || mode == "ganyu";
+    let capacity = match mode.as_str() {
+        "ganyu" => Some([52,172,25,19,22,4,39,34,35]),
+        "columbina" => Some([34,204,34,19,20,7,46,17,32]),
+        _ => None,
+    };
     let mut target = vec![[0.; 4]; n];
     for (i, px) in target.iter_mut().enumerate() {
         px[3] = bytes[i * 4 + 3] as f32 / 255.;
@@ -353,7 +369,19 @@ fn main() {
             paint(s, w as i32, h as i32, &mut img, &mut stack, aa);
             ranges[i + 1] = stack.len();
         }
-        if iter == 138 || iter == 235 {
+        if let Some(mut free) = capacity {
+            if matches!(iter, 124 | 230 | 315 | 377) {
+                for b in &shapes {
+                    free[b.group] -= 1;
+                }
+                let quota = free.iter().sum::<usize>();
+                if quota > 0 {
+                    let add = if iter < 315 { quota / 2 + 1 } else { quota };
+                    reseed(&mut shapes, &target, &img, &stack, &ranges, w, h, add, None, left, Some(free));
+                    continue;
+                }
+            }
+        } else if iter == 138 || iter == 235 {
             reseed(
                 &mut shapes,
                 &target,
@@ -365,10 +393,11 @@ fn main() {
                 if iter == 138 { 92 } else { 44 },
                 None,
                 left,
+                None,
             );
             continue;
         }
-        if iter == 315 || iter == 377 || iter == 429 {
+        if capacity.is_none() && (iter == 315 || iter == 377 || iter == 429) {
             let mut limit = if left {
                 [42, 274, 186, 42, 42]
             } else {
@@ -400,6 +429,7 @@ fn main() {
                 1000,
                 Some(limit),
                 left,
+                None,
             );
             continue;
         }
@@ -470,7 +500,12 @@ fn main() {
                     } else {
                         0.
                     };
-                if s.group == 5 && !left {
+                // Preserve the woven silk, jewellery and catchlights when the
+                // portrait is reduced. A pixel loss alone erases their edges.
+                if (s.group == 5 && !left)
+                    || (capacity.is_some() && (s.group == 7
+                        || (!left && matches!(s.group, 3 | 4))
+                        || (left && s.group == 4))) {
                     continue;
                 }
                 s.m[k] = 0.87 * s.m[k] + 0.13 * g;

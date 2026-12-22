@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方块大战 · 甘雨与哥伦比娅</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(12px,2vw,30px);max-width:1360px;background:#0c202b;color:#edf9ff;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:14px}
+h1{margin:0;font:600 clamp(21px,2.1vw,30px)/1.5 system-ui}
+small{color:#a5c6d3;font-size:13px}button,a{font:inherit;color:#bde6f0}
+button{border:1px solid #3b626e;background:transparent;padding:6px 15px;border-radius:22px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:#0e3640;background:#a9ede3}
+#stage{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#193540}
+footer{margin:16px 0 8px}input{accent-color:#92e8dc;flex:1;min-width:90px}
+output{min-width:90px;text-align:center;font-variant-numeric:tabular-nums}
+p{margin:6px 0 16px;color:#b6ced8}
+details{border-top:1px solid #32515d;padding-top:14px}
+summary{cursor:pointer;width:fit-content}article{display:flex;gap:14px;margin-top:15px}figure{margin:0;flex:1}
+figure img{background:linear-gradient(#a4d8ef,#f6f4ec);object-fit:contain;object-position:bottom;width:100%;height:min(62vw,690px);border-radius:10px}
+figcaption{margin:6px 0}figcaption span{display:block;font-size:14px;color:#b6ced8}
+</style>
+<header><div><h1>甘雨与哥伦比娅</h1><small>方块大战　·　手机模拟器 1280 × 720　·　8 秒循环　·　MODULE_FP</small></div>
+<nav aria-label="切换画面"><button data-scene="vote">联机首页</button><button data-scene="solo">单人实战</button><button data-scene="multi">多人对抗</button></nav></header>
+<img id="stage" alt="游戏实景循环">
+<footer><button id="play">播放循环</button><input id="frame" aria-label="查看原帧" type="range" min="0" value="0"><output id="readout"></output><a id="open">打开动图</a></footer>
+<p id="note"></p>
+<details><summary>查看两张角色原画与动作设定</summary><article>
+<figure><a><img alt="甘雨透明原画" loading="lazy"></a><figcaption>甘雨 <span>冰莲在掌心浮起。她困倦地点一下头，回神后再看向冰莲。</span></figcaption></figure>
+<figure><a><img alt="哥伦比娅透明原画" loading="lazy"></a><figcaption>哥伦比娅 <span>白纱始终覆眼。她侧耳轻哼，胸前的月影随旋律荡起水纹。</span></figcaption></figure>
+</article></details>
+<script>
+const fps=REEL_FPS, count=8*fps
+const el=id=>document.getElementById(id)
+const tabs=document.querySelectorAll('[data-scene]')
+const note={vote:'甘雨和哥伦比娅分居投票区两侧，中央保留纳西妲与刻晴的玩法卡。',solo:'两人靠近棋盘两侧，实战时降低动作幅度。拖动滑条可以查看模拟器原帧。',multi:'双盘对抗时，两人移到对方棋盘下方。这里是两台模拟客户端转发操作的实景。'}
+const slider=el('frame')
+slider.max=count-1
+let scene
+function play(){
+ slider.value=0
+ el('stage').src=el('open').href=scene+'.webp'
+ el('readout').textContent=fps+' 帧 / 秒'
+}
+el('play').onclick=play
+slider.oninput=()=>{
+ el('stage').src=scene+'-'+slider.value.padStart(3,'0')+'.png'
+ el('readout').textContent=(Number(slider.value)+1)+' / '+count
+}
+for(const tab of tabs)tab.onclick=()=>{
+ scene=tab.dataset.scene
+ for(const item of tabs)item.setAttribute('aria-pressed',String(item===tab))
+ el('note').textContent=note[scene]
+ el('stage').alt=tab.textContent+' · 游戏实景'
+ play()
+}
+document.querySelectorAll('figure img').forEach((img,i)=>{
+ img.src=img.parentElement.href='ART_DIR/'+['ganyu','columbina'][i]+'.png'
+})
+tabs[0].click()
+</script></html>

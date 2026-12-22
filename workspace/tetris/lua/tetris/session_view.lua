@@ -6,7 +6,7 @@ local M = {}
 function M.new(spec)
   local r, page, modal = spec.render, nil, false
   local callbacks, S = {}, {}
-  local windowX, epoch, background, demoActive, lastFrame
+  local windowX, epoch, background, companions, demoActive, lastFrame
   local events = { 'CursorEnter', 'CursorExit', 'CursorDown', 'CursorUp', 'CursorClick' }
 
   local sheets,shown,revision,loans={},{},nil,{}
@@ -38,7 +38,7 @@ function M.new(spec)
     local size=w..'/'..h
     if sizeKey~=size then
       sizeKey,stage,index,prepared=size,1,0,0
-      background,S.poster,icons=nil,nil,{}
+      background,S.poster,companions,icons,lastFrame=nil,nil,nil,{},nil
       queue,total,loans={},0,{}
       for i,kind in ipairs(plan) do
         queue[i]=build(kind)
@@ -88,9 +88,22 @@ function M.new(spec)
       end
       nextSheets[sheet]=true
     end
-    for sheet in pairs(shown) do if not nextSheets[sheet] then sheet.show(false) end end
-    for _,layer in ipairs(layers) do sheets[layer.kind].show(true) end
     local poster=nodes.poster or nodes.background
+    local cast=nodes.companions and sheets.home
+    if cast and not nextSheets[cast] then nextSheets[cast]=true else cast=nil end
+    for sheet in pairs(shown) do if not nextSheets[sheet] then sheet.show(false) end end
+    -- Restore the vote sheet and detach all previous loans before moving a
+    -- home joint. Mist was created after home; put the reuse below the cards.
+    for _,layer in ipairs(layers) do sheets[layer.kind].show(true) end
+    if cast then
+      local top=nodes.poster and sheets[nodes.poster.kind]
+      if not (cast.raise and cast.raise() and (not top or top.raise and top.raise())
+          and cast.show(true,nodes.companions)) then
+        cast.show(false)
+        nextSheets[cast]=nil
+        spec.log('session companions unavailable')
+      end
+    end
     if poster and poster.kind=='home' and poster.loans then
       -- SetAsLastSibling in paint order, before the demo and foreground.
       for _,loan in ipairs(poster.loans) do
@@ -153,14 +166,14 @@ function M.new(spec)
       demoActive=nil
     end
     if spec.artRender and spec.artRender.sheet and (nodes.background or next(shown)) then
-      if background~=nodes.background or S.poster~=nodes.poster then
+      if background~=nodes.background or S.poster~=nodes.poster or companions~=nodes.companions then
         -- A panel may replace the poster without changing the page key.
         -- Park its portrait roots before handing them to the home sheet.
         for sheet in pairs(icons) do sheet.show(false) end
         icons={}
         r.clear()
         assert(present(nodes),'art layer not loaded')
-        background,S.poster=nodes.background,nodes.poster
+        background,S.poster,companions,lastFrame=nodes.background,nodes.poster,nodes.companions,nil
       end
     elseif spec.artRender and background~=nodes.background then
       if background then spec.artRender.clear() end

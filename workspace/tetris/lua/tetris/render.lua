@@ -17,6 +17,103 @@
 
 local M = {}
 
+-- A reusable brush can change its image and return to zero rotation. The
+-- one-shot setRotation helper intentionally skips zero on fresh controls.
+local function repaintCell(P,c,a,b,origin)
+  local x,y=b.pos[1],b.pos[2]
+  if origin then x,y=x-origin[1],y-origin[2] end
+  P.set(c,'name',b.name or b.key)
+  P.call(c,'SetAnchoredPosition',x,y)
+  if not a or a.size[1]~=b.size[1] or a.size[2]~=b.size[2] then
+    P.call(c,'SetSizeDelta',b.size[1],b.size[2])
+  end
+  if not a or a.color~=b.color then P.set(c,'imageColor',b.color) end
+  if not a or a.image.s~=b.image.s or a.image.source~=b.image.source then
+    P.setImage(c,b.image.s,b.image.source)
+  end
+  if not a or (a.rot or 0)~=(b.rot or 0) then P.call(c,'SetLocalRotation',0,0,b.rot or 0) end
+end
+
+-- The alternate cast shares the home's existing hierarchy. Only mounted
+-- children take new ink. Standalone scenery and the logotype are parked.
+local function homeCast(P,nodes,items,joints,move,offset)
+  local groups,back={},{}
+  for i,n in ipairs(nodes) do
+    if n.mount then
+      local root=nodes[n.mount]
+      local part=joints[root.joint]
+      if not part or #part~=1 or n.fill or not n.image then return end
+      local group=groups[root.joint] or {origin=root.pos,part=part}
+      groups[root.joint]=group
+      group[#group+1]={ctl=items[i],node=n}
+    end
+  end
+  if not next(groups) then return end
+  for i,n in ipairs(nodes) do
+    if not n.mount and not groups[n.joint] then back[items[i]]=n.pos end
+  end
+  local paint,layout
+  local function place(name,x,y,angle,sx,sy)
+    local g=groups[name]
+    if not g or not paint[name] then return end
+    g.placed=true
+    local base=g.part[1]
+    move(name,x-base.x,y-base.y,(angle or 0)-base.angle,sx,sy)
+  end
+  local function animate(t)
+    if not layout then return false end
+    layout.pose(t,place)
+    for name,g in pairs(groups) do
+      if not g.placed then move(name,0,-offset) end
+      g.placed=false
+    end
+    return true
+  end
+  local function selectCast(nextLayout)
+    local ink=nextLayout and nextLayout.paint
+    if ink~=paint then
+      for name,rows in pairs(ink or {}) do
+        if not groups[name] or #rows>#groups[name] then
+          return false
+        end
+      end
+      if not paint then nodes.pose(nil,move) end
+      if not paint or not ink then
+        for c,pos in pairs(back) do
+          P.call(c,'SetAnchoredPosition',pos[1],pos[2]-(ink and offset or 0))
+        end
+      end
+      for name,g in pairs(groups) do
+        local before,after=paint and paint[name],ink and ink[name]
+        for i,brush in ipairs(g) do
+          local a,b=before and before[i],after and after[i]
+          if not paint then a=brush.node end
+          if not ink then b=brush.node end
+          if b then
+            repaintCell(P,brush.ctl,a,b,not ink and g.origin)
+          elseif a then
+            P.call(brush.ctl,'SetAnchoredPosition',0,-offset)
+          end
+        end
+        if not ink then move(name,0,0) end
+      end
+      paint=ink
+    end
+    layout=nextLayout
+    animate(nil)
+    return true
+  end
+  local function suspend()
+    if not layout then return end
+    layout=nil
+    for _,g in pairs(groups) do
+      local p=g.part
+      p.dx,p.dy,p.angle,p.sx,p.sy=nil,nil,nil,nil,nil
+    end
+  end
+  return {select=selectCast,animate=animate,suspend=suspend}
+end
+
 M.new = function(spec)
   spec = spec or {}
   local P = spec.platform
@@ -395,7 +492,7 @@ M.new = function(spec)
       P.call(anchor,'SetAnchoredPosition',0,-offset)
       enable(false)
     end
-    local items, shown={},false
+    local items, shown, cast={},false
     -- A hidden sheet can also paint a contiguous set of home details. Its
     -- existing root mirrors the actor pivot, never a second set of controls.
     local saved,origin,link,borrowed
@@ -481,21 +578,7 @@ M.new = function(spec)
       local from,to=saved,strokes
       if not details then from,to=strokes,saved end
       for i=1,#strokes do
-        local c,a,b=items[i],from[i],to[i]
-        local x,y=b.pos[1],b.pos[2]
-        if details then x,y=x-origin[1],y-origin[2] end
-        P.set(c,'name',b.name or b.key)
-        P.call(c,'SetAnchoredPosition',x,y)
-        if a.size[1]~=b.size[1] or a.size[2]~=b.size[2] then
-          P.call(c,'SetSizeDelta',b.size[1],b.size[2])
-        end
-        if a.color~=b.color then P.set(c,'imageColor',b.color) end
-        if a.image.s~=b.image.s or a.image.source~=b.image.source then
-          P.setImage(c,b.image.s,b.image.source)
-        end
-        -- The one-shot setRotation helper ignores zero, but a reused
-        -- control must also erase a previous nonzero angle.
-        if (a.rot or 0)~=(b.rot or 0) then P.call(c,'SetLocalRotation',0,0,b.rot or 0) end
+        repaintCell(P,items[i],from[i],to[i],details and origin)
       end
       for i=#strokes+1,count do spare(items[i],saved[i],details) end
       borrowed=details
@@ -528,9 +611,14 @@ M.new = function(spec)
       P.call(anchor,'SetLocalRotation',0,0,0)
       lastKey,lastScale,tilt=nil,1,0
     end
-    local function show(on)
-      if on then restore() end
-      if shown==on then return end
+    local function show(on,layout)
+      if on then
+        restore()
+        if cast then
+          if not cast.select(layout) then return false end
+        elseif layout then return false end
+      elseif cast then cast.suspend() end
+      if shown==on then return true end
       if borrowed and not on then unlink() end
       shown=on
       if anchor then
@@ -538,9 +626,14 @@ M.new = function(spec)
         P.call(anchor,'SetAnchoredPosition',0,on and 0 or -offset)
         enable(on)
       else for i,c in ipairs(items) do park(c,nodes[i],on) end end
+      return true
+    end
+    local function raise()
+      return anchor and P.call(anchor,'SetAsLastSibling')
     end
     local function animate(t)
       if not shown or not anchor then return end
+      if cast and cast.animate(t) then return end
       if nodes.pose and not flat then nodes.pose(t,move) end
       if idle and (t or breath) then
         breath=t and math.sin(t*2.8+idle*1.71)*.023 or nil
@@ -584,9 +677,12 @@ M.new = function(spec)
       if anchor then P.destroy(anchor) end
     end
     local function release()
-      -- Anchored sheets need only the live controls, not a second Lua copy of
-      -- every ellipse. Unparented backends still need their local positions.
+      -- Home keeps the original mounted brushes to restore them on return.
+      -- Unparented backends still need their local positions.
       if anchor and #items==count then
+        if nodes.kind=='home' and nodes.pose and not flat and not cast then
+          cast=homeCast(P,nodes,items,joints,move,offset)
+        end
         for i=count,1,-1 do nodes[i]=nil end
       end
     end
@@ -595,7 +691,7 @@ M.new = function(spec)
       if anchor and not flat and part and #part==1 then return part end
     end
     return {step=step,show=show,dispose=dispose,place=place,release=release,animate=animate,
-      joint=findJoint,borrow=borrow}
+      joint=findJoint,borrow=borrow,raise=raise}
   end
   return R
 end

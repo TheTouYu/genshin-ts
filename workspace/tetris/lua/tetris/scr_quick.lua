@@ -80,6 +80,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if env.onReadHelp then env.onReadHelp() end
   end
   local render=env.load('view_quick').new(env)
+  local companions=env.load('view_companions').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,hold2=true,skill=true}
   local held={left=true,right=true,soft=true}
   local bloom=env.load('view_quick_bloom')
@@ -472,7 +473,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       q.demo=q.demo or env.load('core_exhibition').new(env.load,env.config,env.demoSound)
       q.demo.tick(dt)
     else q.demo=nil end
-    if view.animate and (p=='home' or p=='arena' or p=='soloPlay') and not q.confirmLeave then
+    if view.animate and (p=='home' or p=='vote' or p=='arena' or p=='soloPlay') and not q.confirmLeave then
       view.animate(now(),env.config.QUICK.actors.fps,q.stillActors)
     end
     local page='direct.'..p
@@ -501,7 +502,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if stamp==q.stamp and view.page()==page then return true end
     end
     q.stamp=stamp
-    draw(page,render(q,o,action,press))
+    local nodes=render(q,o,action,press)
+    nodes.companions=companions(p,arena,o)
+    draw(page,nodes)
     return p~='soloPlay' or duel~=nil or q.arena.paused==true or q.localEnd~=nil
   end
   return S

@@ -58,7 +58,11 @@ function audit() {
   console.log({fp, live:controls.length, sheets:sheets.length, fitted:count(sheets), parked:count(outside), inactive})
   assert.equal(sheets.length,21)
   assert.equal(count(sheets),3000)
-  assert.equal(count(sheets)-inactive,524) // scene, veil, emblem, player portrait and anchors
+  const home=sheets.find(o=>o.name==='sheet.home')
+  assert(home?.active && home.visible && !outside.includes(home))
+  assert.equal(count([home]),1202) // Includes parked lettering and spare strokes.
+  assert(controls.some(o=>o.name==='companion.bodyL1') && controls.some(o=>o.name==='companion.bodyR1'))
+  assert.equal(count(sheets)-inactive-count([home]),524) // scene, veil, emblem, player portrait and anchors
   assert(inactive === count(outside))
   assert(sheets.filter(o => !outside.includes(o)).every(o => o.active && o.visible))
   const parents = new Map()
