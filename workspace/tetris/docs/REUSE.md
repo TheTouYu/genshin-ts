@@ -35,6 +35,10 @@ node qxqy/v14-entry.mjs --quick --suite=chat --out=.scratch/chat-new
 - `lua53 tests-lua/guide_archive_test.lua` 查晚回包与 29 个稳定编号。服务端生成和实图检查见[存档工具](../server-v14/tools/guide-archive/README.md)。
 - `lua53 tools/ai-abyss.lua` 比较固定 31 局开头 30 手的堆高和空洞，不能代替对战胜率。
 
+## 逐局复核元素收益
+
+[四场 AI 死斗](element-duels-3778.md)列出按开局分段、核对触顶自损和各反应实际扣血的方法。用 `lua53 tools/element-playtest.lua --solo 64` 输出 64 局比生命死斗的双盘 CSV。可在修改前后各跑一次，按种子、盘号比对。用的是[固定策略和正常按键](../tools/element-playtest.lua)，与真人录像分开。
+
 ## v10.00 元素经营与房间交互
 
 [本版规则](multiplayer-rules-v1.md) · [数据分层与回放结论](retro-v1000-20261218.md)。以下命令从现役目录运行。模拟器输出放入新的实验目录，避免与旧版混图。

@@ -2,6 +2,7 @@
 -- lua53 tools/element-playtest.lua [每组盘数] [限时样本初始血量] [两人组额外思考分秒]。
 -- lua53 tools/element-playtest.lua --abyss 起始局号 局数　交替测试八人合作和对抗，检查深渊附块和补格时的碰撞。
 -- lua53 tools/element-playtest.lua --duel 局数　同一组种子左右换位，对照主动对印与只整地。
+-- lua53 tools/element-playtest.lua --solo 局数　单人比生命死斗，逐局输出双方账目。可在两个版本复用同一组种子。
 -- 可选参数只用于对照数值，不改生产规则。输出均值，不能推断真人操作水平。
 local function mod(k) return require('lua.tetris.'..k) end
 local C,E,SM=mod('config'),mod('core_element'),mod('core_mp_skill')
@@ -15,8 +16,8 @@ local function tally(reaction)
   reactions[reaction]=(reactions[reaction] or 0)+1
 end
 local count,compareHP,wait,first
-local duel=arg[1]=='--duel'
-if duel then count,wait=tonumber(arg[2]) or 40,0
+local duel,solo=arg[1]=='--duel',arg[1]=='--solo'
+if duel or solo then count,wait=tonumber(arg[2]) or 40,0
 elseif arg[1]=='--abyss' then
   first,count,wait=tonumber(arg[2]),tonumber(arg[3]),0
   assert(first and first>=1 and first%1==0,'--abyss requires a positive first index')
@@ -193,6 +194,21 @@ local function match(o,n)
   stats.hp=c.boards[1].hp
   stats.foe=c.boards[2].hp
   return stats,c,s.result
+end
+if solo then
+  local keys={'activeHp','lineHp','hp_shatter','hp_aggravate','hp_spread','hp_hyper','hp_burgeon',
+    'r_shatter','r_aggravate','r_spread','r_hyper','r_burgeon'}
+  print('seed,side,seconds,winner,hp,healed,rows,'..table.concat(keys,','))
+  for n=1,count do
+    local st,c,res=match({n=1,mode=0,seconds=0,delay=28,goal=1,bonus=6},n)
+    for i,b in ipairs(c.boards) do
+      local row={n*3571+831,i,('%.1f'):format(st.time),res.winner or 0,b.hp,b.healing,b.cleared}
+      for _,key in ipairs(keys) do row[#row+1]=c.metrics[i][key] or 0 end
+      assert(row[8]+row[9]==b.damage)
+      print(table.concat(row,','))
+    end
+  end
+  return
 end
 if duel then
   -- 仅比较默认比生命。每个种子做两次，改变对印的一方，其余控制器完全相同。
