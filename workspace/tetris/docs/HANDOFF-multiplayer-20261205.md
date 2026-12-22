@@ -1,5 +1,13 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
+## 2026-12-22｜v10.14 元素反应、九格地形和冻结表现已写入本地，待重载
+
+- **地图实读**　1073741834，`v10.14 · 12-22 12:20 431448f1`，88 模块，指纹 `2e803bee`。写前 Save、Temp 均为 `87fcde01cbd62428911bf58815d6847b7fa294414f8fd3fa56759139eb4848a8`，脚本登记与外置文件逐项匹配上次交付。主仓 `.gsts/backups/1073741834-v1014-87fcde01/` 的 95 项已核对。12:29:47 写入，12:30:22 独立读回 Save、Temp 各 4,242,902 字节，SHA-256 均为 `54c3fa77917df1f5a269be85b6e601a5c5931e13fdf57fa32795748874c0e794`。保留候选与实读 `.scratch/release1014-01a29b84/{candidate,live}-readback.json`。
+- **写入范围**　双入口及 core_arena、core_discovery、core_element、core_element_wire、core_solo_element、view_element、view_element_fx、view_quick，共 10 个脚本登记及其外置文件。仅根字段 50 变化。四图保持 124、397、897、572 节点。41 个复合未变，527 个变量节点名称完整，五个挂载、成就 2 至 6、UI 与玩家档保留。未混入并行修改的角色展示。
+- **自动验证**　工作区另有并行开发，首次整组模拟检测到版本漂移，未采信。使用提交 431448f1 的独立副本，保留原设备 view_kit 与 view_roster 的 CRLF，构建时间取该提交。运行 `node qxqy/build.mjs` 生成隔离存档，补齐 tests/23-casual-takeover.json 后 L0 110/110。L1 `node qxqy/quick-matrix.mjs <新目录> --jobs=5 grow quicken hyper combo volts mixed active waiting gift shield fresh burgeon together ice handbook lessons elements` 17/17，130 张图。L2 `node qxqy/shot-style.mjs all cur --fresh --out=<新目录>` 8 张，文本尺寸通过。证据在 `.scratch/balance-1222-01a29b84/` 的 l0-final.log、stable、style-stable。
+- **表现复盘**　旧的冻结遮罩创建太晚，压暗血条并挖空聊天区。现在在首帧预留底色，冷色最多约 15%，背景和渐变全幅覆盖，前景冰棱避让聊天区。手机 1280×720 的 active/31-active-1，跨 x=291 与 y=594 各取相距 4 像素的两侧，RGB 平均绝对差的中位数由 59、49.3 降到 0、0.3。规则已回写[复测入口](REUSE.md)。草原核用共享图标加四格发光，mixed 已改为核验两者。
+- **日志及下一步**　写后最新仍为 3779，f23 为旧版 v10.13 `b8ffb309`。f22 首 30 秒窗口第 3 秒启动，4 至 26 秒 22 拍，19 秒缺记录。无启动前 tick、同秒簇、异常阶段迁移或无主动作。重载后核对上述新指纹，观察冻结按键、聊天角和 3×3 落格，复算真人的四种草系后续触发频率与草弹实际扣血。详见[四场旧局与同种子对照](element-duels-3778.md)。
+
 ## 2026-12-22｜v10.13 侧身立绘、触控和提前退出已写入本地，待重载
 
 - **构建与回读**　`v10.13 · 12-22 03:46 d1c13c5d`，88 模块，指纹 `b8ffb309`。地图 1073741834 以编辑器保存后的 `072c27c3ba2659b9d4d3b9023512a374a41a90a6767705ac52fb839d003410c1` 为基线。03:57:39 写入，03:58:05 回读 Save 和 Temp 均为 4,216,994 字节，SHA-256 `914ef357ac7f8fe25088ef959de1d4125ecd86291b91a111deaceae0607c8fb5`。主仓 `.gsts/backups/1073741834-v1013b-072c27c3/` 的 95 项均核对过。证据在 `.scratch/release1013b/live-readback.json`。玩家档未改。
