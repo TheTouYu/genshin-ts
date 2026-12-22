@@ -43,8 +43,14 @@ for new=1,7 do for old=1,7 do
     assert(not E.at(b,19,5) or E.at(b,19,5).weak)
     local left=E.at(b,19,4)
     if p.kind=='melt' or p.kind=='vapor' then
-      if p.a==new then assert(not left and c.boards[2].hp==hp-28)
-      else assert(left.el==old and left.left==18 and c.boards[2].hp==hp-21) end
+      if p.a==new then assert(not left and c.boards[2].hp==hp-(p.kind=='melt' and 40 or 36))
+      else assert(left.el==old and left.left==18 and c.boards[2].hp==hp-(p.kind=='melt' and 30 or 27)) end
+    elseif p.kind=='burn' then
+      assert(left.state=='burn' and c.boards[2].hp==hp-20)
+      E.tick(c,8)
+      assert(c.boards[2].hp==hp-20 and c.metrics[1].hp_burn==20)
+    elseif p.kind=='overload' then
+      assert(c.boards[2].hp==hp-24 and c.metrics[1].hp_overload==24)
     elseif p.kind=='crystal' then
       assert(b.shield==76 and b.shieldEl==p.b)
       E.impact(c,1,6,p.b,12); assert(b.shield==69 and b.hp==hp)
@@ -89,7 +95,7 @@ for _,el in ipairs{A,I,F} do
     local before=b.hp
     E.clear(c,1,{19,20}); assert(before-b.hp==36)
     E.tick(c,18); before=b.hp; E.clear(c,1,{19,20}); assert(before-b.hp==24)
-  else assert(#b.marks==0 and #c.shots==3 and b.shield==0 and b.hp==hp-10) end
+  else assert(#b.marks==0 and #c.shots==3 and b.shield==0 and b.hp==hp-12) end
 end
 -- 移行后只扫新接缝。附着跟实格落下并保持余量。
 do

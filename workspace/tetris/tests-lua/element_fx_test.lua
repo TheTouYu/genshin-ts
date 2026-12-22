@@ -163,6 +163,37 @@ for _,watch in ipairs{true,false} do
       local label=reaction.efx_8_name
       assert(math.abs(label.x-field.x)+label.w/2<=field.w/2 and label.y>field.y)
     end
+    -- 触发点只收回指本次反应的实扣；受击盘仍显示所有同拍同属性的总和。
+    local start=event(1,own,'reaction',.48)
+    start.icon,start.label,start.variant=103026,'烈绽放',2
+    local contact,clear=event(2,3-own,'hit',.48),event(3,3-own,'hit',.48)
+    contact.origin,contact.amount,clear.amount=1,14,10
+    c.fx={start,contact,clear}
+    assert(frame(v).efx_1_localValue.text=='-14')
+    for i=4,6 do
+      local shot=event(i,3-own,'hit',.12)
+      shot.origin,shot.amount=1,26
+      c.fx[i]=shot
+    end
+    local post=frame(v)
+    local val=post.efx_1_localValue
+    assert(val.text=='-92' and val.h>post.efx_6_value.h)
+    assert(math.abs(val.x-field.x)+val.w/2<=field.w/2 and val.y>=field.y)
+    local x,y=field.pos(start.col,start.row)
+    assert(math.abs(val.x-x)<3*field.d and math.abs(val.y-y)<2*field.d)
+    start.variant=1
+    assert(frame(v).efx_1_localValue.color~=val.color)
+    c.fx={start,contact}
+    contact.amount,contact.blocked=0,7
+    assert(frame(v).efx_1_localValue.text=='盾 -7')
+    contact.amount,contact.blocked=8,3
+    assert(frame(v).efx_1_localValue.text=='-8')
+    contact.kind,contact.board='score',own
+    assert(frame(v).efx_1_localValue.text=='+8')
+    start.gift=true
+    assert(not frame(v).efx_1_localValue)
+    c.fx={contact}
+    assert(not frame(v).efx_1_localValue)
     c.fx={event(1,own,'hit'),event(2,own,'heal'),event(3,own,'rescue'),event(4,own,'reaction')}
     c.fx[4].row=1
     local feedback=frame(v)

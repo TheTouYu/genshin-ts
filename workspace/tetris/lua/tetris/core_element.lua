@@ -8,7 +8,8 @@ M.NUM = { hp=1000, raceHp={2000,3200,3600,4000}, top=350, rows=5, life=36, sprea
   -- 碎冰、超激化和蔓激化加在主击上。两种原核追击按每发独立结算。
   shatterBonus=36, aggravateBonus=50, spreadBonus=38, hyperPower=82, burgeonPower=26,
   chill=5, repeatChill=3, immunity=5, step=.25, reserve=3, pulse=6, drain=.5,
-  volt=10, voltArc=4, pulseDamage=14, pulseEnergy=4, reactionTime=1.18, frozen=20, core=18, burn=20, flameStep=4, debris=.52, sprout=.4 }
+  burnBonus=6, overloadBonus=10, meltBonus=6, vaporBonus=4, volt=14, voltArc=4, pulseDamage=16, pulseEnergy=4,
+  reactionTime=1.18, frozen=20, core=18, burn=20, flameStep=4, debris=.52, sprout=.4 }
 local N = M.NUM
 local dirs = { {1,0}, {0,-1}, {0,1}, {-1,0} }
 local pairsById,byIcon = {},{}
@@ -288,10 +289,12 @@ function M.grouped(c,amount)
   return max(1,floor(amount*3/(n+2)+.5))
 end
 -- 管理对盘伤害的唯一入口。额外破盾不会溢出到生命。同属性盾用一半盾值挡住一击。
-local function damage(c,bi,amount,el,breaker)
+local function damage(c,bi,amount,el,breaker,origin)
   if c.muted then return 0 end
+  origin=c.chase or origin
   if bi==2 and c.practice then
     if el~=0 then c.bonus=(c.bonus or 0)+amount end
+    if origin and amount>0 then M.fx(c,'score',1,.92,{origin=origin,amount=amount,el=el}) end
     return
   end
   local b=c.boards[bi]
@@ -311,7 +314,7 @@ local function damage(c,bi,amount,el,breaker)
   src.damage=src.damage+taken
   credit(c,3-bi,c.lineHit and 'lineHp' or 'activeHp',taken)
   if shield>b.shield then credit(c,bi,'guard',shield-b.shield) end
-  M.fx(c,'hit',bi,.92,{amount=taken,blocked=shield-b.shield,el=el})
+  M.fx(c,'hit',bi,.92,{amount=taken,blocked=shield-b.shield,el=el,origin=origin})
   return taken
 end
 local function heal(c,bi,amount)
@@ -372,7 +375,7 @@ local function fire(c,bi,m)
 end
 
 -- 选中表面有雷/火的列，其次选堆得最高的列。同分靠近原列，避免随机分歧。
-local function bloomShots(c,owner,bi,r,x,guided)
+local function bloomShots(c,owner,bi,r,x,guided,origin)
   local to=3-owner
   local f=c.fields[to]
   local cols=(f or c.fields[bi]).cols
@@ -387,10 +390,10 @@ local function bloomShots(c,owner,bi,r,x,guided)
         if not best or value>best then best,col=value,j end
       end
     end
-    launch(c,'shot',bi,r,x,to,col or middle,D,N.spread,N.hyperPower)
+    launch(c,'shot',bi,r,x,to,col or middle,D,N.spread,N.hyperPower).origin=origin
   else
     middle=max(2,min(cols-1,middle))
-    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,N.burgeonPower,nil,j-middle) end
+    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,N.burgeonPower,nil,j-middle).origin=origin end
   end
 end
 local function sprout(c,bi,m)
@@ -698,7 +701,8 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   if kind=='melt' or kind=='vapor' then
     if c.muted and kind=='vapor' then heal(c,owner,12) end
     if c.muted and kind=='melt' then energize(c,owner,4) end
-    amount=el==p.a and base*2 or base*3//2
+    local power=base+(kind=='melt' and N.meltBonus or N.vaporBonus)
+    amount=el==p.a and power*2 or power*3//2
     benefit=el==p.a and 2 or 1
   elseif kind=='swirl' then
     attr,amount=p.b,base+6
@@ -724,7 +728,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
     sprout(c,owner,{row=r,col=x})
   elseif kind=='overload' then
     zone={owner=owner,bi=bi,r=r,x=x,gift=c.muted}
-    attr,amount,breaker=F,base+8,16
+    attr,amount,breaker=F,base+N.overloadBonus,16
   elseif kind=='freeze' then
     if enemy.chill<=0 then
       enemy.chill=enemy.ward>0 and N.repeatChill or N.chill
@@ -741,17 +745,17 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
     benefit=8+n*2
     attr,amount=E,base+N.volt+n*N.voltArc
   elseif kind=='burn' then
+    amount=base+N.burnBonus
     product=M.put(c,bi,r,x,F,N.burn,false,false,'burn',nil,source)
   elseif kind=='bloom' then
     product=imprint(c,bi,r,x,true,N.core,source,c.muted)
-  elseif kind=='hyper' or kind=='burgeon' then
-    bloomShots(c,owner,bi,r,x,kind=='hyper')
   end
   if secondary then amount=amount-base end
   if c.practice and not c.muted and kind=='shatter' then c.bonus=(c.bonus or 0)+amount end
   local ev=M.fx(c,'reaction',bi,N.reactionTime,{row=r,col=x,el=attr,icon=p.icon,label=p.label,variant=p.variant,
     owner=owner,secondary=secondary,benefit=benefit or 0,source=source})
-  ev.amount=damage(c,foe,amount,attr,breaker) or 0
+  if kind=='hyper' or kind=='burgeon' then bloomShots(c,owner,bi,r,x,kind=='hyper',ev.id) end
+  ev.amount=damage(c,foe,amount,attr,breaker,ev.id) or 0
   if ev.amount>0 then credit(c,owner,'hp_'..p.kind,ev.amount) end
   if zone then
     zone.event=ev
@@ -1280,7 +1284,10 @@ local function arrive(c,e)
   if e.kind=='shard' then stick(c,e);return end
   local owner=3-e.board
   local before=c.boards[owner].damage
+  local prev=c.chase
+  c.chase=e.origin
   M.impact(c,e.board,e.col,e.el,e.left,e.power,e.units,e.source,e.gift)
+  c.chase=prev
   -- 单独观察草弹命中这一拍（含引发的反应），已经计入 activeHp，不再累加。
   if e.power and not e.gift then
     credit(c,owner,e.lane and 'burgeonHp' or 'hyperHp',c.boards[owner].damage-before)
@@ -1306,7 +1313,7 @@ local function discharge(c,bi,b,w)
   local p=M.reaction(W,E)
   local ev=M.fx(c,'reaction',bi,N.reactionTime,{row=r,col=x,el=E,icon=p.icon,label=p.label,variant=0,
     owner=owner,benefit=N.pulseEnergy,pulse=true,source=w.source})
-  ev.amount=damage(c,3-owner,N.pulseDamage,E) or 0
+  ev.amount=damage(c,3-owner,N.pulseDamage,E,nil,ev.id) or 0
   if ev.amount>0 then credit(c,owner,'hp_pulse',ev.amount) end
   c.muted=prev
 end

@@ -78,7 +78,7 @@ do
   put(c,2,20,7);E.clear(c,2,{})
   assert(#b.marks==1 and E.units(E.at(b,20,7,F))==.75 and b.hp==1000)
   put(c,2,20,6);E.land(c,2,20,6,W)
-  assert(sender.hp==972 and b.damage==28,'later deliberate contact is not silent')
+  assert(sender.hp==964 and b.damage==36,'later deliberate contact is not silent')
 end
 -- 整圈超载与满行优先。消掉爆心行后，旁边的实格只动一次，残留标记无悬空。
 for _,full in ipairs{false,true} do

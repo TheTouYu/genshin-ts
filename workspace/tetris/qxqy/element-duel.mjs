@@ -112,7 +112,8 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
     console.log('charged',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
     assert(has(x,'感电'))
     assert(nodes(x,/^efx_\d+_volt\dgem$/).length>=2,'particles '+x.id)
-    assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-24'),'electro damage on a single target')
+    assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-28'),'electro damage on a single target')
+    assert(nodes(x,/^efx_\d+_localValue$/).some(n=>n.text==='-28'),'local damage on '+x.id)
     assert(marks(x).some(([name,id])=>id===103013&&marks(x).some(([k,j])=>k===name+'_2'&&j===103008)),'coexistence '+x.id)
     x.shot('46-charged-'+x.id)
   }
@@ -126,7 +127,8 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
     assert(marks(guest).some(([_,id])=>id===103013),'time for next piece')
     run(12)
     for(const x of clients){
-      assert(has(x,'再放电')&&nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-14'),'second hit '+x.id+' '+JSON.stringify(feedback(x)))
+      assert(has(x,'再放电')&&nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-16'),'second hit '+x.id+' '+JSON.stringify(feedback(x)))
+      assert(nodes(x,/^efx_\d+_localValue$/).some(n=>n.text==='-16'))
       assert(!marks(x).some(([_,id])=>id===103013),'spent pair')
       assert.deepEqual(marks(x).filter(([_,id])=>id===103008),[],'spent thunder')
     }
@@ -144,7 +146,8 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
       assert.deepEqual(marks(x).filter(([_,id])=>id===103008),[])
       assert(marks(x).some(([_,id])=>id===103013))
       assert.equal(nodes(x,/^efx_\d+_head$/).length,6)
-      assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-29'))
+      assert(nodes(x,/^efx_\d+_value$/).some(n=>n.text==='-37'))
+      assert.deepEqual(nodes(x,/^efx_\d+_localValue$/).map(n=>n.text).sort(),['-13','-24'])
       x.shot('50-chain-'+x.id)
     }
     run(17)
@@ -374,7 +377,12 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
       }
     }
     guest.shot('34-'+branch)
-    run(22)
+    run(10);check()
+    for(const x of clients){
+      assert(x.scene().some(n=>/^efx_\d+_localValue$/.test(n.name)&&n.text===(fire?'-92':'-96')),'confirmed pursuit damage '+x.id)
+    }
+    guest.shot('34-impact-'+branch)
+    run(12)
     if(!fire){
       const dropHost=cmd=>{
         for(const k of cmd)press(host,k)

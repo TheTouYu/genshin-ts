@@ -59,12 +59,12 @@ end
 do
   local c,b,enemy=board()
   local p=piece(c,1,4,1,I|(F<<4))
-  assert(b.damage==21 and enemy.hp==979 and p.aura==0 and not next(p.details))
+  assert(b.damage==30 and enemy.hp==970 and p.aura==0 and not next(p.details))
   assert(c.metrics[1].spawn==1 and c.fx[1].air)
   local r=AB.makePiece('O',4,1,0);E.open(c,1,r,1,p)
-  assert(r.aura==0 and b.damage==21 and c.metrics[1].draw2==1)
+  assert(r.aura==0 and b.damage==30 and c.metrics[1].draw2==1)
   p.y=19;lock(c,p)
-  assert(#b.marks==0 and b.damage==21)
+  assert(#b.marks==0 and b.damage==30)
 end
 -- 空中两股相遇：有距离、接触、持续贴着、分开、再接触、存取、落地。
 for _,mode in ipairs{'freeze','charged','quicken','overload'} do
@@ -88,7 +88,7 @@ for _,mode in ipairs{'freeze','charged','quicken','overload'} do
   if mode=='freeze' then assert(other.chill==5 and E.at(b,19,3,10))
   elseif mode=='charged' then
     assert(E.at(b,19,3,W) and E.at(b,19,3,T))
-    E.tick(c,6);assert(other.hp==hp-11 and #b.marks==0)
+    E.tick(c,6);assert(other.hp==hp-12 and #b.marks==0)
   elseif mode=='quicken' then assert(E.at(b,19,3,8).area and #b.marks==4)
   else assert(#c.shots==3 and b.cleared==0) end
 end

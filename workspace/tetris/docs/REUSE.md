@@ -66,7 +66,7 @@ node qxqy/v14-entry.mjs --quick --suite=chat --out=.scratch/chat-new
 | 整局和八人深渊 | `lua53 tools/element-playtest.lua 64`，另跑 `lua53 tools/element-playtest.lua --abyss 65 256` | [合法输入对局](../tools/element-playtest.lua)检查 11 组各 64 局及第 65 至 320 局不同节奏的八人深渊。看压行碰撞、第五格、孤立水雷与超时判胜，播种冲突另见[最小复现](../tests-lua/element_burst_test.lua) |
 | 旧版图册 | 仅配合 v9 回放目录运行 `node qxqy/element-atlas.mjs <目录> <新文件.html> qxqy/element-atlas-v900.json` | [图册生成器](../qxqy/element-atlas.mjs)按[本次脚本指纹和画面](../qxqy/element-atlas-v900.json)核对 13 套的 46 张图，填入[离线模板](../qxqy/element-atlas.html)。版本变化另建说明文件作为第三个参数。已输出的 HTML 不覆盖 |
 | 同格、接触与余量 | `lua53 tests-lua/element_gauge_test.lua` | [同格与相邻双目标](../tests-lua/element_gauge_test.lua)共用一次施加，换左右和放入顺序，检查 24 种接触、衰减分界、持续感电、扩散、飞石及多槽删除 |
-| 感电分支 | `node qxqy/v14-entry.mjs --quick --suite=volts --out=.scratch/v900/volts` | [第 2 组按键](../qxqy/element-duel.mjs)自然打出 22 雷伤和同格水雷，等 6 秒再看 14。把套件和输出目录改为 `combo` 查接火、40 点合并火伤、两块飞石及取消后跳 |
+| 感电分支 | `node qxqy/v14-entry.mjs --quick --suite=volts --out=.scratch/v900/volts` | [第 2 组按键](../qxqy/element-duel.mjs)自然打出 28 雷伤和同格水雷，等 6 秒再看 16。把套件和输出目录改为 `combo` 查接火、24 和 13 两个触点读数、合并 37 以及取消后跳 |
 | 同一落点变两次反应 | `node qxqy/v14-entry.mjs --quick --suite=fresh --out=.scratch/v900/fresh` | 在 `mixed` 的同一草边等冰变淡，三端对比仅冻结和冻结加绽放。另用 `shield` 查 O 旋转、结晶和 65 点雷盾 |
 | 选目标和开深渊 | `node qxqy/v14-entry.mjs --quick --suite=goals --out=.scratch/v900/goals` | [菜单实点](../qxqy/quick-play.mjs)含房主、来宾和观众，检查 5 种设置及过时预览回放。另用 `elements` 查休闲首个正式落块、教学不解锁、深渊入口和追踪 |
 | 反应和压行 | `node qxqy/run-l0.mjs element_` | [17 对组合与衰减](../tests-lua/element_test.lua)、[5 种后续、实体与对方冻结](../tests-lua/element_tactics_test.lua)、[单人多消原行号](../tests-lua/element_solo_test.lua)、[按键与 AI 间隔](../tests-lua/element_pace_test.lua)、[草球与追踪](../tests-lua/element_burst_test.lua) |

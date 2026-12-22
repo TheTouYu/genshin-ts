@@ -4,6 +4,20 @@ local M={}
 local min,max,abs,sin,cos,pi=math.min,math.max,math.abs,math.sin,math.cos,math.pi
 local rays={0xa36bea,0xff762e,0x55d0e2,0x97d732,0xe9a020,0x359ef4,0x41cdaa}
 local ink={0x7339b5,0xc54118,0x08798d,0x487e0b,0xa9650d,0x155db7,0x037c66}
+-- 伤害取反应色。相同的元素来招也能区分，例如火触发的融化、蒸发与烈绽放。
+local damageInk={
+  [103015]=0xc43d0e,[103020]=0x6531cb,[103021]=0xc0233e,[103022]=0x087798,
+  [103024]=0xb75206,[103025]=0x7639ad,[103026]=0x487c0e,[103027]=0x116cc0,[103028]=0x3b51a8,
+}
+local function hitColor(e)
+  if e.icon==103025 and e.variant==2 then return 0x137638 end
+  if e.icon==103026 and e.variant==1 then return 0x5721bd end
+  if e.icon==103026 and e.variant==2 then return 0xb44205 end
+  if e.icon==103022 and e.variant==1 then return 0x305578 end
+  if e.icon and e.icon>=103016 and e.icon<=103019 then return 0x995700 end
+  if e.icon and e.icon>=103029 then return 0x007866 end
+  return damageInk[e.icon] or ink[e.el] or 0x9e3621
+end
 local function clamp(t,lo,hi) return min(hi,max(lo,t)) end
 local function tint(rgb,a) return (math.floor(255*clamp(a,0,1))<<24)|rgb end
 local function icon(v,k,x,y,d,id,a)
@@ -490,7 +504,7 @@ local function reaction(v,e,f,band,chain,crowded)
   local d=min(n==1 and 102 or 84,f.d*3.55,spacing*.89)
   local size=min(32,max(21,f.d*.97),(spacing-9)/3)
   local w=size*3+7
-  local u,h=labelSlot(v,e,f,x,y,min(f.w,w+(n-1)*spacing),d,size,band)
+  local u,h=labelSlot(v,e,f,x,y,min(f.w,min(spacing,w+15)+(n-1)*spacing),d,size,band)
   local focus
   for _,other in ipairs(chain) do
     if signature(other) and (not focus or focus.gift) then focus=other end
@@ -503,7 +517,7 @@ local function reaction(v,e,f,band,chain,crowded)
     local a=u+(i-(n+1)*.5)*spacing
     local yy=h-d*.55-size*.5
     local kind,color,light,trigger=signature(other)
-    local c=color or ink[other.el] or 0x235d55
+    local c=color or hitColor(other)
     local appear=i==1 and 1 or clamp((e.age-(i-2)*.12)/.16,0,1)
     local weight=fade*appear
     if i>1 then
@@ -547,6 +561,7 @@ local function reaction(v,e,f,band,chain,crowded)
       v.text(key..'effect',tx,cy,123,detail,19,tint(c,weight),'toast')
     end
   end
+  return {x=u,y=h,w=max(124,w+(n-1)*spacing),h=d+size*2.6}
 end
 
 
@@ -584,6 +599,66 @@ local function sum(n,kind,e,amount)
       if not second then n.extra={event=e,amount=amount}
       elseif second.event.el==e.el then second.amount=second.amount+amount end
     else p.amount=p.amount+amount end
+  end
+end
+-- 回到触发格显示实际扣血。每个反应单独汇总，原核三路只累计已经命中的弹。
+-- 这里不读反应的面板威力，也不把同帧消行和其他属性伤害算进来。
+local function popups(v,events,named,crowded)
+  local hits={}
+  for _,e in ipairs(events) do
+    if e.origin and (e.kind=='hit' or e.kind=='score') and e.age>=0 and e.age<e.dur then
+      local p=hits[e.origin] or {amount=0,shield=0,age=e.age}
+      p.amount,p.shield=p.amount+e.amount,p.shield+(e.blocked or 0)
+      p.age=min(p.age,e.age)
+      p.score=e.kind=='score'
+      hits[e.origin]=p
+    end
+  end
+  for i=#events,1,-1 do
+    local e=events[i]
+    local p=hits[e.id]
+    local f,n=v.fields[e.board],named[e.board]
+    if p and f and e.kind=='reaction' and not e.gift and e.age<.92 and (n.shown or 0)<(crowded and 1 or 3) then
+      local t=e.age/.92
+      local fade=min(1,4*(1-t))
+      local x,y=f.pos(e.col,e.row)
+      local guard=p.amount==0 and p.shield>0
+      local color=guard and 0x165f9a or hitColor(e)
+      local label=guard and '盾 -'..p.shield or (p.score and '+' or '-')..p.amount
+      local scale=clamp(f.d/30,.79,1)
+      local punch=sin(pi*min(1,p.age/.24))
+      local font=math.floor((guard and 28 or #label>4 and 34 or 40)*scale+5*punch)
+      local w,h=min(f.w-4,(guard and 123 or #label>3 and 118 or 98)*scale),53*scale
+      local side=x<=f.x and 1 or -1
+      local u,z,best
+      local function try(dir,level)
+        local a=clamp(x+dir*(w*.5+.59*f.d),f.x-(f.w-w)*.5,f.x+(f.w-w)*.5)
+        local b=clamp(y-(.65+t*.93)*f.d+level*(h+3),f.y+30,f.y+20*f.d-h*.5-2)
+        local cost=abs(level)*6+(dir==side and 0 or 1)
+        local function crosses(box)
+          return box and abs(a-box.x)<(w+box.w)*.5 and abs(b-box.y)<(h+box.h)*.5
+        end
+        if crosses(n.banner) then cost=cost+40 end
+        if abs(a-x)<(w+f.d)*.5 and abs(b-y)<(h+f.d)*.5 then cost=cost+20 end
+        for _,box in ipairs(n.placed) do if crosses(box) then cost=cost+100 end end
+        if not best or cost<best then u,z,best=a,b,cost end
+      end
+      n.placed=n.placed or {}
+      for _,level in ipairs{0,-1,1,-2,2} do
+        try(side,level);try(-side,level)
+        if best==0 then break end
+      end
+      n.shown=(n.shown or 0)+1
+      n.placed[n.shown]={x=u,y=z,w=w,h=h}
+      local k='efx_'..e.id..'_local'
+      if v.pill and not crowded then
+        v.pill(k..'rim',u,z,w,h,tint(color,.97*fade))
+        v.pill(k..'plate',u,z,w-5,h-5,tint(0xfffdf4,.99*fade))
+      else
+        v.rect(k..'plate',u,z,w,h,tint(0xfffdf4,.97*fade),true)
+      end
+      v.text(k..'Value',u,z,w,label,font,tint(color,fade),'toast')
+    end
   end
 end
 local function feedback(v,events)
@@ -630,7 +705,7 @@ local function feedback(v,events)
         for _,e in ipairs(n.chain) do if signature(e) then n.chain[1]=e;break end end
         n.chain[3],n.chain[2]=nil,nil
       end
-      reaction(v,n.chain[1],f,band,n.chain,crowded)
+      n.banner=reaction(v,n.chain[1],f,band,n.chain,crowded)
     end
     if n.volt then sparks(v,n.volt,f,crowded) end
     if n.hit then value(v,n.hit,f,'hit',1) end
@@ -638,6 +713,7 @@ local function feedback(v,events)
     if n.heal then value(v,n.heal,f,'heal',1) end
     if n.guard and (not n.heal or second) then value(v,n.guard,f,'guard',n.heal and 2 or 1) end
   end
+  popups(v,events,named,#flights>10)
 end
 -- 冻结作用在正在出手的一方。只有受控玩家的窗口结霜，观众只看各盘边缘。
 -- 装饰全用不接收点击的色块和原生冰图标。左下角保留官方聊天和语音区。

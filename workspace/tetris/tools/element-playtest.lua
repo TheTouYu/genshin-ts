@@ -197,7 +197,11 @@ local function match(o,n)
 end
 if solo then
   local keys={'activeHp','lineHp','hp_shatter','hp_aggravate','hp_spread','hp_hyper','hp_burgeon',
-    'r_shatter','r_aggravate','r_spread','r_hyper','r_burgeon'}
+    'r_shatter','r_aggravate','r_spread','r_hyper','r_burgeon','hyperHp','burgeonHp',
+    'draw1','draw2','draw3','draw4','crystals','guard'}
+  for _,kind in ipairs{'swirl','crystal','overload','conduct','vapor','melt','freeze','charged','pulse','burn','quicken','bloom'} do
+    for _,prefix in ipairs{'r_','a_','g_','hp_'} do keys[#keys+1]=prefix..kind end
+  end
   print('seed,side,seconds,winner,hp,healed,rows,'..table.concat(keys,','))
   for n=1,count do
     local st,c,res=match({n=1,mode=0,seconds=0,delay=28,goal=1,bonus=6},n)

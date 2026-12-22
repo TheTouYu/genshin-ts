@@ -62,6 +62,12 @@ for i,k in ipairs(paths) do pathIndex[k]=i-1; kindsByName[k]=7 end
 for i,k in ipairs(kinds) do kindsByName[k]=i end
 local function encodeFx(x)
   local v=kindsByName[x.kind] | ((x.board-1)<<3) | ((x.el or 0)<<4)
+  -- 瞬时类型 0 是有反应来源的命中。低 9 位装实际入血，另 6 位回指本队列事件。
+  -- 来源已被挤出队列时回到普通命中，绝不能错归给另一枚原核。
+  if x.kind=='hit' and x.origin and x.amount<=511 and x.id>x.origin and x.id-x.origin<32 then
+    return (v&(~7)) | (x.amount<<7) | ((x.id-x.origin)<<16) | ((x.blocked or 0)<<22)
+      | (x.batch and x.batch~=x.id and 1<<29 or 0)
+  end
   if x.kind=='hit' or x.kind=='heal' or x.kind=='rescue' then
     return v | (min(32767,x.amount or 0)<<7) | (min(127,x.blocked or 0)<<22)
       | (x.batch and x.batch~=x.id and 1<<29 or 0)
@@ -180,12 +186,14 @@ function M.encode(c,base,send)
   packEffects(c,base,send)
 end
 local function readFx(c,el,v,id)
-  local k=(v&7)==7 and paths[((v>>26)&3)+1] or kinds[v&7]
+  local tagged=(v&7)==0 and ((v>>16)&63)>0
+  local k=tagged and 'hit' or (v&7)==7 and paths[((v>>26)&3)+1] or kinds[v&7]
   if not k then return end
   local bi=((v>>3)&1)+1
   local e={id=id,kind=k,age=0,board=bi,el=(v>>4)&7,dur=.62}
   if k=='hit' or k=='heal' or k=='rescue' then
     e.amount,e.blocked,e.dur=(v>>7)&32767,(v>>22)&127,.92
+    if tagged then e.origin,e.amount=id-((v>>16)&63),e.amount&511 end
     if k=='rescue' then e.rows,e.dur=el.NUM.rows,1.1
     else
       e.batch=id

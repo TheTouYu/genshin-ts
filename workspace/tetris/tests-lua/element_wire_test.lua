@@ -34,6 +34,25 @@ local function bounded(...)
   end
 end
 do
+  -- 反应、消行与三发延迟命中分包到达。同拍的总损失和单个来源都要能还原。
+  local c,m,base=E.new({}),{},{}
+  local function send(w,d,e,f,g)
+    bounded(w,d or 0,e or 0,f or 0,g or 0)
+    EW.apply(m,E,w,d,e,f,g)
+  end
+  local first=E.fx(c,'reaction',1,1.68,{el=2,col=16,row=20,owner=1,icon=103026,variant=2})
+  E.fx(c,'hit',2,.92,{origin=first.id,amount=0,blocked=14,el=2})
+  E.fx(c,'hit',2,.92,{amount=10,el=0})
+  EW.encode(c,base,send)
+  E.tick(c,.36);EW.tick(m,E,.36)
+  for i=1,3 do E.fx(c,'hit',2,.92,{origin=first.id,amount=26,el=4}) end
+  EW.encode(c,base,send)
+  local a=m.combat.fx
+  assert(#a==6 and a[2].blocked==14 and a[2].amount==0 and a[2].origin==a[1].id)
+  assert(a[3].batch==a[2].batch and not a[3].origin)
+  for i=4,6 do assert(a[i].origin==a[1].id and a[i].batch==a[4].id and a[i].amount==26) end
+end
+do
   -- 同拍 22+7 隔五个碎块，第三包晚到一帧。再隔一拍的伤害即使同帧送达也单独计。
   local c,m,base=E.new({}),{},{}
   E.fx(c,'hit',1,.92,{el=2,amount=22})
@@ -406,13 +425,13 @@ do
     local z=node:getSnapshot().combat
     local b=z.boards[1]
     assert(E.at(b,20,4,6) and E.at(b,20,4,1))
-    assert(b.damage==24 and z.boards[2].hp==976)
+    assert(b.damage==28 and z.boards[2].hp==972)
   end
   l.run(290)
   for _,node in ipairs(l.nodes) do
     local snap=node:getSnapshot()
     local z=snap.combat
-    assert(z.boards[1].damage==38 and z.boards[2].hp==962 and #z.boards[1].marks==0)
+    assert(z.boards[1].damage==44 and z.boards[2].hp==956 and #z.boards[1].marks==0)
     local pulse
     for _,ev in ipairs(z.fx) do if ev.kind=='reaction' then pulse=ev end end
     assert(pulse and pulse.label=='感电' and pulse.benefit==4)

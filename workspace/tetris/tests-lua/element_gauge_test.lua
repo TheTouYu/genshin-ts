@@ -78,20 +78,20 @@ for _,new in ipairs{T,W} do for _,near in ipairs{false,true} do
     tile(c,20,3,old)
     if near then tile(c,19,3) end
     E.apply(c,1,near and 19 or 20,3,{el=new,near=near})
-    assert(names(c)=='感电' and enemy.hp==976 and b.energy==8)
+    assert(names(c)=='感电' and enemy.hp==972 and b.energy==8)
     close(E.units(E.at(b,20,3,W)),.5);close(E.units(E.at(b,20,3,T)),.5)
     E.tick(c,5.99)
-    assert(enemy.hp==976 and b.energy==8)
+    assert(enemy.hp==972 and b.energy==8)
     if nextHit then
       E.apply(c,1,20,3,{el=F})
-      assert(names(c)=='超载/蒸发' and enemy.hp==947,names(c))
+      assert(names(c)=='超载/蒸发' and enemy.hp==935,names(c))
       close(E.units(E.at(b,20,3,W)),.25)
       E.tick(c,.01)
-      assert(enemy.hp==947 and b.energy==8 and not E.at(b,20,3,T))
+      assert(enemy.hp==935 and b.energy==8 and not E.at(b,20,3,T))
     else
       E.tick(c,.01)
-      assert(enemy.hp==962 and b.energy==12 and #b.marks==0)
-      E.tick(c,20);assert(enemy.hp==962)
+      assert(enemy.hp==956 and b.energy==12 and #b.marks==0)
+      E.tick(c,20);assert(enemy.hp==956)
     end
   end
 end end
@@ -107,7 +107,7 @@ do
   tile(c,20,3,T,2)
   E.apply(c,1,20,3,{el=W,units=2})
   E.tick(c,18)
-  assert(#b.marks==0 and b.damage==66 and b.energy==20)
+  assert(#b.marks==0 and b.damage==76 and b.energy==20)
 end
 -- 激化、雷、冰草等有独立槽位，可以单独跟随压行、消耗、发射和删除。
 do
