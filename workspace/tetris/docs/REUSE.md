@@ -7,6 +7,16 @@
 
 ## 联机首页与实战角色动图
 
+### 独立壁纸与试装
+
+先看[离线画廊](../art/wallpapers/index.html)和[原画、参考图出处与动作](../art/wallpapers/README.md)。下列入口不写现役 Lua、模拟器存档或地图。
+
+1. [检查完整循环](../tools/wallpaper-check.mjs)用 `node tools/wallpaper-check.mjs .scratch/wallpaper-review`。按原画像素检查首尾、跨界帧差与透明边。[导出视频](../tools/wallpaper-export.mjs)用 `node tools/wallpaper-export.mjs .scratch/wallpaper-movies`，后接角色英文名可单独输出。请用新的输出目录。
+2. [控件拟合](../tools/wallpaper-fit.mjs)用 `node tools/wallpaper-fit.mjs`。需要本机 rustc 和模拟器的 canvas。拟合前剥离背景和五官，另外绘制眼神和眼睑。输出在 `.scratch/wallpaper-637e/fit/`。原图未变时可加 `--preview` 重画对照图。先检查 compare.png 中的眼睛、头顶剪影和首饰，再看 scales.png 的缩小效果。
+3. [隔离试装](../tools/wallpaper-stage.mjs)用 `node tools/wallpaper-stage.mjs`。每次新建独立目录，检查四张原图散列，将[主页绘制](../tools/wallpaper-home.mjs)和对局绘制分别放入副本，重新运行模拟器。保留试装指纹与各画布标识。主页细节层位于演示棋盘上方，需避开盘面与悬浮方块。联机和实战只借用主页已有部件。单独看半身像无法检查按钮挡眼、头发压方块、构图裁切等问题。
+
+### 现役版本
+
 画角色前先核对[四人设定](characters-design.md)、[当前文案](../lua/tetris/copy.lua)和[原画来源与故事](../art/companions/README.md)。只照主页风格选人会漏掉角色身份。主页保留纳西妲与刻晴，联机投票和实战用甘雨、哥伦比娅。多人席位的随机头像另算。
 
 - [甘雨](../tools/companion-left.mjs)与[哥伦比娅](../tools/companion-right.mjs)按各自原图坐标分层。[重新拟合](../tools/fit-companions.mjs)用 `node tools/fit-companions.mjs`，只核对[笔画数据](../lua/tetris/view_companion_art.lua)加 `--check`。需要本机 rustc 与模拟器的 canvas。
