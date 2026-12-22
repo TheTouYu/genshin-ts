@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方块大战 · 选曲簿</title>
+<style>
+:root{--ink:#183b39;--accent:#12695c;--btn:#e7f0e6;--gold:#93652c;--rule:#dedfd1;color:var(--ink);background:#f5f3e9;font:15px/1.55 system-ui,"Microsoft Yahei",sans-serif}
+*{box-sizing:border-box}
+body{max-width:1280px;margin:auto;padding:36px clamp(15px,4vw,64px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-bottom:30px}
+small{color:var(--gold);letter-spacing:.1em;font-size:13px}
+h1,h2,p{margin:0}h1{font:700 clamp(32px,4vw,50px)/1.4 "SimSun",serif;letter-spacing:.08em}h2{font-size:22px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,33%,400px);gap:28px;align-items:start}
+aside{position:sticky;top:15px;border-radius:22px;background:var(--ink);color:#fffdf2;padding:24px}
+#badge{width:126px;max-width:22vw}
+#songs{list-style:none;margin:0;padding:0}
+#chosen{max-height:44vh;overflow:auto;margin:17px 0;padding:0;list-style:none}
+li{display:flex;align-items:center;gap:11px;border-bottom:1px solid var(--rule);padding:15px 1px}
+#chosen li{border-color:#ffffff2d;padding:12px 0;gap:3px}
+b{font-size:17px}span{font-variant-numeric:tabular-nums}
+#songs span{color:#5b706c;font-size:13px}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:underline;text-underline-offset:4px;font-size:14px}
+button,input{font:inherit;border:1px solid transparent;border-radius:10px;outline-offset:3px}
+button{cursor:pointer;color:var(--accent);background:var(--btn);padding:7px 12px;white-space:nowrap}
+button:hover{filter:brightness(.94)}button:disabled{opacity:.25;cursor:default}
+button.active{background:var(--accent);color:white}
+input{display:block;width:100%;padding:14px 18px;background:#fffdf6;border-color:#c8cbbb;outline-color:var(--accent)}
+#filters{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+#filters button{padding:6px 12px}
+#chosen button{background:#ffffff12;color:white;padding:3px 7px}
+#total,#help,#status{color:#c5ddd5;font-size:14px}
+#status{min-height:24px;margin-top:10px}
+#copy{width:100%;padding:11px;background:#f5d18c;color:#332914;font-weight:bold}
+#export{resize:none;background:#14322e;color:#fff;width:100%;border:1px solid #688d87;border-radius:10px;padding:10px;line-height:1.6}
+.label{background:#ece2c6;color:#735326;border-radius:4px;margin-left:8px;font-size:11px;padding:2px 6px}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:18px}aside{position:static;grid-row:1;padding:18px}#chosen{max-height:26vh}header{margin-bottom:18px}#songs li{gap:8px}#songs span{font-size:12px}#songs button{padding:6px 9px}body{padding-top:22px}#badge{display:none}}
+</style>
+<header>
+<div><small>方块大战　/　千星音乐库</small><h1>选曲簿</h1><p>按曲名、编号或氛围找歌。试听会在新窗口打开外部音乐页。</p></div>
+<svg id="badge" viewBox="0 0 128 96" aria-hidden="true">
+<g fill="#166758"><rect x="8" y="42" width="13" height="22" rx="6"/><rect x="29" y="23" width="13" height="60" rx="6"/><rect x="50" y="8" width="13" height="88" rx="6"/><rect x="71" y="27" width="13" height="49" rx="6"/><rect x="92" y="40" width="13" height="24" rx="6"/></g>
+<path d="M107 0 Q108 17 126 18 Q108 20 107 37 Q105 20 88 18 Q105 17 107 0" fill="#c0904d"/></svg></header>
+<main>
+<section><input id="query" type="search" placeholder="搜索曲名、编号、乐器或关键词" aria-label="搜索曲目"><div id="filters"></div>
+<small id="counter"></small><ul id="songs"></ul></section>
+<aside><h2>我的顺序歌单</h2><div id="total"></div>
+<ol id="chosen"></ol><p id="help">初始选择来自游戏歌单。可以调整顺序、移除或重新加入，选好后把清单发回对话即可。</p>
+<div id="status" role="status"></div><button id="copy">复制歌单</button><textarea id="export" hidden readonly rows="4"></textarea>
+</aside></main>
+<script>
+const data=TRACK_DATA, sample=CURRENT_PLAYLIST, byId=new Map(data.map(t=>[t.id,t]))
+const $=id=>document.getElementById(id)
+const time=seconds=>Math.floor(seconds/60)+'分'+String(Math.floor(seconds%60)).padStart(2,'0')+'秒'
+function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text||'';if(cls)n.className=cls;return n}
+function btn(label,action,desc){const b=el('button',label);b.onclick=action;if(desc)b.setAttribute('aria-label',desc);return b}
+function link(label,url){const a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
+let selected=[...sample],filter='全部'
+try{const old=JSON.parse(localStorage.getItem('tetris-music-v1'));if(Array.isArray(old))selected=[...new Set(old.filter(id=>byId.has(id)))]}catch{}
+function redraw(msg=''){
+  $('status').textContent=msg
+  $('export').hidden=true
+  $('copy').disabled=!selected.length
+  $('total').textContent=selected.length+' 首　共 '+time(selected.reduce((s,id)=>s+byId.get(id).seconds,0))
+  $('chosen').replaceChildren()
+  selected.forEach((id,i)=>{
+    const t=byId.get(id),row=el('li'),desc=el('div','', 'info')
+    desc.append(el('strong',String(i+1).padStart(2,'0')+'　'+t.title),el('div',id+' · '+time(t.seconds)))
+    const move=shift=>{const j=i+shift;[selected[i],selected[j]]=[selected[j],selected[i]];save()}
+    const up=btn('↑',()=>move(-1),'上移'+t.title),down=btn('↓',()=>move(1),'下移'+t.title)
+    up.disabled=i===0;down.disabled=i===selected.length-1
+    row.append(desc,up,down,btn('×',()=>toggle(id),'移除'+t.title));$('chosen').append(row)
+  })
+  const words=$('query').value.toLowerCase().trim().split(/\s+/)
+  $('filters').replaceChildren()
+  for(const tag of ['全部','轻快','轻缓','激昂','空灵','钢琴','弦乐','已配置']){
+    const b=btn(tag,()=>{filter=tag;redraw()})
+    b.className=filter===tag?'active':'';$('filters').append(b)
+  }
+  $('songs').replaceChildren()
+  for(const t of data){
+    const corpus=[t.id,t.title,...t.keywords].join(' ').toLowerCase()
+    if(!words.every(w=>corpus.includes(w))||!(filter==='全部'||(filter==='已配置'?sample.includes(t.id):corpus.includes(filter))))continue
+    const row=el('li'),desc=el('div','','info'),chosen=selected.includes(t.id)
+    desc.append(el('b',t.title))
+    if(sample.includes(t.id))desc.append(el('em','已配置','label'))
+    desc.append(el('div',t.id+'　'+time(t.seconds)),el('span',t.keywords.slice(0,4).join(' · ')))
+    const b=btn(chosen?'已加入':'＋ 加入',()=>toggle(t.id),(chosen?'移除':'加入')+t.title)
+    b.className=chosen?'active':''
+    row.append(desc,link('试听',t.song),link('资料',t.href),b)
+    $('songs').append(row)
+  }
+  $('counter').textContent=$('songs').children.length+' / '+data.length+' 首'
+}
+function save(){
+  let msg=''
+  try{localStorage.setItem('tetris-music-v1',JSON.stringify(selected))}catch{msg='浏览器未保存选择，请复制清单'}
+  redraw(msg)
+}
+function toggle(id){const i=selected.indexOf(id);if(i<0)selected.push(id);else selected.splice(i,1);save()}
+$('query').oninput=()=>redraw()
+$('copy').onclick=async()=>{
+  const s=selected.map((id,i)=>(i+1)+'. '+byId.get(id).title+'  #'+id).join('\n')
+  try{await navigator.clipboard.writeText(s);$('status').textContent='已复制 '+selected.length+' 首'}catch{
+    const f=$('export');f.hidden=false;f.value=s;f.select();$('status').textContent='请手动复制已选中的清单'
+  }
+}
+redraw()
+</script></html>
