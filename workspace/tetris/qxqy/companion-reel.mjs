@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // node qxqy/companion-reel.mjs .scratch/reel [--scene=vote|solo|multi] [--frames=90]
+// For a full painting add --wallpaper=nahida|keqing|columbina|ganyu. This also enables --scene=home.
 // One in-memory build. The two-client relay supplies v14 room frames, not a server graph.
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
@@ -9,9 +10,13 @@ import {parseArgs} from 'node:util'
 import {buildTag,moduleFingerprint} from './buildtag.mjs'
 
 const {positionals,values}=parseArgs({allowPositionals:true,options:{
-  scene:{type:'string'},frames:{type:'string',default:'1'},baseline:{type:'boolean',default:false}
+  scene:{type:'string'},frames:{type:'string',default:'1'},baseline:{type:'boolean',default:false},wallpaper:{type:'string'}
 }})
+const wall=values.wallpaper
+const paintings=['nahida','keqing','columbina','ganyu']
+assert(!wall||paintings.includes(wall)&&!values.baseline,'unknown wallpaper or baseline conflict')
 const scenes=['vote','solo','multi'], count=Number(values.frames)
+if(wall)scenes.unshift('home')
 assert(positionals.length===1 && positionals[0],'provide an output directory')
 assert(values.scene===undefined || scenes.includes(values.scene),'unknown scene')
 assert(Number.isSafeInteger(count)&&count>0,'--frames must be a positive integer')
@@ -41,6 +46,15 @@ function client(id){
   for(let i=0;i<132&&(i<42||!ready());i++)step()
   check()
   assert(ready()&&logs().some(s=>s.includes('fp='+fp)),'preload or fingerprint mismatch')
+  if(wall&&id===1){
+    const load=c.playGet().server.inbound.findLast(p=>p.name===signal&&Number(p.values[2])===55)
+    assert(load,'missing discovery book request')
+    // Replay a player archive. Never change the foreground or paste an image on top.
+    const order=(1<<20)+paintings.indexOf(wall)*19**5
+    c.playServerSend(signal,[id,Number(load.values[1]),71,31,0x1ffff800,0x1ffff800,order,id,55,0])
+    for(let i=0;i<16;i++)step()
+    check()
+  }
   let cursor=0
   function recv(){
     const rows=[]
@@ -58,7 +72,7 @@ async function capture(scene){
   const host=client(1),clients=[host]
   const packets={input:0,state:0}
   try {
-    const guest=scene==='solo'?null:client(5)
+    const guest=scene==='solo'||scene==='home'?null:client(5)
     if(guest)clients.push(guest)
     let playing=false,version=0
     function tick(n){
@@ -116,11 +130,11 @@ async function capture(scene){
         playing=true
         tick(30)
       }
-    }else{
-      for(const name of ['start','rot','right','hard'])click(host,name)
+    }else if(scene==='solo'){
+      for(const name of wall?['start']:['start','rot','right','hard'])click(host,name)
       tick(32)
     }
-    if(scene!=='vote'){
+    if(scene==='solo'||scene==='multi'){
       for(const dir of ['left','right']){
         for(const u of clients){
           click(u,dir)
@@ -140,14 +154,15 @@ async function capture(scene){
       assert.equal(snap.canvasHeight,height)
       const paint=flattenScenePaint(snap.scene).filter(n=>n.visible!==false&&n.visibleInHierarchy!==false)
       const byName=new Map(paint.map(n=>[n.name,n]))
-      for(const key of scene==='vote'?['cooplabel','versuslabel']:['hardLabel','usheart']){
+      for(const key of scene==='home'?['startLabel','moreLabel']:scene==='vote'?['cooplabel','versuslabel']:['hardLabel','usheart']){
         assert(byName.has(key),scene+' missing '+key)
       }
       if(scene!=='vote')assert.equal(byName.has('themheart'),scene==='multi')
       assert.deepEqual(paint.filter(n=>n.text&&n.textLayout?.fits===false).map(n=>n.name),[])
-      const joints=Object.fromEntries(paint.filter(n=>/^actor\./.test(n.name)).map(n=>[n.name,n.matrix]))
-      const strokes=paint.filter(n=>/^companion\./.test(n.name)&&n.left+n.width>0&&n.left<width&&n.bottom+n.height>0&&n.bottom<height).length
-      if(!values.baseline)assert(strokes>0&&joints['actor.bodyL']&&joints['actor.bodyR'],scene+' missing companions')
+      const joints=Object.fromEntries(paint.filter(n=>(wall?/^scene_/:/^actor\./).test(n.name)).map(n=>[n.name,n.matrix]))
+      const strokes=paint.filter(n=>(wall?/^sceneInk/:/^companion\./).test(n.name)&&n.left+n.width>0&&n.left<width&&n.bottom+n.height>0&&n.bottom<height).length
+      if(wall)assert(strokes>0&&byName.has('panorama_'+wall)&&joints.scene_lid,scene+' missing panorama')
+      else if(!values.baseline)assert(strokes>0&&joints['actor.bodyL']&&joints['actor.bodyR'],scene+' missing companions')
       const tables=await assets.prepare(paint.filter(n=>n.kind==='image'))
       assert.deepEqual(tables.warnings,[])
       const png=Buffer.from(renderPaintPng(paint,width,height,tables).data,'base64')
@@ -156,7 +171,7 @@ async function capture(scene){
       writeFileSync(resolve(out,file),png)
       frames.push({file,t:i/fps,strokes,joints})
     }
-    const report={scene,tag,fp,canvasId,width,height,fps,baseline:values.baseline,packets,frames}
+    const report={scene,tag,fp,canvasId,width,height,fps,wallpaper:wall,baseline:values.baseline,packets,frames}
     writeFileSync(resolve(out,scene+'.json'),JSON.stringify(report,null,2)+'\n')
     console.log(tag,fp,scene,width+'x'+height,count+' frames',frames[0].strokes+' strokes',packets)
   } finally {

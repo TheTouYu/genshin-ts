@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方块大战 · 角色壁纸</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101922;color:#f0eadb;font:15px/1.5 system-ui,"Microsoft Yahei",sans-serif}
+main{width:min(1280px,96vw,calc((100vh - 140px)*16/9));min-width:min(96vw,680px);margin:2vh auto}
+header,footer,nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+header,footer{justify-content:space-between;margin:10px 0}
+h1{font:600 21px serif;letter-spacing:2px;margin:0}
+button,a{cursor:pointer;color:inherit;background:transparent;border:1px solid #354554;border-radius:5px;font:inherit;padding:6px 14px;text-decoration:none}
+button[aria-pressed=true]{background:#fae5b5;color:#172532;border-color:#fae5b5}
+button:hover,a:hover{border-color:#fae5b5}
+video{display:block;aspect-ratio:16/9;width:100%;background:#080e15;border-radius:8px}
+output,small{font-size:13px;color:#c0d4da;font-variant-numeric:tabular-nums}
+@media(max-width:800px){button,a{padding:6px 8px}h1{width:100%}}
+</style>
+<main>
+<header><h1>方块大战 · 角色壁纸</h1><nav id="people" aria-label="角色"></nav><nav id="places" aria-label="场景"></nav></header>
+<video id="clip" controls muted playsinline loop preload="auto"></video>
+<footer>
+<nav><button id="prev">上一帧</button><button id="next">下一帧</button><a id="still" target="_blank" rel="noopener">查看原帧</a></nav>
+<output id="details"></output>
+<small>千星模拟器　1280 × 720　15 帧/秒</small>
+</footer>
+</main>
+<script>
+const get=id=>document.getElementById(id)
+const video=get('clip'),names={columbina:'哥伦比娅',ganyu:'甘雨',keqing:'刻晴',nahida:'纳西妲'}
+const scenes={home:'首页',vote:'联机投票',solo:'单人',multi:'双盘'}
+let who='columbina',scene='home',folder,frame=0
+function group(id,items){
+  const node=get(id)
+  for(const [key,label] of Object.entries(items)){
+    const button=document.createElement('button')
+    button.textContent=label
+    button.value=key
+    button.onclick=()=>{
+      if(id==='people')who=key
+      else scene=key
+      change()
+    }
+    node.appendChild(button)
+  }
+}
+function refresh(){
+  frame=Math.min(179,Math.floor(video.currentTime*15+.0001))
+  get('details').textContent=names[who]+' · '+scenes[scene]+'　'+(frame/15).toFixed(2)+' 秒　'+(frame+1)+' / 180'
+  get('still').href=folder+'/'+scene+'-'+String(frame).padStart(3,'0')+'.png'
+}
+function change(){
+  const resume=!folder||!video.paused,time=video.currentTime
+  folder=who+'-'+scene
+  for(const button of document.querySelectorAll('header button')){
+    button.setAttribute('aria-pressed',String([who,scene].includes(button.value)))
+  }
+  video.poster=folder+'/'+scene+'-000.png'
+  video.src=folder+'.mp4'
+  video.currentTime=time
+  if(resume)video.play().catch(()=>{})
+  refresh()
+}
+function step(n){
+  video.pause()
+  video.currentTime=((frame+n+180)%180+.1)/15
+  refresh()
+}
+group('people',names)
+group('places',scenes)
+get('prev').onclick=()=>step(-1)
+get('next').onclick=()=>step(1)
+for(const event of ['timeupdate','pause','seeked','loadedmetadata'])video.addEventListener(event,refresh)
+change()
+</script>
+</html>

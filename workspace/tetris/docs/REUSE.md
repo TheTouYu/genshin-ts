@@ -7,6 +7,20 @@
 
 ## 联机首页与实战角色动图
 
+### 游戏内整幅动态壁纸（独立分支）
+
+从「更多 → 角色壁纸」切换。默认保留首页双人和 AI 演示、联机及实战的原角色动画。选择已解锁的壁纸后，首页让出两块演示盘的位置，联机投票、单人和双盘沿用同一幅画。对局锁定镜头，保留眨眼及场景动作。沿用「角色动画」开关。
+
+| 检查点 | 入口与判据 |
+| --- | --- |
+| 原画与拟合 | [整图拟合](../tools/wallpaper-landscape.mjs)用 `node tools/wallpaper-landscape.mjs --check` 从原画和清理层重算四份 Lua，核对全部笔画。需要 rustc 和模拟器 canvas。省略 `--check` 会更新四份笔画。保留场景，眼周细线和闭眼分别拟合。 |
+| 进入与换图 | [构图](../lua/tetris/view_panorama.lua)、[动作](../lua/tetris/view_panorama_fx.lua)、[控件回归](../tests-lua/quick_panorama_test.lua)用 `node qxqy/run-l0.mjs quick_panorama`。默认美术预载 3000 个控件，整幅模式上限 4500，均含组根和停放层，另计游戏前景。同画布换整幅画保留 2779 个底图控件。每幅实战 180 帧检查底图零写入和零新建，停动后不重复写入。 |
+| 解锁与存档 | [规则](../lua/tetris/core_wallpaper.lua)、[读写回归](../tests-lua/quick_wallpaper_test.lua)和[面板回归](../tests-lua/quick_wallpaper_panel_test.lua)用 `node qxqy/run-l0.mjs quick_wallpaper`。纳西妲看绽放或激化，刻晴看超载或感电，哥伦比娅看蒸发或冻结，甘雨看融化或超导。已有手册发现有效，首次解锁不自动换图。 |
+| 游戏内核对 | [切换回放](../qxqy/wallpaper-play.mjs)用 `node qxqy/wallpaper-play.mjs .scratch/新目录`，核对锁定、异席回执、切回默认、跨客户端重读、实际落块和三对画布。默认预览要看清两人和标题，4∶3 双盘要看清甘雨双眼，两个存取格与下一块都留在己方。 |
+| 动态反馈 | [录制和编码](../qxqy/panorama-reel.mjs)用 `node qxqy/panorama-reel.mjs .scratch/新目录`。需要 ffmpeg，可用环境变量 `FFMPEG` 指定。打开输出目录的 `review.html`（[预览页源码](../qxqy/panorama-review.html)），切换四人 × 首页、投票、单人、双盘，逐帧检查 1280 × 720 手机模拟器原帧。读取 `panorama.json` 核对源码指纹。只查一种构图可执行 `node qxqy/companion-reel.mjs .scratch/新目录 --wallpaper=ganyu --scene=multi --frames=2`。 |
+
+壁纸选择沿用[手册存档](../server-v14/tools/guide-archive/README.md)的 55、56、71 消息。默认用原始顺序。选图时在 25 位 order 的保留范围内编码角色和最近五项，依赖发现编号 12 至 29。新增发现或调整编号前须重查编码与旧档往返。模拟器提供读写回执和房间快照，真机跨局存档、实际帧率须单独核验。
+
 ### 独立壁纸与试装
 
 先看[离线画廊](../art/wallpapers/index.html)和[原画、参考图出处与动作](../art/wallpapers/README.md)。下列入口不写现役 Lua、模拟器存档或地图。
