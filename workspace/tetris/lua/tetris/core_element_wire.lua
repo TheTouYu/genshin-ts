@@ -10,14 +10,15 @@ end
 local function readHp(b,w)
   b.hp,b.shield,b.shieldEl,b.superconduct=w&4095,(w>>12)&127,(w>>19)&7,((w>>22)&255)/10
 end
--- 每包四条。9 位坐标、3 位元素、3 位形态、12 位剩余十分之一秒。
+-- 每包四条。普通印记保留原格式。形态 6/7 固定为草，用原元素位和高六位
+-- 传同一方块的首格坐标，8 位余时足够覆盖 20 秒。单格移除也能在镜像重组。
 -- 余时 0 精确撤销一个槽位。切换普通/扩散只变样式，不产生第二条同种元素。
 local states={[3]='frozen',[4]='core',[5]='burn'}
 local styles={frozen=3,core=4,burn=5}
 local function slot(el,style)
-  if style==1 then return 8 end
+  if style==1 or style==6 then return 8 end
   if style==3 then return 10 end
-  if style==4 then return 9 end
+  if style==4 or style==7 then return 9 end
   if style==5 then return 11 end
   return el
 end
@@ -25,19 +26,27 @@ local function markWords(c,bi,base,send)
   local b=c.boards[bi]
   if b.rev==base.rev then return end
   local changed,prev,nextMap={},base.marks or {},{}
+  local roots={}
+  for _,m in ipairs(b.marks) do
+    if m.area then
+      local k=(m.row-1)*16+m.col-1
+      roots[m.area]=min(roots[m.area] or k,k)
+    end
+  end
   for _,m in ipairs(b.marks) do
     local loc=(m.row-1)*16+m.col-1
-    local style=styles[m.state] or (m.quick and 1 or m.weak and 2 or 0)
+    local style=m.area and (m.quick and 6 or 7) or styles[m.state] or (m.quick and 1 or m.weak and 2 or 0)
     local key=loc*16+slot(m.el,style)
-    local word=loc | (m.el<<9) | (style<<12)
-    local sig=word | (q(c.clock+m.left,10)<<15)
-    nextMap[key]=sig
-    if prev[key]~=sig then
-      changed[#changed+1]=word | (min(4095,max(1,q(m.left,10)))<<15)
+    local root=roots[m.area]
+    local word=loc | (((root or m.el)&7)<<9) | (style<<12) | (root and (root>>3)<<23 or 0)
+    local expiry=q(c.clock+m.left,10)
+    nextMap[key]={word=word,expiry=expiry}
+    if not prev[key] or prev[key].word~=word or prev[key].expiry~=expiry then
+      changed[#changed+1]=word | (min(root and 255 or 4095,max(1,q(m.left,10)))<<15)
     end
   end
   for key,sig in pairs(prev) do
-    if not nextMap[key] then changed[#changed+1]=sig&32767 end
+    if not nextMap[key] then changed[#changed+1]=sig.word&32767 end
   end
   for j=1,#changed,4 do
     local n=min(#changed-j+1,4)
@@ -249,7 +258,11 @@ function M.apply(m,el,w,d,e,f,g)
       local v=words[i]
       local x,r,element=(v&15)+1,((v>>4)&31)+1,(v>>9)&7
       local style,t=(v>>12)&7,(v>>15)&4095
+      if style>=6 then t=t&255 end
       if t==0 then el.remove(b,r,x,slot(element,style))
+      elseif style>=6 then
+        local a=el.put(c,bi,r,x,4,t/10,style==6,false,style==7 and 'core' or nil)
+        a.area=(((v>>23)<<3)|element)*2+(style-6)
       else el.put(c,bi,r,x,element,t/10,style==1,style==2,states[style]) end
     end
   elseif sub==14 then

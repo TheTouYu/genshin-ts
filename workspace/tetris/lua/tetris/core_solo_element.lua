@@ -72,6 +72,7 @@ function M.new(games,load,cfg,pieces,goal,seed)
   -- 技能和天赋对底部/顶部的直接改盘不等同主动消行，不为清空的格子发弹。
   function self.shift(s,dr)
     local b=c.boards[s.elementSide]
+    E.moveBodies(b,{},dr,s.board)
     for i=#b.marks,1,-1 do
       local m=b.marks[i]
       m.row=m.row+dr

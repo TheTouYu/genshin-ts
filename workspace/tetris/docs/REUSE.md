@@ -39,6 +39,8 @@ node qxqy/v14-entry.mjs --quick --suite=chat --out=.scratch/chat-new
 
 [四场 AI 死斗](element-duels-3778.md)列出按开局分段、核对触顶自损和各反应实际扣血的方法。用 `lua53 tools/element-playtest.lua --solo 64` 输出 64 局比生命死斗的双盘 CSV。可在修改前后各跑一次，按种子、盘号比对。用的是[固定策略和正常按键](../tools/element-playtest.lua)，与真人录像分开。
 
+用 `lua53 tests-lua/element_area_test.lua` 检查[四格状态](../tests-lua/element_area_test.lua)的 448 组接触和同步。再用 `node qxqy/quick-matrix.mjs .scratch/area-new --jobs=4 quicken hyper burgeon grow ice` 按[实战按键](../qxqy/element-duel.mjs)核对三端的图标、亮格、追击和补格。v10.14 起日志里 `hyperHp`、`burgeonHp` 只统计各自草弹命中这一拍的实际入血，已包含于 `activeHp`，与命中引发的其他反应可能重叠。
+
 ## v10.00 元素经营与房间交互
 
 [本版规则](multiplayer-rules-v1.md) · [数据分层与回放结论](retro-v1000-20261218.md)。以下命令从现役目录运行。模拟器输出放入新的实验目录，避免与旧版混图。

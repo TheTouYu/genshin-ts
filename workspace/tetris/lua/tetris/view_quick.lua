@@ -934,7 +934,12 @@ function M.new(env)
                   if el then
                     local aim=k..'aim'..(i==1 and '' or i)
                     EV.icon(rect,aim,x,y,d*.82,el,168)
-                    if el<=7 then EV.target(rect,aim,pos,d,health,c.col or c[1],r,el,EL) end
+                    if el<=7 then
+                      local mark,kind=EV.target(rect,aim,pos,d,health,c.col or c[1],r,el,EL)
+                      if mark and (mark.quick or mark.state=='core') and kind.variant>0 and not vfx.target then
+                        vfx.target,vfx.follow=mark,kind
+                      end
+                    end
                   end
                 end
               end
@@ -1197,6 +1202,8 @@ function M.new(env)
             T.arrow('lessonTip',1152,871,1,17,teal)
             hit('lesson',800,871,756,54)
           end
+        elseif not q.bloom then
+          EV.nextStep(vfx,vfx.target,vfx.follow)
         end
       end
       if not a.single and q.confirmLeave then

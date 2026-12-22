@@ -273,26 +273,61 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
   }
   run(30);check()
   assert.equal(element(),103008)
+  if(branch==='quicken'){
+    lock('',103008)
+    lock('ddd',103010)
+    lock('ddd',103012)
+    lock('aa',103011)
+    for(const u of clients){
+      const marks=u.scene().filter(n=>/^b2zoneQ\d+_\d+glow$/.test(n.name))
+      assert.deepEqual(marks.map(n=>+n.name.split('_')[1].replace('glow','')).sort(),[611,612,642,643])
+      assert.equal(u.scene().filter(n=>/^b2zoneQ\d+icon$/.test(n.name)).length,1)
+    }
+    guest.shot('40-quicken')
+    for(const el of [103013,103009,103014,103013])lock('ddd',el)
+    const follow=(keys,label,trigger)=>{
+      for(const key of keys)press(guest,key)
+      assert(aim(guest))
+      assert.equal(element(),trigger)
+      guest.shot('41-aim-'+trigger)
+      press(guest,'x',5);check()
+      for(const u of clients){
+        const name=u.scene().find(n=>/^efx_\d+_name$/.test(n.name)&&n.text===label)
+        assert(name,label+' missing on '+u.id)
+        assert(u.scene().some(n=>n.name===name.name.replace(/name$/,'trigger')&&n.imageId===trigger))
+      }
+      guest.shot('42-react-'+trigger)
+      run(21)
+    }
+    follow('aaa','蔓激化',103011)
+    lock('ddd',103012)
+    follow('wwaa','超激化',103008)
+    for(const u of clients)u.c.playStop()
+    return
+  }
   if(branch){
     const fire=branch==='burgeon'
     lock('faaa',103010)
     lock('ddd',103012)
     lock('',103011)
     const guided=branch==='hyper'
-    const coreName=guided?'b2mark6_16':'b2mark6_17'
+    const cores=u=>u.scene().filter(n=>/^b2zoneB\d+icon$/.test(n.name)&&n.imageId===103026)
     for(const k of guided?'ww':'wwd')press(guest,k)
     assert.equal(element(),103013)
     press(guest,'x');check()
     assert(has(guest,'绽放'))
     run(20)
     for(const x of clients){
-      assert(x.scene().some(n=>n.name===coreName&&n.imageId===103026),'exposed core '+x.id)
+      assert.equal(cores(x).length,1,'one shared core '+x.id)
+      const footprint=u=>u.scene().filter(n=>/^b2zoneB\d+_\d+glow$/.test(n.name)).map(n=>n.name).sort()
+      assert.equal(footprint(x).length,4,'four cells '+x.id)
+      assert.deepEqual(footprint(x),footprint(guest))
     }
     if(branch==='grow'){
       // Slower gravity keeps Z in flight. Compare to the state
       // immediately before growth to distinguish the one new cell.
       const cells=u=>u.scene().filter(p=>/^b2c\d+_\d+$/.test(p.name)).map(p=>p.name).sort()
-      const exposed=u=>u.scene().some(n=>n.name==='b2mark6_17'&&n.imageId===103026)
+      const exposed=u=>cores(u).length===1
       const initial=cells(guest)
       assert.equal(initial.length,16)
       run(425);check()
@@ -329,7 +364,8 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     press(guest,'x',4)
     for(const x of clients){
       assert(has(x,fire?'烈绽放':'超绽放'))
-      assert(!x.scene().some(n=>n.name===coreName&&n.imageId===103026),'core must be spent')
+      assert(!cores(x).length&&!x.scene().some(n=>n.name.startsWith('b2zoneB')),'core must be spent')
+      assert(x.scene().some(n=>/^efx_\d+_trigger$/.test(n.name)&&n.imageId===(fire?103009:103008)))
       const shots=x.scene().filter(n=>/^efx_\d+_head$/.test(n.name)&&n.imageId===103011)
       assert.equal(shots.length,fire?3:1,'grass shots '+x.id)
       if(fire){

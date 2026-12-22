@@ -5,6 +5,8 @@ local E, F, I, D, G, W, A = 1, 2, 3, 4, 5, 6, 7 -- 雷火冰草岩水风
 M.ELEMENT = { T=E, Z=F, I=I, S=D, O=G, J=W, L=A }
 M.NUM = { hp=1000, raceHp={2000,3200,3600,4000}, top=350, rows=5, life=36, spread=22, quick=20, shred=18, shield=76, shieldGrace=2, shieldLoss=4,
   physical={10,24,43,70}, attack=14, heal=8, flight=.36, freeze=.65,
+  -- 碎冰、超激化和蔓激化加在主击上。两种原核追击按每发独立结算。
+  shatterBonus=36, aggravateBonus=50, spreadBonus=38, hyperPower=82, burgeonPower=26,
   chill=5, repeatChill=3, immunity=5, step=.25, reserve=3, pulse=6, drain=.5,
   volt=10, voltArc=4, pulseDamage=14, pulseEnergy=4, reactionTime=1.18, frozen=20, core=18, burn=20, flameStep=4, debris=.52, sprout=.4 }
 local N = M.NUM
@@ -91,7 +93,7 @@ function M.format(i,value)
   return tostring(value)..(i==2 and '行' or '')
 end
 local function health(n)
-  return {hp=n,max=n,shield=0,shieldEl=0,superconduct=0,marks={},rev=0,chill=0,ward=0,energy=0,damage=0,healing=0,control=0,cleared=0}
+  return {hp=n,max=n,shield=0,shieldEl=0,superconduct=0,marks={},body={},rev=0,chill=0,ward=0,energy=0,damage=0,healing=0,control=0,cleared=0}
 end
 local function maxGroups(fields)
   local a,b=fields[1],fields[2]
@@ -219,6 +221,13 @@ function M.remove(b,r,x,slot)
   local m=at(b,r,x,slot)
   if m then return drop(b,m) end
 end
+-- 击中、消行时整枚原核只结算一次。地形破坏只移走被破坏的格子。
+local function removeArea(b,id)
+  for i=#b.marks,1,-1 do
+    if b.marks[i].area==id then table.remove(b.marks,i) end
+  end
+  changed(b)
+end
 local EPS=1e-7
 -- 真实时间连续倒计时。只在消耗时读当前量，刚贴住的两份弱元素仍然等量。
 local function remaining(left,life)
@@ -235,6 +244,7 @@ function M.put(c,bi,r,x,el,left,quick,weak,state,amount,source)
   local m=at(b,r,x,slot)
   if not m then m={row=r,col=x}; b.marks[#b.marks+1]=m end
   m.el,m.state,m.quick,m.weak=el,state,quick or false,weak or false
+  m.area=nil
   m.left=left or M.life(m)*(amount or 1)
   m.amount=amount
   m.source=source
@@ -256,6 +266,15 @@ local function applyAura(c,bi,r,x,el,units,left,weak,source)
 end
 local function spend(b,m,n)
   local before=M.units(m)
+  if m.area then
+    if m.state=='core' or before<=n+EPS then removeArea(b,m.area);return 0 end
+    local left=m.left*(before-n)/before
+    for _,a in ipairs(b.marks) do
+      if a.area==m.area then a.amount,a.left=before-n,left end
+    end
+    changed(b)
+    return before-n
+  end
   if before<=n+EPS then drop(b,m);return 0 end
   m.amount=before-n
   m.left=m.left*m.amount/before
@@ -368,10 +387,10 @@ local function bloomShots(c,owner,bi,r,x,guided)
         if not best or value>best then best,col=value,j end
       end
     end
-    launch(c,'shot',bi,r,x,to,col or middle,D,N.spread,54)
+    launch(c,'shot',bi,r,x,to,col or middle,D,N.spread,N.hyperPower)
   else
     middle=max(2,min(cols-1,middle))
-    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,16,nil,j-middle) end
+    for j=middle-1,middle+1 do launch(c,'shot',bi,r,x,to,j,D,N.spread,N.burgeonPower,nil,j-middle) end
   end
 end
 local function sprout(c,bi,m)
@@ -389,6 +408,7 @@ local function erase(c,bi,y,x)
   local f,b=c.fields[bi],c.boards[bi]
   local color=f.cells[y][x]
   f.cells[y][x]=0
+  b.body[y*32+x]=nil
   while M.remove(b,y,x) do end
   changed(b)
   return color
@@ -639,6 +659,34 @@ local function lockPair(c,b,r,x,owner)
     changed(b)
   end
 end
+-- 每个实格只存所属方块号。落定按新块挂印，礼物和飞弹按被击中的原块挂印。
+-- 空中状态随原格序旋转和存取，落地时切到固定格编号。无归属的补格只挂自身。
+local function imprint(c,bi,y,x,core,left,source,gift)
+  local b=c.boards[bi]
+  local loc=c.air and c.air.cells[y*32+x]
+  local body=loc and -loc.p.birth or b.landing or b.body[y*32+x]
+  local area=body and body*2+(core and 1 or 0) or nil
+  local function put(r,j)
+    local m=M.put(c,bi,r,j,D,left,not core,false,core and 'core' or nil,nil,source)
+    m.area,m.gift=area,gift
+    return m
+  end
+  if not area then return put(y,x) end
+  if b.used then b.used[area]=true end
+  if loc then
+    local p=loc.p
+    for i=1,4 do
+      local v=p.cells[i]
+      put(p.y+v[1]-1,p.x+v[2]-1)
+    end
+    return
+  end
+  -- 固定坐标顺序，保证同一时刻的成熟、压行与连锁可重放。
+  local keys={}
+  for k,id in pairs(b.body) do if id==body then keys[#keys+1]=k end end
+  table.sort(keys)
+  for _,k in ipairs(keys) do put(k//32,k%32) end
+end
 -- 将耗量与收益分离。每次施加只打一次基础攻击，次级反应仍有自己的加成。
 local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   local b,r,x,kind=c.boards[bi],m.row,m.col,p.kind
@@ -664,14 +712,14 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
     credit(c,owner,'crystals')
     changed(own)
   elseif kind=='quicken' then
-    product=M.put(c,bi,r,x,D,N.quick,true,false,nil,nil,source)
+    product=imprint(c,bi,r,x,false,N.quick,source)
     energize(c,owner,2)
   elseif kind=='aggravate' then
-    amount=base+30
+    amount=base+N.aggravateBonus
     benefit=10
     energize(c,owner,benefit)
   elseif kind=='spread' then
-    amount=base+22
+    amount=base+N.spreadBonus
     heal(c,owner,40)
     sprout(c,owner,{row=r,col=x})
   elseif kind=='overload' then
@@ -687,7 +735,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
     product=M.put(c,bi,r,x,I,N.frozen,false,false,'frozen',nil,source)
   elseif kind=='shatter' then
     zone={owner=owner,bi=bi,r=r,x=x,cross=true,gift=c.muted}
-    attr,amount=0,physical(enemy,base+28)
+    attr,amount=0,physical(enemy,base+N.shatterBonus)
   elseif kind=='charged' then
     local n=arc(c,owner,bi,r,x)
     benefit=8+n*2
@@ -695,8 +743,7 @@ local function resolve(c,owner,bi,el,m,p,base,secondary,landing,source)
   elseif kind=='burn' then
     product=M.put(c,bi,r,x,F,N.burn,false,false,'burn',nil,source)
   elseif kind=='bloom' then
-    product=M.put(c,bi,r,x,D,N.core,false,false,'core',nil,source)
-    product.gift=c.muted
+    product=imprint(c,bi,r,x,true,N.core,source,c.muted)
   elseif kind=='hyper' or kind=='burgeon' then
     bloomShots(c,owner,bi,r,x,kind=='hyper')
   end
@@ -793,7 +840,8 @@ local function apply(c,bi,r,x,src)
     if not fork then offered=budget end
     if offered<=EPS then break end
     local y,j=m.row,m.col
-    if not (src.fresh and src.fresh[m]) and at(b,y,j,M.slot(m))==m and occupied(c,bi,y,j) and not (src.spread and p.kind=='swirl') then
+    if not (m.area and b.used[m.area]) and not (src.fresh and src.fresh[m]) and at(b,y,j,M.slot(m))==m and occupied(c,bi,y,j) and not (src.spread and p.kind=='swirl') then
+      if m.area then b.used[m.area]=true end
       local added=p.kind=='aggravate' or p.kind=='spread'
       local charged=p.kind=='charged'
       if not added then
@@ -843,10 +891,14 @@ local function apply(c,bi,r,x,src)
 end
 -- 无伤策略只在本次调用链上生效。延迟飞行和感电把策略保存在自己的事件上。
 function M.apply(c,bi,r,x,src)
+  local b=c.boards[bi]
+  local used=b.used
+  b.used=used or {}
   local was=c.muted
   c.muted=src.gift or was
   local n=apply(c,bi,r,x,src)
   c.muted=was
+  b.used=used
   return n
 end
 -- 每格四位，按形状原始格序保存。0 是已经用完，nil 才是旧式的首格单印。
@@ -897,7 +949,14 @@ local function liveMarks(p,i)
   if el then return {{el=el,left=(p.units or 1)*N.life,amount=p.units}} end
 end
 local function stamp(c,bi,r,x,m,source)
+  if not c.air and (m.quick or m.state=='core') then
+    if not at(c.boards[bi],r,x,M.slot(m)) then
+      imprint(c,bi,r,x,m.state=='core',m.left,m.source or source,m.gift)
+    end
+    return
+  end
   local t=M.put(c,bi,r,x,m.el,m.left,m.quick,m.weak,m.state,m.amount,m.source or source)
+  t.area,t.gift=m.area,m.gift
   if m.pulseAt then t.pulseAt,t.pulseOwner,t.pulseGift=c.clock+N.pulse,m.pulseOwner,m.pulseGift end
   return t
 end
@@ -915,7 +974,7 @@ local function meet(c,bi,p,source,other,targets)
   map(p)
   if other then map(other) end
   local oldRev=b.rev
-  b.marks={}
+  b.marks,b.used={},{}
   c.air={board=bi,cells=occupiedAir}
   local function add(q,skip)
     for i=1,4 do
@@ -960,7 +1019,7 @@ local function meet(c,bi,p,source,other,targets)
       q.aura=(q.aura & (~(15<<shift))) | (rune<<shift)
     end
   end
-  b.marks,b.rev,c.air=fixed,oldRev,nil
+  b.marks,b.rev,c.air,b.used=fixed,oldRev,nil,nil
   return n
 end
 function M.open(c,bi,p,source,saved)
@@ -1039,6 +1098,15 @@ function M.land(c,bi,r,x,el,p,hard,source)
   local b=c.boards[bi]
   local pending=false
   if p then
+    b.serial=(b.serial or 0)+1
+    b.used={}
+    for i=1,min(4,#p.cells) do
+      local y,j=point(p,i)
+      if occupied(c,bi,y,j) then
+        b.landing=b.serial
+        b.body[y*32+j]=b.serial
+      end
+    end
     for _,v in ipairs(p.cells) do
       local y=p.y+v[1]-1
       if c.fields[bi].cells[y] and holes(c.fields[bi],y)==0 then pending=true;break end
@@ -1064,8 +1132,10 @@ function M.land(c,bi,r,x,el,p,hard,source)
       if occupied(c,bi,y,j) then
         for _,m in ipairs(liveMarks(p,i) or {}) do
           local t=stamp(c,bi,y,j,m,source)
-          fresh[t]=true
-          if not t.state and not t.quick and not t.pulseAt then all[#all+1]=t end
+          if t then
+            fresh[t]=true
+            if not t.state and not t.quick and not t.pulseAt then all[#all+1]=t end
+          end
         end
       end
     end
@@ -1089,6 +1159,7 @@ function M.land(c,bi,r,x,el,p,hard,source)
     n=M.apply(c,bi,r,x,{el=el,near=true,piece=p,units=p and p.units,source=source})
   end
   c.placing=nil
+  b.landing,b.used=nil,nil
   return n
 end
 
@@ -1132,6 +1203,19 @@ local function receive(c,bi)
   end
 end
 
+-- 方块只跟随实格移动，清行、救场和技能都不能给后来的方块留下旧归属。
+function M.moveBodies(b,rows,dy,grid)
+  local moved={}
+  for key,id in pairs(b.body) do
+    local r,x=key//32,key%32
+    local y=r+dy
+    for _,row in ipairs(rows) do
+      if row==r then y=nil;break elseif row>r then y=y+1 end
+    end
+    if y and grid[y] and (grid[y][x] or 0)~=0 then moved[y*32+x]=id end
+  end
+  b.body=moved
+end
 -- 压行前收集每格的全部附着。消掉的实格可以带走多种元素，但不会重复发同一份。
 function M.clear(c,bi,rows)
   if #rows==0 then settleTerrain(c,bi,rows);receive(c,bi);return end
@@ -1143,13 +1227,16 @@ function M.clear(c,bi,rows)
   damage(c,3-bi,amount,0)
   c.lineHit=nil
   local gone,joins={},{}
+  M.moveBodies(b,rows,0,c.fields[bi].cells)
   for i=n,1,-1 do
     local row=rows[i]
     gone[row]=true
     for x=1,c.fields[bi].cols do
       local m=M.remove(b,row,x)
       while m do
-        if m.state=='core' then sprout(c,bi,m)
+        if m.state=='core' then
+          if m.area then removeArea(b,m.area) end
+          sprout(c,bi,m)
         elseif not m.quick and not m.weak then fire(c,bi,m) end
         m=M.remove(b,row,x)
       end
@@ -1179,6 +1266,7 @@ function M.rescue(c,bi)
   M.fx(c,'rescue',bi,1.1,{amount=cost,rows=N.rows})
   if b.hp==0 then return false end
   for r=1,min(f.rows,N.rows) do for x=1,f.cols do f.cells[r][x]=0 end end
+  M.moveBodies(b,{},0,f.cells)
   for i=#b.marks,1,-1 do
     if b.marks[i].row<=N.rows then table.remove(b.marks,i) end
   end
@@ -1189,8 +1277,14 @@ function M.loser(c)
   for i,b in ipairs(c.boards) do if b.hp<=0 and not (i==2 and c.practice) then return i end end
 end
 local function arrive(c,e)
-  if e.kind=='shard' then stick(c,e)
-  else M.impact(c,e.board,e.col,e.el,e.left,e.power,e.units,e.source,e.gift) end
+  if e.kind=='shard' then stick(c,e);return end
+  local owner=3-e.board
+  local before=c.boards[owner].damage
+  M.impact(c,e.board,e.col,e.el,e.left,e.power,e.units,e.source,e.gift)
+  -- 单独观察草弹命中这一拍（含引发的反应），已经计入 activeHp，不再累加。
+  if e.power and not e.gift then
+    credit(c,owner,e.lane and 'burgeonHp' or 'hyperHp',c.boards[owner].damage-before)
+  end
 end
 function M.flush(c)
   -- 结算前也处理已经发射的原核追击。草弹不会再制造草弹。
@@ -1241,6 +1335,7 @@ local function advance(c,bi,b,dt)
   end
   b.ward=max(0,b.ward-(dt-b.paused))
   if b.ward<1e-7 then b.ward=0 end
+  local sprouted
   for i=#b.marks,1,-1 do
     local m=b.marks[i]
     m.left=m.left-dt
@@ -1252,7 +1347,10 @@ local function advance(c,bi,b,dt)
       end
     end
     if m.left<=1e-7 then
-      if not c.remote and m.state=='core' then sprout(c,bi,m) end
+      if not c.remote and m.state=='core' and not (m.area and sprouted and sprouted[m.area]) then
+        sprout(c,bi,m)
+        if m.area then sprouted=sprouted or {};sprouted[m.area]=true end
+      end
       table.remove(b.marks,i)
       changed(b)
     end

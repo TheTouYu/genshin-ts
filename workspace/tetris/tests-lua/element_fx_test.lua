@@ -70,6 +70,19 @@ for _,watch in ipairs{true,false} do
     local c={fx={},seeds={},pursuit={},stop=0}
     v.a.combat=c
     assert(select(2,frame(v))==0)
+    v.el=require('lua.tetris.core_element')
+    for _,p in ipairs(v.el.EXTRAS) do
+      local e=event(1,own,'reaction')
+      e.owner,e.icon,e.variant,e.label,e.benefit=own,p.icon,p.variant,p.label,10
+      c.fx={e}
+      local nodes=frame(v)
+      assert(nodes.efx_1_trigger and nodes.efx_1_halo and nodes.efx_1_effect,p.kind)
+      assert(nodes.efx_1_name.text==p.label and nodes.efx_1_name.color==0xffffffff)
+      local burst=false
+      for k in pairs(nodes) do if k:match('^efx_1_burst_') then burst=true end end
+      assert(burst,p.kind)
+    end
+    c.fx={}
     c.boards={{chill=0},{chill=0}}
     c.boards[own].chill=4.2
     local cold,count=frame(v)

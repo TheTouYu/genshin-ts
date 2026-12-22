@@ -17,17 +17,71 @@ function M.icon(rect,k,x,y,d,el,opacity)
     native(rect,k,x,y,d,icon or 103007+el,opacity)
   end
 end
+-- 同一块只画一个徽记，尽量靠近重心。镜像和主端按坐标取舍，不依赖登记次序。
+local function areas(rect,k,pos,d,zones,cells)
+  local taken={}
+  for _,z in ipairs(zones) do
+    local quick=z[1].quick
+    local dark=quick and 0xff7923b5 or 0xff459811
+    local lit=quick and 0xfff8bbff or 0xffefff62
+    local x0,y0=0,0
+    for _,m in ipairs(z) do x0=x0+m.col;y0=y0+m.row end
+    local anchor,score
+    for _,m in ipairs(z) do
+      local j=m.row*32+m.col
+      local cost=(m.col-x0/#z)^2+(m.row-y0/#z)^2+(taken[j] and 20 or 0)+(cells[j] and 4 or 0)
+      if not score or cost<score or cost==score and j<anchor then anchor,score=j,cost end
+    end
+    z.anchor=anchor
+    taken[anchor]=true
+    local id=k..(quick and 'zoneQ' or 'zoneB')..anchor
+    z.key=id
+    for _,m in ipairs(z) do
+      local x,y=pos(m.col,m.row)
+      local j=m.row*32+m.col
+      local p=id..'_'..j
+      local pulse=math.sin(m.left*4)
+      rect(p..'glow',x,y,d-1,d-1,(dark&0xffffff)|((185+floor(24*pulse))<<24))
+      rect(p..'line',x,y+(quick and -.4 or .4)*d,d-2,3,lit)
+      if anchor~=j and not cells[j] then
+        rect(p..'gem',x,y,d*.23,d*.23,lit,false,nil,45)
+      end
+    end
+  end
+  for _,z in ipairs(zones) do
+    local m,key=z[1],z.key
+    local u,v=pos(z.anchor%32,z.anchor//32)
+    local size=d*(#z==1 and 1.12 or 1.39)
+    local life=math.min(1,m.left/3)
+    rect(key..'rim',u,v,size+3,size+3,0xffffeeac,true)
+    rect(key..'base',u,v,size,size,m.quick and 0xff4c216c or 0xff234b29,true)
+    native(rect,key..'icon',u,v,size,m.quick and 103025 or 103026,178+floor(life*77))
+  end
+end
 function M.marks(rect,k,pos,d,bd,b,el)
   -- 空位不绘制。单附着仍只用一个控件，共存才按固定槽位排列，避免重连后互换。
-  local groups,cells={},{}
+  local groups,cells,zones,byId={},{},{},{}
   for _,m in ipairs(b.marks) do
     local r,x=m.row,m.col
     if bd.cells[r] and (bd.cells[r][x] or 0)~=0 then
       local key=r*32+x
-      if not groups[key] then groups[key]={};cells[#cells+1]=groups[key] end
-      local list=groups[key]
-      list[#list+1]=m
+      if m.area then
+        if not byId[m.area] then byId[m.area]={};zones[#zones+1]=byId[m.area] end
+        local z=byId[m.area]
+        z[#z+1]=m
+      else
+        if not groups[key] then groups[key]={};cells[#cells+1]=groups[key] end
+        local list=groups[key]
+        list[#list+1]=m
+      end
     end
+  end
+  if #zones>0 then
+    table.sort(zones,function(a,b)
+      if a[1].quick~=b[1].quick then return a[1].quick end
+      return a[1].row*32+a[1].col<b[1].row*32+b[1].col
+    end)
+    areas(rect,k,pos,d,zones,groups)
   end
   for _,list in ipairs(cells) do
     local n=#list
@@ -91,11 +145,55 @@ function M.target(rect,k,pos,d,bd,x,y,element,el)
   local m=el.adjacent(bd,y,x,element)
   if m then
     local u,v=pos(m.col,m.row)
-    for side=-1,1,2 do
-      rect(k..'edgeY'..side,u,v+side*(d-2)*.5,d,2.5,0xffffb32f)
-      rect(k..'edgeX'..side,u+side*(d-2)*.5,v,2.5,d,0xffffb32f)
+    if m.area then
+      -- 四角指向命中格。多枚落点同时瞄准时，金线不横穿中央徽记。
+      for side=-1,1,2 do
+        for _,axis in ipairs{'X','Y'} do
+          local s=axis=='X' and 1 or -1
+          local key=k..'edge'..axis..side
+          rect(key,u+side*.4*d,v+s*.5*d,.32*d,3,0xffffb32f)
+          rect(key..'v',u+side*.5*d,v+s*.4*d,3,.32*d,0xffffb32f)
+        end
+      end
+    else
+      for side=-1,1,2 do
+        rect(k..'edgeY'..side,u,v+side*(d-2)*.5,d,2.5,0xffffb32f)
+        rect(k..'edgeX'..side,u+side*(d-2)*.5,v,2.5,d,0xffffb32f)
+      end
+    end
+    return m,el.match(element,m)
+  end
+end
+-- 复用首见提示的下沿。优先指明落点将接触的产物，空档再给可接续的手法。
+function M.nextStep(v,target,reaction)
+  local b=v.a.combat.boards[v.own]
+  if not b or (b.chill or 0)>0 or (v.a.combat.stop or 0)>0 then return end
+  local m=target
+  if not m then
+    for _,item in ipairs(b.marks) do
+      if (item.quick or item.state=='core') and (not m or item.left>m.left or
+          item.left==m.left and item.col<m.col) then m=item end
     end
   end
+  if not m then return end
+  local label,tip,color,asset
+  if m.quick then
+    label,tip,color,asset='激化印','接雷回能　接草回血补格',0xff522578,103025
+  elseif m.state=='core' then
+    label,tip,color,asset='草原核','接雷追击　接火打三列　等它补洞',0xff21562b,103026
+  else return end
+  if reaction and reaction.variant>0 then
+    local tips={aggravate='额外伤害 '..v.el.NUM.aggravateBonus..'　充能 +10',
+      spread='额外伤害 '..v.el.NUM.spreadBonus..'　回血至多 40　补格',
+      hyper='一发草弹追击　威力 '..v.el.NUM.hyperPower,burgeon='三列齐射　每发威力 '..v.el.NUM.burgeonPower}
+    label,tip=reaction.label,tips[reaction.kind]
+  end
+  local y=872
+  v.pill('route',800,y,714,46,color)
+  native(v.rect,'routeIcon',479,y,39,asset)
+  v.text('routeName',580,y,160,label..' 剩'..math.ceil(m.left)..'秒',21,0xffffea95,'toast')
+  v.rect('routeRule',663,y,2,24,0x88fff1ce)
+  v.text('routeTip',902,y,454,tip,24,0xffffffff,'toast')
 end
 -- 生命和本局目标不互相遮挡。盾值只在还有盾时显示，短时状态单独一层。
 function M.hp(v,k,x,y,tag,score,b,col,goal)

@@ -4,7 +4,7 @@ import {handbook} from './handbook.mjs'
 import {pauseTrial} from './quick-pause.mjs'
 // Long cases first so a full pass does not finish on one idle worker.
 export const quickSuites=Object.freeze([
-  'rounds','burst','finish','last','gift','crowd','six','grow','hyper','combo','volts','mixed','active','waiting',
+  'rounds','burst','finish','last','gift','crowd','six','grow','quicken','hyper','combo','volts','mixed','active','waiting',
   'solo','lessons','shield','fresh','burgeon','goals','together','ice','chat','return','settle','audio',
   'multi','keys','switch','demo','folio','handbook','elements','rewards','lone','pause',
 ])
@@ -701,7 +701,7 @@ export function run({client,frame,ctl,has}) {
   if(test==='last')finishMatch({client,frame,ctl,has},true,true)
   if(test==='finish')for(const versus of [true,false])finishMatch({client,frame,ctl,has},versus)
   if(test==='ice')for(const touch of [false,true])challengeIce({client,ctl,has},touch)
-  if(test==='hyper'||test==='burgeon'||test==='grow')exerciseTactics({client,frame,ctl,has},false,test)
+  if(['hyper','burgeon','grow','quicken'].includes(test))exerciseTactics({client,frame,ctl,has},false,test)
   if(test==='active'||test==='waiting')exerciseTactics({client,frame,ctl,has},test==='waiting')
   if(test==='together')together({client,frame,ctl,has})
   if(test==='burst'){

@@ -120,7 +120,7 @@ for _,geo in ipairs{true,false} do
     piece(a,1,'I',3,1,0); a:step(0,{{player=1,action='hard'}})
   end
   assert(fx(c,'reaction')[2].label=='碎冰' and not E.at(b,20,5))
-  assert(before-c.boards[2].hp==63 and c.fields[1].cells[20][5]==0)
+  assert(before-c.boards[2].hp==75 and c.fields[1].cells[20][5]==0)
 end
 
 -- 传导被空洞截断，湿印刷新。感电与激化后续直接影响技能或生命。
@@ -188,17 +188,18 @@ for _,mode in ipairs{'mature','clear','occupied','thunder','flame'} do
     put(c,1,19,6);E.land(c,1,19,6,mode=='thunder' and T or F)
     assert(not E.at(c.boards[1],19,5,9) and E.units(E.at(c.boards[1],19,5,D))==.5 and #c.sprouts==0)
     if mode=='thunder' then
-      assert(#c.shots==1 and c.shots[1].col==9 and c.shots[1].power==54)
+      assert(#c.shots==1 and c.shots[1].col==9 and c.shots[1].power==82)
       E.tick(c,.36)
-      assert(E.at(c.boards[2],20,9).quick)
+      assert(E.at(c.boards[2],20,9).quick and c.metrics[1].hyperHp==82)
     else
       assert(#c.shots==3)
       for j,o in ipairs(c.shots) do
-        assert(o.col==3+j and o.power==16 and o.el==D)
+        assert(o.col==3+j and o.power==26 and o.el==D)
       end
     end
     E.tick(c,18)
     assert(#c.shots==0 and #c.sprouts==0)
+    if mode=='flame' then assert(c.metrics[1].burgeonHp==78) end
   else
     if mode=='clear' then
       for x=1,10 do put(c,1,19,x) end
@@ -269,7 +270,7 @@ do
   a:step(.52)
   assert(c.fields[2].cells[20][5]==cfg.SHAPES.T.color)
 end
--- 正常落下时，刚合成的产物露在新块顶面，原行一旦完成仍按消行结算。
+-- 冰晶露在顶面，激化印和原核跟随形成它的四个实体。
 for _,mode in ipairs{'frozen','quick','core'} do
   local a,s,c=start()
   local orig=mode=='frozen' and W or mode=='quick' and D or W
@@ -278,7 +279,14 @@ for _,mode in ipairs{'frozen','quick','core'} do
   local x=p.x+p.cells[1][2]-1
   put(c,1,20,x,orig)
   a:step(0,{{player=1,action='hard'}})
-  local m=c.boards[1].marks[1]
+  local m
+  for _,v in ipairs(c.boards[1].marks) do
+    if v.col==x and (not m or v.row<m.row) then m=v end
+  end
+  if mode~='frozen' then
+    assert(#c.boards[1].marks==4 and m.area)
+    for _,v in ipairs(c.boards[1].marks) do assert(v.area==m.area) end
+  end
   assert(m and m.col==x and m.row<20 and (m.state or (m.quick and 'quick'))==mode)
   for r=1,m.row-1 do assert(c.fields[1].cells[r][x]==0) end
   assert(not E.at(c.boards[1],20,x))

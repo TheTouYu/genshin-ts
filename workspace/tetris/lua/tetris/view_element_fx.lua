@@ -170,7 +170,7 @@ local function fly(v,e,f,rank,volley)
   local k,t='efx_'..e.id..'_',e.age/e.dur
   local seed=e.kind=='seed' or e.kind=='sprout'
   local shard=e.kind=='shard'
-  local arc=e.kind=='arc' or e.kind=='ember'
+  local arc=e.kind=='arc'
   local from=v.fields[e.fromBoard or e.board]
   local destX,destY=f.pos(e.col,e.row)
   local ox,oy
@@ -188,6 +188,16 @@ local function fly(v,e,f,rank,volley)
   local el=seed and 4 or shard and 2 or e.el
   local d=seed and min(24,f.d) or min(48,max(42,f.d*1.38))
   local lift=max(0,min(190,abs(destX-ox)*.35,min(destY,oy)-114))
+  if e.kind=='ember' then
+    local x,y=ox+(destX-ox)*t,oy+(destY-oy)*t
+    stroke(v,k..'ember',ox,oy,x,y,7,tint(0xff5a18,1-t*t))
+    if not volley then
+      local dy=f.d*sin(pi*t)
+      v.rect(k..'flame',x,y-dy*.34,f.d*.45,dy*.85+3,0xeeff8223,true)
+      v.T.star(k..'spark',x,y-dy*.28,f.d*.45,0xffffed94)
+    end
+    return
+  end
   if arc then
     if rank>2 and volley then
       stroke(v,k..'arc',ox,oy,destX,destY,3,tint(rays[el],1-t*t))
@@ -222,11 +232,13 @@ local function fly(v,e,f,rank,volley)
   end
   local function point(u) return ox+(destX-ox)*u,oy+(destY-oy)*u-4*lift*u*(1-u) end
   local x,y=point(t)
+  local pod=e.kind=='shot' and e.power and not e.gift and not volley
+  local trail=pod and (e.lane and 0xff7224 or 0x9946f4) or rays[el]
   if rank<=2 or (e.lane and rank==3 and not volley) then
     local px,py=x,y
     for i=1,6 do
       local u,w=point(max(0,t-i*.085))
-      stroke(v,k..'tail'..i,u,w,px,py,13-i*1.8,tint(rays[el],1-.07*i))
+      stroke(v,k..'tail'..i,u,w,px,py,(pod and 19 or 13)-i*1.8,tint(trail,1-.07*i))
       if i<=3 then stroke(v,k..'ray'..i,u,w,px,py,3,0xfffff2a4) end
       px,py=u,w
     end
@@ -251,6 +263,13 @@ local function fly(v,e,f,rank,volley)
       v.rect(k..'head',x,y,d*.82,d*.82,0xffc3f332,true)
     end
   else
+    if pod then
+      -- 雷追单列，火分三路。落点仍由权威盘给出，镜像只收到是否为草弹和分路。
+      local a=sin(pi*t)
+      v.T.arc(k..'lock',destX,destY,f.d*(.76+.38*(1-t)),1,tint(trail,.87*a))
+      v.rect(k..'blaze',x,y,d*1.29,d*1.29,tint(trail,.94),true)
+      v.rect(k..'heart',x,y,d,d,0xfffffcda,true)
+    end
     if rank<=4 then
       v.rect(k..'light',x,y,d*1.36,d*1.36,tint(rays[el],.32),true)
       if e.gift then v.rect(k..'pearl',x,y,d*1.1,d*1.1,0xeaffffff,true) end
@@ -272,6 +291,18 @@ local function labelSlot(v,e,f,x,y,w,d,size,band)
       for dx,color in ipairs(cells) do
         if color~=0 and abs(dx-e.col)*f.d<=w*.5+f.d then first=dy;break end
       end
+    end
+    -- 下一块刚出现时，反应说明仍在。让出落点虚影和状态徽记。
+    if e.icon==103025 or e.icon==103026 then
+      for _,g in ipairs(v.a.groups) do
+        if g.board==e.board and g.ghost then
+          for _,p in ipairs(g.ghost.cells or {}) do
+            local px=f.pos(p.col or p[1],p.row or p[2])
+            if abs(px-u)<(max(w,124)+f.d)/2 then first=min(first,p.row or p[2]) end
+          end
+        end
+      end
+      first=first-.37
     end
     h=min(h,max(top,f.y+f.d*(first-1)-d*.58-36))
   end
@@ -303,7 +334,7 @@ end
 -- 雷微粒从反应的真实格心出发。自己的充能飞向技能，观众和对手看归属方队牌。
 -- 不在表现层加能量，最后的技能数字仍以实际充能变化为准。
 local function sparks(v,e,f,light)
-  if e.icon~=103020 or not e.owner then return end
+  if not e.owner then return end
   local own=e.owner==v.own and not v.a.spectator
   local skill=own and v.skill
   local to=skill or v.headers and v.headers[e.owner]
@@ -367,6 +398,7 @@ local function outcome(v,e)
     return n==2 and '伤害 ×2' or n==1 and '伤害 ×1.5' or nil
   end
   if id==103028 then return '物伤 +50%' end
+  if id==103015 then return '沿行铺火' end
   if id==103022 then
     if e.variant==1 then return n>0 and '击碎 '..n..' 格' or '十字破冰' end
     if n>0 then return '冻结 '..n..' 秒' end
@@ -374,18 +406,76 @@ local function outcome(v,e)
   if id==103025 then
     if e.variant==2 then return '治疗 · 补格' end
     if e.variant==1 then return '充能 +'..n end
-    return '可再激化'
+    return '接雷或草'
   end
   if id==103026 then
-    if e.variant==1 then return '追踪原核' end
-    if e.variant==2 then return '三路齐发' end
-    return '生成原核'
+    if e.gift and (e.variant or 0)>0 then return '受赠无伤' end
+    if e.variant==1 then return '追击 '..v.el.NUM.hyperPower end
+    if e.variant==2 then return '三路 ×'..v.el.NUM.burgeonPower end
+    return '接雷或火'
   end
   if id and id>=103016 and id<=103019 then return '护盾 '..(v.el and v.el.NUM.shield or 76) end
   if e.gift then return '受赠反应' end
 end
+-- 用触发元素和轮廓区分共享图标的五种后续。只读事件年龄，不改命中时刻。
+local function signature(e)
+  if (e.variant or 0)==0 then return end
+  if e.icon==103022 then return 'ice',0x126c9f,0x7aeaff,103010 end
+  if e.icon==103025 then
+    if e.variant==1 then return 'bolt',0x6a299c,0xcf86ff,103008 end
+    return 'leaf',0x16703b,0x98e443,103011
+  end
+  if e.icon==103026 then
+    if e.variant==1 then return 'seek',0x5637a3,0xbda2ff,103008 end
+    return 'fan',0xaf3a11,0xff9033,103009
+  end
+end
+local function flourish(v,e,f,k,kind,color,light)
+  local t=min(1,e.age/.68)
+  if t>=1 then return end
+  local x,y=f.pos(e.col,e.row)
+  local u=t*(2-t)
+  local d=f.d
+  local a=1-t*t
+  local function trace(i,dx,dy)
+    local tx,ty=x+d*dx,y+d*dy
+    stroke(v,k..'ray'..i,x,y,tx,ty,7,tint(color,a*.85))
+    stroke(v,k..'line'..i,x,y,tx,ty,2,tint(0xfffee0,a))
+    v.T.star(k..'tip'..i,tx,ty,d*(.53-.27*t),tint(light,a))
+  end
+  if kind=='ice' then
+    for i=1,4 do
+      local angle=i*pi/2
+      local r=.44+1.22*u
+      trace(i,r*cos(angle),r*sin(angle))
+    end
+  elseif kind=='bolt' then
+    for side=-1,1,2 do
+      local px,py=x,y
+      for j=1,4 do
+        local tx=x+side*d*(j%2==1 and .48 or .12)
+        local ty=y-j*d*(.24+.39*u)
+        stroke(v,k..'zap'..side..j,px,py,tx,ty,6,tint(color,a))
+        stroke(v,k..'arc'..side..j,px,py,tx,ty,2,tint(0xfff4ff,a))
+        px,py=tx,ty
+      end
+    end
+  elseif kind=='leaf' then
+    for i=1,5 do
+      local angle=i*pi*.4+u
+      local tx,ty=x+cos(angle)*d*u,y+sin(angle)*d*u-d*u
+      v.rect(k..'petal'..i,tx,ty,d*.68,d*.32,tint(light,a),true,nil,45-angle*180/pi)
+    end
+    for i=0,1 do v.rect(k..'heal'..i,x,y-u*d*1.65,d*(i==0 and 1 or .29),d*(i==1 and 1 or .29),tint(color,a)) end
+  elseif kind=='fan' then
+    for i=-1,1 do trace(i,i*1.23*u,-(.33+1.53*u)) end
+  else
+    for i=1,2 do v.T.arc(k..'aim'..i,x,y,d*(.45+i*.54*u),1,tint(i==1 and color or light,a)) end
+    for i=-1,1,2 do trace(i,i*(1.48-u),0) end
+  end
+end
 -- 同一轮的主反应和后续并排，先结算的先出现。同种只显示一次，窄盘按宽度收拢。
-local function reaction(v,e,f,band,chain)
+local function reaction(v,e,f,band,chain,crowded)
   local k,t='efx_'..e.id..'_',e.age/e.dur
   local x,y=f.pos(e.col,e.row)
   local fade=min(1,4*(1-t))
@@ -401,11 +491,19 @@ local function reaction(v,e,f,band,chain)
   local size=min(32,max(21,f.d*.97),(spacing-9)/3)
   local w=size*3+7
   local u,h=labelSlot(v,e,f,x,y,min(f.w,w+(n-1)*spacing),d,size,band)
+  local focus
+  for _,other in ipairs(chain) do
+    if signature(other) and (not focus or focus.gift) then focus=other end
+  end
+  if focus and not crowded and not focus.gift then
+    flourish(v,focus,f,'efx_'..focus.id..'_burst_',signature(focus))
+  end
   for i,other in ipairs(chain) do
     local key='efx_'..other.id..'_'
     local a=u+(i-(n+1)*.5)*spacing
     local yy=h-d*.55-size*.5
-    local c=ink[other.el] or 0x235d55
+    local kind,color,light,trigger=signature(other)
+    local c=color or ink[other.el] or 0x235d55
     local appear=i==1 and 1 or clamp((e.age-(i-2)*.12)/.16,0,1)
     local weight=fade*appear
     if i>1 then
@@ -414,25 +512,39 @@ local function reaction(v,e,f,band,chain)
       v.text(key..'then',a-spacing*.5,h,36,'›',26,tint(0xae6715,weight),'toast')
     end
     local b=min(spacing-2,w)
-    v.rect(key..'paper',a,yy,b,size*1.53,tint(0xfffcf2,.94*weight),true)
-    v.text(key..'name',a,yy,b,other.label,size,tint(c,weight),'toast')
+    if kind and v.pill and not crowded then
+      v.pill(key..'paper',a,yy,min(b+15,spacing-2),size*1.4,tint(color,weight))
+    else
+      v.rect(key..'paper',a,yy,b,size*1.38,tint(color or 0xfffcf2,.97*weight),not kind)
+    end
+    v.text(key..'name',a,yy,b,other.label,size,tint(kind and 0xffffff or c,weight),'toast')
     local rare=(other.variant or 0)>0 or other.air or other.icon and other.icon>=103029
-    if rare then
+    if kind and not crowded then
+      local pulse=sin(min(1,other.age/.46)*pi)
+      v.rect(key..'seal',a,h,d,d,tint(color,.92*weight),true)
+      v.T.arc(key..'halo',a,h,d*(.51+.07*pulse),1,tint(light,weight))
+      v.T.star(key..'shine',a-d*.39,h-d*.28,d*(.23+.14*pulse),tint(0xffe570,weight))
+    elseif rare then
       local size=d*(1.09+.08*sin(t*pi))
       v.rect(key..'bloom',a,h,size,size,tint(rays[other.el] or 0x86ddee,.26*weight),true)
       v.T.star(key..'gleam',a+d*.38,h-d*.28,d*.33,tint(0xffb213,weight))
       v.T.star(key..'shine',a-d*.37,h+d*.18,d*.21,tint(0xffd23f,weight))
     end
-    icon(v,key..'icon',a,h,d*(.88+.12*appear+(rare and .12 or .065)*sin(t*pi)),other.icon,weight)
+    icon(v,key..'icon',a,h,d*(kind and .83 or .88+.12*appear+(rare and .12 or .065)*sin(t*pi)),other.icon,weight)
+    if trigger and not crowded then
+      v.rect(key..'inset',a+d*.3,h+d*.27,d*.5,d*.5,tint(0xfff9db,weight),true)
+      icon(v,key..'trigger',a+d*.3,h+d*.27,d*.45,trigger,weight)
+    end
     if other.gift then
       v.rect(key..'gift',a+d*.37,h-d*.24,47,28,tint(0x0e655d,.98*weight),true)
       v.text(key..'giftLabel',a+d*.37,h-d*.24,49,'受赠',18,tint(0xffffff,weight),'toast')
     end
-    local detail=n==1 and outcome(v,other)
+    local detail=(n==1 or other==focus) and outcome(v,other)
     if detail and h+d*.58+32<f.y+20*f.d then
       local cy=h+d*.57+14
-      v.rect(key..'effectPlate',a,cy,122,34,tint(0xfffcf2,.95*weight),true)
-      v.text(key..'effect',a,cy,121,detail,19,tint(c,weight),'toast')
+      local tx=clamp(a,f.x-f.w/2+62,f.x+f.w/2-62)
+      v.rect(key..'effectPlate',tx,cy,124,34,tint(0xfffcf2,.95*weight),true)
+      v.text(key..'effect',tx,cy,123,detail,19,tint(c,weight),'toast')
     end
   end
 end
@@ -485,7 +597,7 @@ local function feedback(v,events)
       if kind=='shot' or kind=='seed' or kind=='shard' or kind=='arc' or kind=='sprout' or kind=='ember' then
         if #flights<32 then flights[#flights+1]=e end
       elseif kind=='reaction' then
-        if e.icon==103020 then n.volt=n.volt or e end
+        if e.icon==103020 or e.icon==103025 and e.variant==1 then n.volt=n.volt or e end
         if not n.age then n.age=e.age end
         if e.age-n.age<.13 then
           local list=n.chain
@@ -493,7 +605,11 @@ local function feedback(v,events)
             if e.label==prev.label then table.remove(list,j) break end
           end
           table.insert(list,1,e)
-          if #list>3 then list[4]=nil end
+          if #list>3 then
+            local i=4
+            while i>1 and signature(list[i]) do i=i-1 end
+            table.remove(list,i)
+          end
         end
       elseif kind=='rescue' then n.rescue=n.rescue or e
       elseif kind=='hit' or kind=='heal' then
@@ -510,8 +626,11 @@ local function feedback(v,events)
     if n.rescue then rescue(v,n.rescue,f) end
     if n.chain[1] then
       local band=n.rescue and 115 or second and 107 or (n.hit or n.heal or n.guard) and 64 or 18
-      if crowded then n.chain[3],n.chain[2]=nil,nil end
-      reaction(v,n.chain[1],f,band,n.chain)
+      if crowded then
+        for _,e in ipairs(n.chain) do if signature(e) then n.chain[1]=e;break end end
+        n.chain[3],n.chain[2]=nil,nil
+      end
+      reaction(v,n.chain[1],f,band,n.chain,crowded)
     end
     if n.volt then sparks(v,n.volt,f,crowded) end
     if n.hit then value(v,n.hit,f,'hit',1) end

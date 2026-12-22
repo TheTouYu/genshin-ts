@@ -54,7 +54,7 @@ for new=1,7 do for old=1,7 do
       E.tick(c,2)
       E.impact(c,1,4,T,6); E.impact(c,1,4,D,6)
       assert(fx(c,'reaction')[1].label=='超激化' and fx(c,'reaction')[2].label=='蔓激化')
-      assert(left.left==20 and c.boards[2].hp==hp and b.hp==hp-80 and c.boards[2].energy==12)
+      assert(left.left==20 and c.boards[2].hp==hp and b.hp==hp-64-52 and c.boards[2].energy==12)
       assert(fx(c,'reaction')[3].label=='激化','second aura can refresh quicken')
     end
   else assert(#effects==0 and #b.marks==2 and c.boards[2].hp==hp) end

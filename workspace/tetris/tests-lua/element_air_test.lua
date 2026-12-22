@@ -76,6 +76,7 @@ for _,mode in ipairs{'freeze','charged','quicken','overload'} do
   assert(E.air(c,1,p,2)==0)
   assert(AB.move(c.fields[1],2,-1) and E.air(c,1,p,2)==1)
   assert(#b.marks==0 and b.damage>0 and c.metrics[1].team==1 and c.fx[1].air)
+  if mode=='quicken' then assert(a.aura==0x8888) end
   local hp=other.hp
   assert(E.air(c,1,a,1)==0 and E.air(c,1,p,2)==0)
   p.x=5;E.air(c,1,p,2);p.x=4;E.air(c,1,p,2)
@@ -88,7 +89,7 @@ for _,mode in ipairs{'freeze','charged','quicken','overload'} do
   elseif mode=='charged' then
     assert(E.at(b,19,3,W) and E.at(b,19,3,T))
     E.tick(c,6);assert(other.hp==hp-11 and #b.marks==0)
-  elseif mode=='quicken' then assert(E.at(b,19,3,8))
+  elseif mode=='quicken' then assert(E.at(b,19,3,8).area and #b.marks==4)
   else assert(#c.shots==3 and b.cleared==0) end
 end
 -- 新鲜两格雷触到一份冰，两个格都有雷余量，仅一次超导。

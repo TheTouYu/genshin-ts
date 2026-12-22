@@ -1647,7 +1647,7 @@ function M:setBoardCells(boardIdx, cells)
   end
   if st.combat then
     local b=st.combat.boards[board.index]
-    b.marks,b.rev={},b.rev+1
+    b.marks,b.body,b.rev={},{},b.rev+1
   end
   return true
 end
