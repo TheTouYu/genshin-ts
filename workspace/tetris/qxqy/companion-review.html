@@ -11,7 +11,11 @@ h1{margin:0;font:600 clamp(21px,2.1vw,30px)/1.5 system-ui}
 small{color:#a5c6d3;font-size:13px}button,a{font:inherit;color:#bde6f0}
 button{border:1px solid #3b626e;background:transparent;padding:6px 15px;border-radius:22px;cursor:pointer}
 button:hover,button[aria-pressed=true]{color:#0e3640;background:#a9ede3}
-#stage{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#193540}
+#screen{overflow:hidden;border-radius:12px;background:#193540}
+#stage{display:block;width:100%;aspect-ratio:16/9}
+#screen.closeup [data-scene=vote]{transform-origin:100% 60%;transform:scale(3.1)}
+#screen.closeup [data-scene=solo]{transform-origin:94% 43%;transform:scale(3)}
+#screen.closeup [data-scene=multi]{transform-origin:72% 84%;transform:scale(5)}
 footer{margin:16px 0 8px}input{accent-color:#92e8dc;flex:1;min-width:90px}
 output{min-width:90px;text-align:center;font-variant-numeric:tabular-nums}
 p{margin:6px 0 16px;color:#b6ced8}
@@ -22,17 +26,17 @@ figcaption{margin:6px 0}figcaption span{display:block;font-size:14px;color:#b6ce
 </style>
 <header><div><h1>甘雨与哥伦比娅</h1><small>方块大战　·　手机模拟器 1280 × 720　·　8 秒循环　·　MODULE_FP</small></div>
 <nav aria-label="切换画面"><button data-scene="vote">联机首页</button><button data-scene="solo">单人实战</button><button data-scene="multi">多人对抗</button></nav></header>
-<img id="stage" alt="游戏实景循环">
-<footer><button id="play">播放循环</button><input id="frame" aria-label="查看原帧" type="range" min="0" value="0"><output id="readout"></output><a id="open">打开动图</a></footer>
+<div id="screen"><img id="stage" alt="游戏实景循环"></div>
+<footer><button id="zoom" aria-pressed="false">少女特写</button><button id="play">播放循环</button><input id="frame" aria-label="查看原帧" type="range" min="0" value="0"><output id="readout"></output><a id="open">打开动图</a></footer>
 <p id="note"></p>
 <details><summary>查看两张角色原画与动作设定</summary><article>
 <figure><a><img alt="甘雨透明原画" loading="lazy"></a><figcaption>甘雨 <span>冰莲在掌心浮起。她困倦地点一下头，回神后再看向冰莲。</span></figcaption></figure>
-<figure><a><img alt="哥伦比娅透明原画" loading="lazy"></a><figcaption>哥伦比娅 <span>白纱始终覆眼。她侧耳轻哼，胸前的月影随旋律荡起水纹。</span></figcaption></figure>
+<figure><a><img alt="哥伦比娅睁眼原画" loading="lazy"></a><figcaption>哥伦比娅 <span>摘下眼罩的少女睁眼望向棋盘。轻哼时，她短暂合眼感受月矩力，随后又好奇地看向月影。</span></figcaption></figure>
 </article></details>
 <script>
 const fps=REEL_FPS, count=8*fps
 const el=id=>document.getElementById(id)
-const tabs=document.querySelectorAll('[data-scene]')
+const tabs=document.querySelectorAll('button[data-scene]')
 const note={vote:'甘雨和哥伦比娅分居投票区两侧，中央保留纳西妲与刻晴的玩法卡。',solo:'两人靠近棋盘两侧，实战时降低动作幅度。拖动滑条可以查看模拟器原帧。',multi:'双盘对抗时，两人移到对方棋盘下方。这里是两台模拟客户端转发操作的实景。'}
 const slider=el('frame')
 slider.max=count-1
@@ -43,12 +47,18 @@ function play(){
  el('readout').textContent=fps+' 帧 / 秒'
 }
 el('play').onclick=play
+el('zoom').onclick=()=>{
+ const on=el('screen').classList.toggle('closeup')
+ el('zoom').setAttribute('aria-pressed',String(on))
+ el('zoom').textContent=on?'返回全景':'少女特写'
+}
 slider.oninput=()=>{
  el('stage').src=scene+'-'+slider.value.padStart(3,'0')+'.png'
  el('readout').textContent=(Number(slider.value)+1)+' / '+count
 }
 for(const tab of tabs)tab.onclick=()=>{
  scene=tab.dataset.scene
+ el('stage').dataset.scene=scene
  for(const item of tabs)item.setAttribute('aria-pressed',String(item===tab))
  el('note').textContent=note[scene]
  el('stage').alt=tab.textContent+' · 游戏实景'

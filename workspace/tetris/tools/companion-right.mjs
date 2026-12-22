@@ -220,42 +220,58 @@ export default function right({group,e,r,t,line,star}) {
   pen(602,550,641,463,36,face)
   e(578,416,19,12,snow,19)
   tip(588,430,581,416,9,snow)
+  // The brows are part of the face. They remain when she closes her eyes.
+  pen(361,369,447,311,10,'4d2a47')
+  pen(550,279,596,268,9,'4d2a47')
   // The two headpieces sweep away from their small flowers.
   for(const [x,y,u,v,w] of [
-    [192,122,178,331,42],[164,197,179,359,33],[142,252,168,382,37],
+    [192,122,178,331,42],[142,252,168,382,37],
     [126,293,165,393,34],[284,148,196,314,44],[277,213,196,337,40],
     [264,265,203,360,32],[230,309,187,375,29],[112,560,177,438,39],
     [34,511,171,433,41],[68,463,162,414,27],[165,565,186,439,28],
     [515,5,662,147,46],[536,68,685,181,39],[644,43,719,198,42],
-    [476,78,674,171,46],[504,127,671,188,37],[566,174,663,191,25],
+    [476,78,674,171,46],[504,127,671,188,37],
     [871,292,744,265,34],[820,340,733,264,34],[789,346,715,266,31]
   ]) pen(x,y,u,v,w,silk)
 
   group('lashR')
-  // Shadow and pearl edging of the upper warp, from the temple to the nose.
-  const lace=(x,y,u,v,w)=>{
-    line(x,y,u,v,w+6,'ce9db2')
-    line(x,y-1,u,v-1,w,'fff4fc')
-    pen(x,y-4,u,v-4,3,snow)
-  }
-  lace(361,305,392,399,13)
-  lace(387,398,492,430,16)
-  lace(369,351,487,387,14)
-  lace(474,387,578,397,14)
-  lace(470,332,644,384,14)
-  lace(534,299,642,356,14)
-  e(607,367,47,6,snow,18)
+  // Almond-shaped whites, dark winged lashes and fine lower corners.
+  const lash='32192f'
+  e(441,395,115,57,'a65a6c',-22)
+  e(443,393,112,55,'fff9fc',-22)
+  pen(377,415,456,352,19,lash)
+  pen(403,380,477,355,15,lash)
+  pen(448,358,498,385,9,lash)
+  tip(352,417,398,399,23,lash)
+  pen(373,395,402,393,8,lash)
+  pen(405,361,425,377,7,lash)
+  pen(445,348,457,365,6,lash)
+  pen(393,419,442,425,4,'754257')
+  e(591,334,78,49,'a65a6c',-32)
+  e(590,333,77,49,'fff9fc',-32)
+  pen(554,352,581,304,12,lash)
+  pen(562,321,613,298,15,lash)
+  pen(591,300,630,321,18,lash)
+  tip(644,304,610,315,16,lash)
+  pen(604,289,597,308,8,lash)
+  pen(620,298,609,310,7,lash)
+  pen(625,318,619,351,6,lash)
 
   group('lookR')
-  // Crosswise satin. Neither of the veil layers should blink.
-  lace(386,444,447,344,14)
-  lace(407,469,461,414,17)
-  lace(454,422,508,327,17)
-  lace(501,434,580,299,13)
-  lace(576,398,620,329,14)
-  lace(556,275,607,319,13)
-  star(479,385,21,23,snow)
-  star(555,355,16,21,snow)
+  // The lower edge of each violet iris catches the light. Move the pupils
+  // and reflections together by a few source pixels, inside the whites.
+  for(const [x,y,k] of [[450,391,1],[592,333,.84]]){
+    e(x,y,60*k,53*k,'381931',-21)
+    e(x,y+1,54*k,49*k,'66306f',-21)
+    e(x+2,y+7,53*k,38*k,'a661b2',-21)
+    e(x+5,y+14,48*k,21*k,'e589c8',-21)
+    e(x+6,y+18,32*k,11*k,'ffc3e3',-21)
+    e(x,y-6,17*k,29*k,'35183e',-19)
+    e(x-2,y-19,51*k,10*k,'381931',-19)
+    e(x-3,y-13,13*k,14*k,snow)
+    star(x+13*k,y+9,10*k,13*k,'fff8fc')
+    e(x-15*k,y+12,5,6,'ffd6fc')
+  }
 
   group('smileR')
   pen(555,481,566,480,3.9,'6d282f')
@@ -267,7 +283,7 @@ export default function right({group,e,r,t,line,star}) {
   e(588,473,6,3,snow,-24)
 
   group('lockR')
-  // Parting, bangs and fringe shadows overlap the top of the veil.
+  // Keep the centre of the fringe above both irises.
   oval(280,329,126,510,12,midnight)
   oval(339,257,94,338,-8,plum)
   pen(297,121,347,415,20,wave)

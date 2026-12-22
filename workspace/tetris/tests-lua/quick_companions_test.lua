@@ -70,26 +70,44 @@ local limits={
 }
 local fps=cfg.QUICK.actors.fps
 local frames=0
+-- The lid replaces both open-eye layers. Track the pupil in source pixels so
+-- wide-board miniatures and the large vote portraits obey the same limits.
+local function eye(p,side,stats)
+  local lid,lash,look=p['blink'..side],p['lash'..side],p['look'..side]
+  local closed=lid~=nil
+  assert(closed==(lash==nil) and closed==(look==nil),side..' eye layers')
+  if closed then
+    if not stats.closed then stats[#stats+1]=0 end
+    stats[#stats]=stats[#stats]+1
+  else
+    for j=3,5 do assert(lash[j]==look[j],side..' pupil angle or scale') end
+    local dx,dy=(look[1]-lash[1])/lash[4],(look[2]-lash[2])/lash[5]
+    assert(dx*dx+dy*dy<100,side..' pupil drift')
+    if not stats.x then stats.x,stats.y=dx,dy end
+    if math.abs(dx-stats.x)+math.abs(dy-stats.y)>.05 then stats.moved=true end
+  end
+  stats.closed=closed
+  return lid or lash
+end
 local function check(key,scene,o)
   assert(scene.paint==ink)
   local scale=math.min(o.W/1600,o.H/900)
   local region=limits[key]
   local pair=key=='pair' or key=='versus'
   local rest=pose(scene,nil)
-  assert(rest.lashL and rest.lookL and not rest.blinkL)
-  local wasClosed,runs=false,0
+  local start=pose(scene,0)
+  for _,p in ipairs{rest,start} do
+    assert(p.lashL and p.lookL and not p.blinkL)
+    assert(p.lashR and p.lookR and not p.blinkR)
+  end
+  local left,right={},{}
   for i=0,8*fps-1 do
     local t=i/fps
     local p=pose(scene,t)
     same(p,pose(scene,t+8))
-    local closed=p.blinkL~=nil
-    assert(closed==(p.lashL==nil) and closed==(p.lookL==nil))
-    if closed and not wasClosed then runs=runs+1 end
-    wasClosed=closed
-    -- The right eye veil stays attached. blinkR carries the moon ripples.
-    for j=1,5 do assert(p.lashR[j]==p.lookR[j]) end
-    for _,name in ipairs{'blinkR','hook','square'} do assert((p[name]==nil)==pair,key..name) end
-    local l,r=p.blinkL or p.lashL,p.lashR
+    -- Paired roles omit the lotus and moon with its ripples, never the lids.
+    for _,name in ipairs{'hook','square'} do assert((p[name]==nil)==pair,key..name) end
+    local l,r=eye(p,'L',left),eye(p,'R',right)
     local x,y=800+l[1]/scale,450-l[2]/scale
     local u,v=800+r[1]/scale,450-r[2]/scale
     local bottom=region[6] or 450+o.H/(2*scale)-35
@@ -97,8 +115,10 @@ local function check(key,scene,o)
     assert(math.min(y,v)>region[5] and math.max(y,v)<bottom,key..' vertical clearance')
     frames=frames+1
   end
-  assert(runs==2 and pose(scene,2).blinkL and pose(scene,5.7).blinkL)
+  assert(left.moved and #left==2 and pose(scene,2).blinkL and pose(scene,5.7).blinkL,key..' left blink')
   local beat=pose(scene,4.6)
+  assert(right.moved and #right==2 and pose(scene,1).blinkR and beat.blinkR,key..' right blink')
+  assert(right[1]<right[2] and (right[1]+right[2])/fps<=.7,key..' right eye closure duration')
   assert(beat.tailL[3]~=beat.headL[3] and beat.handR[3]~=beat.bodyR[3])
   same(rest,pose(scene,nil)) -- disabling motion resets from any point in the loop
 end

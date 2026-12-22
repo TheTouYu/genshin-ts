@@ -38,8 +38,16 @@ function files(section){
   // Breathing repeats twice per loop. Compare complete transforms, not height alone.
   assert(new Set(poses.map(p=>JSON.stringify(p))).size>fps*6,section+' stalled '+name)
  }
- const closed=report.frames.filter(f=>f.joints['actor.blinkL'].ty>0).length
- assert(closed>0 && closed<fps,section+' missing blink or stuck eyelids')
+ for(const side of ['L','R']){
+  let closed=0
+  for(const f of report.frames){
+   const on=name=>f.joints['actor.'+name+side].ty>0
+   assert.equal(on('lash'),on('look'),f.file+' detached iris '+side)
+   assert.notEqual(on('blink'),on('look'),f.file+' missing or overlapping eyelids '+side)
+   if(on('blink'))closed++
+  }
+  assert(closed>0 && closed<fps,section+' missing blink or stuck eyelids '+side)
+ }
  return report.frames.map((f,i)=>{
   assert.equal(f.file,section+'-'+String(i).padStart(3,'0')+'.png')
   return f.file

@@ -6,7 +6,7 @@ local pivots={
   tailL={308,274},bodyL={552,927},headL={541,566},blinkL={580,420},
   lashL={580,420},lookL={580,420},smileL={626,518},lockL={484,194},
   flowerL={230,405},handL={820,904},square={940,578},
-  tailR={444,205},bodyR={535,971},headR={501,551},blinkR={810,614},
+  tailR={444,205},bodyR={535,971},headR={501,551},blinkR={510,373},
   lashR={510,373},lookR={510,373},smileR={580,473},lockR={401,134},
   flowerR={700,223},handR={273,994},hook={810,614},
 }
@@ -36,6 +36,15 @@ local function painting(art)
   end
   eye(-84,-32,1)
   eye(88,16,.79)
+  -- The right painting faces inward. Its nearer lid sits lower on screen.
+  local function lid(x,y,k,outer)
+    mark('blinkR',x,y,109*k,21,0x4aec98a7,-22)
+    mark('blinkR',x-23*k,y+7*k,64*k,10,0xff361933,-32)
+    mark('blinkR',x+22*k,y-9*k,66*k,11,0xff361933,-7)
+    mark('blinkR',x+outer*48*k,y+(outer==1 and -8 or 22)*k,29*k,7,0xff361933,outer==1 and 13 or -48)
+  end
+  lid(70,-31,1,1)
+  lid(-81,30,.75,-1)
   -- A six-petal ice lotus held above the glove.
   mark('square',0,0,172,172,0x443debff)
   for i=0,5 do
@@ -47,7 +56,7 @@ local function painting(art)
   mark('square',0,0,48,48,0xff5ad8fa,0,4)
   mark('square',0,0,33,41,0xffffffff,0,4)
   mark('square',48,58,21,35,0xffffffff,0,4)
-  -- A pearl moon reflected in two thin, expanding ripples. The veil never opens.
+  -- The crescent and its ripples share the hook so blinkR is free for the lids.
   mark('hook',0,0,147,147,0x4843ead8)
   mark('hook',0,0,92,92,0xff298fa9)
   mark('hook',0,0,84,84,0xfffff9e5)
@@ -57,8 +66,8 @@ local function painting(art)
   mark('hook',-61,-8,14,25,0xffd2fffc,0,4)
   for _,y in ipairs{0,-19} do
     for i=-1,1,2 do
-      mark('blinkR',i*50,y-55,112,9,0xe6a2f5f6,i*10)
-      mark('blinkR',i*50,y-52,104,4,0xfff7ffff,i*10)
+      mark('hook',i*50,y-55,112,9,0xe6a2f5f6,i*10)
+      mark('hook',i*50,y-52,104,4,0xfff7ffff,i*10)
     end
   end
   return paint
@@ -160,14 +169,24 @@ local function compose(ink,key,s,bottom)
           part('square',14*drift,6*wind-5*lift,21*amp*drift+23*focus+2*lift,1+.08*drift)
         end
       else
-        part('lashR')
-        part('lookR')
+        -- Follow the board, briefly close both eyes on the sustained note,
+        -- then look back to the moon. The resting pose has open eyes.
+        local blink=swell(phase,.86,.09,.11,.12)
+        local listen=swell(phase,4.18,.11,.36,.13)
+        local lid=math.max(blink,listen)
+        if lid==1 then
+          part('blinkR')
+        else
+          local gaze=swell(phase,1.06,.33,1.1,.88)-swell(phase,4.9,.39,.69,1.09)
+          local wide=1-.26*lid
+          part('lashR',0,0,0,1,wide)
+          part('lookR',0,2.6*gaze+.8*wind,1.3*gaze-1.1*hum,1,wide)
+        end
         part('smileR',0,0,0,1,1+.7*hum)
         part('handR',amp*(.8*breath+1.55*hum),0,4*hum)
         if not pair then
           local gap=vote and 27 or 0
-          part('hook',-9*wind,gap+3*wind,14*amp*breath+26*hum,1+.08*breath)
-          part('blinkR',0,gap,-12*hum,1+.23*hum+.13*wind,1)
+          part('hook',-5*wind,gap+3*wind,14*amp*breath+22*hum,1+.08*breath+.09*hum,1+.08*breath)
         end
       end
     end
