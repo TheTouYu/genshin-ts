@@ -1,11 +1,14 @@
 # HANDOFF · 千星俄罗斯方块「真联机」设计轮（2026-12-05）
 
-## 2026-12-22｜v10.15 多人入口和对局角色动效已写入本地，待重载
+## 2026-12-22｜v10.15 已重载，3780 两次运行可见单人、投票和联机对局
 
 - **地图实读**　1073741834，`v10.15 · 12-22 13:01 fb4e69c2`，90 模块，指纹 `3514afe2`。写前 Save、Temp 均为上版的 `54c3fa77917df1f5a269be85b6e601a5c5931e13fdf57fa32795748874c0e794`。主仓 `.gsts/backups/1073741834-v1015-54c3fa77/` 已核对 95 项。准备期间玩家档变化，写前重新锁定并保留。13:05:44 写入，13:06:38 独立读回 Save、Temp 各 4,290,521 字节，SHA-256 均为 `db6add11ca9082a8b8f0ab8111791048fb1219407833199cd0a81fa6d1616300`。证据在 `.scratch/release1015-eyes-637e/{candidate,live}-readback.json`。
 - **范围**　根字段 50 及对应外置脚本。更新双入口、render、scr_quick、session_view，新增 view_companion_art 和 view_companions。逐项核对 92 个脚本登记、94 个外置文件。四图 124/897/397/572、41 个复合、527 个变量节点名、五个挂载、成就 2 至 6 和 UI 保留。本次使用已审阅的睁眼少女与甘雨版本。独立制作的四人新壁纸尚未写入。
 - **自动验证**　L0 112/112。L1 `node qxqy/quick-matrix.mjs .scratch/portraits-637e/v1015-matrix --jobs=5 switch multi six chat demo rounds` 6/6，81 张，峰值 4794。L2 `node qxqy/shot-style.mjs all cur --fresh --out=.scratch/portraits-637e/v1015-style` 8 张。
-- **日志与待验**　写后最新 3779 共 27 秒，f23 仍为 v10.13 `b8ffb309`。f22 第 3 秒 boot，4 至 26 秒 22 拍，19 秒缺记录。未见启动前 tick、同秒簇、异常阶段迁移或无主动作。先重载地图核对新指纹，再查多人入口、单机与多人开局的角色切换和棋盘可读性。
+- **保存后复核**　13:09:09 后 Save、Temp 各 4,290,808 字节，SHA-256 均为 `813184b6d1fa2d331eee45ff12da7f9be9d13405fdd583e10174c6e6369076e1`。重新运行三张业务图的 `verify-map.mjs` 和 `v14-readback.mjs`，与发布候选脚本、外置文件、业务图连线一致，五处挂载、527 个变量名与成就 2 至 6 保留。证据在 `.scratch/release1015-eyes-637e/after-3780.json`。
+- **真机日志**　写后最初仅见旧局 3779。随后 3780 的 13:09:38 和 13:15:45 两份日志，f23 rec45 均为上述版本与指纹。两份都在 rec130 加载 view_companions。首份 rec294 加载画稿，rec297 和 825 切换 soloPlay。第二份 rec260 加载画稿，rec262 切换 vote，rec365 进入 arena。以上切换均为 new=0。两次模板首选探测失败后均选择备用图元，rec75 三项正常。以上仅能确认切页与加载，视觉表现仍需人工验收。
+- **时钟**　两局 f22 分别在第 3、2 秒 boot，前 30 秒各 26 拍。无启动前 tick 或无主动作。后者仅第 4 秒同秒两拍，rec263 与 266 之间是两条昵称记录，5 秒缺记录。全局 216 拍至第 229 秒，后续无第二个同秒簇。阶段随 4、21、31、52、224 秒依序为 0→1→2→3→4。日志只有整秒粒度，无法判断第 4 秒两拍的准确间隔。两份记录的索引在同目录 `post-13-09-38` 与 `post-13-15-45`。
+- **四人新壁纸**　[画廊与隔离试装](REUSE.md)另行验收。正面少女版本的试装指纹 `1a1efb8e`，三种画布六种布局合计 3240 帧，lone 和 multi 共 11 张，L2 八张。试装仅在 `.scratch/wallpaper-637e/study-kP4PUT/`，现役 Lua 仍为 `3514afe2`。缩小后长发与衣料细节损失，分工画面的衣摆收边和按钮留白需再看。
 
 ## 2026-12-22｜v10.14 元素反应、九格地形和冻结表现已写入本地，待重载
 
@@ -962,11 +965,11 @@ PvP 与 4 人同盘多块（服务端 MAX_PAIRS=1，第 3 人起观战）；镜�
     "server_model": "存档分支 117 次调用，实际四图未改",
     "server_graph_verify": "三张业务图与冻结 IR 逐边对照，结算和原图相同",
     "auto_client_sequence": "六组通过，共 81 张回放图，另有常规 8 张",
-    "map_readback": "写后 Save 与 Temp 同为 db6add11ca9082a8b8f0ab8111791048fb1219407833199cd0a81fa6d1616300，4,290,521 字节",
+    "map_readback": "保存后 Save 与 Temp 同为 813184b6d1fa2d331eee45ff12da7f9be9d13405fdd583e10174c6e6369076e1，4,290,808 字节",
     "backup": ".gsts/backups/1073741834-v1015-54c3fa77/，95 项原件",
-    "latest_device_log": "3779，f22 首 27 秒 22 拍，第 19 秒缺记录。f23 v10.13 b8ffb309",
-    "new_build_device_behavior": false,
-    "device_confirmation": "重载后查 f23 版本与入口及实战角色动效。",
+    "latest_device_log": "3780 两次，f23 v10.15 3514afe2。首 30 秒各 26 拍，后一次第 4 秒有两拍。",
+    "new_build_device_behavior": true,
+    "device_confirmation": "f23 证实角色模块加载和 soloPlay、vote、arena 切页，画面仍需人工验收。四人新壁纸为独立试装。",
     "motion": "v7.09 单人开局常驻拟合控件 3000，228 显示，2772 停用。连发位置写入 2，起手 41。",
     "mobile_feedback": "v7.08 用户试玩反馈性能明显提升。未量化，尚未拆分常驻和可见控件各自的影响。"
   },
