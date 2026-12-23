@@ -5,6 +5,10 @@
 > 最近校验：2026-12-23
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 宣传视频
+
+[3.0 宣传片的镜头与复剪记录](../art/release-3.0/README.md)区分真机截图、模拟器连续帧及剪辑特写。查四消练习的错位帧、四张壁纸分层、双人元素连锁和成片解码命令从这里进入。
+
 ## 单人代打与元素反馈
 
 - **受伤残影**　`node qxqy/run-l0.mjs hp_trail` 检查大小伤害、连击、护盾、低血和重置。[三端回放](../qxqy/element-duel.mjs)的 `combo` 验当前生命立刻扣除，残影停留、收回、消失。录制时运行 `node qxqy/v14-entry.mjs --quick --suite=burgeon --hp-preview --out=.scratch/<新目录>/hits`，再用 [hp-preview](../qxqy/hp-preview.mjs) 的 `node qxqy/hp-preview.mjs .scratch/<新目录>/hits .scratch/<新目录>/hp.gif`，采自 PC 1600×900 实际按键回放，裁出对方血条放大两倍。预览首尾额外停留。检查橙色像素时排除左侧心形图标。
