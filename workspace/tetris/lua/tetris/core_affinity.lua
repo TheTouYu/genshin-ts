@@ -3,7 +3,7 @@
 local M={}
 -- Hundredths of a point. The same play earns the same progress whichever
 -- portrait is selected. The only playable skill today belongs to Nahida.
-local weight={seconds=4,rows=30,damage=.3,healing=.5,reaction=4,skill=25}
+local weight={seconds=5,rows=35,damage=.3,healing=.5,reaction=4,skill=25}
 local function delta(v,old) return math.max(0,v-(old or v)) end
 function M.new(walls,el,log)
   local A,carry={},{}

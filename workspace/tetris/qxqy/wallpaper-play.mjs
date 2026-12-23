@@ -286,7 +286,14 @@ async function run(canvasId,oldSave,seat=1,onReady){
       }
       return list
     }
-    return await onReady({click,lookup,tick,shot,receive,send,canvasId})
+    function rosterKey(){
+      for(const event of ['Down','Up']){
+        c.playKey('KeyboardCraftspersonKey16'+event,quiet)
+        tick(2)
+      }
+      check()
+    }
+    return await onReady({click,lookup,tick,shot,receive,send,canvasId,rosterKey})
   }finally{
     c.playStop()
   }
@@ -340,6 +347,15 @@ async function versus(host,guest){
     assert(u.lookup('quick.coop')&&u.lookup('quick.versus'),'missing multiplayer vote')
     const index=u===host?3:4
     await u.shot('14-vote-'+keys[index],index)
+    u.click('roster')
+    u.click('pick2')
+    assert(u.lookup('quick.equipAvatar'))
+    u.click('equipWall')
+    await u.shot('14-role-'+keys[index],2)
+    u.click('pick'+index)
+    u.click('equipWall')
+    u.click('dismiss')
+    assert(u.lookup('quick.versus')&&u.lookup('quick.roster'),'return to ballot')
   }
   host.click('versus')
   room(1,1)
@@ -357,6 +373,12 @@ async function versus(host,guest){
     assert(u.lookup('usheart')&&u.lookup('themheart')&&u.lookup('quick.hard'),'missing two-board HUD')
     const index=u===host?3:4
     await u.shot('15-versus-'+keys[index],index)
+    if(u.canvasId.startsWith('pc-'))u.rosterKey()
+    else u.click('roster')
+    u.click('pick'+index)
+    await u.shot('16-role-'+keys[index],index)
+    u.click('dismiss')
+    assert(u.lookup('quick.hard')&&u.lookup('quick.roster'),'return to match')
   }
 }
 

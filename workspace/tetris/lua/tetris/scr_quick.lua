@@ -131,6 +131,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if q.panel=='roster' then q.music.theme(env.config.QUICK.skillRoles[q.panelIndex]) end
     q.profileDetails=false
   end
+  local practiceHold
   local function openPanel(k,roleIndex)
     if q.panel=='pause' then q.fromPause=true end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
@@ -146,6 +147,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.pressed,q.hover,q.confirmLeave=nil,nil,nil
     if q.page=='soloPlay' then
       for key in pairs(held) do play(key,false) end
+    elseif q.page=='arena' then
+      social.clearHeld(true)
+      affinity.tick(nil,0)
+    elseif q.page=='multi' then
+      practiceHold=nil
     end
   end
   local function valid(data)
@@ -168,7 +174,6 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     dropAt=now()+env.config.QUICK.hardGap
     return true
   end
-  local practiceHold
   local function practiceAction(k)
     if q.piece.action(k) and k~='hard' and env.sound then env.sound(k=='rot' and 'rotate' or 'move') end
   end
@@ -373,6 +378,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif ok and q.panel=='roster' then action('details')
         elseif ok then action('forward') end
       end
+      return true
+    end
+    if a=='roster' and (p=='vote' or p=='joining' or p=='arena' or p=='multi' or p=='waiting' or p=='result') then
+      if phase~='up' then action(a) end
       return true
     end
     if (p=='soloPlay' or p=='arena') and q.arena and q.arena.combat and q.arena.combat.stop>0

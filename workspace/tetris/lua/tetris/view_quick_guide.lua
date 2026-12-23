@@ -149,6 +149,9 @@ function M.draw(q,env,v)
   text('folioTitle',800,129,302,title,fitted(title,302,52))
   v.button('dismiss',1360,137,62,62,'×',false,40)
   if q.page=='joining' then text('waitTime',1193,135,224,countdown(q),27,C.teal) end
+  if roster and (q.page=='arena' or q.page=='multi' or q.page=='vote') then
+    text('liveMatch',1193,135,222,q.page=='vote' and '投票仍在继续' or '联机对局继续中',24,C.teal)
+  end
   for i=-1,1,2 do for j=-1,1,2 do
     local k='corner'..i..'_'..j
     for a=0,2 do

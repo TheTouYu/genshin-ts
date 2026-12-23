@@ -250,8 +250,8 @@ function M.new(env)
         guide.badge(rect,k..'Unread',x+b/2-12,y-d*.37)
       end
     end
-    local function paint(k,faces,x,y,scale,limit)
-      for i=1,math.min(#faces,limit or #faces) do
+    local function paint(k,faces,x,y,scale,limit,first)
+      for i=first or 1,math.min(#faces,limit or #faces) do
         local a=faces[i]
         rect(k..i,x+a[1]*scale,y+a[2]*scale,a[3]*scale,a[4]*scale,a[6],not a[7],nil,a[5])
       end
@@ -272,18 +272,21 @@ function M.new(env)
       end
       -- Two players may own the same portrait. A native sheet has one parent,
       -- so draw an additional copy in place instead of moving the first one.
-      local big=k=='hero' or k=='castFace'
-      local asset=(big and 'detail' or 'avatar')..id
-      if cached and not portraits[asset] then
+      local asset='avatar'..id
+      if cached and k~='hero' and not portraits[asset] then
         portraits[asset]=true
         sprite(k..'Portrait',asset,x,y,r/60)
         if live then out[#out].idle,out[#out].tilt=id,tilt end
+        if id<=4 then
+          sprite(k..'Detail','detail'..id,x,y,r/60)
+          if live then out[#out].idle,out[#out].tilt=id,tilt end
+        end
         return
       end
       local face=assert(art.faces[id],'missing portrait '..tostring(id))
       rect(k..'outer',x,y,2*r+6,2*r+6,gold,true)
       rect(k..'inner',x,y,r*2,r*2,paper,true)
-      paint(k..'p',face,x-r*1.09,y-r*1.09,r*2.18/960,limit)
+      paint(k..'p',face,x-r*1.09,y-r*1.09,r*2.18/960,k=='hero' and #face or math.min(limit or 82,82))
     end
     local function card(kind)
       if scenes[kind] then return scenes[kind] end
@@ -303,9 +306,14 @@ function M.new(env)
       else
         local id=tonumber(kind:match('%d+$'))
         out.unit=60*base
-        rect(kind..'outer',800,450,126,126,gold,true)
-        rect(kind..'inner',800,450,124,124,paper,true)
-        paint(kind..'p',art.faces[id],800-65.4,450-65.4,130.8/960)
+        -- The two sheets still lend 42 controls each to the home illustration.
+        if kind:match('^detail') then
+          paint(kind..'p',art.faces[id],800-65.4,450-65.4,130.8/960,82,41)
+        else
+          rect(kind..'outer',800,450,126,126,gold,true)
+          rect(kind..'inner',800,450,124,124,paper,true)
+          paint(kind..'p',art.faces[id],800-65.4,450-65.4,130.8/960,40)
+        end
       end
       out=fg
       return scenes[kind]
@@ -641,6 +649,7 @@ function M.new(env)
       if votes>0 then
         text('rulesCount',394,626,114,votes..' 票',22,ink)
       end
+      button('roster',164,626,214,65,'角色与壁纸',false,26)
       button('watch',1139,626,274,67,'仅观战',sel==2,31)
       for i=1,n do
         local v=q.members[i]
@@ -1098,9 +1107,18 @@ function M.new(env)
       end
       score('us',spec and 457 or 264,solo and '得分' or spec and '青队' or '我方',own)
       -- A paired player's two faces already live in the role strip.
-      if not spec and (not team.mate or team.mate==0) then
+      if page=='arena' and not spec then
+        if team.mate and team.mate~=0 then
+          button('roster',65,65,104,58,'角色',false,24)
+        else
+          T.rim('roleEntry',65,64,112,62)
+          portrait('pilot',q.faces[me] or 1,38,64,24,82,own,a.myGroup)
+          text('roleLabel',90,64,52,'角色',21,teal)
+          hit('roster',65,64,112,62)
+        end
+      elseif not spec and (not team.mate or team.mate==0) then
         local id=q.faces and q.faces[me] or 1
-        portrait('pilot',id,solo and 67 or 65,64,39,40,own,a.myGroup)
+        portrait('pilot',id,solo and 67 or 65,64,39,82,own,a.myGroup)
       end
       if not solo then score('them',spec and 1140 or 1295,coop and 'AI' or spec and '紫队' or '对方',3-own) end
       if q.unlockUntil and solo then
@@ -1123,6 +1141,7 @@ function M.new(env)
         T.eye('watchIcon',102,65,34)
         text('watching',175,65,127,'观战中',25)
         button('exit',1440,65,212,61,'退出观战',false,25)
+        button('roster',800,270,160,58,'角色与壁纸',false,23)
         supporters(1)
         supporters(2)
         text('vs',800,438,131,'VS',61,0xffb77914)
@@ -1406,6 +1425,9 @@ function M.new(env)
       pill('wait',800,444,456,97,paper)
       text('waitLabel',800,444,432,'等待开局',38)
       button('exit',800,600,204,68,'退出')
+    end
+    if page=='multi' or page=='joining' or page=='waiting' or (page=='result' and not q.localEnd) then
+      button('roster',165,141,214,65,'角色与壁纸',false,26)
     end
     s,dy=base,0
     if q.music and page~='music' then

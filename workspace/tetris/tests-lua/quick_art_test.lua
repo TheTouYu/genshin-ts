@@ -35,7 +35,7 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
     details=details+#layer.nodes
   end
   assert(#sheets.home.loans==16 and details==1275,'shared strokes '..details)
-  assert(#sheets.scene+#sheets.mist+#sheets.emblem+#sheets.avatar1+4==524,'visible solo artwork')
+  assert(#sheets.scene+#sheets.mist+#sheets.emblem+#sheets.avatar1+#sheets.detail1+5==567,'visible solo artwork')
   assert(#sheets.home==#art.cover+38 and #sheets.duelArt==#art.versus)
   assert(#sheets.vote==#art.coop+#art.heading+67,'two frames, title and leaves')
   local home=view(q,o)
@@ -47,7 +47,7 @@ for _,dim in ipairs{{1280,720},{2100,900},{1024,768}} do
   assert(art.soft[1][6]>>24==255 and wash.color==art.soft[1][6],'opaque viewport wash')
   assert(#art.soft==424 and #art.vista==24 and sheets.mist[1].color>>24==20,'landscape layers')
   for i=1,8 do
-    assert(#art.faces[i]==40 and #sheets['avatar'..i]==#art.faces[i]+2)
+    assert(#art.faces[i]==(i<=4 and 222 or 40) and #sheets['avatar'..i]==42)
     if i<=4 then assert(#sheets['detail'..i]==#sheets['avatar'..i]) end
   end
 end

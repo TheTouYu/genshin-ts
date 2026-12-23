@@ -70,9 +70,9 @@ gain('damage',2000,'keqing')
 gain('healing',800,'nahida')
 local s,p,m,t=trial()
 for i=1,6 do p.input('rot');t(40) end
-assert(s.heart('nahida')==2 and s.heart('ganyu')==0)
+assert(s.heart('nahida')==3 and s.heart('ganyu')==0)
 t(500)
-assert(s.heart('nahida')==2)
+assert(s.heart('nahida')==3)
 s,p,m,t=trial()
 for i=1,4 do
   p.input('skill')
@@ -110,7 +110,7 @@ for _,target in ipairs(cfg.QUICK.skillRoles) do
       step(4)
     end
   end
-  assert(account.heart(target)==51,target..' '..account.heart(target))
+  assert(account.heart(target)==60,target..' '..account.heart(target))
   for _,id in ipairs(cfg.QUICK.skillRoles) do
     if id~=target then assert(account.heart(id)==0) end
   end
