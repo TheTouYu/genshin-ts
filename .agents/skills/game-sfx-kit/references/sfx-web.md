@@ -2,26 +2,11 @@
 
 > 路径：`workspace/tetris/sfx-web/`（`index.html` + `catalog.json` + `profiles.json` + `choice.json` + `serve.py` + `e2e.mjs`）
 > 用途：在浏览器里**逐条试听官方 1997 条音效**，把选中的 id 填进某个 profile 的槽位，一键导出 Lua 表 / JSON，并 POST 落盘给 AI 读。
-> 它把 §2（id 从哪来）、§3（按预算选型）、§5.1（SFX 表）三步合成一个可视化工具。
+> 音效编号、预算与 SFX 表见 [接入说明](sfx-integration.md)。
 
-## 1. 起服务 / 停服务
+## 1. 起服务
 
-```bash
-cd workspace/tetris/sfx-web
-python3 serve.py                      # 前台；或 setsid nohup python3 serve.py > /tmp/sfx-web-8100.log 2>&1 &
-# 打开 http://127.0.0.1:8100
-# 换端口：SFX_WEB_PORT=8123 python3 serve.py   （e2e 侧 SFX_WEB_URL=http://127.0.0.1:8123/ node e2e.mjs）
-
-# 停/重启：**按端口杀**，不要用 pkill -f（会自匹配到当前 shell 的 pkill 命令行）
-lsof -ti:8100 | xargs -r kill
-```
-
-判定：`ss -ltnp | grep 8100` 有 LISTEN；`curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8100/` = 200。
-
-> ⚠️ **别用 8099**：`dsh-memo-river` 的本地嵌入服务（`scripts/local-embed/server.py --port` 默认 **8099**，
-> 2026-10-27 13:26 起常驻）占着它——那台服务是记忆河流的向量后端，抢它的端口等于断别人的嵌入。
-> 本服务因此默认 8100。
-改 `index.html`/`catalog.json` 只需刷新页面；改 `serve.py` **必须重启**。
+背景音乐转 [SKILL.md §1](../SKILL.md)。音效页在仓库根运行 `node scripts/py.mjs workspace/tetris/sfx-web/serve.py`，默认 http://127.0.0.1:8100。先检查 /state，已有服务就复用。端口冲突可在命令末尾加 8123。8099 留给本机记忆服务。服务端修改后重启自己启动的进程，用户调音期间保持页面不动。
 
 ## 2. 五个动作（UI）
 
@@ -101,11 +86,11 @@ curl -sS -X POST -d '{"slots":{"move":{"id":"50884","note":"x"}},"selected":"mov
 
 返回 `{"ok":true,"saved":[profiles.json,choice.json],"active":…,"profiles":[…],"slots":N,"at":…}`。
 
-## 6. 验一遍（改完页面/服务必跑）
+## 6. Linux Chromium 回归（在独立副本执行，会写选择文件）
 
 ```bash
 cd workspace/tetris/sfx-web
-python3 serve.py &                                     # 8100
+node ../../../scripts/py.mjs serve.py   # 8100，另开终端执行下行
 node e2e.mjs                                            # 27 条断言，退出码 0 = 全绿
 ```
 
