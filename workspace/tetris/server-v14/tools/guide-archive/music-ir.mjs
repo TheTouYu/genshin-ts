@@ -36,7 +36,7 @@ export function addMusic(ir){
   assert.equal(node(397).args[0].value.node_id,351)
   assert.deepEqual(node(397).next,[{node_id:396,source_index:0}])
   const tracks=playlist()
-  assert(ir.nodes.length+9+6*tracks.length<=2000,'B relay would exceed the graph budget')
+  assert(ir.nodes.length+13+8*tracks.length<=2000,'B relay would exceed the graph budget')
   const literal=(type,value)=>({type,value})
   const int=v=>literal('int',v),float=v=>literal('float',v),bool=v=>literal('bool',v)
   const pin=(node_id,index=0,type='bool')=>literal('conn',{node_id,index,type})
@@ -51,16 +51,24 @@ export function addMusic(ir){
   const matches=(index,value)=>add('equal',[pin(1,index,'int'),int(value)])
   const pair=(id,ms)=>add('logical_and_operation',[pin(matches(6,id)),pin(matches(7,ms))])
   const resume=enabled=>add('start_pause_player_background_music',[from,bool(enabled)])
+  const offset=pin(1,8,'int')
+  const validStart=add('greater_than_or_equal_to',[offset,int(0)])
+  // Pin c is a five-second checkpoint. Table values keep every start time
+  // server-owned, with no generic integer-to-float conversion on the signal.
+  const count=Math.ceil(Math.max(...tracks.map(t=>t.ms))/5000)
+  assert(count<=63,'checkpoint 63 is reserved for stopped')
+  const times=add('assembly_list',Array.from({length:count},(_,i)=>float(i*5)))
+  const start=pin(add('get_corresponding_value_from_list',[pin(times,0,'float_list'),offset]),0,'float')
   let next
-  // Each branch owns its effect chain. Nothing from an unchecked packet
-  // becomes an asset ID, duration or volume on a player music node.
+  // Only the start second is dynamic, and only within the selected track.
   for(const {id,ms} of tracks.reverse()){
+    assert.equal(ms%1000,0)
     const play=add('modify_player_background_music',[
-      from,int(id),float(0),float(ms/1000),int(60),bool(false),float(0),float(1),bool(true)
+      from,int(id),start,float(ms/1000),int(60),bool(false),float(0),float(1),bool(true)
     ],[resume(true)])
-    next=branch(pair(id,ms),play,next)
+    next=branch(pair(id,ms),branch(add('less_than',[offset,int(Math.ceil(ms/5000))]),play),next)
   }
-  const select=branch(pair(0,0),resume(false),next)
+  const select=branch(pair(0,0),resume(false),branch(validStart,next))
   // Guard by kind, then seat, then field presence, before resolving playback.
   const entry=branch(matches(5,57),branch(6,branch(10,select)))
   node(397).next.push({node_id:entry,source_index:1})

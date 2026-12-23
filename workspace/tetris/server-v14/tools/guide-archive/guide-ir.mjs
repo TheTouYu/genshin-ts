@@ -202,7 +202,8 @@ lookup(19).next.push({ node_id: entry, source_index: 1 })
 // Upgrade an installed 397-node relay without rebuilding its other branches.
 // Keep #370 at 31. The old tutorial bits are monotone, but the upper bits
 // hold replaceable balances. OR-ing the old high bits would refund purchases.
-const profile = process.argv.includes('--profile')
+const resume = process.argv.includes('--resume')
+const profile = resume || process.argv.includes('--profile')
 const existing = structuredClone(ir)
 const limitsByNode = new Map([[353, 32], [359, 2 ** 25], [381, 31], [384, 2 ** 25 - 1]])
 if (profile) {
@@ -212,6 +213,18 @@ if (profile) {
     node.args[1].value = 2 ** 30 - Number(node.type === 'bitwise_and')
   }
   assert.equal(lookup(370).args[1].value,31)
+  if (resume) {
+    // A 31-bit wire word has an inclusive upper bound. Replace (never OR)
+    // the twelve music bits on every save. Preserve all permanent progress.
+    for(const id of [353,355,357,359]){
+      assert.equal(lookup(id).type,'less_than')
+      lookup(id).type='less_than_or_equal_to'
+      lookup(id).args[1]=int(0x7fffffff)
+    }
+    for(const id of [381,382,383,384]) lookup(id).args[1]=int(0x7fffffff)
+    lookup(371).args[1]=int(0x1ffff81f)
+    assert.equal(lookup(372).args[1].value,0x1fffffff)
+  }
   addMusic(ir)
 }
 assert(ir.nodes.length < 2000)
@@ -363,7 +376,32 @@ function appendBranch(before, after) {
   assert.equal(decode(out).nodes.length, ir.nodes.length)
   return out
 }
-const updated = appendBranch(findRun(archive), findRun(injected))
+// Replace only the installed profile/music tail. All previous nodes keep their
+// editor layout, variables and other wire fields. #19 already points to #397.
+function replaceTail(before,after) {
+  assert.equal(sha(before.value),'d27c3f15a8c32179716ca7b50412b736f05b52235b40fcad2187454ffb2bd35b',
+    'requires the verified v10.17 B record')
+  const wrap=parse(before.value), graph=wrap.find(x=>x.number===1)
+  const index=x=>x.number===3 ? parse(x.value).find(f=>f.number===1)?.value : 0
+  const fields=parse(graph.value)
+  const keep=fields.filter(x=>index(x)<=348)
+  assert.equal(fields.length-keep.length,430-348)
+  const extra=parse(readFieldBytes(after.value,1)).filter(x=>index(x)>348)
+  assert.equal(extra.length,ir.nodes.length-348)
+  const floor=Math.max(...proto.nodeGraphMessage.decode(graph.value).nodes.filter(n=>n.nodeIndex<=348).map(n=>n.y))
+  for(const x of extra){
+    const node=parse(x.value), y=node.find(f=>f.number===6)
+    if(y){
+      y.value=Buffer.from(y.value)
+      y.value.writeFloatLE(y.value.readFloatLE(0)+floor+400)
+      x.value=emit(node)
+    }
+  }
+  keep.splice(keep.findLastIndex(x=>x.number===3)+1,0,...extra)
+  graph.value=emit(keep)
+  return {...before,value:emit(wrap)}
+}
+const updated = (resume ? replaceTail : appendBranch)(findRun(archive), findRun(injected))
 const root = parse(body(archive))
 const onlyGraph = parts(archive).map((x) => (isRun(x) ? updated : x))
 root.find((x) => x.number === 10).value = emit(onlyGraph)
@@ -393,7 +431,7 @@ const report = {
   choose,
   save,
   reply,
-  prev: profile ? existing.nodes.length : original.nodes.length,
+  prev: resume ? 430 : profile ? existing.nodes.length : original.nodes.length,
   total: nodes.length,
   sourceSha: sha(archive),
   candidateSha: sha(built),

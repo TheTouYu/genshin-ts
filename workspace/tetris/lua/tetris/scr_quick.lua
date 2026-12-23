@@ -67,7 +67,8 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local walls=wallpaper.new(book)
   local affinity=env.load('core_affinity').new(walls,env.load('core_element'))
   q.wallpaper=walls
-  q.music=env.load('core_music').new(env.load('music_catalog'),room.send,pid,now,env.log)
+  local music=env.load('core_music')
+  q.music=music.new(env.load('music_catalog'),room.send,pid,now,env.log,true)
   q.lessons,q.unread=book.pages,book.unread
   local function catalog(page,focus)
     q.helpItems,q.helpList=book.list(),true
@@ -127,13 +128,18 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     local size=q.panel=='rules' and 10 or q.panel=='help' and 3+#q.lessons or #env.config.QUICK.skillRoles
     q.panelIndex=(q.panelIndex-1+delta)%size+1
     if q.panel=='help' then detail(q.panelIndex) end
+    if q.panel=='roster' then q.music.theme(env.config.QUICK.skillRoles[q.panelIndex]) end
     q.profileDetails=false
   end
-  local function openPanel(k)
+  local function openPanel(k,roleIndex)
     if q.panel=='pause' then q.fromPause=true end
     q.panel,q.panelIndex,q.profileDetails=k,1,false
     if k=='help' then catalog() end
     if k=='music' then q.music.open(q) end
+    if k=='roster' then
+      q.panelIndex=roleIndex or 1
+      q.music.theme(env.config.QUICK.skillRoles[q.panelIndex])
+    end
     if k=='wallpaper' then
       for i,e in ipairs(walls.entries) do if e.id==walls.selected then q.panelIndex=i end end
     end
@@ -142,7 +148,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       for key in pairs(held) do play(key,false) end
     end
   end
-  local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log,wallpaper.valid)
+  local function valid(data)
+    local guide=music.split(data)
+    return guide and wallpaper.valid(guide)
+  end
+  local persist,receive=env.load('core_discovery').storage(room.send,pid,now,env.log,valid,true)
   local S={packet=function(pkt) return receive(pkt) or q.packet(pkt) end}
   -- Q.members excludes people playing solo. Require the complete room snapshot:
   -- removing the last entrant also dissolves the match for any spectators.
@@ -192,6 +202,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.hover=nil
     if env.sound and not controls[k] then env.sound('press') end
     if k=='settle' and q.settle then q.settle.tap(q.panel or q.page);return end
+    if k=='trackNext' then q.music.next(); q.checkSave=nil; return end
     if q.panel then
       if q.panel=='pause' then
         if k=='resume' then q.panel=nil
@@ -206,6 +217,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif k=='equipAvatar' then changed=walls.chooseAvatar(walls.avatar==role and 'default' or role)
         else changed=walls.choose(walls.selected==role and 'default' or role) end
         if changed then
+          if k=='equipAvatar' or k=='equipWall' then q.music.theme(role) end
           q.checkSave,q.panelStamp,q.stamp=nil,nil,nil
           if env.log then env.log('appearance '..k..' '..role..' wall='..walls.selected..' avatar='..walls.avatar) end
         end
@@ -221,9 +233,12 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
             q.panelIndex,q.pressed=n+1,nil
             local applied=walls.choose(entry.id)
             if not applied then
-              openPanel('roster')
-              q.panelIndex,q.fromWall=n,true
-            else q.checkSave=nil end
+              openPanel('roster',n)
+              q.fromWall=true
+            else
+              q.music.theme(entry.id)
+              q.checkSave=nil
+            end
             if env.log then env.log('wallpaper '..(applied and 'use ' or 'locked ')..entry.id) end
           end
         end
@@ -235,9 +250,14 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       elseif q.panel=='help' and k=='catalog' then catalog(q.helpPage)
       elseif q.panel=='help' and k:match('^read%d+$') then detail(tonumber(k:sub(5)))
       elseif q.panel=='help' and k:match('^pick%d+$') then detail(tonumber(k:sub(5)))
-      elseif k=='details' then q.profileDetails=not q.profileDetails
+      elseif k=='details' then
+        q.profileDetails=not q.profileDetails
+        if q.profileDetails and q.panel=='roster' then q.music.theme(env.config.QUICK.skillRoles[q.panelIndex]) end
       elseif k=='previous' or k=='forward' then pageStep(k=='previous' and -1 or 1)
-      elseif k:match('^pick%d+$') then q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false end
+      elseif k:match('^pick%d+$') then
+        q.panelIndex=tonumber(k:sub(5)) q.profileDetails=false
+        if q.panel=='roster' then q.music.theme(env.config.QUICK.skillRoles[q.panelIndex]) end
+      end
       return
     end
     if controls[k] and (q.page=='soloPlay' or q.page=='arena') then affinity.input(k) end
@@ -454,14 +474,23 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if now()>=(q.checkSave or 0) then
       q.checkSave=now()+.12
       local previous=walls.selected
-      local data=persist(walls.pack(q))
-      if data and walls.restore(q,data) then
+      local data=persist(q.music.pack(walls.pack(q)))
+      local guide,id,step
+      if data then guide,id,step=music.split(data) end
+      if guide and walls.restore(q,guide) then
+        q.music.restore(id,step)
         q.unread,q.stamp,q.panelStamp=book.unread,nil,nil
         if q.panel=='wallpaper' and previous~=walls.selected and walls.entries[q.panelIndex].id==previous then
           openPanel('wallpaper')
         end
         if q.panel=='help' and q.helpList then catalog(q.helpPage) end
       end
+    end
+    -- Only a track/status change invalidates static screens. The full player
+    -- owns its per-second clock, never rebuild the home or board for that.
+    if q.track~=q.music.current or q.trackState~=q.music.status then
+      q.track,q.trackState=q.music.current,q.music.status
+      q.panelStamp,q.stamp=nil,nil
     end
     if not S.prepare(o) then return true end
     if q.keyLight then

@@ -105,9 +105,9 @@ function call(from, kind, fields = [0, 0, 0, 0]) {
   assert(output.length <= 1)
   return output[0]
 }
-const profiles=ir.nodes.length>397
+const profiles=ir.nodes.length>397, resume=nodes.get(353).type==='less_than_or_equal_to'
 const zero = [0, 0, 0, 0],
-  max = [profiles?2**30-1:31, 2 ** 29 - 1, 2 ** 29 - 1, 2 ** (profiles?30:25) - 1]
+  max = resume ? Array(4).fill(0x7fffffff) : [profiles?2**30-1:31, 2 ** 29 - 1, 2 ** 29 - 1, 2 ** (profiles?30:25) - 1]
 for (let k = 0; k <= 80; k++) if (![55, 56].includes(k)&&!(profiles&&k===57)) assert.equal(call(1, k), undefined)
 for (const invalid of [-1, 0, 3, 15, 17, 255])
   for (const k of [55, 56]) assert.equal(call(invalid, k), undefined)
@@ -127,7 +127,14 @@ for (const i of max.keys())
   }
 saved.set(2, [[-1, -1, -1, -1]])
 assert.deepEqual(call(2, 55), max)
-assert.deepEqual(call(2, 56, zero), [31,max[1],max[2],0])
+assert.deepEqual(call(2, 56, zero), [31,resume?0x1ffff81f:max[1],0x1fffffff,0])
+if(resume){
+  const song=[0x40000001,0x60000030,0x60000004,0x40000000]
+  assert.deepEqual(call(1,56,song),[song[0]+2,song[1]+7,song[2]+1,song[3]])
+  assert.deepEqual(call(1,55),[song[0]+2,song[1]+7,song[2]+1,song[3]])
+  assert.deepEqual(call(1,56,[0,2<<5,0,0]),[3,87,5,0])
+  assert.deepEqual(call(16,55),max)
+}
 if(profiles){
   saved.set(1,[[1,1<<11,0,12]])
   const full=[3200,16,1,12]

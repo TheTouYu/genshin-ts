@@ -18,15 +18,15 @@ if(ir.nodes.length===n){
   before.nodes.find(node=>node.id===n).next.push({node_id:ir.nodes.length,source_index:1})
   assert.deepEqual({...ir,nodes:ir.nodes.slice(0,n)},before,'existing relay changed')
 }
-assert.equal(ir.nodes.length,n+9+6*tracks.length)
+assert.equal(ir.nodes.length,n+13+8*tracks.length)
 assert.throws(()=>addMusic(ir),'duplicate registration must fail')
 const nodes=new Map(ir.nodes.map(node=>[node.id,node]))
 assert.equal(nodes.size,ir.nodes.length)
 const seen=new Set()
 let cases=0
-function run(pid,kind,id,ms){
+function run(pid,kind,id,ms,offset=0){
   cases++
-  const args=[null,null,null,pid,1,kind,id,ms,0,0,0,0,0]
+  const args=[null,null,null,pid,1,kind,id,ms,offset,0,0,0,0]
   const calls=[]
   const value=arg=>{
     if(arg.type!=='conn')return arg.value
@@ -35,10 +35,14 @@ function run(pid,kind,id,ms){
     assert.equal(index,0)
     const node=nodes.get(node_id)
     seen.add(node_id)
-    const [a,b]=node.args.map(value)
+    const inputs=node.args.map(value),[a,b]=inputs
     switch(node.type){
       case 'equal':return a===b
       case 'greater_than':return a>b
+      case 'greater_than_or_equal_to':return a>=b
+      case 'less_than':return a<b
+      case 'assembly_list':return inputs
+      case 'get_corresponding_value_from_list':assert(b>=0 && b<a.length);return a[b]
       case 'less_than_or_equal_to':return a<=b
       case 'logical_and_operation':return a&&b
       case 'logical_or_operation':return a||b
@@ -77,10 +81,11 @@ for(const pid of [-1,0,1,2,5,16,17]){
   const enabled=flag=>['start_pause_player_background_music',entity,flag]
   assert.deepEqual(run(pid,57,0,0),on?[enabled(false)]:[])
   for(const [id,ms] of tracks){
-    assert.deepEqual(run(pid,57,id,ms),on?[
-      ['modify_player_background_music',entity,id,0,ms/1000,60,false,0,1,true],
+    for(let step=0;step*5000<ms;step++)assert.deepEqual(run(pid,57,id,ms,step),on?[
+      ['modify_player_background_music',entity,id,step*5,ms/1000,60,false,0,1,true],
       enabled(true)
     ]:[])
+    for(const invalid of [-1,Math.ceil(ms/5000),63,2147483647])assert.deepEqual(run(pid,57,id,ms,invalid),[])
     for(const invalid of new Set([-1,0,ms-1,ms+1,2147483647,...tracks.map(t=>t[1])])){
       if(invalid!==ms)assert.deepEqual(run(pid,57,id,invalid),[])
     }

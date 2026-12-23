@@ -3,9 +3,9 @@ local M=dofile('lua/tetris/core_music.lua')
 local tracks=dofile('lua/tetris/music_catalog.lua')
 local view=dofile('lua/tetris/view_quick_music.lua')
 local t,pid,events,result=0,0,{},true
-local function send(kind,id,ms)
+local function send(kind,id,ms,step)
   assert(kind==57)
-  events[#events+1]={id,ms}
+  events[#events+1]={id,ms,step}
   if result=='error' then error('network unavailable') end
   return result
 end
@@ -150,4 +150,69 @@ assert(buttons.musicStop=='停止' and labels.musicModeText=='顺序播放')
 assert(labels.musicPage=='2 / 2' and buttons.musicPrevPage and buttons.musicNextPage)
 assert(buttons.music2 and not buttons.music3 and not buttons.music4)
 assert(labels.musicCurrent==list[2].title and labels.musicClock=='0:00 / 0:12')
-print('music: catalog, seat, timers, playlist wrap, controls, retry and partial pages')
+
+-- Exercise the actual room envelope, preserving every non-music bit. A new
+-- track needs an archive key even if its place in the playlist changes.
+local room=dofile('lua/tetris/core_room.lua')
+local function full()
+  return {flags=0x3fffffff,found=0x1ffff81f,read=0x1fffffff,order=0x3fffffff}
+end
+local function boot()
+  return M.new(tracks,send,function() return pid end,function() return t end,nil,true)
+end
+local function decode(d)
+  local z=room.pkt(pid,1,71,d.flags,d.found,d.read,d.order,pid,55,0)
+  local profile,id,step=M.split{flags=z.a,found=z.b,read=z.c,order=z.d}
+  for k,value in pairs(full()) do assert(profile[k]==value,k) end
+  return id,step
+end
+local cases=0
+assert(decode(full())==nil)
+for i,track in ipairs(tracks) do
+  assert(track.ms<=63*5000)
+  for step=0,63 do
+    if step==63 or step*5000<track.ms then
+      events={}
+      local player=boot()
+      player.tick()
+      assert(#events==0)
+      local id,saved=decode(M.join(full(),track.id,step))
+      assert(id==track.id and saved==step)
+      player.restore(id,saved)
+      assert(player.current==i and #events==1)
+      if step==63 then
+        assert(player.status=='stopped' and events[1][1]==0)
+      else
+        last(1,track)
+        assert(events[1][3]==step and player.elapsed()==step*5)
+      end
+      local again,pos=decode(player.pack(full()))
+      assert(again==id and pos==step)
+      player.restore(tracks[1].id,0)
+      assert(#events==1)
+      cases=cases+1
+    end
+  end
+end
+events,p={},boot()
+p.restore(tracks[#tracks].id,(tracks[#tracks].ms-1)//5000)
+t=t+5
+p.tick()
+last(2,tracks[1])
+events,p={},boot()
+p.tick()
+t=t+5
+p.tick()
+last(1,tracks[1])
+p.restore(tracks[2].id,2)
+last(2,tracks[2])
+assert(p.elapsed()==10)
+events,p={},boot()
+p.theme('keqing')
+p.restore(tracks[1].id,0)
+p.theme('keqing')
+assert(#events==1 and events[1][1]==10167)
+p.action(q,'musicStop')
+p.theme('keqing')
+assert(#events==3 and events[3][1]==10167)
+print('music: clock, controls, retry, themes, archive round trips',cases)

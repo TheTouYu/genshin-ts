@@ -6,6 +6,41 @@ local function clock(t)
   return ('%d:%02d'):format(t//60,t%60)
 end
 
+-- Use the free space beside the player's health bar on dual boards. A
+-- spectator has two centered health bars, so the control sits below "join".
+function M.mini(q,env,v,page)
+  local p,C=q.music,env.config.QUICK
+  local x,y,w=185,57,314
+  if page=='arena' or page=='soloPlay' then
+    if q.arena.spectator then x,y=800,854
+    elseif q.arena.boards[2] then x,y,w=531,65,238
+    else x,y=291,63 end
+  elseif page=='vote' then x,y,w=1435,626,266
+  elseif page=='roster' or page=='help' or page=='rules' then x,y,w=122,57,216
+  elseif page=='single' then x,y=407,65 end
+  local key='trackNext'
+  local active=p.status=='playing'
+  local name=active and p.tracks[p.current].title or
+    (p.status=='stopped' and '已停止' or p.status=='retry' and '重试中' or '读取歌单')
+  local down=q.pressed==key
+  local buttonX=x+w/2-43
+  v.pill('nowRail',x,y,w,52,0xff174f4b)
+  local compact=w<240
+  if not compact then
+    for i,h in ipairs{12,26,18} do
+      v.rect('nowBar'..i,x-w/2+14+i*6,y,4,active and h or 5,C.gold)
+    end
+  end
+  local width=w-(compact and 100 or 128)
+  local length=0
+  for i=1,#name do if name:byte(i)<128 or name:byte(i)>=192 then length=length+1 end end
+  v.text('nowPlaying',x-(compact and 39 or 22),y,width,name,math.min(23,math.floor(width/length)),C.paper)
+  local cy=y+(down and 3 or 0)
+  v.pill('nowNext',buttonX,cy,78,42,down and 0xffe8b658 or q.hover==key and 0xffffe5a1 or C.paper)
+  v.text('nowNextLabel',buttonX,cy,72,'下一曲',20,C.teal)
+  v.hit(key,buttonX,y,84,60)
+end
+
 function M.draw(q,env,v)
   local C,T,p=env.config.QUICK,v.T,q.music
   local text,rect,button=v.text,v.rect,v.button

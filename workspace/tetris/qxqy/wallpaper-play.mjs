@@ -35,6 +35,10 @@ async function run(canvasId,oldSave,seat=1,onReady){
   const lookup=name=>flat(c.playGet({inspect:true}).tree||[]).find(n=>n.name===name)?.box
   const request=kind=>c.playGet().server.inbound.findLast(p=>p.name===signal&&Number(p.values[2])===kind)
   const send=p=>c.playServerSend(signal,p)
+  // A track change uses the same archive. Echo the whole packet but compare
+  // only the guide, wallpaper, avatar and affinity fields in this suite.
+  const profile=d=>[d[0]&0x3fffffff,d[1]&0x1ffff81f,d[2]&0x1fffffff,d[3]&0x3fffffff]
+  let acknowledged=0,prior
   function wait(predicate,description,budget=90){
     for(let i=0;i<=budget;i++){
       const value=predicate()
@@ -60,6 +64,7 @@ async function run(canvasId,oldSave,seat=1,onReady){
     const [requested,seq,kind]=packet.values.map(Number)
     assert.equal(requested,seat)
     const response=[recipient,seq,71,...data,recipient,kind,0]
+    if(recipient===seat){acknowledged=packet.id;prior=profile(data)}
     archive.push({canvasId,request:packet.values.map(Number),response})
     send(response)
     tick(5)
@@ -91,15 +96,16 @@ async function run(canvasId,oldSave,seat=1,onReady){
     assert.deepEqual(clipped,[],label+' clipped labels')
   }
   function change(id){
-    const previous=request(56)?.id||0
     click(id)
-    const packet=wait(()=>{
+    const data=wait(()=>{
       const p=request(56)
-      return p?.id>previous&&p
+      if(!p||p.id<=acknowledged)return
+      const raw=p.values.slice(3,7).map(Number),fields=profile(raw)
+      const changed=fields.some((n,i)=>n!==prior[i])
+      reply(p,raw)
+      if(changed)return fields
     },'no client save after '+id)
-    const data=packet.values.slice(3,7).map(Number)
     assert.deepEqual([data[0]&31,data[1]&0x1ffff800,data[2]],[31,0x1ffff800,0x1ffff800],'guide progress')
-    reply(packet,data)
     return data
   }
   async function equip(index,label){
@@ -131,8 +137,8 @@ async function run(canvasId,oldSave,seat=1,onReady){
         const p=request(56)
         if(p&&packet?.id!==p.id){
           packet=p
-          const data=p.values.slice(3,7).map(Number)
-          reply(p,data)
+          const raw=p.values.slice(3,7).map(Number),data=profile(raw)
+          reply(p,raw)
           if((data[1]&16)!==0){
             const credit=(data[0]>>>5)|(data[3]&0x6000000)
             assert(credit>0&&credit<101**4)

@@ -216,7 +216,7 @@ for (const [file, graphId] of [
       if (a.type === 'conn') data.push([a.value.node_id, a.value.index, n.id, pin].join(':'))
       if (send && a.type === 'int') assert.equal(actual.inputs[pin].value, a.value)
       if (ir.graph.id === 1073741826 && ir.nodes.length > 397 &&
-          (n.id > 397 || [353,359,370,381,384].includes(n.id)) && a.type !== 'conn') {
+          (n.id > 397 || [353,355,357,359,370,371,372,381,382,383,384].includes(n.id)) && a.type !== 'conn') {
         const input = actual.inputs[pin]
         const label = `profile/music #${n.id} input ${pin}`
         assert(input?.present, label)

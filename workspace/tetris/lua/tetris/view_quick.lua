@@ -1405,6 +1405,9 @@ function M.new(env)
       button('exit',800,600,204,68,'退出')
     end
     s,dy=base,0
+    if q.music and page~='music' then
+      env.load('view_quick_music').mini(q,env,{rect=rect,pill=pill,text=text,hit=hit},page)
+    end
     -- Only the native control receives input. The editor image is under the
     -- landscape; draw one visual at the native button, independent of fit/bleed.
     local chat=C.chat
