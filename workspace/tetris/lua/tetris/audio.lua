@@ -50,14 +50,16 @@ local REACTION_SFX = {
 -- 只听可见对局的新事件。入场、重开、从弹窗返回时略过已存在的特效。
 -- 连锁按发生顺序错开，给当帧操作音让路。丢弃过期项，避免卡顿后补一串旧声。
 function M.reactionCues(el,play)
-  local combat,last,now,nextAt
+  local matchId,round,last,now,nextAt
   local queue,recent
-  return function(arena,dt)
+  return function(arena,dt,match)
     local c=arena and arena.combat
-    if not c or not play then combat,queue,recent=nil,nil,nil return end
+    if not c or not play then last,queue,recent=nil,nil,nil return end
     local serial=c.serial or 0
-    if c~=combat or serial<last then
-      combat,last,now,nextAt,queue,recent=c,serial,0,0,{},{}
+    -- 房主每拍复制 combat。对局标识和事件序号跨快照稳定，表地址会变。
+    local id,turn=match and match.id,match and match.round
+    if not last or id~=matchId or turn~=round or serial<last then
+      matchId,round,last,now,nextAt,queue,recent=id,turn,serial,0,0,{},{}
       return
     end
     now=now+(dt or 0)

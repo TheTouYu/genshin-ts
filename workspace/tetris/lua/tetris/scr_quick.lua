@@ -595,7 +595,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.reactionHint=book.tick(arena,dt)
     q.unread=book.unread
     skillCues(arena or nil)
-    reactionCues(arena,dt)
+    reactionCues(arena,dt,p=='arena' and q.m or nil)
     bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart and walls.selected=='default' then
