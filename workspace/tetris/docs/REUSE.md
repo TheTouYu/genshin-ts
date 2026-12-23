@@ -2,14 +2,24 @@
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
 > 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
-> 最近校验：2026-12-22
+> 最近校验：2026-12-23
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
 ## 联机首页与实战角色动图
 
 ### 自选背景音乐
 
-用 `node tools/music-select.mjs .scratch/playlist.html` 生成可搜索的本地选曲簿。使用新输出名。默认读取 E 盘 game-forge 的本地资源目录，可在命令末尾传入其他 game-forge 根目录。[构建脚本](../tools/music-select.mjs)校验游戏清单的编号和时长，[选曲模板](../tools/music-select.html)支持筛选、外部试听链接、调整顺序和复制。网页选择不会直接改游戏。最终曲目写入 `lua/tetris/music_catalog.lua` 后，须配套重建音乐分支和客户端。
+双击 [music-select.cmd](../tools/music-select.cmd) 或运行 `node tools/music-select.mjs --open`。它会启动或复用[本机千星音乐台](http://127.0.0.1:8101)，默认载入当前游戏歌单，再次进入恢复本地草稿。旧的静态选曲簿只存在原浏览器里，保留作历史对照。
+
+1. 点右侧曲名直接听。用 `/` 搜曲名、编号或关键词，回车播第一条，空格暂停，↑ ↓ 切歌，F 收藏。选「听中段」和「快听 12 秒」可以连续比较筛选结果。
+2. 左侧点歌名选替换位置，右侧点「用这个」。选「追加到末尾」可连续加入。点序号回听，箭头排序，Ctrl + Z 撤销。可复制方案分别试配，星标跨方案共享。
+3. 「提交选择给 AI」把当前方案独立存到 `tools/music/local/choice.json`。用 `node tools/music-select.mjs --choice` 读提交时间和有序曲目。后续编辑只更新同目录的 `profiles.json`。页面可导出 Lua、JSON 和清单。采用时同步更新 `lua/tetris/music_catalog.lua` 和服务端 B 歌单分支，见下表。网页不改游戏。
+
+[启动器](../tools/music-select.mjs)不带参数可前台运行。Windows 自动读启动器登记位置，也可用 `--game "游戏目录或 BeyondUGC"`。另开目录试运行时换 `--port`，同一工程仍共用草稿。关键词可通过 `--forge` 或 `GAME_FORGE_ROOT` 指定，缺少时仍可按曲名、编号、分类找歌。
+
+[界面](../tools/music-select.html)与[播放器](../tools/music/app.js)由[本机服务](../tools/music/server.mjs)提供。[读取器](../tools/music/audio.mjs)只读 BeydMusic 包，按请求范围在内存解码。参考 [fengzhou0w0 的播放器](https://github.com/fengzhou0w0/miliastra-beydmusic-player) 的本机取曲方式与 [vgmstream](https://github.com/vgmstream/vgmstream) 的 PTADPCM 格式。[编号对照](../tools/music/tracks.json)基于该播放器的[曲目元数据](https://github.com/fengzhou0w0/miliastra-beydmusic-player/blob/main/data/meta.js)提取。更新时用 [index.mjs](../tools/music/index.mjs) 传入本地 meta.js 与新 JSON 路径，核对差异后更新。只使用数据字段，随项目保存的对照表不含音频。207 条本地流取整秒再转毫秒，188 条与现有 game-forge 逐项相符，另 19 条无该库关键词。
+
+复测用 `node tools/music/test.mjs` 验证合成双声道、并发保存和提交隔离，加 `--live` 逐首核对 WAV 时长、中段采样及跳读。用 `node tools/music/e2e.mjs .scratch/新目录` 在独立 Chrome 中检查播放、键盘、快听、选曲、提交和刷新，截图写入新目录。两组测试均用临时配置。[服务测试](../tools/music/test.mjs)与[浏览器测试](../tools/music/e2e.mjs)只覆盖开发工具。
 
 ### 游戏内整幅动态壁纸（独立分支）
 
