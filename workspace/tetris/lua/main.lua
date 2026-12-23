@@ -234,7 +234,7 @@ local BG_IMG = { rect = 100001, circle = 100002, triangle = 100003, fourstar = 1
 --   ⑤ v6.76（2026-12-09 用户裁决「1v1 是最自然形态」）：服务端图 v1.2（1289 节点 / 21 图变量）
 --      支持 2 人 1v1（mode=1 且 2 人 ⇒ 两个 solo 对）；客户端 scr_mp 新增 SOLO 形态：
 --      每人本地模拟自己的盘 + 对手盘镜像在 G[2]（取代合作形态的 AI 盘）。合作 host/mirror 保留。
-BUILD_TAG = 'v10.19'
+BUILD_TAG = 'v10.20'
 -- v6.34：**模块指纹**（构建期由 qxqy/build.mjs 注入 sha256 前 8 位，覆盖 lua/ 下全部 .lua）。
 -- 判据：真机上看到这一行，才能确认跑的是这份代码；文件里有新字符串不算证据（2026-11-20 误判两次）。
 MODULE_FP = '00000000'
@@ -2197,7 +2197,7 @@ local function aiChoose()
       for _, c in ipairs(cands) do
         if c.rot == 1 and c.x == COLS - 1 and (c.clear or 0) >= 2 then
           print('ai tetris shot depth=' .. tostring(wd) .. ' clear=' .. tostring(c.clear))
-          return c
+          return {best1=c,sorted={c}}
         end
       end
     end
@@ -5449,7 +5449,8 @@ FN.aiTickCore = function(dt, onOver, lvIdx)
   local tune = NUM.AI_TUNE or {}
   local tier = lv.tier or 2
   local pace = NUM.aiPace(tier, g.level)
-  if g.elementFight and g==G[2] then pace=pace*NUM.TACTIC.AI end
+  -- 代打和对手共用元素盘的每块用时，包括高堆积下的救场。
+  if g.elementFight then pace=pace*NUM.TACTIC.AI end
   -- v5.4 修用户 2026-10-30 一-2「开局展示的 AI，移动和选择速度还是太快」：
   -- 标题页自演（onOver=='demo'）是**给玩家看的橱窗**，不是对局强度——统一放慢 1.8 倍，
   -- 让"看一眼方块怎么被搬走"能跟得上。局内 AI 盘/接管节奏不受影响（真打不该变慢）。
@@ -5595,49 +5596,23 @@ FN.aiTickCore = function(dt, onOver, lvIdx)
     if not g.AI.queue and not g.AI.search then
       -- 首帧：1-ply 全集（保底）
       local plan = aiChoose()
-      -- v2.7（用户反馈①⑧）：**AI 的死亡必须与玩家同一条链路**。
-      -- 用户的判定说得很准：「ai 只是模拟玩家进行输入，输入完成之后的全部代码都和玩家是一样的，
-      -- 没有条件分支走专门的逻辑，就不会有 bug」。旧实现在这里分了岔——
-      --   * plan.reset（无安全位）→ 只 demo 自演复位，接管/对家盘直接 return（块永不落、不判负、不结算）
-      --   * plan == nil（连合法位都没有）→ 空等，同样永远不死
-      -- 现在两路都改成「AI 照常给出输入 → 硬降落地 → spawn 顶死判定 → showGameOver → 结算页」，
-      -- 与玩家按空格堆到顶完全一致；只有 stage0 入场自演（不是一局游戏）保留复位循环。
-      local topout = (plan == nil) or (plan.reset == true)
-      if topout then
+      -- 超过安全高度只改候选落点。与普通块共用观察、动作和锁定，
+      -- 否则高盘能在出生首帧旋转、移到底并直落，连续绕过整个计时器。
+      local emergency = not plan or plan.reset
+      if emergency then
         if onOver == 'demo' then
           print('demo reset plan=too-high')
           demoLoopReset()
           return false
         end
-        -- 顶死前的最后一块：按兜底位（无安全位时的最优合法位）摆一下再硬降；
-        -- 连兜底位都没有时原地硬降——落点即死点，判负交给 spawn。
         local fb = plan and plan.fallback
-        if fb then
-          local cells = g.piece.cells
-          for _ = 2, (fb.rot or 1) do
-            local nc = rotateCells(cells, g.piece.n or 4)
-            if collides(nc, g.piece.x, g.piece.y) then break end
-            cells = nc
-            g.piece.cells = nc
-          end
-          local dir = ((fb.x or g.piece.x) > g.piece.x) and 1 or -1
-          local guardMv = 0
-          while g.piece.x ~= fb.x and guardMv < COLS do
-            if collides(g.piece.cells, g.piece.x + dir, g.piece.y) then break end
-            g.piece.x = g.piece.x + dir
-            guardMv = guardMv + 1
-          end
-          print('ai topout fallback x=' .. tostring(fb.x) .. ' h=' .. tostring(fb.h))
-        else
-          print('ai topout noplan')
-        end
-        FN.aiDrop()                              -- 与玩家「空格直落」同一条落子路径
-        g.AI.phase, g.AI.queue, g.AI.qi, g.AI.piece, g.AI.search = 'thinking', nil, 1, nil, nil
-        g.AI.t, g.AI.wait = 0, aiRange(obsMin, AI_OBSERVE_MAX)
-        return true
+        if fb then print('ai topout fallback x=' .. fb.x .. ' h=' .. fb.h)
+        else print('ai topout noplan') end
+        -- 没有合法位时按原列尝试落下，触顶仍由正常锁定和出块处理。
+        plan = {best1=fb or {x=g.piece.x,rot=1},sorted={}}
       end
       g.AI.search = { plan = plan, idx = 1, best2 = nil, bestScore = nil,
-        done = (lv.ply < 2) or (#plan.sorted < 2), holdChecked = false, doHoldAfter = false }
+        done = (lv.ply < 2) or (#plan.sorted < 2), holdChecked = emergency, doHoldAfter = false }
       g.AI.piece = g.piece
       g.AI.dur = 0
       g.AI.t = 0
@@ -5731,11 +5706,13 @@ FN.aiTickCore = function(dt, onOver, lvIdx)
         q, info = NUM.aiStripQueue(q, info)      -- 删悬停/回退两类"规划动画"段
         local qk = (tune.queueK and tune.queueK[tier]) or 0.45
         local qcap = (tune.queueCap and tune.queueCap[tier]) or 0.06
+        local minimum = (g.elementFight and lvIdx and onOver=='stop') and NUM.TACTIC.ASSIST_STEP or .03
         for i = 1, #q do
           local w = (q[i].wait or 0) * qk
           if w > qcap then w = qcap end          -- 旋转原始 0.15~0.45s 是最大单笔（实测 0.17s/次）
-          if w < 0.03 then w = 0.03 end
+          if w < minimum then w = minimum end
           q[i].wait = w
+          if q[i].gap then q[i].gap = w end
         end
       end
       if demoMul ~= 1.0 then

@@ -60,7 +60,7 @@ local NUM = {
   SPEED          = { 30, 26, 23, 20, 18, 15, 14, 12, 10, 9, 8, 7 },
   -- 元素战单盘 / 双盘 / 多人共用。SPEED 仍以 60Hz 为单位。
   TACTIC         = { SPEED={84,76,69,62,56,50,45,40,36,32,28,25},
-                     ENTRY=.8, LOCK=.65, AI=1.25, DROP=.10, HARD_GAP=.12 },
+                     ENTRY=.8, LOCK=.65, AI=1.25, ASSIST_STEP=.10, DROP=.10, HARD_GAP=.12 },
   SCORE          = { 100, 300, 500, 800 },   -- 1/2/3/4 行基础分（Tetris Guideline 表，docs §2.1）
   SOFT           = 1,       -- 软降（↓ / S / 手机↓）每格加分（docs §2.2）
   HARD           = 2,       -- 硬降（空格）每格加分（docs §2.2）

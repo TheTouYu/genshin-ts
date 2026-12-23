@@ -75,6 +75,13 @@ ok((SK.tal.nahida.seedT or 0) > 10, 'setup: 4s 后蕴种印仍在持续', SK.tal
 -- ---- 场景 1：Q 代打期间，AI 落块消行（盘底有一个 2 格缺口，上一行有一个标记格）----
 local GARBAGE_C, MARK_C, O_C = 4294287420, 4293939290, 4294300220
 local function fillGapRow20()
+  -- 代打节奏变化后，固定的第 240 帧可能仍在等出块。先等真实出块，
+  -- 避免残留的 entry 在三帧后用下一块覆盖指定的 O 块。
+  for i=1,120 do
+    if g1.piece and not g1.entry then break end
+    step(1)
+  end
+  assert(g1.piece and not g1.entry,'fixture requires an active piece')
   -- 换成完全指定的残局时，同时清掉旧盘上正在飞的草球与附着。
   -- 否则自动补洞会抢在 O 块之前消行；两者并存由 solo_takeover_gravity_test 全程覆盖。
   local c = g1.elementFight.state
