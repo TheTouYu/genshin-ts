@@ -5,6 +5,13 @@
 > 最近校验：2026-12-23
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 单人代打与元素反馈
+
+- **代打节奏**　`node qxqy/run-l0.mjs solo_takeover`。用[高盘用例](../tests-lua/solo_takeover_pace_test.lua)从开大开始分别数首次移动和落锁帧。再看普通对局消行、遇阻重算、按键接回。只看总块数会把时停和等待出块算进思考时间。
+- **音效选型**　`node ../../scripts/py.mjs sfx-web/serve.py` 启动[反应试听页](http://127.0.0.1:8100/?profile=tetris-reactions)。点「用这个」会保存，确认定稿后再按 [choice.json](../sfx-web/choice.json) 的 `profiles["tetris-reactions"].slots` 对照 [audio.lua](../lua/tetris/audio.lua)。顶层 slots 保留旧方案。用 `node ../../scripts/py.mjs sfx-web/check.py` 在副本上验证，避免冲掉正在试听的配置。
+- **音效回归**　[反应用例](../tests-lua/reaction_audio_test.lua)遍历 17 种配对及 5 个后续反应。运行 `node qxqy/quick-matrix.mjs .scratch/<新目录>/audio --jobs=4 ice combo volts audio`，检查 [PlayAudio2D 调用](../qxqy/element-duel.mjs)。单人电脑和手机都要先冻结再碎冰。联机三端感电各一次，接火后先超载再蒸发。房主的战斗快照每帧复制，跨帧去重用场次、轮次和事件序号。
+- **画面**　[特效用例](../tests-lua/element_fx_test.lua)检查连锁间距、数字避让、镜像和控件数。回放增加 `burst mixed hyper solo`，查看同时命中、时停和草弹轨迹。新截图保留在本轮输出目录。
+
 ## 联机首页与实战角色动图
 
 ### 自选背景音乐
