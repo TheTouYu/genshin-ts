@@ -38,6 +38,52 @@ local SFX = {
 SFX.skill = { nahida = SFX.skillNahida, keqing = 40391, ganyu = 50017, columbina = 40425 }
 local SFX_CLEAR = { 50928, 50938, 40022, 40054 } -- 1 至 4 行
 
+-- sfx-web / tetris-reactions，2026-12-23 14:02:51 定稿。按反应种类选声，
+-- 同图标的后续反应由 core_element.byIcon 区分，四种扩散/结晶各共用一槽。
+local REACTION_SFX = {
+  vapor=10033, melt=50039, freeze=50011, shatter=40165,
+  overload=40248, conduct=40262, charged=40386, swirl=40422,
+  crystal=30108, burn=50039, quicken=40441, aggravate=40122,
+  spread=40257, bloom=40441, hyper=40386, burgeon=40248,
+}
+
+-- 只听可见对局的新事件。入场、重开、从弹窗返回时略过已存在的特效。
+-- 连锁按发生顺序错开，给当帧操作音让路。丢弃过期项，避免卡顿后补一串旧声。
+function M.reactionCues(el,play)
+  local combat,last,now,nextAt
+  local queue,recent
+  return function(arena,dt)
+    local c=arena and arena.combat
+    if not c or not play then combat,queue,recent=nil,nil,nil return end
+    local serial=c.serial or 0
+    if c~=combat or serial<last then
+      combat,last,now,nextAt,queue,recent=c,serial,0,0,{},{}
+      return
+    end
+    now=now+(dt or 0)
+    while queue[1] and now>queue[1].expires do table.remove(queue,1) end
+    if serial>last then
+      for _,e in ipairs(c.fx) do
+        if #queue>=3 then break end
+        if e.id>last and e.kind=='reaction' and e.icon and not e.pulse and e.age<.45 then
+          local p=el.byIcon(e.icon,e.variant)
+          local id=p and REACTION_SFX[p.kind]
+          if id and now>=(recent[id] or 0) then
+            queue[#queue+1]={id=id,expires=now+.45-e.age}
+            recent[id]=now+.45
+          end
+        end
+      end
+      last=serial
+    end
+    if queue[1] and now>=nextAt and play(queue[1].id) then
+      local id=table.remove(queue,1).id
+      recent[id]=now+(id==REACTION_SFX.freeze and 1 or .45)
+      nextAt=now+.16
+    end
+  end
+end
+
 -- 只跟踪当前客户端可以操作的技能。首次看到已满的同步快照、观战、换局均不补播。
 function M.skillCues(play)
   local previous, group

@@ -10,113 +10,113 @@
         {
           "key": "vapor",
           "label": "蒸发 · 水火",
-          "id": "",
-          "note": "",
+          "id": "10033",
+          "note": "环境_水_水泡_02",
           "budget": "reaction"
         },
         {
           "key": "melt",
           "label": "融化 · 火冰",
-          "id": "",
-          "note": "",
+          "id": "50039",
+          "note": "场景物件_常用元素_火_03",
           "budget": "reaction"
         },
         {
           "key": "freeze",
           "label": "冻结 · 冰水",
-          "id": "",
-          "note": "",
+          "id": "50011",
+          "note": "场景物件_常用元素_冰_04",
           "budget": "reaction"
         },
         {
           "key": "shatter",
           "label": "碎冰 · 岩击冻块",
-          "id": "",
-          "note": "",
+          "id": "40165",
+          "note": "战斗_受击_命中_魔法元素受...",
           "budget": "reaction"
         },
         {
           "key": "overload",
           "label": "超载 · 火雷",
-          "id": "",
-          "note": "",
+          "id": "40248",
+          "note": "战斗_受击_命中_爆炸_火_06",
           "budget": "reaction"
         },
         {
           "key": "conduct",
           "label": "超导 · 冰雷",
-          "id": "",
-          "note": "",
+          "id": "40262",
+          "note": "战斗_受击_命中_爆炸_冰_04",
           "budget": "reaction"
         },
         {
           "key": "charged",
           "label": "感电 · 水雷",
-          "id": "",
-          "note": "",
+          "id": "40386",
+          "note": "战斗_法阵_雷_单次_02",
           "budget": "reaction"
         },
         {
           "key": "swirl",
           "label": "扩散 · 风",
-          "id": "",
-          "note": "",
+          "id": "40422",
+          "note": "战斗_法阵_风_单次_02",
           "budget": "reaction"
         },
         {
           "key": "crystal",
           "label": "结晶 · 岩",
-          "id": "",
-          "note": "",
+          "id": "30108",
+          "note": "人物动作_脚步声_高跟鞋_B...",
           "budget": "reaction"
         },
         {
           "key": "burn",
           "label": "燃烧 · 火草",
-          "id": "",
-          "note": "",
+          "id": "50039",
+          "note": "场景物件_常用元素_火_03",
           "budget": "reaction"
         },
         {
           "key": "quicken",
           "label": "激化 · 草雷",
-          "id": "",
-          "note": "",
+          "id": "40441",
+          "note": "战斗_法阵_草_单次_02",
           "budget": "reaction"
         },
         {
           "key": "aggravate",
           "label": "超激化 · 追加雷",
-          "id": "",
-          "note": "",
+          "id": "40122",
+          "note": "战斗_受击_命中_魔法元素受...",
           "budget": "reaction"
         },
         {
           "key": "spread",
           "label": "蔓激化 · 追加草",
-          "id": "",
-          "note": "",
+          "id": "40257",
+          "note": "战斗_受击_命中_爆炸_草_03",
           "budget": "reaction"
         },
         {
           "key": "bloom",
           "label": "绽放 · 水草",
-          "id": "",
-          "note": "",
+          "id": "40441",
+          "note": "战斗_法阵_草_单次_02",
           "budget": "reaction"
         },
         {
           "key": "hyper",
           "label": "超绽放 · 雷击原核",
-          "id": "",
-          "note": "",
+          "id": "40386",
+          "note": "战斗_法阵_雷_单次_02",
           "budget": "reaction"
         },
         {
           "key": "burgeon",
           "label": "烈绽放 · 火击原核",
-          "id": "",
-          "note": "",
+          "id": "40248",
+          "note": "战斗_受击_命中_爆炸_火_06",
           "budget": "reaction"
         }
       ]
@@ -405,5 +405,5 @@
       ]
     }
   ],
-  "at": "2026-12-16T19:12:00.784Z"
+  "at": "2026-12-23T06:02:51.038Z"
 }

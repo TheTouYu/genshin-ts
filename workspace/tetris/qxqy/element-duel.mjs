@@ -82,6 +82,7 @@ export function together({client,frame,ctl,has}){
   for(const x of clients)x.c.playStop()
 }
 
+const soundIds=x=>x.c.playGet().audio.recent.map(v=>Number(v.audioId))
 const rune=(x,g=2)=>x.scene().find(n=>new RegExp('^g'+g+'_el[234]?$').test(n.name))?.imageId
 const aim=(x,g=2)=>x.scene().some(n=>new RegExp('^g'+g+'_aim[234]?edgeX1$').test(n.name))
 // T at the centre, I/O against the right wall, hold S and turn water over the T.
@@ -122,6 +123,7 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   guest.shot('47-collect')
   run(18)
   check()
+  for(const x of clients)assert.equal(soundIds(x).filter(id=>id===40386).length,1,'charged cue '+x.id)
   if(!interrupt){
     run(143)
     assert(marks(guest).some(([_,id])=>id===103013),'time for next piece')
@@ -151,7 +153,10 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
       x.shot('50-chain-'+x.id)
     }
     run(17)
-    for(const x of clients)assert.equal(nodes(x,/^b1c\d+_\d+$/).length,4)
+    for(const x of clients){
+      assert.equal(nodes(x,/^b1c\d+_\d+$/).length,4)
+      assert.deepEqual(soundIds(x).filter(id=>id===40248||id===10033),[40248,10033],'reaction chain '+x.id)
+    }
     host.shot('51-landed')
     run(135)
     for(const x of clients)assert(!has(x,'再放电'),'consumed thunder cannot pulse')
@@ -512,6 +517,7 @@ export function challengeIce({client,ctl,has},mobile) {
   assert(x.scene().some(n=>/^efx_\d+_localValue$/.test(n.name)&&n.text==='-56'))
   x.shot('44-smash')
   x.step(20);x.check()
+  assert.deepEqual(soundIds(x).filter(id=>id===50011||id===40165),[50011,40165],'freeze then shatter')
   assert.deepEqual(opponent(),frozen)
   assert.notEqual(timer(),clock)
   x.step(60);assert(ctl(x,'themiced'),'freeze ended before fifth second')

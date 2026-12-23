@@ -90,7 +90,9 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,hold2=true,skill=true}
   local held={left=true,right=true,soft=true}
   local bloom=env.load('view_quick_bloom')
-  local skillCues=(env.audio or env.load('audio')).skillCues(env.sound)
+  local audio=env.audio or env.load('audio')
+  local skillCues=audio.skillCues(env.sound)
+  local reactionCues=audio.reactionCues(env.load('core_element'),env.sfx)
   local pulses=env.pulses
   local duel
   local function play(k,down)
@@ -511,6 +513,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if q.keyLight<=0 then q.keyLight,q.pressed=nil,nil end
     end
     if env.overlay() then
+      reactionCues(nil)
       frames.mode=nil
       if pulses then pulses.show(nil) end
       return false
@@ -557,6 +560,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if q.page~=p then q.pressed,q.hover,q.confirmLeave,q.panel,q.fromPause,q.fromWall=nil,nil,nil,nil,nil,nil end
     q.settleText=q.settle and q.settle.tick(q.panel or p)
     if q.panel then
+      reactionCues(nil)
       frames.mode=nil
       if q.panel=='help' and q.helpList and q.timeBucket~=math.floor(now()/10) then
         q.timeBucket=math.floor(now()/10); q.helpItems=book.list()
@@ -591,6 +595,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.reactionHint=book.tick(arena,dt)
     q.unread=book.unread
     skillCues(arena or nil)
+    reactionCues(arena,dt)
     bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart and walls.selected=='default' then
