@@ -7,6 +7,8 @@
 
 ## 单人代打与元素反馈
 
+- **受伤残影**　`node qxqy/run-l0.mjs hp_trail` 检查大小伤害、连击、护盾、低血和重置。[三端回放](../qxqy/element-duel.mjs)的 `combo` 验当前生命立刻扣除，残影停留、收回、消失。录制时运行 `node qxqy/v14-entry.mjs --quick --suite=burgeon --hp-preview --out=.scratch/<新目录>/hits`，再用 [hp-preview](../qxqy/hp-preview.mjs) 的 `node qxqy/hp-preview.mjs .scratch/<新目录>/hits .scratch/<新目录>/hp.gif`，采自 PC 1600×900 实际按键回放，裁出对方血条放大两倍。预览首尾额外停留。检查橙色像素时排除左侧心形图标。
+
 - **代打节奏**　`node qxqy/run-l0.mjs solo_takeover`。用[高盘用例](../tests-lua/solo_takeover_pace_test.lua)从开大开始分别数首次移动和落锁帧。再看普通对局消行、遇阻重算、按键接回。只看总块数会把时停和等待出块算进思考时间。
 - **音效选型**　`node ../../scripts/py.mjs sfx-web/serve.py` 启动[反应试听页](http://127.0.0.1:8100/?profile=tetris-reactions)。点「用这个」会保存，确认定稿后再按 [choice.json](../sfx-web/choice.json) 的 `profiles["tetris-reactions"].slots` 对照 [audio.lua](../lua/tetris/audio.lua)。顶层 slots 保留旧方案。用 `node ../../scripts/py.mjs sfx-web/check.py` 在副本上验证，避免冲掉正在试听的配置。
 - **音效回归**　[反应用例](../tests-lua/reaction_audio_test.lua)遍历 17 种配对及 5 个后续反应。运行 `node qxqy/quick-matrix.mjs .scratch/<新目录>/audio --jobs=4 ice combo volts audio`，检查 [PlayAudio2D 调用](../qxqy/element-duel.mjs)。单人电脑和手机都要先冻结再碎冰。联机三端感电各一次，接火后先超载再蒸发。房主的战斗快照每帧复制，跨帧去重用场次、轮次和事件序号。
