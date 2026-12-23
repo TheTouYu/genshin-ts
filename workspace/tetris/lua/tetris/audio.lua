@@ -38,13 +38,13 @@ local SFX = {
 SFX.skill = { nahida = SFX.skillNahida, keqing = 40391, ganyu = 50017, columbina = 40425 }
 local SFX_CLEAR = { 50928, 50938, 40022, 40054 } -- 1 至 4 行
 
--- sfx-web / tetris-reactions，2026-12-23 14:02:51 定稿。按反应种类选声，
+-- sfx-web / tetris-reactions，2026-12-23 14:20:28。按反应种类选声，
 -- 同图标的后续反应由 core_element.byIcon 区分，四种扩散/结晶各共用一槽。
 local REACTION_SFX = {
   vapor=10033, melt=50039, freeze=50011, shatter=40165,
-  overload=40248, conduct=40262, charged=40386, swirl=40422,
-  crystal=30108, burn=50039, quicken=40441, aggravate=40122,
-  spread=40257, bloom=40441, hyper=40386, burgeon=40248,
+  overload=40140, conduct=40262, charged=40386, swirl=40422,
+  crystal=30108, burn=10057, quicken=40441, aggravate=40122,
+  spread=40257, bloom=40450, hyper=30130, burgeon=40248,
 }
 
 -- 只听可见对局的新事件。入场、重开、从弹窗返回时略过已存在的特效。

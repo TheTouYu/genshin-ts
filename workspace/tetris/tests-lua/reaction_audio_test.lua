@@ -1,9 +1,9 @@
 local el=require('lua.tetris.core_element')
 local audio=require('lua.tetris.audio')
 -- Confirmed tetris-reactions snapshot. The web profile may subsequently contain a draft.
-local ids={vapor=10033,melt=50039,freeze=50011,shatter=40165,overload=40248,
-  conduct=40262,charged=40386,swirl=40422,crystal=30108,burn=50039,
-  quicken=40441,aggravate=40122,spread=40257,bloom=40441,hyper=40386,burgeon=40248}
+local ids={vapor=10033,melt=50039,freeze=50011,shatter=40165,overload=40140,
+  conduct=40262,charged=40386,swirl=40422,crystal=30108,burn=10057,
+  quicken=40441,aggravate=40122,spread=40257,bloom=40450,hyper=30130,burgeon=40248}
 local frame,out=1,{}
 local engine=audio.new{frameOf=function() return frame end,
   game={PlayAudio2D=function(id) out[#out+1]=id end}}
@@ -31,13 +31,17 @@ for _,group in ipairs({el.REACTIONS,el.EXTRAS}) do
     seen[p.kind]=true
   end
 end
-for kind in pairs(ids) do assert(seen[kind],kind) end
+local used={}
+for kind,id in pairs(ids) do
+  assert(seen[kind] and not used[id],kind)
+  used[id]=kind
+end
 assert(n==22)
 
 -- A busy frame delays the first cue. A shared clip plays once for both cells.
 tick(1)
 emit(types.overload)
-emit(types.burgeon)
+emit(types.overload)
 emit(types.vapor)
 assert(engine.play(audio.SFX.lock))
 sample(a,.01)

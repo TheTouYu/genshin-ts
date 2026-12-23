@@ -155,7 +155,7 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
     run(17)
     for(const x of clients){
       assert.equal(nodes(x,/^b1c\d+_\d+$/).length,4)
-      assert.deepEqual(soundIds(x).filter(id=>id===40248||id===10033),[40248,10033],'reaction chain '+x.id)
+      assert.deepEqual(soundIds(x).filter(id=>id===40140||id===10033),[40140,10033],'reaction chain '+x.id)
     }
     host.shot('51-landed')
     run(135)
@@ -327,6 +327,7 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     assert(has(guest,'绽放'))
     run(20)
     for(const x of clients){
+      assert.equal(soundIds(x).filter(id=>id===40450).length,1,'water + grass cue '+x.id)
       assert.equal(cores(x).length,1,'one shared core '+x.id)
       const footprint=u=>u.scene().filter(n=>/^b2zoneB\d+_\d+glow$/.test(n.name)).map(n=>n.name).sort()
       assert.equal(footprint(x).length,4,'four cells '+x.id)
@@ -385,6 +386,7 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     guest.shot('34-'+branch)
     run(10);check()
     for(const x of clients){
+      assert.equal(soundIds(x).filter(id=>id===(fire?40248:30130)).length,1,'core reaction cue '+x.id)
       assert(x.scene().some(n=>/^efx_\d+_localValue$/.test(n.name)&&n.text===(fire?'-92':'-96')),'confirmed pursuit damage '+x.id)
     }
     guest.shot('34-impact-'+branch)
