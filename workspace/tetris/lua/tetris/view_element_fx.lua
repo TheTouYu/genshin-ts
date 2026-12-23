@@ -253,13 +253,17 @@ local function fly(v,e,f,rank,volley)
   local trail=pod and (e.lane and 0xff7224 or 0x9946f4) or rays[el]
   if rank<=2 or (e.lane and rank==3 and not volley) then
     local px,py=x,y
+    -- A launch starts at one point. Grow the trail as the shot travels
+    -- instead of drawing overlapping segments at the emitter.
+    local opacity=min(1,t/.10,(1-t)/.16)
     for i=1,6 do
+      if t<=(i-1)*.085 then break end
       local u,w=point(max(0,t-i*.085))
-      stroke(v,k..'tail'..i,u,w,px,py,(pod and 19 or 13)-i*1.8,tint(trail,1-.07*i))
-      if i<=3 then stroke(v,k..'ray'..i,u,w,px,py,3,0xfffff2a4) end
+      stroke(v,k..'tail'..i,u,w,px,py,(pod and 19 or 13)-i*1.8,tint(trail,opacity*(1-.11*i)))
+      if i<=3 then stroke(v,k..'ray'..i,u,w,px,py,3,tint(0xfff2a4,opacity*(1-.12*i))) end
       px,py=u,w
     end
-    v.T.star(k..'spark',px,py,14,0xffffe473)
+    if t>0 then v.T.star(k..'spark',px,py,14,tint(0xffe473,opacity)) end
   end
   -- Keep every projectile in the combat queue (32). Under load remove
   -- highlights first, so even two full 16-column volleys retain their aim.
@@ -515,12 +519,25 @@ local function flourish(v,e,f,k,kind,color,light)
   end
 end
 -- 同一轮的主反应和后续并排，先结算的先出现。同种只显示一次，窄盘按宽度收拢。
+-- One contact per distinct reaction. Use the damage colour and the event's
+-- own age so a later reaction cannot restart the first flash in the chain.
+local function contact(v,e,f,k,crowded)
+  local x,y=f.pos(e.col,e.row)
+  local u=min(1,e.age/.42)
+  local c=hitColor(e)
+  local a=(e.row<=2 and .46 or 1)*(1-u)^2
+  if not crowded and u<1 then
+    local d=f.d*(.68+1.22*u*(2-u))
+    v.rect(k..'glow',x,y,d,d,tint(c,.32*a),true)
+    v.T.star(k..'core',x,y,f.d*(.97-.6*u),tint(0xffffe4,a))
+  end
+  v.T.star(k..'flash',x,y,f.d*(1.48-.83*u),tint(c,.87*a))
+end
 local function reaction(v,e,f,band,chain,crowded)
   local k,t='efx_'..e.id..'_',e.age/e.dur
   local x,y=f.pos(e.col,e.row)
   local fade=min(1,4*(1-t))
-  local flash=fade*max(.09,1-t*2.4)
-  v.T.star(k..'flash',x,y,f.d*(1.55-t),tint(0xffb934,flash*(e.row<=2 and .46 or 1)))
+  contact(v,e,f,k,crowded)
   if not band then
     icon(v,k..'icon',x,y,f.d*1.45,e.icon,fade)
     return
@@ -558,8 +575,7 @@ local function reaction(v,e,f,band,chain,crowded)
     local appear=i==1 and 1 or clamp((e.age-(i-2)*.12)/.16,0,1)
     local weight=fade*appear
     if i>1 then
-      local xx,xy=f.pos(other.col,other.row)
-      v.T.star(key..'flash',xx,xy,f.d*(1.5-t),tint(0xffb934,flash))
+      contact(v,other,f,key,crowded)
       v.text(key..'then',a-spacing*.5,h,36,'›',26,tint(0xae6715,weight),'toast')
     end
     local b=min(spacing-2,w)
@@ -581,7 +597,9 @@ local function reaction(v,e,f,band,chain,crowded)
       v.T.star(key..'gleam',a+d*.38,h-d*.28,d*.33,tint(0xffb213,weight))
       v.T.star(key..'shine',a-d*.37,h+d*.18,d*.21,tint(0xffd23f,weight))
     end
-    icon(v,key..'icon',a,h,d*(kind and .83 or .88+.12*appear+(rare and .12 or .065)*sin(t*pi)),other.icon,weight)
+    local rise=clamp((other.age-(i-1)*.06)/.18,0,1)
+    local scale=.81+.19*rise+.14*sin(pi*rise)
+    icon(v,key..'icon',a,h,d*scale*(kind and .83 or 1+(rare and .09 or .05)*sin(t*pi)),other.icon,weight)
     if trigger and not crowded then
       v.rect(key..'inset',a+d*.3,h+d*.27,d*.5,d*.5,tint(0xfff9db,weight),true)
       icon(v,key..'trigger',a+d*.3,h+d*.27,d*.45,trigger,weight)
@@ -677,6 +695,10 @@ local function popups(v,events,named,crowded)
           return box and abs(a-box.x)<(w+box.w)*.5 and abs(b-box.y)<(h+box.h)*.5
         end
         if crosses(n.banner) then cost=cost+40 end
+        -- Keep the local number clear of the board's HP/shield summary.
+        if n.hit or n.heal or n.guard or n.rescue then
+          if b-h*.5 < f.y+(n.rescue and 96 or n.second and 98 or 54) then cost=cost+55 end
+        end
         if abs(a-x)<(w+f.d)*.5 and abs(b-y)<(h+f.d)*.5 then cost=cost+20 end
         for _,box in ipairs(n.placed) do if crosses(box) then cost=cost+100 end end
         if not best or cost<best then u,z,best=a,b,cost end
@@ -736,6 +758,7 @@ local function feedback(v,events)
     local f=v.fields[b]
     local crowded=#flights>10
     local second=not n.rescue and (n.extra or n.guard and n.heal)
+    n.second=second
     if n.rescue then rescue(v,n.rescue,f) end
     if n.chain[1] then
       local band=n.rescue and 115 or second and 107 or (n.hit or n.heal or n.guard) and 64 or 18

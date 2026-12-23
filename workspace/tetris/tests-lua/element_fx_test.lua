@@ -138,7 +138,9 @@ for _,watch in ipairs{true,false} do
       shot.el=el
       c.fx={shot}
       local key='efx_'..el..'_head'
-      local start=frame(v)[key]
+      local launch=frame(v)
+      local start=launch[key]
+      assert(not launch['efx_'..el..'_tail1'],'zero-length launch trail')
       assert(start.image.s==103007+el and near(start,v.fields[3-own].pos(7,18)))
       shot.age=.5
       local mid=frame(v)
@@ -150,6 +152,7 @@ for _,watch in ipairs{true,false} do
       assert(near(mid['efx_'..el..'_tail1'],(before.x+half.x)/2,(before.y+half.y)/2),'detached trail')
       shot.age=.9999999
       assert(near(frame(v)[key],x,y))
+      assert(frame(v)['efx_'..el..'_tail1'].color>>24==0,'trail lingers after impact')
       shot.age=shot.dur
       assert(select(2,frame(v))==0)
     end
@@ -169,6 +172,18 @@ for _,watch in ipairs{true,false} do
       local label=reaction.efx_8_name
       assert(math.abs(label.x-field.x)+label.w/2<=field.w/2 and label.y>field.y)
     end
+    local impact=event(1,own,'reaction',0)
+    impact.icon,impact.label=103022,'冻结'
+    c.fx={impact}
+    local cold=frame(v)
+    impact.age=.14
+    local ring=frame(v)
+    assert(ring.efx_1_glow.w>cold.efx_1_glow.w and ring.efx_1_glow.color<cold.efx_1_glow.color)
+    assert(ring.efx_1_icon.w>cold.efx_1_icon.w)
+    impact.icon,impact.label=103021,'超载'
+    assert((frame(v).efx_1_flash.color&0xffffff)~=(ring.efx_1_flash.color&0xffffff))
+    impact.age=.5
+    assert(not frame(v).efx_1_glow and frame(v).efx_1_name.text=='超载')
     -- 触发点只收回指本次反应的实扣；受击盘仍显示所有同拍同属性的总和。
     local start=event(1,own,'reaction',.48)
     start.icon,start.label,start.variant=103026,'烈绽放',2
