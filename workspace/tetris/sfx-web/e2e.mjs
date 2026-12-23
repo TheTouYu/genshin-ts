@@ -93,8 +93,26 @@ ok('16 种反应均有五个可试听的优先候选', await ev(`(()=>{
     return document.querySelectorAll('#list .row .cat .tag.ok').length===5
   })
 })()`))
+ok('同号提示会随选择和清空更新',await ev(`(()=>{
+  const slots=window.SFXWEB.state.profiles.find(p=>p.id==='tetris-reactions').slots
+  const slot=k=>document.querySelector('#slotList [data-k="'+k+'"]')
+  const title=()=>document.querySelector('#slotsTitle').textContent
+  for (const s of slots) if(s.id) slot(s.key).querySelector('[data-clear]').click()
+  slot('bloom').click()
+  const id=document.querySelector('#list [data-use]').dataset.use
+  const use=()=>document.querySelector('#list [data-use="'+id+'"]').click()
+  use()
+  slot('quicken').click()
+  const q=document.querySelector('#q');q.value=id;q.dispatchEvent(new Event('input'))
+  if(!document.querySelector('#list .shared')?.textContent.includes('绽放')) return false
+  use()
+  if(!title().includes('1 组重复') || !slot('bloom').querySelector('.shared')?.textContent.includes('激化'))return false
+  slot('bloom').querySelector('[data-clear]').click()
+  return title().includes('无重复') && !document.querySelector('.shared')
+})()`))
 await ev(`(()=>{const s=document.querySelector('#profSel');s.value='tetris-v704';s.dispatchEvent(new Event('change'));return 1})()`)
 const origClick = await ev(`window.SFXWEB.state.profiles.find(p=>p.id==='generic-ui').slots.find(s=>s.key==='click').id`)
+ok('共用提示仅在反应页出现',await ev('!document.querySelector(".shared")'))
 ok('旧版 tetris-v704 仍有 23 槽', await ev('window.SFXWEB.active()==="tetris-v704" && document.querySelectorAll("#slotList .slot").length===23'))
 const currentLua = await ev('window.SFXWEB.lua("SFX")')
 ok('当前导出包含技能、成就和四档消行', /skillNahida\s*= 50072/.test(currentLua)

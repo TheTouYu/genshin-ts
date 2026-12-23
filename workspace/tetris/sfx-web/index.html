@@ -197,10 +197,19 @@ function renderProfileSelect() {
     `<option value="${p.id}" ${p.id === state.active ? 'selected' : ''}>${p.name}（${p.slots.length} 槽）</option>`).join('');
 }
 
+// 允许有意共用，只在反应方案显示同号。未选槽位不参与。
+function reactionUsers(p, id, key) {
+  if (p.id!=='tetris-reactions' || !id) return '';
+  return p.slots.filter(s=>s.id && String(s.id)===String(id) && s.key!==key)
+    .map(s=>(s.label || s.key).split(' · ')[0]).join('、');
+}
+
 function renderSlots() {
   const p = activeProfile();
+  const chosen = p.slots.filter(s=>s.id);
+  const shared = new Set(chosen.filter(s=>reactionUsers(p,s.id,s.key)).map(s=>String(s.id)));
   $('#slotsTitle').textContent = p.id==='tetris-reactions'
-    ? `元素反应　已选 ${p.slots.filter(s=>s.id).length} / ${p.slots.length}`
+    ? `元素反应　已选 ${chosen.length} / ${p.slots.length} · ${shared.size ? shared.size+' 组重复' : '无重复'}`
     : `游戏事件（${p.slots.length} 个槽位 · ${p.id}）`;
   if (!selSlot && p.slots.length) selSlot = p.slots[0].key;
   const bb = $('#budgetBar');
@@ -210,6 +219,7 @@ function renderSlots() {
     : `槽位 <b>${selSlot || '—'}</b> 未标预算（列表不做过期提示）`;
   $('#slotList').innerHTML = p.slots.map(s => {
     const meta = byId[s.id];
+    const others = reactionUsers(p,s.id,s.key);
     const nm = meta ? meta.name : (s.note || '（未选）');
     const d = meta ? meta.dur : null;
     const bs2 = budgetOf(s);
@@ -223,6 +233,7 @@ function renderSlots() {
       <div class="ops">
         <button data-play="${s.id}">试听</button>
         <button data-clear="${s.key}">清空</button>
+        ${others ? `<span class="tag warn shared" style="align-self:center">与${others}共用</span>` : ''}
       </div>
     </div>`;
   }).join('') || `<div class="hint" style="padding:8px">这个 profile 还没有槽位——点下面「＋ 加槽位」，或从别的 profile 复制。</div>`;
@@ -231,7 +242,7 @@ function renderSlots() {
     if (e.target.dataset.play) { play(e.target.dataset.play); return; }
     if (e.target.dataset.clear) {
       const s = activeProfile().slots.find(x => x.key === k);
-      s.id = ''; s.note = ''; renderSlots(); markDirty(`已清空 ${k}`); return;
+      s.id = ''; s.note = ''; renderSlots(); renderList(); markDirty(`已清空 ${k}`); return;
     }
     if (p.id==='tetris-reactions' && selSlot!==k) {
       q = $('#q').value = ''; catFilter = '全部'; renderChips();
@@ -270,9 +281,10 @@ function renderList() {
   const bw = bs ? BUDGET[bs] : null;
   $('#list').innerHTML = shown.map(r => {
     const off = bw && r.dur != null && (r.dur < bw.lo || r.dur > bw.hi);
+    const used = reactionUsers(activeProfile(),r.id,selSlot);
     return `<div class="row ${off ? 'off' : ''}" data-id="${r.id}">
       <span class="id">${r.id}</span>
-      <span class="nm ${r.named ? '' : 'unnamed'}" title="${r.name}">${r.name}</span>
+      <span class="nm ${r.named ? '' : 'unnamed'}" title="${r.name}">${used ? `<span class="tag warn shared">${used}已用</span> ` : ''}${r.name}</span>
       <span class="cat">${first.includes(r.id) ? '<span class="tag ok">推荐</span>' : r.cat || ''}</span>
       <span class="dur" title="${off ? '超出当前槽位预算 ' + bw.txt : ''}">${fmtDur(r.dur)}</span>
       <span><button data-use="${r.id}">用这个</button></span>
