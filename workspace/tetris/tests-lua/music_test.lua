@@ -215,4 +215,18 @@ assert(#events==1 and events[1][1]==10167)
 p.action(q,'musicStop')
 p.theme('keqing')
 assert(#events==3 and events[3][1]==10167)
+-- The narrow roster rail must accommodate every name, even with the mobile
+-- minimum font and the host's four-pixel text inset.
+v.text=function(k,x,y,w,name,font)
+  if k~='nowPlaying' then return end
+  for _,scale in ipairs{.8,1,1.2} do
+    local px=math.max(11,math.floor(font*scale))
+    assert(px*utf8.len(name)<=math.floor(w*scale)-4,name)
+  end
+end
+q.music,q.arena=p,{boards={{},{}}}
+for i in ipairs(tracks) do
+  p.current=i
+  for _,page in ipairs{'home','roster','arena','vote'} do view.mini(q,env,v,page) end
+end
 print('music: clock, controls, retry, themes, archive round trips',cases)

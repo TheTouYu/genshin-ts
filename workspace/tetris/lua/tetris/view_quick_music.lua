@@ -16,7 +16,7 @@ function M.mini(q,env,v,page)
     elseif q.arena.boards[2] then x,y,w=531,65,238
     else x,y=291,63 end
   elseif page=='vote' then x,y,w=1435,626,266
-  elseif page=='roster' or page=='help' or page=='rules' then x,y,w=122,57,216
+  elseif page=='roster' or page=='help' or page=='rules' then x,y,w=120,57,224
   elseif page=='single' then x,y=407,65 end
   local key='trackNext'
   local active=p.status=='playing'
@@ -34,7 +34,8 @@ function M.mini(q,env,v,page)
   local width=w-(compact and 100 or 128)
   local length=0
   for i=1,#name do if name:byte(i)<128 or name:byte(i)>=192 then length=length+1 end end
-  v.text('nowPlaying',x-(compact and 39 or 22),y,width,name,math.min(23,math.floor(width/length)),C.paper)
+  -- Leave room for the textbox inset after rounding to the mobile canvas.
+  v.text('nowPlaying',x-(compact and 39 or 22),y,width,name,math.min(23,math.floor((width-12)/length)),C.paper)
   local cy=y+(down and 3 or 0)
   v.pill('nowNext',buttonX,cy,78,42,down and 0xffe8b658 or q.hover==key and 0xffffe5a1 or C.paper)
   v.text('nowNextLabel',buttonX,cy,72,'下一曲',20,C.teal)
