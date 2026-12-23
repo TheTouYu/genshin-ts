@@ -1,7 +1,126 @@
 {
   "version": 2,
-  "active": "tetris-v704",
+  "active": "tetris-reactions",
   "profiles": [
+    {
+      "id": "tetris-reactions",
+      "name": "方块大战 · 元素反应",
+      "luaName": "REACTION_SFX",
+      "slots": [
+        {
+          "key": "vapor",
+          "label": "蒸发 · 水火",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "melt",
+          "label": "融化 · 火冰",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "freeze",
+          "label": "冻结 · 冰水",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "shatter",
+          "label": "碎冰 · 岩击冻块",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "overload",
+          "label": "超载 · 火雷",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "conduct",
+          "label": "超导 · 冰雷",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "charged",
+          "label": "感电 · 水雷",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "swirl",
+          "label": "扩散 · 风",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "crystal",
+          "label": "结晶 · 岩",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "burn",
+          "label": "燃烧 · 火草",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "quicken",
+          "label": "激化 · 草雷",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "aggravate",
+          "label": "超激化 · 追加雷",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "spread",
+          "label": "蔓激化 · 追加草",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "bloom",
+          "label": "绽放 · 水草",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "hyper",
+          "label": "超绽放 · 雷击原核",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        },
+        {
+          "key": "burgeon",
+          "label": "烈绽放 · 火击原核",
+          "id": "",
+          "note": "",
+          "budget": "reaction"
+        }
+      ]
+    },
     {
       "id": "tetris-v704",
       "name": "方块大战 · v7.04",

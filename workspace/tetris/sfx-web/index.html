@@ -124,10 +124,29 @@ const LS_KEY = 'sfx-web-state-v2';
 const API_STATE = '/state', API_SAVE = '/save';
 // 时长预算（与技能 game-sfx-kit §3.1 一致）
 const BUDGET = {
+  reaction: {lo:0.20, hi:1.60, txt:'0.2~1.6s', why:'连锁时优先短音。前五条按元素和时长推荐，可自由搜索替换。'},
   move:  {lo: 0.05, hi: 0.18, txt: '50~180ms',  why: '移动/旋转/悬停：高频动作，超过 200ms 会连成一片'},
   lock:  {lo: 0.30, hi: 1.00, txt: '300ms~1s',  why: '落地/锁定/点击确认：1s 以上会盖住下一个动作'},
   clear: {lo: 0.50, hi: 2.00, txt: '0.5~2s',    why: '消行/奖励/成功：低于 0.5s 像点击，高于 2s 会盖住下一手'},
   over:  {lo: 0.00, hi: 1.00, txt: '≤1s',       why: '结束/失败：结算页同帧播，长音效会拖到尾'},
+};
+const suggestions = {
+  vapor: [40231,10034,50039,40232,10036],
+  melt: [50039,50017,40402,40262,50044],
+  freeze: [50017,40263,40264,40262,10033],
+  shatter: [40201,40199,40198,40260,51055],
+  overload: [40245,40240,40248,40249,40238],
+  conduct: [40262,40241,40239,40264,51054],
+  charged: [40240,40242,40386,10035,40231],
+  swirl: [40250,40425,40253,30016,40422],
+  crystal: [40225,40221,51056,51057,40201],
+  burn: [50039,50044,40402,40245,50091],
+  quicken: [40441,40386,40240,40256,50093],
+  aggravate: [40241,40239,40388,40242,40238],
+  spread: [50093,40256,40440,40257,50091],
+  bloom: [10034,40441,50093,40256,10032],
+  hyper: [40028,40031,40241,40240,40386],
+  burgeon: [40248,40245,40257,40402,40246],
 };
 const BUDGET_BY_KEY = {
   move: 'move', rotate: 'move', hover: 'move', click: 'move', tap: 'move', cancel: 'move',
@@ -180,7 +199,9 @@ function renderProfileSelect() {
 
 function renderSlots() {
   const p = activeProfile();
-  $('#slotsTitle').textContent = `游戏事件（${p.slots.length} 个槽位 · ${p.id}）`;
+  $('#slotsTitle').textContent = p.id==='tetris-reactions'
+    ? `元素反应　已选 ${p.slots.filter(s=>s.id).length} / ${p.slots.length}`
+    : `游戏事件（${p.slots.length} 个槽位 · ${p.id}）`;
   if (!selSlot && p.slots.length) selSlot = p.slots[0].key;
   const bb = $('#budgetBar');
   const bs = budgetOf(p.slots.find(s => s.key === selSlot));
@@ -212,6 +233,10 @@ function renderSlots() {
       const s = activeProfile().slots.find(x => x.key === k);
       s.id = ''; s.note = ''; renderSlots(); markDirty(`已清空 ${k}`); return;
     }
+    if (p.id==='tetris-reactions' && selSlot!==k) {
+      q = $('#q').value = ''; catFilter = '全部'; renderChips();
+      $('#list').scrollTop = 0;
+    }
     selSlot = k; renderSlots(); renderList();
   }));
 }
@@ -224,8 +249,14 @@ function renderChips() {
     el.addEventListener('click', () => { catFilter = el.dataset.c; renderChips(); renderList(); }));
 }
 
+function picks() {
+  return activeProfile().id==='tetris-reactions' && catFilter==='全部' && !q.trim()
+    ? (suggestions[selSlot] || []).map(String) : [];
+}
 function filtered() {
   const kw = q.trim().toLowerCase();
+  const first = picks();
+  if (first.length) return [...first.map(id=>byId[id]).filter(Boolean), ...catalog.filter(r=>!first.includes(r.id))];
   return catalog.filter(r =>
     (catFilter === '全部' || r.cat === catFilter) &&
     (!kw || r.name.toLowerCase().includes(kw) || r.id.includes(kw)));
@@ -233,6 +264,7 @@ function filtered() {
 
 function renderList() {
   const rows = filtered();
+  const first = picks();
   const shown = rows.slice(0, 600);
   const bs = budgetOf(activeProfile().slots.find(s => s.key === selSlot));
   const bw = bs ? BUDGET[bs] : null;
@@ -241,7 +273,7 @@ function renderList() {
     return `<div class="row ${off ? 'off' : ''}" data-id="${r.id}">
       <span class="id">${r.id}</span>
       <span class="nm ${r.named ? '' : 'unnamed'}" title="${r.name}">${r.name}</span>
-      <span class="cat">${r.cat || ''}</span>
+      <span class="cat">${first.includes(r.id) ? '<span class="tag ok">推荐</span>' : r.cat || ''}</span>
       <span class="dur" title="${off ? '超出当前槽位预算 ' + bw.txt : ''}">${fmtDur(r.dur)}</span>
       <span><button data-use="${r.id}">用这个</button></span>
     </div>`;
@@ -348,6 +380,9 @@ $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#ask
 
 $('#profSel').addEventListener('change', e => {
   state.active = e.target.value;
+  if (state.active==='tetris-reactions') {
+    q = $('#q').value = ''; catFilter = '全部'; renderChips(); $('#list').scrollTop = 0;
+  }
   selSlot = null;
   renderProfileSelect(); renderSlots(); renderList();
   markDirty(`已切到 profile：${e.target.value}`);
@@ -460,6 +495,8 @@ async function boot() {
     catalog = await r.json();
     catalog.forEach(x => byId[x.id] = x);
   } catch (e) { catalog = []; toast('catalog.json 载入失败：' + e.message); }
+  const requested = new URLSearchParams(location.search).get('profile');
+  if (requested && state.profiles.some(p=>p.id===requested)) state.active = requested;
   renderProfileSelect(); renderChips(); renderSlots(); renderList();
 }
 window.SFXWEB = {
