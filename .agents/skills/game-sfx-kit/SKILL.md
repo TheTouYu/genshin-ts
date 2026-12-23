@@ -19,7 +19,7 @@ description: 千星游戏开发时试听、选择和接入背景音乐与音效�
 1. 先读 `http://127.0.0.1:8101/health`，检查 `app=beyd-picker` 和 `available/total`。首次运行或需要打开页面时执行 `node tools/music-select.mjs --open`。它会启动或复用服务并打开默认浏览器。把 [千星音乐台](http://127.0.0.1:8101) 发给用户，保持服务运行。
 2. 左侧选方案，点歌名选替换位置。右侧点曲名直接听，点「用这个」替换。需要连续加歌时选「追加到末尾」。星标收集候选，「听中段」配「快听 12 秒」连续比较。按 / 搜索，回车听首条，↑ ↓ 切歌，空格暂停，F 收藏。左侧「顺序试听」只听当前歌单。
 3. 告知用户选好点「提交选择给 AI」。用户说已提交时运行 `node tools/music-select.mjs --choice`，核对 `profile/name/at` 和 `tracks` 的有序 `id/title/ms`。它读取 `tools/music/local/choice.json`。草稿 `profiles.json` 与提交分开，切换方案后仍以指定提交为准。页面提供 Lua、JSON、文本导出，提交只写本机。
-4. 用户要求接入方块大战时，按相同顺序更新 `lua/tetris/music_catalog.lua`，保持整秒换算的毫秒字段。服务端 B 校验编号和时长，两端同步构建。先跑 `node qxqy/run-l0.mjs` 和 `node qxqy/music-ir.test.mjs`，音乐回放、写回授权和读图按项目规则执行。其他游戏核对其自身播放接口。
+4. 接入方块大战时，按提交顺序更新 `lua/tetris/music_catalog.lua` 和整秒换算的毫秒字段。保留 `core_music.lua` 原存档槽号，新曲追加，核对角色主题仍在歌单。按 `server-v14/tools/guide-archive/README.md` 同步构建 B 的曲号、时长和起播表。跑 `node qxqy/run-l0.mjs`、`node qxqy/music-ir.test.mjs 候选目录/run.json`、`node qxqy/music-play.mjs .scratch/新目录` 核对异席、重进和切歌。写回授权与读图按项目规则。其他游戏核对自身接口。
 
 **取曲排查**　默认从 Windows 启动器登记路径只读 BeydMusic 包。缺曲时检查 `/health` 的 issues，前台运行 `node tools/music-select.mjs --game "游戏目录或 BeyondUGC" --port 8111` 查看读数。该端口的页面地址同步改为 8111。缺少 game-forge 仅影响附加关键词。2026-12-23 实测 8 包 207 首，188 首有附加关键词。编号表、复测与更新见[工程复用入口](../../../workspace/tetris/docs/REUSE.md#自选背景音乐)。
 
