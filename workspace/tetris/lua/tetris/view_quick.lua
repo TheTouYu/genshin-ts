@@ -49,6 +49,9 @@ function M.new(env)
   local C=cfg.QUICK
   local trim=env.load('view_quick_trim')
   local guide=env.load('view_quick_guide')
+  local musicView=env.load('view_quick_music')
+  local roles=env.load('copy').ROLES
+  local wallpaperView=env.load('view_quick_wallpaper')
   local bloom=env.load('view_quick_bloom')
   local art=env.load('view_quick_art')
   local EV=env.load('view_element')
@@ -1386,13 +1389,13 @@ function M.new(env)
     elseif page=='rules' then rules()
     elseif page=='pause' then pause()
     elseif page=='music' then
-      env.load('view_quick_music').draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
+      musicView.draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
     elseif page=='wallpaper' then
-      env.load('view_quick_wallpaper').draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
+      wallpaperView.draw(q,env,{T=T,button=button,rect=rect,pill=pill,text=text,hit=hit,pc=pc})
     elseif q.panel then
       if q.panel=='roster' and q.panelIndex==1 then out.poster=card('folio') end
       guide.draw(q,env,{T=T,paint=paint,portrait=portrait,button=button,rect=rect,pill=pill,text=text,hit=hit,
-        gem=gem,shape=shape,art=art,pc=pc})
+        gem=gem,shape=shape,art=art,pc=pc,roles=roles,element=EL})
     elseif page=='more' then more()
     elseif page=='vote' then vote()
     elseif page=='single' or page=='multi' then opening()
@@ -1406,7 +1409,7 @@ function M.new(env)
     end
     s,dy=base,0
     if q.music and page~='music' then
-      env.load('view_quick_music').mini(q,env,{rect=rect,pill=pill,text=text,hit=hit},page)
+      musicView.mini(q,env,{rect=rect,pill=pill,text=text,hit=hit},page)
     end
     -- Only the native control receives input. The editor image is under the
     -- landscape; draw one visual at the native button, independent of fit/bleed.

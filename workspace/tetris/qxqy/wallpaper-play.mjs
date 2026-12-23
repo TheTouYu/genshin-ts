@@ -8,7 +8,8 @@ import {dirname,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {buildTag,moduleFingerprint} from './buildtag.mjs'
 
-assert(process.argv.length===3&&process.argv[2],'provide a new output directory')
+const motionOnly=process.argv[3]==='--motion'
+assert(process.argv.length===(motionOnly?4:3)&&process.argv[2],'provide a new output directory [--motion]')
 const out=resolve(process.argv[2]),root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 mkdirSync(out,{recursive:true})
 assert.equal(readdirSync(out).length,0,'use an empty output directory')
@@ -24,8 +25,8 @@ assert.equal(moduleFingerprint(root).fp,fp,'Lua changed during build')
 const assets=sharedImageAssets(),signal='tetris_mp_msg',quiet={observe:false}
 const keys=['default','nahida','keqing','columbina','ganyu']
 const flat=nodes=>nodes.flatMap(n=>[n,...flat(n.children||[])])
-const frames=[],archive=[],relay={input:0,state:0}
-const report=()=>writeFileSync(resolve(out,'report.json'),JSON.stringify({tag,fp,count,archive,relay,frames},null,2)+'\n')
+const frames=[],archive=[],motion=[],relay={input:0,state:0}
+const report=()=>writeFileSync(resolve(out,'report.json'),JSON.stringify({tag,fp,count,archive,relay,frames,motion},null,2)+'\n')
 
 async function run(canvasId,oldSave,seat=1,onReady){
   const c=createStudio(save,{workspacePath:root})
@@ -108,6 +109,20 @@ async function run(canvasId,oldSave,seat=1,onReady){
     assert.deepEqual([data[0]&31,data[1]&0x1ffff800,data[2]],[31,0x1ffff800,0x1ffff800],'guide progress')
     return data
   }
+  function measure(page){
+    const poses=[]
+    for(let i=0;i<=30;i++){
+      if(i) tick()
+      const paint=flattenScenePaint(c.playGet({view:true}).scene)
+      const joints=paint.filter(n=>n.name?.startsWith('scene_')&&n.visibleInHierarchy!==false)
+      assert(joints.length>=2,page+' has no live wallpaper')
+      poses.push(JSON.stringify(joints.map(n=>n.matrix)))
+    }
+    const updates=poses.slice(1).filter((n,i)=>n!==poses[i]).length
+    motion.push({page,samples:30,updates})
+    console.log('motion',page,updates)
+    report()
+  }
   async function equip(index,label){
     const data=change('wall'+index)
     assert.deepEqual(data.slice(0,3),[31,0x1ffff81f,0x1ffff800])
@@ -124,6 +139,48 @@ async function run(canvasId,oldSave,seat=1,onReady){
     wait(()=>logs().some(s=>s.includes('art ready sheets=')),'preload',180)
     assert(logs().some(s=>s.includes('fp='+fp)),'stale simulator build')
     const read=wait(()=>request(55),'missing archive read')
+    if(onReady==='motion'||onReady==='restore-favor'){
+      reply(read,oldSave)
+      wait(()=>lookup('quick.roster'),'home not ready',180)
+      const label=key=>c.playGet({view:true}).scene.nodes.find(n=>n.name===key)?.text
+      if(onReady==='restore-favor'){
+        click('roster')
+        assert.equal(label('lookSource'),'青睐中 · 甘雨')
+        click('pick4')
+        assert.equal(label('favorLabel'),'正在青睐')
+        await shot('03-restored-favorite',2)
+        return
+      }
+      measure('home')
+      click('roster')
+      measure('roster')
+      click('details')
+      measure('details')
+      click('dismiss')
+      click('more')
+      click('music')
+      measure('music')
+      click('dismiss')
+      click('close')
+      click('help')
+      measure('help')
+      check()
+      assert(motion.every(m=>m.updates>=14&&m.updates<=16),'expected 15 moving frames per second')
+      click('dismiss')
+      click('roster')
+      assert.equal(label('favorLabel'),'正在青睐')
+      click('pick4')
+      assert.equal(label('lookSource'),'青睐中 · 纳西妲')
+      await shot('01-before-choice',2)
+      const profile=change('favor')
+      assert.equal(label('favorLabel'),'正在青睐')
+      assert.equal(profile[3]>>>27,7,'Ganyu preference not saved')
+      await shot('02-favorite',2)
+      click('pick1')
+      assert.equal(label('lookSource'),'青睐中 · 甘雨')
+      assert.equal(logs().filter(s=>s.endsWith('/view_quick_music')).length,1,'music module reloaded')
+      return archive.at(-1).response.slice(3,7)
+    }
     if(onReady==='earn'){
       // No points supplied. Drive a real practice board for a minute and
       // examine the client's automatic save while the piece is still live.
@@ -303,6 +360,12 @@ async function versus(host,guest){
   }
 }
 
+if(motionOnly){
+  const profile=await run('pc-21-9',[31,0x1ffff812,0x1ffff800,2**20+19**5],1,'motion')
+  await run('mobile-16-9',profile,1,'restore-favor')
+  console.log('PASS',tag,fp,'motion and favorite')
+  process.exit(0)
+}
 await run('mobile-16-9',[31,0x1ffff800,0x1ffff800,0],1,'earn')
 // IDs 12..29 are all discoverable events. The first eleven are built in.
 const credit=101**4-1

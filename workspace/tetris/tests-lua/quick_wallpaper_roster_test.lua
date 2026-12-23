@@ -58,6 +58,9 @@ local function inspect(o,id,score,purchased)
   local entry=book.entries[q.panelIndex+1]
   assert(byKey.lookTitle.text:find(entry.title,1,true))
   click('unlockLook',not purchased and score==100)
+  local target=book.favorite()
+  click('favor',not purchased and score<100 and target~=id)
+  assert((byKey.favoriteRing~=nil)==(target~=nil))
   click('equipWall',purchased)
   click('equipAvatar',purchased)
   if purchased then
@@ -70,9 +73,14 @@ local function inspect(o,id,score,purchased)
   else
     assert(byKey.lookScore.text=='心动值 '..score..'/100')
     assert((byKey.lookMeterL~=nil)==(score>0))
-    assert(byKey.lookSource.text:find(entry.hint,1,true))
-    assert(byKey.lookAvatar.text=='永久头像' and byKey.unlockLookLabel.text:find('消耗 100 心动值解锁',1,true))
-    assert((byKey.unlockLookLabel.text:sub(1,1)=='1')==(pc and score==100))
+    assert(byKey.lookAvatar.text:find('壁纸与头像',1,true))
+    if score==100 then
+      assert(byKey.unlockLookLabel.text:find('消耗 100 心动值解锁',1,true))
+      assert((byKey.unlockLookLabel.text:sub(1,1)=='1')==pc)
+    else
+      assert(byKey.favorLabel.text:find(target==id and '正在青睐' or '设为青睐',1,true))
+      assert((byKey.favorLabel.text:sub(1,1)=='1')==(pc and target~=id))
+    end
   end
   count,peak=count+1,math.max(peak,#list)
 end

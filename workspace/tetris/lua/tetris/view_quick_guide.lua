@@ -50,17 +50,17 @@ local function appearance(q,C,v,role)
   local book,T,text=q.wallpaper,v.T,v.text
   local entry=book.entries[q.panelIndex+1]
   T.heart('lookHeart',292,601,38)
-  local function control(k,x,key,label,on,disabled)
+  local function control(k,x,key,label,on)
     local down=q.pressed==k
     local hot=down or v.pc and q.hover==k
     local y=607+(down and 3 or 0)
-    local bg=disabled and 0xffebede8 or hot and 0xffffdb8c or on and C.ink or 0xffffebbd
-    local fg=disabled and 0xff455d59 or on and not hot and C.paper or C.ink
-    v.pill(k..'Edge',x,y,320,67,disabled and 0xffd9e1d9 or on and not hot and C.teal or C.gold)
+    local bg=hot and 0xffffdb8c or on and C.ink or 0xffffebbd
+    local fg=on and not hot and C.paper or C.ink
+    v.pill(k..'Edge',x,y,320,67,on and not hot and C.teal or C.gold)
     v.pill(k..'Face',x,y,314,61,bg)
-    if v.pc and not disabled then label=key..'　'..label end
+    if v.pc and key then label=key..'　'..label end
     text(k..'Label',x,y,300,label,fitted(label,300,28),fg)
-    if not disabled then v.hit(k,x,607,324,78) end
+    if key then v.hit(k,x,607,324,78) end
   end
   if book.unlocked(role) then
     local wall,avatar=book.selected==role,book.avatar==role
@@ -70,16 +70,23 @@ local function appearance(q,C,v,role)
     control('equipAvatar',1196,'2',avatar and '恢复随机头像' or '设为头像',avatar)
   else
     local score=book.heart(role)
+    local target=book.favorite()
+    local hint='全部已满'
+    for _,e in ipairs(book.entries) do
+      if e.id==target then hint='青睐中 · '..(target=='columbina' and '少女' or e.name) end
+    end
     text('lookScore',440,586,245,'心动值 '..score..'/100',27)
-    text('lookSource',440,618,245,'偏好 · '..entry.hint,22,C.teal)
+    text('lookSource',440,618,245,target==role and '满点自动换人' or hint,22,C.teal)
     v.pill('lookTrack',413,642,288,8,0xfff1ddc3)
     if score>0 then
       local length=8+280*score/100
       v.pill('lookMeter',269+length/2,642,length,8,0xffff8530)
     end
     text('lookTitle',845,588,350,'动态壁纸「'..entry.title..'」',27)
-    text('lookAvatar',845,624,350,'永久头像',25,C.teal)
-    control('unlockLook',1196,'1','消耗 100 心动值解锁',false,score<100)
+    text('lookAvatar',845,624,350,'满 100 解锁壁纸与头像',24,C.teal)
+    if score==100 then control('unlockLook',1196,'1','消耗 100 心动值解锁',false)
+    elseif target==role then control('favor',1196,nil,'正在青睐',true)
+    else control('favor',1196,'1','设为青睐',false) end
   end
 end
 
@@ -181,7 +188,7 @@ function M.draw(q,env,v)
   end
   if roster then
     local role=C.skillRoles[index]
-    local info=env.load('copy').ROLES[role]
+    local info=v.roles[role]
     local data=env.skillProfile(role)
     local soon=data.soon
     local function seconds(n)
@@ -262,6 +269,10 @@ function M.draw(q,env,v)
         rect('rim',u,741,156,156,0xff90cf28,true)
       end
       v.portrait('icon'..i,i,u,741,69)
+      if q.wallpaper.favorite()==C.skillRoles[i] then
+        rect('favoriteRing',u+78,690,46,46,0xfffffff9,true)
+        T.heart('favorite',u+78,690,32)
+      end
       v.hit('pick'..i,u,741,170,156)
     end
     return
@@ -524,7 +535,7 @@ function M.draw(q,env,v)
       icon('skyShield',1185,426,75,C.shields[1])
       star('crystalFlash',1244,366,28)
     else
-      local num=env.load('core_element').NUM
+      local num=v.element.NUM
       local rows=num.rows+3
       local d=256/rows
       grid('before',415,6,rows,d)

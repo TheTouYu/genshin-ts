@@ -1,26 +1,23 @@
 -- Score a player's live board. The view sees only whole hearts and ownership.
 -- Idle time, exhibition boards, spectators and repeated network FX carry no credit.
 local M={}
-local roles={'nahida','keqing','columbina','ganyu'}
-local element={4,1,6,3} -- dendro, electro, hydro, cryo
--- active seconds, rows, damage, healing, related reactions, specialities
-local weights={
-  {1.7, 9,.05,.42,23,{bloom=16,spread=25,quicken=15}},
-  {1.6, 8,.20,.03,24,{charged=12,overload=20,aggravate=24}},
-  {2.0, 8,.08,.26,26,{vapor=14,freeze=14,bloom=10}},
-  {1.6,15,.07,.05,25,{melt=16,conduct=16,freeze=12,shatter=20}},
-}
+-- Hundredths of a point. The same play earns the same progress whichever
+-- portrait is selected. The only playable skill today belongs to Nahida.
+local weight={seconds=4,rows=30,damage=.3,healing=.5,reaction=4,skill=25}
 local function delta(v,old) return math.max(0,v-(old or v)) end
-function M.new(walls,el)
-  local A,carry={}, {0,0,0,0}
+function M.new(walls,el,log)
+  local A,carry={},{}
   local combat,side,lines,damage,heal,casting,last,active,request
-  local function award(i,amount)
-    if amount<=0 or walls.unlocked(roles[i]) or walls.heart(roles[i])>=100 then return end
-    carry[i]=carry[i]+amount
-    local gain=math.floor(carry[i]/100)
+  local function award(amount)
+    if amount<=0 then return end
+    local id=walls.favorite()
+    if not id then return end
+    carry[id]=(carry[id] or 0)+amount
+    local gain=math.floor(carry[id]/100)
     if gain>0 then
-      carry[i]=carry[i]%100
-      walls.add(roles[i],math.min(gain,100))
+      carry[id]=carry[id]%100
+      walls.add(id,math.min(gain,100))
+      if log then log('affinity '..id..' score='..walls.heart(id)..' target='..(walls.favorite() or 'done')) end
     end
   end
   function A.input(k)
@@ -44,15 +41,15 @@ function M.new(walls,el)
       combat,side,lines,damage,heal,casting,last=c,bi,rows,dealt,restored,cast,c.serial or 0
     end
     local live=not a.paused and not a.result and (active or 0)>0 and dt>0
+    local amount=0
     if live then
       local seconds=math.min(active,dt,.25)
-      for i,w in ipairs(weights) do
-        award(i,seconds*w[1]+delta(rows,lines)*w[2]+delta(dealt,damage)*w[3]+delta(restored,heal)*w[4])
-      end
+      amount=seconds*weight.seconds+delta(rows,lines)*weight.rows+
+        delta(dealt,damage)*weight.damage+delta(restored,heal)*weight.healing
       -- Confirm the local skill input against a real cast. Only Nahida is
       -- playable today; equipping someone else's portrait never changes this.
       if cast and not casting and (request or 0)>0 then
-        award(1,75)
+        amount=amount+weight.skill
         request=0
       end
     end
@@ -60,16 +57,11 @@ function M.new(walls,el)
       if (e.id or 0)>last then
         last=e.id
         if live and e.kind=='reaction' and e.owner==bi and e.icon and not e.pulse and not e.gift then
-          local p=el.byIcon(e.icon,e.variant)
-          if p then
-            for i,w in ipairs(weights) do
-              local related=p.a==element[i] or p.b==element[i]
-              award(i,3+(related and w[5] or 0)+(w[6][p.kind] or 0))
-            end
-          end
+          if el.byIcon(e.icon,e.variant) then amount=amount+weight.reaction end
         end
       end
     end
+    award(amount)
     lines,damage,heal,casting=rows,dealt,restored,cast
     active=math.max(0,(active or 0)-dt)
     request=math.max(0,(request or 0)-dt)

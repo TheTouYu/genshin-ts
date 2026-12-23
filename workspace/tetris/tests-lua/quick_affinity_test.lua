@@ -45,30 +45,34 @@ tick(4)
 a.spectator=false
 tick()
 for _,id in ipairs(cfg.QUICK.skillRoles) do assert(w.heart(id)==0) end
+assert(w.favorite()=='nahida')
+assert(w.prefer('ganyu') and not w.prefer('invalid'))
 progress.input('hard')
-for i=1,10 do reaction('freeze',1) end
+for i=1,25 do reaction('freeze',1) end
 tick()
-assert(w.heart('columbina')>=4 and w.heart('ganyu')>=4 and w.heart('nahida')==0)
+assert(w.heart('columbina')==0 and w.heart('ganyu')==1 and w.heart('nahida')==0)
 local ice=w.heart('ganyu')
 tick(7)
 assert(w.heart('ganyu')==ice)
 local function gain(key,n,favorite)
   local s,p,m,t=trial()
+  assert(s.prefer(favorite))
   p.input('hard')
   m.combat.boards[1][key]=n
   t()
   for _,id in ipairs(cfg.QUICK.skillRoles) do
-    if id~=favorite then assert(s.heart(favorite)>s.heart(id),key..'/'..id) end
+    if id~=favorite then assert(s.heart(id)==0,key..'/'..id) end
   end
+  assert(s.heart(favorite)>0)
 end
 gain('cleared',20,'ganyu')
 gain('damage',2000,'keqing')
 gain('healing',800,'nahida')
 local s,p,m,t=trial()
 for i=1,6 do p.input('rot');t(40) end
-assert(s.heart('columbina')==1 and s.heart('ganyu')==0)
+assert(s.heart('nahida')==2 and s.heart('ganyu')==0)
 t(500)
-assert(s.heart('columbina')==1)
+assert(s.heart('nahida')==2)
 s,p,m,t=trial()
 for i=1,4 do
   p.input('skill')
@@ -77,13 +81,53 @@ for i=1,4 do
   m.combat.stop=0;t()
 end
 assert(s.heart('nahida')==0)
-for i=1,2 do
+for i=1,4 do
   p.input('skill')
   m.combat.caster,m.combat.stop=3,1
   t(5)
   m.combat.stop=0;t()
 end
 assert(s.heart('nahida')==1 and s.heart('keqing')==0)
+
+-- End-of-board totals for local side 1 from 3784, rounds 25 and 31.
+-- Model continuous manual input, no extra skill bonus, non-pulse reactions.
+for _,target in ipairs(cfg.QUICK.skillRoles) do
+  local account,engine,model,step=trial()
+  assert(account.prefer(target))
+  for _,totals in ipairs{{353,24,883,180,43},{312,22,1032,116,43}} do
+    local secs,rows,damage,healing,events=table.unpack(totals)
+    local board=model.combat.boards[1]
+    for second=1,secs do
+      if second%10==1 then engine.input('rot') end
+      if second==secs then
+        board.cleared=(board.cleared or 0)+rows
+        board.damage=(board.damage or 0)+damage
+        board.healing=(board.healing or 0)+healing
+      end
+      if second<=events then
+        E.fx(model.combat,'reaction',1,.8,{owner=1,icon=E.REACTIONS[1].icon})
+      end
+      step(4)
+    end
+  end
+  assert(account.heart(target)==51,target..' '..account.heart(target))
+  for _,id in ipairs(cfg.QUICK.skillRoles) do
+    if id~=target then assert(account.heart(id)==0) end
+  end
+end
+
+local chain,earn,game,step=trial()
+assert(chain.add('keqing',100) and chain.unlock('keqing') and not chain.prefer('keqing'))
+assert(chain.add('nahida',99) and chain.add('columbina',100) and not chain.prefer('columbina'))
+earn.input('rot')
+game.combat.boards[1].cleared=5
+step()
+assert(chain.heart('nahida')==100 and chain.favorite()=='ganyu' and chain.heart('ganyu')==0)
+game.combat.boards[1].cleared=10
+step()
+assert(chain.heart('ganyu')==1 and chain.add('ganyu',99) and not chain.favorite())
+assert(chain.unlock('nahida') and not chain.favorite())
+assert(w.add('ganyu',99) and w.favorite()=='nahida')
 
 -- Same portrait on both seats, reset and late join. Do not allow a third
 -- seat, forged sender or incoming seed to change an equipped local portrait.

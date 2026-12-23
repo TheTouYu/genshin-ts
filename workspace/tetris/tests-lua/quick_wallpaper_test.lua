@@ -122,7 +122,40 @@ for i,role in ipairs(roles) do assert(copy.heart(role)==(i==4 and 0 or 100)) end
 local pendingRead,_,q2=player()
 assert(pendingRead.add('nahida',4) and pendingRead.restore(q2,{found=16,read=0,flags=7<<5,order=0}))
 assert(pendingRead.heart('nahida')==11)
-assert(not W.valid(archive(16,5<<27)) and not W.valid(archive(32)))
+assert(W.valid(archive(16,5<<27)) and not W.valid(archive(0,5<<27)) and not W.valid(archive(32)))
+-- Every ownership mask, permitted avatar and eligible favorite round-trips
+-- independently from the music bits. Old acknowledgements cannot undo edits.
+local music=require('lua.tetris.core_music')
+local combinations=0
+for mask=0,15 do
+  for face=0,4 do
+    for i,id in ipairs(roles) do
+      local state,_,user=player()
+      for j,key in ipairs(roles) do
+        if mask&(1<<(j-1))~=0 then assert(state.add(key,100) and state.unlock(key))
+        else assert(state.add(key,j*21)) end
+      end
+      if state.chooseAvatar(roles[face] or 'default') and state.prefer(id) then
+        for _,step in ipairs{0,33,63} do
+          local packet=music.join(state.pack(user),10167,step)
+          local profile,song,offset=music.split(packet)
+          assert(song==10167 and offset==step)
+          local again,_,me=player()
+          assert(again.restore(me,profile) and again.favorite()==id and again.face()==face)
+          for _,key in ipairs(roles) do
+            assert(again.heart(key)==state.heart(key) and again.unlocked(key)==state.unlocked(key))
+          end
+          equal(profile,again.pack(me))
+          combinations=combinations+1
+        end
+      end
+    end
+  end
+end
+assert(combinations==240)
+local pending,_,localUser=player()
+assert(pending.prefer('ganyu') and pending.restore(localUser,archive(16,5<<27)))
+assert(pending.favorite()=='ganyu')
 assert(not W.valid{found=16,read=0,flags=0x3fffffff,order=0x6000000})
 
 -- A malformed archive cannot select a wallpaper or modify the guide.

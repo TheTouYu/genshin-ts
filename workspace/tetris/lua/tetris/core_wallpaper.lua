@@ -68,11 +68,21 @@ local function decode(data)
   local order,choice=unpackOrder(data.order&0x1ffffff,data.found)
   local code=(data.flags>>5)|(data.order&0x6000000)
   local avatar=data.order>>27
-  if not order or code>=101^4 or avatar>4 then return end
+  if not order or code>=101^4 then return end
   local amounts={}
   for _,key in ipairs(choices) do amounts[key]=code%101;code=code//101 end
+  -- Portrait 0..4 keeps the old meaning. Without a portrait, 5..7 select
+  -- favorites 2..4. An equipped portrait is owned and has a zero balance,
+  -- so its unused digit can hold the favorite. Zero still means auto.
+  local target=0
+  if avatar>4 then target,avatar=avatar-3,0
+  elseif avatar>0 and data.found&(1<<(avatar-1))~=0 then
+    target,amounts[choices[avatar]]=amounts[choices[avatar]],0
+    if target>4 or target==1 then return end
+  end
   return {guide={flags=data.flags&31,found=data.found&0x1ffff800,read=data.read,order=order},
-    owned=data.found&15,amounts=amounts,choice=choice,avatar=choices[avatar] or 'default',legacy=not current}
+    owned=data.found&15,amounts=amounts,choice=choice,avatar=choices[avatar] or 'default',
+    favorite=choices[target],legacy=not current}
 end
 function M.valid(data) return decode(data)~=nil end
 
@@ -91,6 +101,21 @@ function M.new(book)
     return id=='default' or i~=nil and owned&(1<<(i-1))~=0
   end
   function w.heart(id) return hearts[id] or 0 end
+  local preferred,manual=1,false
+  local function eligible(id) return not w.unlocked(id) and w.heart(id)<100 end
+  local function find(first)
+    for offset=0,3 do
+      local i=(first+offset-1)%4+1
+      if eligible(choices[i]) then return i end
+    end
+  end
+  function w.favorite() return choices[find(preferred)] end
+  function w.prefer(id)
+    local i=index(id)
+    if not i or not eligible(id) then return false end
+    preferred,manual=i,true
+    return true
+  end
   function w.add(id,n)
     if not index(id) or w.unlocked(id) or not valid(n,100) or n==0 then return false end
     hearts[id]=math.min(100,w.heart(id)+n)
@@ -120,12 +145,16 @@ function M.new(book)
     end
     -- Four base-101 digits need 27 bits. The original discovery order,
     -- tutorials and read state keep their positions, including all five IDs.
-    local code=0
-    for i=4,1,-1 do code=code*101+w.heart(choices[i]) end
-    if code~=0 or owned~=0 then
+    local code,face,target=0,w.face(),find(preferred)
+    if target==find(1) then target=nil end
+    for i=4,1,-1 do
+      code=code*101+(i==face and target or w.heart(choices[i]))
+    end
+    if face==0 and target then face=target+3 end
+    if code~=0 or owned~=0 or target then
       data.found=data.found|version|owned
       data.flags=data.flags|((code&0x1ffffff)<<5)
-      data.order=data.order|(code&0x6000000)|(w.face()<<27)
+      data.order=data.order|(code&0x6000000)|(face<<27)
     end
     return data
   end
@@ -148,6 +177,7 @@ function M.new(book)
     -- an older save may extend ownership but must never recredit spent points.
     if not restored then
       restored=true
+      if not manual then preferred=index(d.favorite) or 1 end
       if not portrait and w.unlocked(d.avatar) then w.avatar=d.avatar end
       if not decided then
         if not w.unlocked(d.choice) then return true,'locked' end

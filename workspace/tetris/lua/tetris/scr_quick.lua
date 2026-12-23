@@ -65,7 +65,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
   local book=env.load('core_discovery').new(env.load('core_element'),now)
   local wallpaper=env.load('core_wallpaper')
   local walls=wallpaper.new(book)
-  local affinity=env.load('core_affinity').new(walls,env.load('core_element'))
+  local affinity=env.load('core_affinity').new(walls,env.load('core_element'),env.log)
   q.wallpaper=walls
   local music=env.load('core_music')
   q.music=music.new(env.load('music_catalog'),room.send,pid,now,env.log,true)
@@ -210,10 +210,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif k=='ghost' then q.hideGhost=not q.hideGhost
         elseif k=='help' then openPanel('help') end
       elseif q.panel=='music' then q.music.action(q,k)
-      elseif q.panel=='roster' and (k=='unlockLook' or k=='equipAvatar' or k=='equipWall') then
+      elseif q.panel=='roster' and (k=='favor' or k=='unlockLook' or k=='equipAvatar' or k=='equipWall') then
         local role=env.config.QUICK.skillRoles[q.panelIndex]
         local changed
-        if k=='unlockLook' then changed=walls.unlock(role)
+        if k=='favor' then changed=walls.prefer(role)
+        elseif k=='unlockLook' then changed=walls.unlock(role)
         elseif k=='equipAvatar' then changed=walls.chooseAvatar(walls.avatar==role and 'default' or role)
         else changed=walls.choose(walls.selected==role and 'default' or role) end
         if changed then
@@ -344,7 +345,10 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         elseif q.panel=='roster' and (a=='mode1' or a=='mode2') then
           local role=env.config.QUICK.skillRoles[q.panelIndex]
           if walls.unlocked(role) then action(a=='mode1' and 'equipWall' or 'equipAvatar')
-          elseif a=='mode1' and walls.heart(role)==100 then action('unlockLook') end
+          elseif a=='mode1' then
+            if walls.heart(role)==100 then action('unlockLook')
+            elseif walls.favorite()~=role then action('favor') end
+          end
         elseif q.panel=='wallpaper' then
           local hovered=q.hover and tonumber(q.hover:match('^wall([0-4])$'))
           local index=hovered or q.panelIndex-1
@@ -553,7 +557,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
       if q.panel=='pause' then state=state..tostring(q.hideGhost)..'/'..q.unread end
       if q.panel=='music' then state=state..q.music.stamp() end
       if q.panel=='wallpaper' or q.panel=='roster' then
-        state=state..walls.selected..'/'..walls.avatar..'/'..q.panelIndex
+        state=state..walls.selected..'/'..walls.avatar..'/'..q.panelIndex..'/'..(walls.favorite() or '')
         for _,id in ipairs(env.config.QUICK.skillRoles) do
           state=state..'/'..(walls.unlocked(id) and 'Y' or walls.heart(id))
         end
@@ -566,7 +570,11 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
         q.panelStamp=state
         draw(id,render(q,o,action,press))
       end
-      if q.panel=='wallpaper' and view.animate then view.animate(now(),env.config.QUICK.actors.fps,q.stillActors) end
+      -- The panel can stay cached for minutes. Advance the visible wallpaper
+      -- independently, using the same deduplicated pose clock as home.
+      if view.animate and (walls.selected~='default' or q.panel=='wallpaper') then
+        view.animate(now(),env.config.QUICK.actors.fps,q.stillActors)
+      end
       return true
     end
     local arena=(p=='soloPlay' or p=='arena') and q.arena
