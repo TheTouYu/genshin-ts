@@ -1094,7 +1094,7 @@ function M.new(env)
         if combat and combat.boards[b] then
           local hx,hy=solo and 155 or x,solo and 157 or 64
           vfx.headers[b]={x=hx,y=hy}
-          EV.hp(vfx,k,hx,hy,tag,value,combat.boards[b],col,activeGoal)
+          EV.hp(vfx,k,hx,hy,tag,value,combat.boards[b],col,activeGoal,q.hpBars and q.hpBars[b])
         elseif solo then
           T.panel(k,207,176,249,128,20)
           text(k..'tag',207,142,210,tag,23)

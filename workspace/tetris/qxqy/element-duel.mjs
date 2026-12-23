@@ -93,6 +93,14 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   const active=()=>rune(guest)
   const marks=x=>nodes(x,/^b2mark/).map(n=>[n.name,n.imageId]).sort()
   const feedback=x=>nodes(x,/^efx_.*(value|effect|name)$|^gain$/).map(n=>[n.name,n.text])
+  // The guest attacks board one. Its HP drops at contact while the previous
+  // endpoint holds, then closes in, on both player views and the spectator.
+  const health=x=>{
+    const k=x===guest?'them':'us',scene=x.scene()
+    const find=s=>scene.find(n=>n.name===k+s)
+    const hp=find('hpR'),loss=find('lossR')
+    return [find('score')?.text,hp?.matrix.tx,loss?.matrix.tx,loss?.imageColor]
+  }
   const lock=(keys,id)=>{
     for(const key of keys)press(guest,key)
     assert.equal(active(),id)
@@ -107,8 +115,10 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
   for(const key of 'fww')press(guest,key)
   assert.equal(active(),103013)
   assert(aim(guest),'forecast charged')
+  const before=clients.map(health)
   press(guest,'x')
   check()
+  const hit=clients.map(health)
   for(const x of clients){
     console.log('charged',x.id,JSON.stringify(marks(x)),JSON.stringify(feedback(x)))
     assert(has(x,'感电'))
@@ -119,10 +129,21 @@ export function voltTrial({client,frame,ctl,has},interrupt=false){
     x.shot('46-charged-'+x.id)
   }
   run(7)
+  const closing=clients.map(health)
   assert.equal(nodes(guest,/^gain$/)[0]?.text,'+10','lock and electro both credited')
   guest.shot('47-collect')
   run(18)
   check()
+  for(const [i,x] of clients.entries()){
+    const end=health(x)
+    console.log('HP trail',x.id,JSON.stringify([before[i],hit[i],closing[i],end]))
+    assert.equal(before[i][0],'1000 / 1000')
+    assert.equal(hit[i][0],'972 / 1000')
+    assert(hit[i][1]<before[i][1] && hit[i][3] && closing[i][3],'missing loss segment '+x.id)
+    assert(hit[i][2]>closing[i][2] && closing[i][2]>hit[i][1],'trailing endpoint '+x.id)
+    assert.equal(end[1],hit[i][1],'current HP must not drift')
+    assert.equal(end[3],0,'expired trail '+x.id)
+  }
   for(const x of clients)assert.equal(soundIds(x).filter(id=>id===40386).length,1,'charged cue '+x.id)
   if(!interrupt){
     run(143)
@@ -371,7 +392,18 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
     for(const k of fire?'ww':'fwwdd')press(guest,k)
     assert(aim(guest),'forecast second reaction')
     assert.equal(element(),fire?103009:103008)
+    // Optional 15 fps recording of the same input and relay, including the
+    // initial damage and the three projectiles. Never inject health values.
+    const preview=fire && process.argv.includes('--hp-preview')
+    let frameNo=0
+    const capture=()=>guest.shot('hp-'+String(frameNo++).padStart(2,'0'))
+    const advance=n=>{
+      if(!preview)return run(n)
+      for(let j=0;j<n;j+=2){run(2);capture()}
+    }
+    if(preview)capture()
     press(guest,'x',4)
+    if(preview)capture()
     for(const x of clients){
       assert(has(x,fire?'烈绽放':'超绽放'))
       assert(!cores(x).length&&!x.scene().some(n=>n.name.startsWith('b2zoneB')),'core must be spent')
@@ -384,13 +416,14 @@ export function exerciseTactics({client,frame,ctl,has},pending,branch) {
       }
     }
     guest.shot('34-'+branch)
-    run(10);check()
+    advance(10);check()
     for(const x of clients){
       assert.equal(soundIds(x).filter(id=>id===(fire?40248:30130)).length,1,'core reaction cue '+x.id)
       assert(x.scene().some(n=>/^efx_\d+_localValue$/.test(n.name)&&n.text===(fire?'-92':'-96')),'confirmed pursuit damage '+x.id)
     }
     guest.shot('34-impact-'+branch)
-    run(12)
+    advance(12)
+    if(preview)advance(24)
     if(!fire){
       const dropHost=cmd=>{
         for(const k of cmd)press(host,k)

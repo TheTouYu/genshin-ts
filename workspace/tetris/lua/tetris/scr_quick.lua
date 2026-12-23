@@ -6,6 +6,7 @@ local M={}
 -- 满充光点、消行、落地与技能演出都需要连续帧。
 local function soloStamp(q,o)
   local a=q.arena
+  if q.hpMoving then return nil end
   if q.unlockUntil or (a.combat and (#a.combat.fx>0 or #a.combat.seeds>0 or a.combat.stop>0 or q.reactionHint)) or q.bloom or (q.energy and q.energy.age) or (a.effects and next(a.effects)) then return nil end
   local g=a.myGroup
   if (g.charge or 0)>=(g.chargeMax or 40) and (g.cd or 0)<=0 then return nil end
@@ -15,6 +16,7 @@ local function soloStamp(q,o)
   if a.combat then
     if a.clock then parts[#parts+1]=math.ceil(a.clock.left) end
     for _,b in ipairs(a.combat.boards) do
+      parts[#parts+1]=b.hp
       parts[#parts+1]=b.rev
       parts[#parts+1]=math.ceil(b.chill or 0)
       parts[#parts+1]=math.ceil(b.ward or 0)
@@ -86,6 +88,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     if env.onReadHelp then env.onReadHelp() end
   end
   local render=env.load('view_quick').new(env)
+  local elementView=env.load('view_element')
   local companions=env.load('view_companions').new(env)
   local controls={left=true,right=true,soft=true,hard=true,rot=true,hold=true,hold2=true,skill=true}
   local held={left=true,right=true,soft=true}
@@ -514,6 +517,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     end
     if env.overlay() then
       reactionCues(nil)
+      elementView.tickHealth(q,nil)
       frames.mode=nil
       if pulses then pulses.show(nil) end
       return false
@@ -561,6 +565,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.settleText=q.settle and q.settle.tick(q.panel or p)
     if q.panel then
       reactionCues(nil)
+      elementView.tickHealth(q,nil)
       frames.mode=nil
       if q.panel=='help' and q.helpList and q.timeBucket~=math.floor(now()/10) then
         q.timeBucket=math.floor(now()/10); q.helpItems=book.list()
@@ -596,6 +601,7 @@ function M.new(env,room,view,social,court,now,pid,arenaSpec,onEnd)
     q.unread=book.unread
     skillCues(arena or nil)
     reactionCues(arena,dt,p=='arena' and q.m or nil)
+    elementView.tickHealth(q,arena,dt,p=='arena' and q.m or nil,env.config.QUICK.hpTrail)
     bloom.tick(q,p,dt)
     q.page=p
     if p=='home' and not q.depart and walls.selected=='default' then

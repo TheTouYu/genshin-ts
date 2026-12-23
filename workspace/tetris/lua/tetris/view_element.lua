@@ -195,8 +195,50 @@ function M.nextStep(v,target,reaction)
   v.rect('routeRule',663,y,2,24,0x88fff1ce)
   v.text('routeTip',902,y,454,tip,24,0xffffffff,'toast')
 end
+-- 只看实际生命变化。按棋盘编号跟踪，房主每拍会换快照，双方视角也可能互换。
+-- 连击从残影当前末端接续，回复、换局及新接收的初始血量直接对齐。
+function M.tickHealth(q,arena,dt,match,cfg)
+  local c=arena and arena.combat
+  local bars=q.hpBars
+  q.hpMoving=false
+  if not c then q.hpBars=nil return end
+  local id,round=match and match.id,match and match.round
+  if not bars or bars.id~=id or bars.round~=round then
+    bars={id=id,round=round}
+    q.hpBars=bars
+  end
+  for i,b in ipairs(c.boards) do
+    local t=bars[i]
+    if not t or t.max~=b.max then
+      t={max=b.max}
+      bars[i]=t
+    end
+    local hp=b.hp
+    if not t.hp or hp>t.hp then
+      t.edge=hp
+    elseif hp<t.hp then
+      t.start,t.age=t.edge,0
+      t.strength=min(1,(t.start-hp)/max(1,b.max*cfg.heavy))
+      t.hold=cfg.hold+cfg.extraHold*t.strength
+      t.slide=cfg.slide+cfg.extraSlide*t.strength
+    elseif t.edge>hp then
+      t.age=t.age+dt
+      local left=1-min(1,max(0,(t.age-t.hold)/t.slide))
+      t.edge=hp+(t.start-hp)*left*left*(3-2*left)
+    end
+    t.hp=hp
+    if t.edge>hp then q.hpMoving=true end
+  end
+end
+
+-- 极低血量时缩小圆头，避免两条都卡在 14 像素而看不见末段扣血。
+local function hpFill(pill,key,left,y,width,color)
+  width=max(1,width)
+  pill(key,left+width/2,y,width,min(14,width),color)
+end
+
 -- 生命和本局目标不互相遮挡。盾值只在还有盾时显示，短时状态单独一层。
-function M.hp(v,k,x,y,tag,score,b,col,goal)
+function M.hp(v,k,x,y,tag,score,b,col,goal,trail)
   local T,text,pill,rect=v.T,v.text,v.pill,v.rect
   T.panel(k,x,y,270,80,18)
   text(k..'tag',x-86,y-16,82,tag,22,col)
@@ -218,9 +260,18 @@ function M.hp(v,k,x,y,tag,score,b,col,goal)
   native(rect,k..'heart',x-105,h,29,103102)
   if not showHP then text(k..'life',x-59,h,62,b.hp,21,0xff164941) end
   pill(k..'track',u,h,w+1,16,0xffd9e8e4)
+  -- 同层由控件创建顺序决定。首帧就把残影放在实血下面，避免首次受伤时盖住整条。
+  local edge,tint=w,0
+  if trail and trail.edge>b.hp then
+    local cfg=v.C.hpTrail
+    edge=min(w,w*trail.edge/max(1,b.max))
+    tint=fraction<=.5 and cfg.low or trail.strength>=.8 and cfg.heavyTint
+      or trail.strength>=.3 and cfg.medium or cfg.light
+  end
+  hpFill(pill,k..'loss',left,h,edge,tint)
   if fraction>0 then
-    local width=max(14,w*fraction)
-    pill(k..'hp',u+(width-w)/2,h,width,14,bar)
+    local width=w*fraction
+    hpFill(pill,k..'hp',left,h,width,bar)
     if width>20 then rect(k..'shine',u+(width-w)/2,h-3,width-11,3,0x55ffffff) end
   end
   if shield then
