@@ -64,7 +64,7 @@ function S:react()
  end
  if water and not self.healed then g:heal(48);self.healed=true end
  if triggered and not self.echoed then
-  self.echoed=true
+  self.echoed=true;self.echoes=(self.echoes or 0)+1
   for _,x in ipairs(self.links) do
    if x~=triggered.x then
     local y=g:top(x)
@@ -131,6 +131,8 @@ local function strike(s)
  if #a==0 then g:say('移到岩层上方再出手');return end
  if heavy then s.stamina=s.stamina-40 end
  s.uses=s.uses-1;s.shots=s.shots+1
+ s.lastTier=s.tier;s.lastTargets=#a
+ if s.tier==2 then s.fullShots=(s.fullShots or 0)+1 end
  local origin={x=x,y=y}
  for _,p in ipairs(a) do
   local col,row=p.x,p.y
@@ -233,11 +235,12 @@ end
 function S:land(p,lines)
  local g=self.g
  self:cancel();self.uses=2
- self.stamina=min(100,self.stamina+22+lines*8)
+ self.stamina=min(100,self.stamina+(g.lesson and 40 or 22)+lines*8)
  self:gain(2+lines*3,2);self.spark=false
  for i=1,4 do self.cd[i]=max(0,self.cd[i]-1) end
  if self.rain>0 then
   for _,x in ipairs(self.cloud) do top(self,x,2) end
+  if g.hero~=2 then self.offRain=(self.offRain or 0)+1 end
  end
  if self.lotus>0 then
   local x=self.flower

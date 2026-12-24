@@ -216,7 +216,17 @@ local function rise(g)
  local shift=2
  local over=false
  for x=1,10 do if solid(g,x,1) or solid(g,x,2) then over=true end end
- if over then g.status='loss';g.reason='潮水把岩层推到了顶端';return end
+ if over and g.lesson then
+  if g.safeAtTide then
+   g:say('救星护佑  ·  本次岩层停止上升',2)
+   g.averted=true
+   return
+  end
+  damage(g,150)
+  for y=1,4 do for x=1,10 do g:erase(x,y) end end
+  g.surge=true
+ end
+ if over and not g.lesson then g.status='loss';g.reason='潮水把岩层推到了顶端';return end
  for y=1,20-shift do cells[y]=cells[y+shift] end
  for y=19,20 do cells[y]={} end
  E.moveBodies(g.b,{},-shift,cells)
@@ -265,11 +275,12 @@ function R:catches(p)
 end
 local function tide(g)
  local shield=g.safe or g.ward
- if not shield then damage(g,235) end
+ g.safeAtTide=shield;g.averted=false;g.surge=false
+ if not shield then damage(g,g.lesson and 120 or 235) end
  g.sky=nil
  g.wave=g.wave+1
  g.zone=min(3,1+g.wave//3)
- g.beat=3;g.safe=false
+ g.beat=g.lesson and g.lesson.beat or 3;g.safe=false
  local x=g.entrance
  if g.ward then
   g:say('月域消潮  ·  海面平静，恢复生命',2)
@@ -285,7 +296,9 @@ local function tide(g)
   g.b.rev=g.b.rev+1
  else
   rise(g)
-  g:say(shield and '星光挡下潮伤  ·  岩层上升' or '潮汐冲击  ·  生命受损',1.65)
+  if not g.averted then
+   g:say(g.surge and '触顶救场  ·  清除顶部四行' or shield and '救星免伤  ·  岩层上升两行' or '潮水上涨  ·  本潮未救星',2)
+  end
  end
  if g.status~='play' then return end
  local width=g.zone==1 and 3 or g.zone==2 and 4 or 2
@@ -313,6 +326,7 @@ local function frame(g,dt)
  if sk then sk:step(dt) end
  local a=g.arena
  a._events={}
+ if g.lesson and g.lesson.still then g.g.gravityAcc=0 end
  local ok=a:step(dt)
  g.b.chill=0
  local accepted,why
@@ -322,12 +336,14 @@ local function frame(g,dt)
  if sk then sk:react() end
  g:free()
  if g.landed then
-  local lock=g.landed;g.landed=nil;g.beat=g.beat-1
+  local lock=g.landed;g.landed=nil;g.beat=max(0,g.beat-1)
   if sk then sk:land(lock.piece,lock.cleared or 0) end
   g:free()
   if g.saved==g.previous then g.combo=0 end
   g.previous=g.saved
-  if g.status=='play' and (g.beat<=0 or (#g.stars==0 and not g.sky)) then
+  if g.lesson and g.lesson.afterLock then g.lesson.afterLock(g,lock) end
+  if g.status=='play' and ((g.lesson and g.lesson.beat and g.beat<=0) or
+    (not g.lesson and (g.beat<=0 or (#g.stars==0 and not g.sky)))) then
    tide(g)
   end
   if sk then sk:react() end
@@ -336,7 +352,7 @@ local function frame(g,dt)
  end
  g.hp=g.b.hp;g.lines=g.b.cleared
  if g.status=='play' and (not ok or g.f.over or g.b.hp<=0 or a._active.result) then
-  g.status='loss';g.reason=g.hp<=0 and '潮水耗尽了生命' or '井口被封住了'
+  g.status='loss';g.reason=g.hp<=0 and (g.lesson and '生命耗尽' or '潮水耗尽了生命') or '井口被封住了'
  end
  return accepted,why
 end
@@ -363,12 +379,14 @@ function R:step(dt)
   return true
 end
 
-function R.new(seed,team)
+function R.new(seed,team,lesson)
  seed=seed or 1
  team=team or {3,2,1,4}
  local self=setmetatable({seed=seed,team=team,hero=team[1],status='play',time=0,count=0,saved=0,caught=0,goal=14,previous=0,
   flash=0,hurt=0,pulse=0,notes=0,roll=random(seed*71+11),wave=0,beat=3,zone=1,safe=false,stars={},fx={},E=E,
   losses=0,combo=0,best=0,broken=0,earnedLines=0,history={}},R)
+ self.lesson=lesson
+ if lesson then self.goal=lesson.goal or 1000;self.beat=lesson.beat or 0 end
  local rng=bag(seed)
   -- Per-match adapters only. All locks, reactions, gravity, hold restrictions and natural charge use core_arena.
   local combat={}
@@ -389,7 +407,10 @@ function R.new(seed,team)
   num.TACTIC={}
   for k,v in pairs(cfg.NUM.TACTIC) do num.TACTIC[k]=v end
   num.TACTIC.SPEED={49,46,42,39,36,34,32,30,30,30,30,30}
-  num.TACTIC.ENTRY=.42
+  if lesson then
+   for j=1,12 do num.TACTIC.SPEED[j]=lesson.speed or 78 end
+  end
+  num.TACTIC.ENTRY=lesson and .28 or .42
   local a=A.new{pieces=P,skill=SM,arenaBoard=AB,boardModule=Board,combat=combat,burst=B,num=num,rngs={rng,{take=function() return 'O',1 end}}}
   assert(a:begin{mode=1,players={1,2},matchSeconds=3600})
   local st=a._active
@@ -403,7 +424,10 @@ function R.new(seed,team)
   self.c.practice=true
   local settle=self.ab.settleLock
   self.ab.settleLock=function(board,gid,after)
-    if gid==1 and self.skills then self.skills:cancel() end
+    if gid==1 and self.skills then
+     if lesson and self.skills.charging then self.interrupted='方块已落定，蓄力中断' end
+     self.skills:cancel()
+    end
     if gid==1 and self:catches({cells=self.ab.pieceCells(board.pieces[gid])}) then
      self:effect('star',self.sky.x,self.sky.y,nil,1.35)
      self.sky=nil;self.caught=self.caught+1;self.saved=self.saved+1;self.caughtNow=1
@@ -413,8 +437,14 @@ function R.new(seed,team)
     return result
   end
   local rows={'...w#..ww.','##.####.#.','##.###o.#.','###.##.#.#','#.####.###','########..'}
-  for i,v in ipairs(rows) do fill(self,14+i,v) end
-  place(self,4,17);place(self,8,19)
+  if lesson then
+   for i,v in ipairs(lesson.rows) do assert(#v==10);fill(self,20-#lesson.rows+i,v) end
+   for _,p in ipairs(lesson.stars or {}) do place(self,p[1],p[2]) end
+   if lesson.sky then self.sky={x=lesson.sky[1],y=lesson.sky[2]} end
+  else
+   for i,v in ipairs(rows) do fill(self,14+i,v) end
+   place(self,4,17);place(self,8,19)
+  end
   forecast(self)
   frame(self,0)
   return self

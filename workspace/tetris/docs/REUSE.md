@@ -2,10 +2,22 @@
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
 > 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
-> 最近校验：2026-12-23
+> 最近校验：2026-12-24
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
 ## 潮汐星井单人玩法试验
+
+### 萌芽之旅 · 逐关教学
+
+在项目目录运行 `node tools/tide-p0/school/run.mjs --open`，或双击[启动文件](../tools/tide-p0/school/run-player.cmd)。[启动器](../tools/tide-p0/school/run.mjs)只监听本机，使用现役 Lua 棋盘与网页模拟器，在内存中装配独立[教学入口](../tools/tide-p0/school/main.lua)。依赖本机千星模拟器、Lua 5.3、浏览器与已有的 `.scratch/mega-cook-1224/play/assets/`。最高开放关写到 `.scratch/mega-cook-1224/bud/unlocked.txt`，H 暂停可重选已开放关卡。无人值守用例使用独立进度。
+
+[关卡](../tools/tide-p0/school/chapter.lua)按绽放、连结、接星、换人、后台、二段、碎冰、超绽放、爆发、涨潮排列。第 1、4、6、8 关依次加入纳西妲、哥伦比娅、甘雨、刻晴，第 11 关保留 14 星挑战。回看旧关时使用该关原定队伍。[操作回执](../tools/tide-p0/school/actions.lua)按实际结算记入 `bud/input`，其中 `ok` 表示操作是否生效，`progress` 是完成目标数。诊断蓄力时同时读取松手时长、档位、体力与剩余出手。关卡内预置水格延长附着时间时要同时限定元素量。提示直落时用整块投影检查接触。
+
+- `lua53 tools/tide-p0/school/checks.lua` 走[正反输入](../tools/tide-p0/school/checks.lua)，覆盖十关、14 星挑战、体力、失败和重试条件。
+- `node tools/tide-p0/school/route.mjs` 经[模拟器回放](../tools/tide-p0/school/route.mjs)逐关操作，截图与日志保留在 `.scratch/mega-cook-1224/bud/route-<进程号>/`。检查截字和锁定入口，遇到断言失败查看同目录的 logs.json。
+- `node tools/tide-p0/school/browser.mjs` 经[网页实测](../tools/tide-p0/school/browser.mjs)检查鼠标点射、键盘横移、刷新和进度文件。以上仅核验可达性与反馈，难度和趣味仍需玩家测试。
+
+### 初版基线
 
 在项目目录运行 `lua53 tools/tide-p0/checks.lua`，用同一开局核对翻转前后的瞄准列、高低蓄力、换人顺序、落点接星及两种通关路线。[输入与断言](../tools/tide-p0/checks.lua)调用[摆放策略](../tools/tide-p0/probe.lua)、[棋盘与潮汐规则](../tools/tide-p0/rules.lua)及[四人技能](../tools/tide-p0/skills.lua)。附加 `--sweep` 可对比 12 个种子，分别输出种子、策略、结局、落块、总星、消行、生命、浮星、爆发和无目标手数。stripped 只重放原落块和换人，不计无目标手数。结果用于核对决策差异，无法推断真人胜率。此试验独立于正式入口，无需地图、素材和网页模拟器。
 
