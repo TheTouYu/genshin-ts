@@ -7,6 +7,14 @@
 
 ## 潮汐星井单人玩法试验
 
+### 武器动作与命中
+
+[设计与试验边界](weapon-contact-20261224.md)对应独立[试演入口](../tools/tide-p0/school/swing.lua)和[判定及绘制](../tools/tide-p0/school/strike.lua)。沿用下方萌芽之旅的本机依赖、素材和 PC 战盘，固定重力，保留原有冒险进度。
+
+- `lua53 tools/tide-p0/school/strike-check.lua` 运行[几何与状态检查](../tools/tide-p0/school/strike-check.lua)，覆盖相差一格、长柄遇洞、长距离点射与蓄力、横条逐列附着、碎冰、共享体力与恢复。
+- `node tools/tide-p0/school/strike-capture.mjs` [回放 16 个样本](../tools/tide-p0/school/strike-capture.mjs)，输出目录记为 `$out`，位于 `.scratch/mega-cook-1224/bud/strike-<进程号>`。核对整屏图、shots.json 的命中日志及图元峰值、events.json 的切换与下移。各样本 30 Hz 手动时钟，负数帧含按下前和蓄力，正数从松开后计数。
+- `node tools/tide-p0/school/strike-review.mjs $out` 从相同画布[排版原尺寸局部和慢放](../tools/tide-p0/school/strike-review.mjs)。`node tools/tide-p0/school/strike-film.mjs $out` 使用同一指纹重新输入并[录制整屏](../tools/tide-p0/school/strike-film.mjs)。输出在 `$out/review/`。Windows 下使用本机微软雅黑、模拟器的 @napi-rs/canvas 和 FFmpeg，后者可通过 `FFMPEG` 指定路径。
+
 ### 萌芽之旅 · 逐关教学
 
 在项目目录运行 `node tools/tide-p0/school/run.mjs --open`，或双击[启动文件](../tools/tide-p0/school/run-player.cmd)。[启动器](../tools/tide-p0/school/run.mjs)只监听本机，使用现役 Lua 棋盘与网页模拟器，在内存中装配独立[教学入口](../tools/tide-p0/school/main.lua)。依赖本机千星模拟器、Lua 5.3、浏览器与已有的 `.scratch/mega-cook-1224/play/assets/`。最高开放关写到 `.scratch/mega-cook-1224/bud/unlocked.txt`，H 暂停可重选已开放关卡。无人值守用例使用独立进度。
