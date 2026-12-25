@@ -15,6 +15,7 @@ node scripts/bootstrap-game.mjs --name my-game                 # 默认 2d 套�
 node scripts/bootstrap-game.mjs --name my-game --with-tools    # 连 tools/ 一起挂（真机脚本要用）
 node scripts/bootstrap-game.mjs --name my-game --title "游戏正式名" --with-toolchain # 拆仓复用编译器
 node scripts/bootstrap-game.mjs --name my-game --profile min   # 只要 6 个最小技能
+node scripts/bootstrap-game.mjs --name my-game --profile 2d-review --template 2d-ui # 15 个制作技能加 4 个工程与复盘技能
 ```
 
 产出：工程目录（`src/ docs/ tests/`；`--with-toolchain` 时玩法用 `game/`，`src/` 是共享链接）+ `docs/CURRENT.md` 短入口 + `AGENTS.md` + `README.md` + `.gitignore`

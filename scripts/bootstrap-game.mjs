@@ -2,7 +2,7 @@
 // 新建游戏工程 + 以「目录链接」挂载主仓库技能套件（不复制，主仓库迭代即时生效）。
 //
 // 用法：
-//   node scripts/bootstrap-game.mjs --name my-game [--dir <path>] [--profile 2d|min]
+//   node scripts/bootstrap-game.mjs --name my-game [--dir <path>] [--profile 2d|2d-review|min]
 //        [--skills a,b,c] [--with-tools] [--no-git] [--force] [--dry-run] [--json]
 //        [--template <name>]   # 模板 2d-ui 自带可玩的海港初始关与对应框架源码
 //   node scripts/bootstrap-game.mjs --check [--dir <path>]     # 校验链接与锁文件
@@ -48,6 +48,8 @@ const PROFILES = {
   ]
 }
 
+PROFILES['2d-review'] = [...PROFILES['2d'], 'game-workspace-bootstrap', 'task-retrospective',
+  'dsh-session-history', 'skill-creator']
 const args = process.argv.slice(2)
 const has = (k) => args.includes(k)
 const val = (k, d = null) => {
@@ -322,10 +324,11 @@ const AGENTS = (name) => `# ${name} · 工程规则
 ## 开工顺序
 1. 先读 \`docs/CURRENT.md\`；全新游戏加载 \`game-from-scratch\`，已有游戏按当前任务加载必要技能，不重走创建流程。
 2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令；完整输出落文件，单次返回≤6000字符，未变化材料不重复全文读取。
-3. 每条写回命令后跟 \`list/inspect\` 回读；只做到模拟器 = 没做完
+3. 每条写回命令后跟 \`list/inspect\` 回读。模拟器、浏览器与真机按各自证据报告。需要真机交付时继续核对设备实跑。
+${profileName==='2d-review'?`4. 收到反馈，在 docs/PLAYTEST.md 记录现象和原始输入。完成一轮用 task-retrospective 复盘，按需用 dsh-session-history 追溯前后轮。先添失败例，修正后重放。跨题材复验有效才用 skill-creator 回灌宿主。宿主路径按 .agents/skills.lock.json 的 mainRepo 解析，见 ${REPO}/frameworks/qxqy-ui/templates/README.md。` : ''}
 
 ## 地图所有权（硬规则，2026-12-01 事故）
-- 若尚未登记地图，取得用户当轮授权后用 \`gsts maps:create --name "${name}"\` 建**自己的地图**，然后
+- 本机试玩无需地图。要交付到地图而尚未登记时，取得用户当轮授权后用 \`gsts maps:create --name "${name}"\` 建**自己的地图**，然后
   \`node ${REPO}/scripts/bootstrap-game.mjs --set-map <id> --dir .\` 登记到 \`.agents/project.json\`。
 - **禁止**对 \`project.json\` 里 \`mapId\` 以外的一切地图执行写操作（变量/信号/成就/挂载/脚本注册/注入）。
   别人的地图只能 \`list/inspect\` 只读；要复用素材先复制成自己的地图。

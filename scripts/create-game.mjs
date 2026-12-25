@@ -26,7 +26,7 @@ const dir=checkTarget(repo,values.dir?resolve(values.dir):join(dirname(repo),bri
 const bootstrap=(...args)=>JSON.parse(execFileSync(process.execPath,
   [join(scripts,'bootstrap-game.mjs'),'--dir',dir,'--json',...args],
   {encoding:'utf8',cwd:repo,windowsHide:true}))
-const args=['--name',brief.slug,'--title',brief.title,'--template','2d-ui',
+const args=['--name',brief.slug,'--title',brief.title,'--template','2d-ui','--profile','2d-review',
   ...(values['no-git']?['--no-git']:[])]
 const plan=bootstrap(...args,'--dry-run')
 if(!plan.ok||plan.template.files<10)throw Error('模板未就绪')
@@ -88,21 +88,6 @@ const current=report=>[
   '',
 ].join('\n')
 writeFileSync(file('docs/CURRENT.md'),current())
-writeFileSync(file('docs/PLAYTEST.md'),[
-  '# '+brief.title+' · 首次试玩记录',
-  '',
-  '一轮只改变一项。先观察无讲解的第一盘。用匿名编号，不写身份、设备账号或房间地址。',
-  '',
-  '| 本轮编号与画布 | 第一次有效操作前的停顿 | 误解与实际输入 | 反馈后改变了哪一步 | 还想再来吗，为什么 |',
-  '|---|---|---|---|---|',
-  '| 待真人试玩 | | | | |',
-  '',
-  '1. 玩家第一次点了哪里。能否说清目标、剩余步数和提示的代价。',
-  '2. 第三关能否预判粉钻另一端的变化。有人加入、观战或离开时，能否说出谁该动、自己能做什么。',
-  '3. 记录能复现的关卡、种子和输入。在 tests/ 补一例，先让旧版失败。修正后重放同一输入，并保留原有成功路径。',
-  '4. 用另一种规则、另一幅背景再测。只有确实可迁移的做法才回写宿主框架。把反例、适用范围和下一次失效条件写进项目当前状态。',
-  '',
-].join('\n'),{flag:'wx'})
 const report=await checkGame(dir,{fast:values.fast})
 writeFileSync(file('docs/CURRENT.md'),current(report))
 console.log('OK',brief.title,dir)

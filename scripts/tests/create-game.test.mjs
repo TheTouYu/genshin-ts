@@ -35,6 +35,7 @@ test('fresh output required, no writes on dry run or rejection',()=>{
   const p=run(dir,scene)
   assert.equal(p.status,0,p.stderr)
   assert.equal(JSON.parse(p.stdout).brief.title,'夏夜初灯')
+  assert.equal(JSON.parse(p.stdout).skills,19)
   assert(!existsSync(dir))
   const sentinel=join(temp,'existing-file')
   writeFileSync(sentinel,'before')

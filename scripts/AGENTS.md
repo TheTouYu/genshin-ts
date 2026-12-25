@@ -12,7 +12,7 @@
 - 交付效率复盘：跨轮用 `review-sessions.mjs <日期目录> <主ID前缀...>`（含压缩归档）。首任务冻结用 `collect-task-data.mjs`，分阶段看 `session-cost-report.mjs`。排除继承记录后算区间并集，原文留本机。
 - 技能体积预算：`skills-budget.mjs`（复盘往技能落盘前跑；`--skill <名>` 看单技能，`--update` 只在净减后重校准，`--strict` 供 CI）。基线 `.agents/skills/budget-baseline.json` 随仓库提交。
 - 一句话制作 2D 小游戏用 `create-game.mjs "在月夜海港旋转航道点亮灯塔，支持合作和对决"`。只建仓库外新目录。超出连通或翻灯规则时按 `game-from-scratch` 另做机制。
-- 新工程用 `bootstrap-game.mjs --name <名> [--profile 2d|min] [--template 2d-ui]`。技能通过目录链接共享。`--check` / `--relink` 自检修复。`--set-map <id>` 只登记在生成工程的 `<工程>/.agents/project.json`。细节见 `game-workspace-bootstrap`。
+- 新工程用 `bootstrap-game.mjs --name <名> [--profile 2d|2d-review|min] [--template 2d-ui]`。一句话生成器用 2d-review，保留复盘入口。技能通过目录链接共享。`--check` / `--relink` 自检修复。`--set-map <id>` 只登记在生成工程的 `<工程>/.agents/project.json`。细节见 `game-workspace-bootstrap`。
 - 云端同步：`cloud-sync.mjs`（计划任务 `GenshinTS-CloudSync` 每 3 小时调用；只推 master、只 fast-forward、绝不 force；日志 `~/.dsh/logs/cloud-sync.log`）。
 - 地图写前闸门：`assert-map-owner.mjs --map-id <id> --dir <工程>`（exit 1 = 不是本工程地图，禁止任何 `--write`）。
 - 技能完整性：`check-skills-integrity.mjs`（`git ls-files .agents/skills` 对照磁盘，缺失/空技能 exit 1；2026-12-01 六个技能目录被清空后加的闸门）。

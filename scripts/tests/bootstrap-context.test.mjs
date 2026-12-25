@@ -40,6 +40,18 @@ for (const toolchain of [false, true]) test(`new project and rerun preserve cont
   assert.equal(readFileSync(agents, 'utf8'), 'custom agents\n')
 })
 
+test('2d-review links back to one host and gives the next session a feedback workflow',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'gsts-review-'))
+  run(['--name','review','--dir',dir,'--profile','2d-review','--template','2d-ui','--no-git'])
+  run(['--check','--dir',dir])
+  const lock=JSON.parse(readFileSync(join(dir,'.agents/skills.lock.json'),'utf8'))
+  assert.equal(lock.profile,'2d-review')
+  assert.equal(new Set(lock.skills.map(x=>x.name)).size,19)
+  for(const name of ['task-retrospective','dsh-session-history','skill-creator','game-workspace-bootstrap'])
+    assert.equal(realpathSync(join(dir,'.agents/skills',name)),realpathSync(join(root,'.agents/skills',name)))
+  assert.match(readFileSync(join(dir,'AGENTS.md'),'utf8'),/task-retrospective/)
+  assert.match(readFileSync(join(dir,'docs/PLAYTEST.md'),'utf8'),/待真人试玩/)
+})
 test('2d-ui copies shared controls, one landscape and a tested entry without replacing edits', () => {
   const dir=join(mkdtempSync(join(tmpdir(),'gsts-ui-template-')),'game')
   const args=['--name','harbor','--dir',dir,'--no-git','--template','2d-ui']
