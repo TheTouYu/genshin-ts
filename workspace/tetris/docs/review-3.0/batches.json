@@ -1,0 +1,734 @@
+{
+  "l0": {
+    "passed": 121,
+    "seconds": 56.6,
+    "listSha256": "5218d94279f254052bb090089e1451798841a975a9aaf8b00a9ebb5988b4b768"
+  },
+  "initial": {
+    "archived": true,
+    "tag": "v10.23 · 12-25 01:01 bfd0b55c",
+    "fp": "917fab84",
+    "suites": 37,
+    "pictures": 299,
+    "peak": 5960,
+    "hashed": 0,
+    "byName": [
+      {
+        "suite": "active",
+        "n": 6,
+        "peak": 4489,
+        "seconds": 81.805
+      },
+      {
+        "suite": "audio",
+        "n": 3,
+        "peak": 4293,
+        "seconds": 55.679
+      },
+      {
+        "suite": "burgeon",
+        "n": 3,
+        "peak": 4531,
+        "seconds": 55.071
+      },
+      {
+        "suite": "burst",
+        "n": 9,
+        "peak": 5960,
+        "seconds": 343.727
+      },
+      {
+        "suite": "chat",
+        "n": 35,
+        "peak": 4409,
+        "seconds": 81.149
+      },
+      {
+        "suite": "combo",
+        "n": 9,
+        "peak": 4471,
+        "seconds": 91.958
+      },
+      {
+        "suite": "crowd",
+        "n": 4,
+        "peak": 4690,
+        "seconds": 179.731
+      },
+      {
+        "suite": "demo",
+        "n": 9,
+        "peak": 4413,
+        "seconds": 25.748
+      },
+      {
+        "suite": "elements",
+        "n": 11,
+        "peak": 4409,
+        "seconds": 38.476
+      },
+      {
+        "suite": "finish",
+        "n": 6,
+        "peak": 3480,
+        "seconds": 292.131
+      },
+      {
+        "suite": "folio",
+        "n": 10,
+        "peak": 4125,
+        "seconds": 22.894
+      },
+      {
+        "suite": "fresh",
+        "n": 4,
+        "peak": 4482,
+        "seconds": 53.809
+      },
+      {
+        "suite": "gift",
+        "n": 6,
+        "peak": 4543,
+        "seconds": 147.161
+      },
+      {
+        "suite": "goals",
+        "n": 9,
+        "peak": 4231,
+        "seconds": 32.065
+      },
+      {
+        "suite": "grow",
+        "n": 4,
+        "peak": 4499,
+        "seconds": 162.425
+      },
+      {
+        "suite": "handbook",
+        "n": 21,
+        "peak": 4319,
+        "seconds": 55.39
+      },
+      {
+        "suite": "hyper",
+        "n": 4,
+        "peak": 4843,
+        "seconds": 128.581
+      },
+      {
+        "suite": "ice",
+        "n": 10,
+        "peak": 4571,
+        "seconds": 83.418
+      },
+      {
+        "suite": "keys",
+        "n": 5,
+        "peak": 5001,
+        "seconds": 25.832
+      },
+      {
+        "suite": "last",
+        "n": 4,
+        "peak": 4342,
+        "seconds": 153.438
+      },
+      {
+        "suite": "lessons",
+        "n": 22,
+        "peak": 4104,
+        "seconds": 31.406
+      },
+      {
+        "suite": "lone",
+        "n": 4,
+        "peak": 4409,
+        "seconds": 18.279
+      },
+      {
+        "suite": "mixed",
+        "n": 4,
+        "peak": 4508,
+        "seconds": 98.662
+      },
+      {
+        "suite": "multi",
+        "n": 7,
+        "peak": 4120,
+        "seconds": 26.032
+      },
+      {
+        "suite": "pause",
+        "n": 6,
+        "peak": 4154,
+        "seconds": 31.889
+      },
+      {
+        "suite": "quicken",
+        "n": 5,
+        "peak": 4672,
+        "seconds": 124.176
+      },
+      {
+        "suite": "return",
+        "n": 2,
+        "peak": 4030,
+        "seconds": 43.361
+      },
+      {
+        "suite": "rewards",
+        "n": 4,
+        "peak": 3961,
+        "seconds": 26.82
+      },
+      {
+        "suite": "rounds",
+        "n": 15,
+        "peak": 4808,
+        "seconds": 198.688
+      },
+      {
+        "suite": "settle",
+        "n": 4,
+        "peak": 4410,
+        "seconds": 31.659
+      },
+      {
+        "suite": "shield",
+        "n": 3,
+        "peak": 4332,
+        "seconds": 28.42
+      },
+      {
+        "suite": "six",
+        "n": 9,
+        "peak": 4514,
+        "seconds": 126.014
+      },
+      {
+        "suite": "solo",
+        "n": 18,
+        "peak": 5270,
+        "seconds": 97.443
+      },
+      {
+        "suite": "switch",
+        "n": 6,
+        "peak": 4431,
+        "seconds": 22.495
+      },
+      {
+        "suite": "together",
+        "n": 7,
+        "peak": 4315,
+        "seconds": 42.979
+      },
+      {
+        "suite": "volts",
+        "n": 5,
+        "peak": 4423,
+        "seconds": 82.021
+      },
+      {
+        "suite": "waiting",
+        "n": 6,
+        "peak": 4468,
+        "seconds": 86.698
+      }
+    ]
+  },
+  "focused": {
+    "archived": true,
+    "tag": "v10.23 · 12-25 13:46 473cf6578",
+    "fp": "917fab84",
+    "suites": 2,
+    "pictures": 14,
+    "peak": 4315,
+    "hashed": 2,
+    "byName": [
+      {
+        "suite": "multi",
+        "n": 7,
+        "peak": 4120,
+        "seconds": 18.72,
+        "sha256": "2642dad4b900546b4b4a889b8b265148eaae321041a2ea294169a9935917fa3f"
+      },
+      {
+        "suite": "together",
+        "n": 7,
+        "peak": 4315,
+        "seconds": 32.541,
+        "sha256": "8bc605ac6f783aefe95b64e44b7d4d44473593f55ffd0a8fbeb5f86316899180"
+      }
+    ]
+  },
+  "full": {
+    "archived": true,
+    "tag": "v10.23 · 12-25 13:50 11fcc8410",
+    "fp": "917fab84",
+    "suites": 37,
+    "pictures": 299,
+    "peak": 5960,
+    "hashed": 37,
+    "byName": [
+      {
+        "suite": "active",
+        "n": 6,
+        "peak": 4489,
+        "seconds": 80.697,
+        "sha256": "95b73b0ed78c106ccc9fe456b5b56f485bb71885dfed5853a71380b059de35a1"
+      },
+      {
+        "suite": "audio",
+        "n": 3,
+        "peak": 4293,
+        "seconds": 55.442,
+        "sha256": "ccd1e0f47a917d099a547e96719de88c32b0b3b4115bbcbdf285d5e3928eeb59"
+      },
+      {
+        "suite": "burgeon",
+        "n": 3,
+        "peak": 4531,
+        "seconds": 63.738,
+        "sha256": "471702a7f0e507b8b8b7557e365c93a6e43546ccb6c64eeb9516916c3ca3f770"
+      },
+      {
+        "suite": "burst",
+        "n": 9,
+        "peak": 5960,
+        "seconds": 278.754,
+        "sha256": "e5a72fd9cb5ba9e8b9299306a9d1d89c966d811c3277216f48cd25d05e521773"
+      },
+      {
+        "suite": "chat",
+        "n": 35,
+        "peak": 4409,
+        "seconds": 87.655,
+        "sha256": "af23d96a6da1cff0297ce469e7c2f3c125d33656bb49c26efcd3bfb8133184d7"
+      },
+      {
+        "suite": "combo",
+        "n": 9,
+        "peak": 4471,
+        "seconds": 75.685,
+        "sha256": "0759dbe0a80bb39faa22ad5485f8a1621ede409c4952308b42c4791ad44e9eb1"
+      },
+      {
+        "suite": "crowd",
+        "n": 4,
+        "peak": 4690,
+        "seconds": 154.542,
+        "sha256": "de98ed40ed67505a865ac8db218cb9956228a5715ed9e4b28c4d8d362315c12c"
+      },
+      {
+        "suite": "demo",
+        "n": 9,
+        "peak": 4413,
+        "seconds": 26.072,
+        "sha256": "ec7154f34f7575eb0d2488983b17d82796f75ae51cd6d79630686dc183991947"
+      },
+      {
+        "suite": "elements",
+        "n": 11,
+        "peak": 4409,
+        "seconds": 41.023,
+        "sha256": "57202d55aba5f942b44d0b38c3d71f3d35780d94b5a55b3f3664c579138b924a"
+      },
+      {
+        "suite": "finish",
+        "n": 6,
+        "peak": 3480,
+        "seconds": 235.781,
+        "sha256": "b81ba968fe9792e98106651c74af87d0531742bb03ceba29fe39f233e7a6e037"
+      },
+      {
+        "suite": "folio",
+        "n": 10,
+        "peak": 4125,
+        "seconds": 23.178,
+        "sha256": "37bcca57bac53a1516d606f6d53a64ebc65f748ab27774a2bace05a1e1ce308a"
+      },
+      {
+        "suite": "fresh",
+        "n": 4,
+        "peak": 4482,
+        "seconds": 59.02,
+        "sha256": "d65f7f38e3da53c128094af3fc548b0e58edfdab892c366de142e01d214255c3"
+      },
+      {
+        "suite": "gift",
+        "n": 6,
+        "peak": 4543,
+        "seconds": 110.45,
+        "sha256": "16d33a51594162a63f1ff00ed1b6b5394fb095637d244402397b95f25ca2a9f4"
+      },
+      {
+        "suite": "goals",
+        "n": 9,
+        "peak": 4231,
+        "seconds": 34.799,
+        "sha256": "6f4ce6cd0e3f206d2f86fb5df45543b89a16720279f5c05e49b24ae54c887d64"
+      },
+      {
+        "suite": "grow",
+        "n": 4,
+        "peak": 4499,
+        "seconds": 131.461,
+        "sha256": "7bb2e575c95cea39b4b3c553fcab972bfbaa9a59aaeb5feb89d049cdffb5136b"
+      },
+      {
+        "suite": "handbook",
+        "n": 21,
+        "peak": 4319,
+        "seconds": 59.27,
+        "sha256": "fda8912f237554bdb1ddf0b6d353a0ea5a3d1b855d4148b81cca84077810215a"
+      },
+      {
+        "suite": "hyper",
+        "n": 4,
+        "peak": 4843,
+        "seconds": 106.667,
+        "sha256": "261eb00dc26d21414526f15cc30cf113623e183fd1e339155d5520bcb1485c5b"
+      },
+      {
+        "suite": "ice",
+        "n": 10,
+        "peak": 4571,
+        "seconds": 90.001,
+        "sha256": "8e3c4cab2ea00e255d47f926a27bc35a054fa834e03ddd010a1abe670d368ccc"
+      },
+      {
+        "suite": "keys",
+        "n": 5,
+        "peak": 5001,
+        "seconds": 26.963,
+        "sha256": "f2ebe38cb7a7d79ece60bd48698928da206f21f094292ba1c2660faa38c3ef78"
+      },
+      {
+        "suite": "last",
+        "n": 4,
+        "peak": 4342,
+        "seconds": 117.399,
+        "sha256": "e96f4acb7571c5cabdb6020e94f65ca3328d34171fb41491bd15a8c4d21c73b6"
+      },
+      {
+        "suite": "lessons",
+        "n": 22,
+        "peak": 4104,
+        "seconds": 29.706,
+        "sha256": "effd83c85f3682fc14d213cf76adb4b680b84bb070b026464b629f4053475e33"
+      },
+      {
+        "suite": "lone",
+        "n": 4,
+        "peak": 4409,
+        "seconds": 19.975,
+        "sha256": "aa70979a6ccd87fa8f93997e2ba07c60de1fa92170c823735b8adc71d1cadccc"
+      },
+      {
+        "suite": "mixed",
+        "n": 4,
+        "peak": 4508,
+        "seconds": 86.645,
+        "sha256": "91181da6c42ba0af1871132a41ba905345f049a47c349cad79baf344fcddb05f"
+      },
+      {
+        "suite": "multi",
+        "n": 7,
+        "peak": 4120,
+        "seconds": 26.391,
+        "sha256": "2642dad4b900546b4b4a889b8b265148eaae321041a2ea294169a9935917fa3f"
+      },
+      {
+        "suite": "pause",
+        "n": 6,
+        "peak": 4154,
+        "seconds": 35.491,
+        "sha256": "659a3e69b785f2123e0274099dc631b43b473d09d2d9ed082c44a224f478b09b"
+      },
+      {
+        "suite": "quicken",
+        "n": 5,
+        "peak": 4672,
+        "seconds": 102.505,
+        "sha256": "840dfefe53b6a09d8deb96d33022463d98859aa82bdfa560f7f0cb50ddf12633"
+      },
+      {
+        "suite": "return",
+        "n": 2,
+        "peak": 4030,
+        "seconds": 48.925,
+        "sha256": "21cc0c95fb19b40dee8144f5f24828f961dabdd70789ddb9aad2886d3bd8db1d"
+      },
+      {
+        "suite": "rewards",
+        "n": 4,
+        "peak": 3961,
+        "seconds": 28.08,
+        "sha256": "82b16839dac5e695aac8c2a81d7a91ab919de909cfb232e00cf626e92b108dce"
+      },
+      {
+        "suite": "rounds",
+        "n": 15,
+        "peak": 4808,
+        "seconds": 163.596,
+        "sha256": "e2d4898b37cb116c3640b0852e12e048aacdd1101261ca47be43089be33b8b8b"
+      },
+      {
+        "suite": "settle",
+        "n": 4,
+        "peak": 4410,
+        "seconds": 30.05,
+        "sha256": "ad03d3d0547fb700bbad409e4473457289cc0af4cb8cbb500da8398d01d58d3e"
+      },
+      {
+        "suite": "shield",
+        "n": 3,
+        "peak": 4332,
+        "seconds": 30.667,
+        "sha256": "a2bf36bda306515c4be0a37d08ef102dc01f9455df7f4d129479ce7faa9a38e6"
+      },
+      {
+        "suite": "six",
+        "n": 9,
+        "peak": 4514,
+        "seconds": 109.775,
+        "sha256": "f45e7d4ec55e5db631e76b52e76e069cbfa7364bad7ee35afb7d809f4b91f06e"
+      },
+      {
+        "suite": "solo",
+        "n": 18,
+        "peak": 5270,
+        "seconds": 99.673,
+        "sha256": "523bdce89db80dd23e95c3f26f7e90a3c69e87b43fff0f7c1cd2440717143bb1"
+      },
+      {
+        "suite": "switch",
+        "n": 6,
+        "peak": 4431,
+        "seconds": 24.042,
+        "sha256": "7890786086ed42a8085a57c54c9a2df964b48dd30697586d639d3e9a09d0d1ef"
+      },
+      {
+        "suite": "together",
+        "n": 7,
+        "peak": 4315,
+        "seconds": 50.259,
+        "sha256": "8bc605ac6f783aefe95b64e44b7d4d44473593f55ffd0a8fbeb5f86316899180"
+      },
+      {
+        "suite": "volts",
+        "n": 5,
+        "peak": 4423,
+        "seconds": 67.761,
+        "sha256": "1a6818c64a4de56b367295c1c79e35cc5480eeadf5b22c4ab980b4e7aa43c44c"
+      },
+      {
+        "suite": "waiting",
+        "n": 6,
+        "peak": 4468,
+        "seconds": 89.585,
+        "sha256": "0cb15de9dca86ec580b4546d4e356fb32bd7623b1cef254cd4419f31e7881153"
+      }
+    ]
+  },
+  "style": [
+    {
+      "file": "cur-title.png",
+      "canvas": "mobile-16-9",
+      "images": 4291,
+      "width": 1280,
+      "height": 720,
+      "sha256": "f8870a429908543d85c409facbad7315862cad7369e650c543957f1c402292f0"
+    },
+    {
+      "file": "cur-title-pc.png",
+      "canvas": "pc-16-9",
+      "images": 4291,
+      "width": 1600,
+      "height": 900,
+      "sha256": "5ebe40f158e6831e791ec6696dd3cd48a18bda8dd590c6e07e76516c5f82f173"
+    },
+    {
+      "file": "cur-game.png",
+      "canvas": "pc-16-9",
+      "images": 2855,
+      "width": 1600,
+      "height": 900,
+      "sha256": "c580d0ea344d2839875c400800dca851faa360f016c5107e6ee0b0ade759ee17"
+    },
+    {
+      "file": "cur-dual.png",
+      "canvas": "pc-16-9",
+      "images": 3057,
+      "width": 1600,
+      "height": 900,
+      "sha256": "a93ddcc5bc1993d2b137cd839634637b6069698cf4b62449b00fbd6c43f07776"
+    },
+    {
+      "file": "cur-settle.png",
+      "canvas": "mobile-16-9",
+      "images": 751,
+      "width": 1280,
+      "height": 720,
+      "sha256": "cc2ce0dd551fe49415f8c198119735a77aab928333fa49b8d46536e440e52abb"
+    },
+    {
+      "file": "cur-help.png",
+      "canvas": "pc-16-9",
+      "images": 806,
+      "width": 1600,
+      "height": 900,
+      "sha256": "8eb0174ac72a88d019402e3c07351c76edab1fa4b9cad875046a33db288f76fb"
+    },
+    {
+      "file": "cur-charge.png",
+      "canvas": "pc-16-9",
+      "images": 2719,
+      "width": 1600,
+      "height": 900,
+      "sha256": "0acebee24df8b5d637c700167e55160e0ac23c773e3a0ed0a7eec408b1b3819c"
+    },
+    {
+      "file": "cur-charge-mobile.png",
+      "canvas": "mobile-16-9",
+      "images": 2593,
+      "width": 1280,
+      "height": 720,
+      "sha256": "e5b67558d42ec06220b3c3b2f419102fe49b860b7e73d58c4c4178b3372cf50f"
+    }
+  ],
+  "scope": {
+    "kinds": [
+      "route",
+      "flip"
+    ],
+    "worlds": [
+      "sea",
+      "forest"
+    ],
+    "scope": "local technical checks only",
+    "device": false,
+    "playerReview": false
+  },
+  "samples": [
+    {
+      "title": "潮汐引灯",
+      "kind": "route",
+      "world": "sea",
+      "seed": 55560,
+      "prompt": "做一款《潮汐引灯》，在月夜海港旋转航道点亮灯塔，支持单人、合作和对决。",
+      "run": "496f4387-1798180850164",
+      "fp": "496f4387",
+      "webReadyMs": 2321,
+      "totalMs": 33978,
+      "checks": {
+        "logic": "PASS\t1536\tboards\t10538\thint steps\t365\tUI states\t693\tpeak foreground\tcoop & race 2-8",
+        "decisions": [
+          {
+            "kind": "route",
+            "solved": 768,
+            "steps": 7082,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 0
+          },
+          {
+            "kind": "flip",
+            "solved": 768,
+            "steps": 3456,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 3
+          },
+          {
+            "kind": "route",
+            "solved": 6,
+            "steps": 57,
+            "intro": 2,
+            "linkOffWins": 0,
+            "changed": 4,
+            "blindWins": 0
+          }
+        ],
+        "room": "PASS loopback 8 seats, 9th denied, stale, double click, spoof, watch, leave, migration, rejoin, incomplete, reset",
+        "simulator": {
+          "canvases": [
+            "pc-16-9",
+            "mobile-16-9"
+          ],
+          "images": 18,
+          "inputs": 114,
+          "peak": 3104
+        },
+        "browser": {
+          "images": 10,
+          "states": 57
+        }
+      },
+      "reportSha256": "83b512cfbf03cca7746861d7162f72173089c75fbc2c2c2a7e93db499737bbc2",
+      "webSha256": "491de4092a76d36b9b9b29f04bc4ea75d335d891648505b63ad409f2955a545d"
+    },
+    {
+      "title": "萤火森语",
+      "kind": "flip",
+      "world": "forest",
+      "seed": 49142,
+      "prompt": "做一款《萤火森语》，在暮色森林用十字翻灯唤醒花朵，支持合作、对决和观战。",
+      "run": "15714024-1798180884858",
+      "fp": "15714024",
+      "webReadyMs": 2216,
+      "totalMs": 32066,
+      "checks": {
+        "logic": "PASS\t1536\tboards\t10538\thint steps\t215\tUI states\t640\tpeak foreground\tcoop & race 2-8",
+        "decisions": [
+          {
+            "kind": "route",
+            "solved": 768,
+            "steps": 7082,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 0
+          },
+          {
+            "kind": "flip",
+            "solved": 768,
+            "steps": 3456,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 3
+          },
+          {
+            "kind": "flip",
+            "solved": 6,
+            "steps": 27,
+            "intro": 2,
+            "linkOffWins": 0,
+            "changed": 4,
+            "blindWins": 0
+          }
+        ],
+        "room": "PASS loopback 8 seats, 9th denied, stale, double click, spoof, watch, leave, migration, rejoin, incomplete, reset",
+        "simulator": {
+          "canvases": [
+            "pc-16-9",
+            "mobile-16-9"
+          ],
+          "images": 18,
+          "inputs": 108,
+          "peak": 3051
+        },
+        "browser": {
+          "images": 10,
+          "states": 52
+        }
+      },
+      "reportSha256": "3c4cf2331c4d28f5a1971cf21c519f7082798bbe3f6b58fcf6aa82b3c3038fcd",
+      "webSha256": "e81b9c9908a787a5e556673c77f2a83c40c24fe7e5ae3f9dc20af8966c28a140"
+    }
+  ]
+}
