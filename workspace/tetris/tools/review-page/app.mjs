@@ -2,6 +2,7 @@
 import {portableGame,textZip} from '../../../../frameworks/qxqy-ui/tooling/portable-game.mjs'
 import {recording} from './record.mjs'
 import {comparison} from './compare.mjs'
+import {customTask} from './brief.mjs'
 const $=id=>document.getElementById(id)
 const {stock,samples,measurements,notes,chapters,frames,batches,images,reference}=JSON.parse($('kit').textContent)
 const all=sel=>[...document.querySelectorAll(sel)]
@@ -49,6 +50,9 @@ const log=recording({current:()=>live,download})
 function sync(){
   const changed=!live||live.brief.prompt!==$('sentence').value.trim().normalize('NFC')
   $('html').disabled=$('zip').disabled=changed
+  $('custom').disabled=!$('sentence').value.trim()
+  $('handoff').hidden=true
+  if(live)$('variant').textContent=(changed?'上次预览 · ':'')+labels(live.brief)
   $('go').lastChild.textContent=changed?'生成并试玩':'按原句再生成'
   for(const [i,b] of all('#presets button').entries())press(b,samples[i].prompt===$('sentence').value.trim())
   $('result').textContent=changed?'提交新句后，这里会切换到你的游戏。':live.brief.action
@@ -65,7 +69,6 @@ async function launch(text){
     live=g
     log.sync()
     $('name').textContent=g.brief.title
-    $('variant').textContent=labels(g.brief)
     $('game').title='试玩 '+g.brief.title
     $('game').dataset.fingerprint=g.fp
     $('game').srcdoc=g.files['index.html']
@@ -74,8 +77,9 @@ async function launch(text){
     if(ticket>1&&window.matchMedia('(max-width:900px)').matches)$('preview').scrollIntoView({block:'nearest'})
   }catch(e){
     if(ticket!==serial)return
-    $('error').textContent=e.message
+    $('error').textContent=e.message.includes('game-from-scratch')?'这句需要单独设计。点「保存定制任务书」保留原句、首局方案和验收要求。':e.message
     $('error').hidden=false
+    $('result').textContent=live?'仍在预览《'+live.brief.title+'》。当前创意尚未生成，原句可保存到定制任务书。':'当前创意尚未生成。'
   }
 }
 for(const [i,s] of samples.entries()){
@@ -96,6 +100,14 @@ $('sentence').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}
 })
 $('reset').onclick=()=>launch(samples[chosen].prompt)
+$('custom').onclick=()=>{
+  try{
+    const text=customTask($('sentence').value,notes['one-line.md'])
+    download(new Blob([text],{type:'text/markdown;charset=utf-8'}),'定制游戏制作任务.md')
+    $('handoff').textContent='已请求下载。将文件交给制作代理即可沿用原句和复测方案。未发送到外部。'
+  }catch(e){$('handoff').textContent=e.message}
+  $('handoff').hidden=false
+}
 $('html').onclick=()=>download(new Blob([live.files['index.html']],{type:'text/html;charset=utf-8'}),live.brief.title+'-'+live.fp+'.html')
 $('zip').onclick=()=>download(textZip(live.files),live.brief.title+'-'+live.fp+'.zip')
 $('brief').onclick=()=>download(new Blob([notes['one-line.md']],{type:'text/markdown;charset=utf-8'}),'一句话制作任务.md')

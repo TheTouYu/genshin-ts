@@ -46,6 +46,8 @@ textarea:focus{outline:2px solid #11876d;outline-offset:-1px}
 .primary:hover:not(:disabled){background:#005341;border-color:#005341}
 .micro{font-size:13px;color:#596e69;line-height:1.65;overflow-wrap:anywhere}
 form .micro{margin:13px 0 18px}
+#custom{padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:3px}
+#handoff{color:var(--green)}
 #error{background:#fae3d2;color:#7c2711;border-radius:10px;padding:12px 15px;margin:12px 0;font-size:14px}
 .presets-title{margin:15px 0 10px}
 #presets{display:grid;grid-template-columns:1fr 1fr;gap:9px}

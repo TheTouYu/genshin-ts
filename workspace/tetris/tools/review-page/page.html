@@ -25,8 +25,9 @@
       <div class="firstrow"><label for="sentence">你的游戏创意</label><button type="button" id="reset" class="link">还原原句</button></div>
       <textarea id="sentence" rows="3" maxlength="320" spellcheck="false" placeholder="在月夜海港旋转航道，点亮灯塔。" required></textarea>
       <button id="go" class="primary" type="submit"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1q1 7 8 8-7 1-8 8Q8 10 1 9q7-1 8-8M15 13q1 3 4 3-3 1-4 4 0-3-3-4 3 0 3-3" fill="currentColor"/></svg>生成并试玩</button>
-      <p class="micro">支持海港、森林两种场景和旋转连通、十字翻灯两种玩法。用《》取名。其他玩法可把原句交给制作代理。</p>
+      <p class="micro">支持海港、森林两种场景和旋转连通、十字翻灯两种玩法。用《》取名。想做其他玩法？<button type="button" id="custom" class="link" disabled>保存定制任务书</button></p>
       <div id="error" role="alert" hidden></div>
+      <p id="handoff" class="micro" role="status" hidden></p>
       <div class="presets-title">四个已实测的组合</div>
       <div id="presets"></div>
     </form>
@@ -49,7 +50,7 @@
     <div><b>02</b><section><h3>一局两种追求</h3><p>按 H 看提示，按 Z 撤一步。借提示解开得一星，自己解开得两星，在目标内完成得三星。</p></section></div>
     <div><b>03</b><section><h3>把这局带走</h3><p>保存网页可离线玩。要在同一台电脑开房，先解压工程并装好 Node。Windows 双击 play-room.cmd，其他系统运行 node room.cjs。</p></section></div>
   </div>
-  <details><summary>这份生成结果包含什么</summary><p>预览和下载均在本机完成。预览框适合即玩，重新生成会重置预览。保存的游戏可使用浏览器本地存储记录单人星数。工程包含网页、房间程序、Lua 源码、测试和首次试玩记录。输入的原句会保存在工程的 brief.json。工程不含原游戏存档、地图、歌曲或绑定到本机的技能链接。</p><p>新创意使用相同的两种规则，页面不会自行验证这次输入的原生构建。指定新的动作、实时联机或原创世界时需要另做。制作代理可从复盘页下载任务书。</p></details>
+  <details><summary>这份生成结果包含什么</summary><p>预览和下载均在本机完成。预览框适合即玩，重新生成会重置预览。保存的游戏可使用浏览器本地存储记录单人星数。工程包含网页、房间程序、Lua 源码、测试和首次试玩记录。输入的原句会保存在工程的 brief.json。工程不含原游戏存档、地图、歌曲或绑定到本机的技能链接。</p><p>新创意使用相同的两种规则，页面不会自行验证这次输入的原生构建。指定新的动作、实时联机或原创世界时，请用「保存定制任务书」导出原句与首局复测方案。交给制作代理后另行开发。「看复盘」提供通用任务书。</p></details>
 </section>
 <section id="review" class="page" hidden>
   <div class="intro"><div class="flag"><span>02</span> 从方块大战到下一款</div><h1>让下一手，值得想<span>。</span></h1>

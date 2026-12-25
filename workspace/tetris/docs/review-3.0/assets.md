@@ -77,7 +77,7 @@ Pop-Location
 
 1. [空目录重建](../../tools/review-page/rebuild.mjs)从两条原句建 `tide`、`grove`，各跑完整生成。另跑 `node qxqy/shot-style.mjs all cur --fresh --out=<目录>/style` 和 `gift together six` 三组。单独的教学局不依赖此命令。原正式盘指纹或网页内容变化会中止这份历史复盘的组装，变更项目应另作记录。
 2. [画面核对](../../tools/review-page/reference.mjs)区分初批构图和带摘要的回放，保留画布、版本和接收者。重建图标明“重建采集”，历史统计仍指本轮的 `batches.json`。一次仓库外重建两款三件运行文件与原件分别一致，三组 22 张图的分组摘要也一致。三组不能外推完整回归。
-3. [浏览器验收](../../tools/review-page/verify.mjs)实按工坊、第五句、两个记录包、八个动作、两套七项对照、全图与正文。不同宽度及操作共留 15 张图。[包核对](../../tools/review-page/verify-exports.py)读取真实下载，核 CRC、运行文件、29 张原帧与记录所属项目。当前[离线包](../../tools/review-page/bundle.mjs)只封入工坊、说明、摘要、12 份资料和两份 29 件工程。评语样本只在验收目录。
+3. [浏览器验收](../../tools/review-page/verify.mjs)实按工坊、[定制任务书](../../tools/review-page/brief.mjs)、第五句、两个记录包、八个动作、两套七项对照、全图与正文。不同宽度及操作共留 16 张图。[包核对](../../tools/review-page/verify-exports.py)读取真实下载，核 CRC、任务书与原句、运行文件、29 张原帧与记录所属项目。当前[离线包](../../tools/review-page/bundle.mjs)只封入工坊、说明、摘要、12 份资料和两份 29 件工程。定制任务与评语样本只在验收目录。
 4. 要独立复跑，解压 `check/observation-*-L1.zip` 或 `L3.zip` 到不同空目录，在每个目录运行 `lua53 tests/observed.lua` 和 `lua53 tests/play.lua`。第五句普通包另作完整 `check-game.mjs`，比对网页、房间程序和启动脚本。只对自己生成和检查过的代码运行这些命令。
 
 保留原件时也可用 `node tools/review-showcase.mjs <海港工程> <森林工程> <新网页> <新资料包> --reference <原始采集目录> --bundle <新离线包>`。默认只接收当次两个编号、八张现场图和原回放摘要。用重建后同一版本的新采集重排页面时，明确加 `--rebuilt`，不能把新批次标成原批。

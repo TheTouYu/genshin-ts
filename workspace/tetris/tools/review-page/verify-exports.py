@@ -46,6 +46,12 @@ def verify(directory, bundle):
         ('D', 5, '-'), ('W', 0, 'spawn')]
     assert docs == {k[7:]: v for k, v in files.items() if k.startswith('review/')}
     assert docs['one-line.md'] == (directory/'一句话制作任务.md').read_bytes()
+    assert status['task'] == '定制游戏制作任务.md'
+    task = (directory/status['task']).read_text(encoding='utf-8')
+    assert '    '+status['idea']+'\n' in task and task.count('风筝邮局') == 1
+    assert '交换分工再玩' in task and '早按、晚按与松手' in task and '旋转连通' not in task
+    guide = docs['one-line.md'].decode()
+    assert guide[guide.index('## 给制作代理的任务'):guide.index('## 两个例子')].strip() in task
     demo = unpack(directory/status['zip'])
     assert len(demo) == 29 and demo['index.html'] == (directory/status['html']).read_bytes()
     assert json.loads(demo['brief.json'])['prompt'] == status['custom']
@@ -80,7 +86,7 @@ def verify(directory, bundle):
             assert a in shots.values() and b in shots.values()
             assert a['fp'] == '917fab84' and b['fp'] == e['fp']
     print('PASS', len(files)+1, 'portable files,', len(shots), 'frame hashes,',
-          len(docs), 'documents, 2 demos, 1 custom, 2 playtests, 2 judgments,',
+          len(docs), 'documents, 2 demos, 1 custom, 1 brief, 2 playtests, 2 judgments,',
           len(status['checks']), 'browser screenshots, rebuilt:', kit['reference']['rebuilt'])
 
 

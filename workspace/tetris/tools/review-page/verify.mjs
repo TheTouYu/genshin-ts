@@ -8,6 +8,7 @@ import {setTimeout as pause} from 'node:timers/promises'
 import {createHash} from 'node:crypto'
 import {resolveSimRoot,simUrl} from '../../../../frameworks/qxqy-ui/tooling/paths.mjs'
 import {parseBrief} from '../../../../frameworks/qxqy-ui/tooling/game-brief.mjs'
+import {customTask} from './brief.mjs'
 
 if(!process.argv[3])throw Error('node tools/review-page/verify.mjs <showcase.html> <new evidence directory>')
 const file=resolve(process.argv[2]),dest=resolve(process.argv[3])
@@ -190,14 +191,24 @@ try{
   await press('#expand')
   await b.wait('document.body.classList.contains("theater")')
   await press('#expand')
-  await enter('做一款太空射击')
-  await b.wait('!document.getElementById("error").hidden&&document.getElementById("html").disabled')
+  await b.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:dest})
+  const before=await state('document.getElementById("game").dataset.fingerprint')
+  const idea='做一款《风筝邮局》，两位玩家一位收线一位借风，穿过雨幕把信送到亮灯的窗口。'
+  await enter(idea)
+  await b.wait('!document.getElementById("error").hidden&&document.getElementById("html").disabled&&document.getElementById("zip").disabled')
+  assert.match(await state('document.getElementById("variant").textContent'),/^上次预览/)
+  assert.equal(await state('document.getElementById("game").dataset.fingerprint'),before)
+  const task=await download('#custom','定制游戏制作任务.md')
+  const guide=readFileSync(new URL('../../../../frameworks/qxqy-ui/templates/one-line.md',import.meta.url),'utf8')
+  assert.equal(readFileSync(join(dest,task),'utf8'),customTask(idea,guide))
+  await b.wait('!document.getElementById("handoff").hidden')
+  await capture('handoff')
   const custom='做一款《星幕来信》，在森林接通光路，支持合作和对决。'
   await enter(custom)
-  await b.wait('document.getElementById("name").textContent==="星幕来信"')
+  await b.wait('document.getElementById("name").textContent==="星幕来信"&&document.getElementById("handoff").hidden&&document.getElementById("error").hidden')
+  assert.doesNotMatch(await state('document.getElementById("variant").textContent'),/上次预览/)
   const fp=await state('document.getElementById("game").dataset.fingerprint')
   await frame(fp)
-  await b.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:dest})
   const html=await download('#html','.html')
   const zip=await download('#zip',fp+'.zip')
   const title=parseBrief(custom).title
@@ -226,7 +237,7 @@ try{
   await capture('reader')
   await press('#reader [data-close]')
   await download('#notes','review-3.0.zip')
-  await download('#brief','.md')
+  await download('#brief','一句话制作任务.md')
   await assess()
   await press('nav a[href="#proof"]')
   await b.wait('document.querySelector("#shot").naturalWidth>0')
@@ -260,7 +271,7 @@ try{
   await b.key('h','KeyH')
   await b.wait('Number(document.querySelector("#game").dataset.hint)>0')
   await capture('export')
-  writeFileSync(join(dest,'acceptance.json'),JSON.stringify({custom,fp,html,zip,observations,checks,
+  writeFileSync(join(dest,'acceptance.json'),JSON.stringify({custom,fp,html,zip,idea,task,observations,checks,
     source:createHash('sha256').update(readFileSync(file)).digest('hex')},null,2)+'\n')
   console.log('PASS',checks.length,'frames',fp,html,zip)
 }catch(err){
