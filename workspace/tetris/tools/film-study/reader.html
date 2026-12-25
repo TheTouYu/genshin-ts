@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五款千星游戏的节奏与引导 · 逐帧观察</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f3ee;color:#1c322f;font:15px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{width:min(94%,1460px);margin:0 auto;padding:26px 0 45px}header,nav,.controls,.row,.meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,.row,.meta{justify-content:space-between}strong{letter-spacing:.03em}
+small,.meta,footer{color:#62746e;font-size:13px}.meta{font-family:Consolas,monospace}
+header strong{color:#17634d}header strong:before{content:"▶";color:#d5512b;margin-right:9px}
+h1{font-size:clamp(26px,3vw,46px);letter-spacing:-.045em;line-height:1.2;margin:24px 0 14px}
+nav{gap:6px;border-bottom:1px solid #c4ccc2;padding:0 0 16px}
+button,select{font:inherit;color:inherit;background:#fffeff;border:1px solid #c4cec4;border-radius:8px;cursor:pointer;padding:6px 13px}
+[aria-pressed=true],#play{background:#155d49;color:white;border-color:transparent}
+button:hover{box-shadow:inset 0 0 0 1.7px #eba476}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(294px,29%);gap:26px;margin-top:20px}
+.stage{background:#132327;color:#ecf3f1;border-radius:14px;overflow:hidden;box-shadow:0 9px 28px #0f362913}
+.stage img{display:block;width:100%;aspect-ratio:864/364;object-fit:contain;cursor:zoom-in}
+.tools{padding:12px 18px 16px}
+.row{font-family:Consolas,monospace;font-size:14px}.row span+span{color:#abddcc}
+input[type=range]{width:100%;margin:0;display:block;cursor:ew-resize;accent-color:#f6be61}
+canvas{display:block;width:100%;height:34px;margin-top:7px}
+.controls{margin-top:9px;gap:7px}.controls button,.controls select{padding:5px 12px;font-size:14px;background:#23363a;color:white;border:1px solid #445458}
+#play{background:#217b60;min-width:78px}.controls small{color:#b8cdca;margin-left:auto}
+#cues{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}#cues button{background:transparent;font-size:14px;padding:6px 10px}
+#cues b{font:13px Consolas,monospace;color:#b3441b}
+aside{display:flex;flex-direction:column;gap:12px}.lead,.body{padding:18px 20px;background:#fff;border-radius:12px;border:1px solid #e4e7df}
+h2{margin:6px 0 10px;line-height:1.4;font-size:24px}p{margin:5px 0}.body{background:#dceae2}.label{font-size:13px;font-weight:bold;color:#136248}
+#clips{display:grid;gap:4px}#clips button{font-size:14px;text-align:left;border:0;display:flex;gap:10px;align-items:center}#clips i{font:13px Consolas,monospace;opacity:.85}
+details{margin-top:16px;padding:12px 0;border-top:1px solid #c4ccc2;color:#4c5e57}summary{cursor:pointer;font-weight:600}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}td,th{padding:5px 9px;border-bottom:1px solid #d1d8d2}
+footer{padding-top:16px;overflow-wrap:anywhere}
+dialog{padding:0;border:0;width:min(97%,1750px);background:transparent}dialog img{width:100%;cursor:zoom-out;display:block}dialog::backdrop{background:#111d}
+@media(max-width:900px){.app{grid-template-columns:1fr;gap:14px}main{width:95%}h1{margin-top:12px}nav button{font-size:13px;padding:6px 8px}.controls small{display:none}.row{font-size:12px}.tools{padding:9px}.lead,.body{padding:14px}table{font-size:12px}td,th{padding:4px}header small{font-size:12px}}
+#pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:10px;margin-top:10px}
+#pairs button{padding:6px 6px 9px;text-align:left;font-size:14px}#pairs img{width:100%;display:block;margin-bottom:5px;border-radius:5px}#pairs i{font-style:normal;font-family:Consolas,monospace;padding:0 6px;color:#9a411f}
+</style>
+<main>
+<header><strong>千星  /  逐帧观察室</strong><small id="stats"></small></header>
+<h1>一块木板，怎样教会玩家下一步？</h1>
+<nav id="games" aria-label="选择作品"></nav>
+<div class="app">
+<section>
+ <div class="stage">
+ <img id="picture" alt="选中时刻的录像帧，点击放大">
+ <div class="tools">
+ <div class="row"><span id="code"></span><span id="elapsed"></span></div>
+ <canvas id="chart" width="950" height="50" aria-label="相邻帧亮度变化面积，金线标记当前帧"></canvas>
+ <input id="position" type="range" min="0" aria-label="拖动到这一段的任意一帧">
+ <div class="controls"><button id="play">播放</button><button id="prev" aria-label="上一帧">←</button><button id="next" aria-label="下一帧">→</button>
+ <select id="speed" aria-label="速度"><option value=".25">¼ 速</option><option value=".5" selected>½ 速</option><option value="1">原速</option></select>
+ <button id="loop" aria-pressed="true">循环</button><small>空格播放　← → 逐帧　点画面放大</small></div>
+ </div></div>
+ <div id="cues"></div>
+</section>
+<aside>
+ <div class="lead"><span id="tag" class="label"></span><h2 id="topic"></h2><p id="seen"></p></div>
+ <div class="body"><span class="label">带回方块大战</span><p id="use"></p></div>
+ <div id="clips" aria-label="选择镜头"></div>
+</aside>
+</div>
+<details open><summary>这款游戏怎么改变下一关或下一步？</summary><p id="progression"></p><div id="pairs"></div></details>
+<details open><summary>同样的节奏，能否重复量到？</summary>
+<p>下表用同一把尺量八次换场。点击时间段上方的作品名可看实录。第一波与第二波的起点间隔反映换场节奏，包含中间停留。</p>
+<table><thead><tr><th>作品 / 取样</th><th>首波起点</th><th>两起点间隔</th><th>第二波跨度</th></tr></thead><tbody id="measure"></tbody></table>
+</details>
+<details><summary>为什么不能把画面变化直接叫作流畅度？</summary>
+<p>逐帧解码 1920 × 810 原片，按显示时间戳编号，0 起。缩到 320 × 135 后，计算相邻帧亮度差至少 12 的像素占比。曲线为各片段局部比例，金线标示当前帧。表格把面积至少 3.5%、帧号差不超过 4 的变化合并。合并后从首帧算到末帧的下一时间戳。先人工定位片段并回看，再比较同一类变化。局部小动作不靠该阈值判定。</p>
+<p>17 对相邻帧时间相同，录制中也有较长间隔。画面显示的时间只用于这份录屏，无法还原真实点击时刻、引擎帧率、作者的代码或产能。片段内保留连续帧，播放时按时间戳取帧，浏览器卡顿时可手动逐格查看。这里无音轨，未做听感比较。</p>
+</details>
+<footer id="origin"></footer>
+</main>
+<dialog id="zoom"><img alt="录像放大帧"></dialog>
+<script>
+const {atlas,times,report}=/*EVIDENCE*/
+const games=['解绳子','嘟嘟可在哪里 2','史莱姆搬运工','嘟嘟可拆解工坊','方块大战']
+const steps=[
+ ['解绳子先教从端点到空孔。第九关把直角点阵换成蝴蝶形路径，还收紧了步数。通关后的星级让玩家能再优化同一局。',[1910,'第一关，999 步上限'],[3605,'第九关，40 步上限'],[3290,'过关后给出三星条件']],
+ ['先让玩家认识约束，再要求亲手操作。两次进入第七步，比较手势词有没有留在屏上。',[7827,'先看一行'],[8037,'再看一列'],[8126,'换成同色区域'],[8246,'八邻域'],[9474,'第一次仍停在第七步'],[10193,'第二次进入第八步']],
+ ['同一界面的进度分成已通过、可挑战、待解锁。本段只玩到第一关的局部，不能从选关页推断后续每关的质量。',[15283,'可见每页十格与 1/20 页'],[15570,'从右侧选择红牌'],[15710,'看左侧红块和上方数字']],
+ ['从一个固定点到共享支点，再到互相叠压。选择下一关和挑战本关困难模式并列。菜单与局内显示提供内容规模的线索。',[19995,'第一关，先学移动螺丝'],[20426,'第二关，三块共用支点'],[21094,'第三关，观察叠压和先后手'],[19441,'普通和困难分列，1/19 页'],[19656,'翻页仍保留相同卡位'],[20102,'过关后可重试或挑战困难']],
+ ['本次录屏展示了主页、技能、曲库与说明。图鉴有用，是否学会需要另外看一次局内动作。',[23813,'主页已有明确主题'],[25779,'说明分条列出规则'],[25805,'图示解释移动与消行']]
+]
+const cuts=[
+[0,'打开设置','设置已显示，面板还在变大，底幕跟着变暗。连续五个画面有较大变化。','小面板可以先接到操作，再在短时间内稳住。比较角色页切换，别把两秒整场过渡套在每个弹窗上。',141,'按前',142,'出现',146,'就位'],
+[0,'卷轴接管画面','关卡牌先从下方卷起，遮住选关页，中央报关名与进度，再从上方揭开棋局。','换场时沿用主题物件。遮住后再换局，露出之前把棋盘与输入对齐。',1819,'起卷',1844,'盖住',1864,'揭开',1878,'新局'],
+[0,'教手势，也教松手','示范指针在橙色端点与空孔间移动。文字明确要求见到绿框再松手，真实光标仍在左侧。','让第一次操作指向具体目标和完成条件。瞄准水格时告诉玩家现在能否出手。',1910,'目标',1944,'指向',1976,'回到绳端'],
+[0,'解开后的余韵','橙线从交叉变为分开，绳端和线身相继消失，左边的待解数跟着变化。','判定只做一次。保留变化前的位置，先让玩家看清这一手拆掉了什么。',2538,'松手附近',2551,'收绳',2563,'剩余四根'],
+[0,'先祝贺，再报星','先暗场、弹板和礼花，后点亮星。下方保留三星条件，最后可再试同一关。','先展示成功，再指出与更好解法的具体差距。条件要来自这一局的真实动作。',3250,'最后一组',3255,'礼花',3268,'亮星',3290,'再试条件'],
+[1,'开局先聚焦','主页亮点变成场上光圈，棋盘现身，云团散开，最后出现 1/8 教学。','先建立同一个空间，再指给玩家看该看哪里。避免进场和整页说明同时争注意力。',7601,'入口',7605,'光圈',7615,'棋盘',7627,'提示'],
+[1,'提示丢了关键动词','第六步要求点一次排除。第七步出现“快速双击”，约 1.17 秒后换成“请先找出”。此后仍停在第七步。','纠错时保留目标、手势与结果。不能从录像证明玩家为什么停住，第二次进入可作对照。',8430,'排除',8468,'快速双击',8492,'动词消失',8505,'仍在第七步'],
+[1,'第二次，做完才放开','这次第七步保留双击提示，亮格出现角色和金色光圈，随后进入第八步，点开始后回到同一棋盘。','用真实事件确认成功，提示撤走后留下局面，再让玩家自己完成一次。',10057,'提示',10142,'行动前',10151,'命中',10171,'放开',10218,'继续'],
+[2,'云层上下合拢','上下云层一起夹住旧页，关名留在中间，云再分开，露出同主题的天空和牌盘。','可以复用遮住、换页、揭开的三个时刻。不同题材换掉轨迹、装饰和色彩。',15402,'合拢',15420,'标题',15455,'分开',15485,'操作区'],
+[2,'一个选择，三处变化','右侧的红色 9 移动并递减，小物件陆续穿过中间通道。左侧红块逐个变化，上方进度更新。','技能释放要有起点、对象和回执。数量多时错开到达，让玩家顺着轨迹看懂因果。',15565,'红牌',15605,'发出',15645,'穿过',15677,'回收',15710,'进度'],
+[3,'三次木板过场','木板交错盖屏，关卡牌落下，随后木板散开，木纹背景延续到操作盘。三次两波起点间隔均约 1.70 秒。','把过场做成一个可取消、可重播的过程。关卡只传入标题、局面与主题。',19863,'合上',19890,'关卡牌',19914,'散开',19937,'第一关'],
+[3,'一个螺丝，一条因果','先指螺丝，再点亮可放的孔。螺丝换位，木条脱离后加速下落，胜利板和奖章分次出现。','第一关只留下一个能改变局面的动作。松手先反馈，结果发生以后再庆祝。',19995,'点螺丝',20015,'换到亮孔',20053,'开始落下',20061,'越落越快',20072,'胜利板',20090,'奖章'],
+[3,'第二关只改连接','仍用同一套木板过场。单横条换成三条相连的板，出现额外道具。','把一关的关键变化写成可读数据。下一关换一个约束，让旧动作产生新的后果。',20175,'遮住结算',20199,'第二关',20226,'揭开',20254,'三条板'],
+[3,'同一操作，不同后果','中间连接改变后，一块落下，另两块绕固定点摆动，各自有不同轨迹。','演出跟着仍然成立的连接关系走。在方块里，预览要取实际落点，不能只看准星。',20502,'支撑',20520,'分离',20530,'摆动',20548,'余摆'],
+[3,'第三关再换空间','同样的过场、关卡牌和工具位置，这次换成相互叠压的结构，改变可选顺序。','保持按键与反馈语言稳定，把新鲜感留给局面。页数不能证明所有关卡都经过打磨。',20912,'开始',20938,'第三关',20963,'揭开',20988,'新结构'],
+[4,'从准备页到主页','录屏这一段的准备页直接切到完整主页。背景和角色有自己的动效。','有持续动画，不代表切换也连贯。把初次加载与日常弹窗分别处理。',23753,'准备',23759,'前一帧',23760,'主页'],
+[4,'角色技能','相邻两帧从完整主页切到完整技能面板，画面切换附近仅一帧有大范围变化。','先保留精细的画面，增加按下响应和面板短暂入场。关闭或连点时保证操作权跟随当前页。',24301,'切前',24302,'面板',24307,'稍后'],
+[4,'更多','画面切换时背景构图也变了。当前前景、标题与按钮一起出现。','让选中的按钮和下一个面板有空间关系，再决定是否需要移动背景。',24646,'之前',24647,'切换',24655,'之后'],
+[4,'进入曲库','曲库列表取代面板，背景角色的构图仍保留。','列表宜快速进入。若加动效，确保已经看见的按钮可以点，滚动与关闭不受阻。',24796,'之前',24797,'切换',24804,'之后'],
+[4,'从曲库返回','界面回到更多页。动画的方向与返回的层级可以形成稳定记忆。','一进一退使用同一对锚点。反向播放必须从当前进度接续。',25310,'之前',25311,'返回',25318,'之后'],
+[4,'回到主页','从更多页返回主页，按钮和人物的空间关系一起改变。','保留上一层状态，关掉面板后让玩家回到刚才的入口。',25457,'之前',25458,'主页',25465,'之后'],
+[4,'打开玩法说明','图鉴直接出现，分条列出多种操作和反应。录像没有记录正式开局。','保留手册供回查。第一次学习放到局内，在可行动的时刻出现。',25539,'之前',25540,'目录',25549,'之后'],
+[4,'翻到操作详情','行内图示说明动作，但这一页不能验证玩家亲手执行成功。','做完一次才记学会。实际对局是否已有其他引导，另查现役程序与实机。',25780,'之前',25781,'详情',25798,'之后']]
+const $=id=>document.getElementById(id),button=(name,fn)=>{const x=document.createElement('button');x.textContent=name;x.onclick=fn;return x}
+function clock(s){return String(Math.floor(s/60)).padStart(2,0)+':'+(s%60).toFixed(3).padStart(6,'0')}
+let k=11,n=0,playing=false,loop=true,base,raf,cache=[]
+const range=() =>report.spans[k]
+const time=n=>times[n][0]
+function paint(i){
+ const [a,b]=range()
+ n=Math.min(b,Math.max(a,i));$('position').value=n
+ $('picture').src=cache[n-a].src
+ $('code').textContent=clock(time(n))+'　#'+n
+ $('elapsed').textContent='+'+Math.round(1000*(time(n)-time(a)))+' ms　变化 '+times[n][1].toFixed(1)+'%'
+ const cv=$('chart'),c=cv.getContext('2d'),w=cv.width/(b+1-a)
+ c.clearRect(0,0,cv.width,50)
+ let peak=1
+ for(let j=a;j<=b;j++)peak=Math.max(peak,times[j][1])
+ c.fillStyle='#529683'
+ for(let j=a;j<=b;j++){const h=2+43*times[j][1]/peak;c.fillRect((j-a)*w,50-h,Math.max(1,w-1),h)}
+ c.fillStyle='#ffcc72';c.fillRect((n-a+.5)*w-2,0,4,50)
+}
+function stop(){playing=false;cancelAnimationFrame(raf);$('play').textContent='播放'}
+function seek(i){stop();paint(i)}
+function tick(now){
+ if(!playing)return
+ const [a,b]=range(),s=time(a)+(now-base)/1000*+$('speed').value
+ if(s>=time(b)+.1){if(!loop){seek(b);return}base=now;paint(a)}
+ else {let i=n;while(i<b&&time(i+1)<=s)i++;if(i!==n)paint(i)}
+ raf=requestAnimationFrame(tick)
+}
+function play(){if(playing){stop();return}const [a,b]=range();if(n===b)paint(a)
+ playing=true;$('play').textContent='暂停';base=performance.now()-(time(n)-time(a))*1000/+$('speed').value;raf=requestAnimationFrame(tick)}
+function select(j){
+ stop();k=j
+ const [g,title,desc,act,...marks]=cuts[k],[a,b]=range()
+ $('topic').textContent=title;$('seen').textContent=desc;$('use').textContent=act
+ $('tag').textContent=games[g]+'　/　'+(b-a+1)+' 帧连续录屏'
+ $('position').min=a;$('position').max=b
+ cache=Array.from({length:b-a+1},(_,i)=>{const img=new Image();img.src=atlas[a+i];return img})
+ const [desc2,...pairs]=steps[g];$('progression').textContent=desc2;$('pairs').replaceChildren()
+ for(const [i,label] of pairs){const img=new Image();img.src=atlas[i];img.alt=label
+  const btn=button(label,()=>{stop();$('zoom').firstElementChild.src=img.src;$('zoom').showModal()})
+  const stamp=document.createElement('i');stamp.textContent=clock(time(i)).slice(0,5);btn.prepend(img,stamp);$('pairs').append(btn)}
+ $('cues').replaceChildren()
+ for(let i=0;i<marks.length;i+=2){
+ const at=marks[i],el=button(marks[i+1],()=>seek(at)),num=document.createElement('b')
+ num.textContent=' #'+at;el.append(num);$('cues').append(el)}
+ $('clips').replaceChildren()
+ cuts.forEach(([z,nm],ix)=>{if(z!==g)return
+ const el=button(nm,()=>select(ix)),stamp=document.createElement('i');stamp.textContent=clock(time(report.spans[ix][0])).slice(0,5)
+ el.prepend(stamp);el.setAttribute('aria-pressed',ix===k);$('clips').append(el)})
+ ;[...$('games').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===g));paint(a)
+}
+games.forEach((s,i)=>$('games').append(button(s,()=>select([1,6,8,11,16][i]))))
+$('prev').onclick=()=>seek(n-1);$('next').onclick=()=>seek(n+1);$('play').onclick=play
+$('position').oninput=e=>seek(+e.target.value);$('speed').onchange=()=>{if(playing){stop();play()}}
+$('loop').onclick=()=>{$('loop').setAttribute('aria-pressed',loop=!loop)}
+$('picture').onclick=()=>{stop();$('zoom').firstElementChild.src=$('picture').src;$('zoom').showModal()}
+$('zoom').onclick=()=>$('zoom').close()
+document.onkeydown=e=>{if(e.target.tagName==='SELECT'||$('zoom').open)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(n+(e.key==='ArrowLeft'?-1:1))}
+ if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();play()}}
+$('stats').textContent=times.length.toLocaleString('en')+' 帧检测　/　'+cuts.length+' 段原时序画面　/　静音'
+report.cuts.forEach(({parts,delay},i)=>{const r=$('measure').insertRow()
+ for(const x of [games[i<4?0:i===4?2:3]+' · '+(i<4?i+1:i===4?1:i-4),clock(time(parts[0][0])),delay+' ms',parts[1][3]+' ms'])r.insertCell().textContent=x})
+$('origin').textContent='私人录屏《多个游戏试玩》  ·  帧号从 0 开始  ·  仅在本机查看  ·  SHA-256 '+report.sha256
+select(11)
+</script></html>
