@@ -17,6 +17,8 @@ const config: GstsConfig = {
     '!./tests/client_script_signal/**/*.ts',
     // 独立 fixture：同样靠目标地图（1073741852）的信号注册表编译（见 tests/qax_server_signal/）
     '!./tests/qax_server_signal/**/*.ts',
+    // 离线音频样本需要 qax_ping / qax_pong / qax_bgm，使用自己的 qax-offline 沙盒单独运行。
+    '!./tests/qax_bgm/**/*.ts',
     '!./tests/builtins_math_success_test.ts',
     '!./tests/local_variable_list_literal_test.ts',
     '!./tests/local_variable_d2_api_test.ts',
