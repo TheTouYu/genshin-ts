@@ -26,79 +26,68 @@
  *       下次构建因此会重新 emit 变更过的文件（而不是跳过）。
  */
 
-import { cpSync, existsSync, mkdirSync, copyFileSync, renameSync, rmSync, statSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+
+import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { publish, remove, explicitFiles } from './build-publish.mjs'
+import { copyBuildAssets } from './postbuild.mjs'
 
-const ROOT = process.cwd()
-const CACHE = path.join(ROOT, 'node_modules/.cache/gsts')
-const COMMITTED = path.join(CACHE, 'tsconfig.tsbuildinfo')
-const STAGING = path.join(CACHE, 'tsconfig.staging.tsbuildinfo')
-const DIST = path.join(ROOT, 'dist')
-const TMP = path.join(ROOT, 'dist.tmp')
+const root = process.cwd()
+const cache = path.join(root, 'node_modules/.cache/gsts')
+const committed = path.join(cache, 'tsconfig.tsbuildinfo')
+const staged = path.join(cache, 'tsconfig.staging.tsbuildinfo')
+const dist = path.join(root, 'dist')
+const tmp = path.join(root, 'dist.tmp')
+const lock = path.join(root, '.gsts-build.lock')
+const config = path.join(cache, 'explicit-inputs.json')
 
-mkdirSync(CACHE, { recursive: true })
-
-// ① dist 缺失 = 没有可播种的基线：清掉两处增量态，强制全量 emit。
-//    （否则 tsc 会认为「输出已是最新」而一个文件都不写，dist.tmp 又是空的 → 丢产物）
-if (!existsSync(DIST)) {
-  rmSync(COMMITTED, { force: true })
-  rmSync(STAGING, { force: true })
-  console.log('[build] dist 缺失 → 清增量缓存以强制全量 emit')
+function compile(project) {
+  const result = spawnSync(process.execPath, [
+    path.join(root, 'node_modules/typescript/bin/tsc'),
+    '-p', project, '--outDir', tmp, '--tsBuildInfoFile', staged
+  ], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  if (result.error) throw result.error
+  const output = result.stdout + result.stderr
+  if (output) process.stdout.write(output)
+  return { ok: result.status === 0, output }
 }
 
-// ② 播种：tsc 的增量 emit **只写变更过的文件**，而结尾是整目录替换，
-//    所以 dist.tmp 必须从完整副本起。
-rmSync(TMP, { recursive: true, force: true })
-if (existsSync(DIST)) {
-  cpSync(DIST, TMP, { recursive: true })
-  console.log('[build] 已把 dist 播种进 dist.tmp（增量 emit 只写变更文件，整目录替换必须从完整副本起）')
+async function build() {
+  fs.mkdirSync(cache, { recursive: true })
+  if (fs.existsSync(dist + '.previous')) {
+    throw new Error('Check dist.previous and dist before retrying a previously interrupted build')
+  }
+  remove(tmp)
+  remove(staged)
+  const clean = process.argv.includes('--clean') || !fs.existsSync(committed) ||
+    !fs.existsSync(path.join(dist, 'src/cli/gsts.js'))
+  if (!clean) {
+    fs.cpSync(dist, tmp, { recursive: true })
+    fs.copyFileSync(committed, staged)
+  }
+  let result = compile('tsconfig.json')
+  if (!result.ok && /\bTS18003\b/.test(result.output)) {
+    const files = await explicitFiles(root)
+    console.log('[build] TS18003 fallback:', files.length, 'explicit files')
+    fs.writeFileSync(config, JSON.stringify({ extends: path.join(root, 'tsconfig.json'), include: [], files }))
+    remove(staged)
+    result = compile(config)
+  }
+  if (!result.ok) throw new Error('tsc failed, previous dist retained')
+  copyBuildAssets(tmp)
+  publish({ dist, tmp, staged, committed })
+  console.log('[build] published ' + (clean ? 'full' : 'incremental') + ' build')
 }
 
-// ③ 用**提交态**播种 staging。tsc 从 staging 读写；失败时 staging 被丢弃，
-//    提交态不受污染 —— 这是本次修复的核心。
-rmSync(STAGING, { force: true })
-if (existsSync(COMMITTED)) copyFileSync(COMMITTED, STAGING)
-
-// ④ 编译
-// Run the JS entry with the current Node runtime. Windows cannot spawn a .cmd
-// shim without a shell (EINVAL); invoking Node also works with Linux-installed
-// node_modules on the shared volume and needs no shell quoting.
-const tscBin = path.join(ROOT, 'node_modules/typescript/bin/tsc')
-const tsc = spawnSync(
-  process.execPath,
-  [tscBin, '-p', 'tsconfig.json', '--outDir', TMP, '--tsBuildInfoFile', STAGING],
-  { stdio: 'inherit', cwd: ROOT }
-)
-
-if (tsc.error) {
-  rmSync(STAGING, { force: true })
-  console.error(`[build] 无法执行 tsc: ${tsc.error.message}`)
-  process.exit(1)
+fs.writeFileSync(lock, String(process.pid), { flag: 'wx' })
+try {
+  await build()
+} finally {
+  try {
+    remove(config)
+    remove(staged)
+  } finally {
+    fs.unlinkSync(lock)
+  }
 }
-
-if (tsc.status !== 0) {
-  // 关键：丢弃本次增量态。提交态仍然描述当前 dist（未被替换），
-  // 所以下次构建会把「改了但没进 dist」的文件重新 emit 出来。
-  rmSync(STAGING, { force: true })
-  console.error(
-    '[build] tsc 失败 → 已丢弃本次增量状态。\n' +
-      '        dist 保持上一次成功构建的内容，增量态与它一致；\n' +
-      '        因此修好错误后再次构建会**重新 emit** 变更过的文件（而不是跳过）。'
-  )
-  process.exit(tsc.status ?? 1)
-}
-
-// ⑤ 整目录替换。先确认 dist.tmp 存在且非空，避免「删了 dist 却没有替代」的窗口
-//    （该窗口曾真实发生过：renameSync 失败而 dist 已被删，dist 整个消失）。
-if (!existsSync(TMP) || statSync(TMP).isDirectory() === false) {
-  rmSync(STAGING, { force: true })
-  console.error('[build] dist.tmp 不存在，拒绝替换 dist（避免丢产物）')
-  process.exit(1)
-}
-rmSync(DIST, { recursive: true, force: true })
-renameSync(TMP, DIST)
-
-// ⑥ 只有产物替换成功，才提升增量态 —— 两者必须始终描述同一份产物。
-renameSync(STAGING, COMMITTED)
-console.log('[build] dist 已更新，增量状态已提升（与 dist 一致）')

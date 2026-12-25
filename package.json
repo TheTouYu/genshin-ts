@@ -107,7 +107,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "pretest": "node scripts/clean-tests.mjs",
+    "pretest": "npm run test:host && node scripts/clean-tests.mjs",
+    "test:host": "node scripts/check-windows-paths.mjs && node --test tests/build-publish.test.mjs && tsx tests/cli_sim_import_analysis.ts && tsx tests/cli_sim_import_apply.ts && tsx tests/cli_sim_import_multi.ts",
     "test": "npm run build && tsx scripts/generate-node-gia-tests.ts && tsx scripts/generate-enum-gia-tests.ts && node ./bin/gsts.mjs -c gsts.test.config.ts --noinject && tsx scripts/nodegraph/assert-enum-combinations.ts && tsx scripts/composite-health-check.ts --scan dist/tests && tsx tests/bool_false_literal_gia_test.ts && tsx tests/bool_false_literal_gia_client_test.ts && tsx tests/dsl_unconverted_branch_guard_test.ts",
     "quicktest": "npm run build && node ./bin/gsts.mjs -c gsts.test.config.ts --noinject",
     "test:eslint": "tsx tests/eslint/node-graph-rules.test.ts",
@@ -126,8 +127,7 @@
     "test:client:definitions": "tsx ./scripts/check-client-definitions-consistency.ts",
     "prebuild": "node scripts/check-ambient-globals.mjs",
     "build": "node scripts/build.mjs",
-    "build:clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('node_modules/.cache/gsts',{recursive:true,force:true})\" && npm run build",
-    "postbuild": "node scripts/postbuild.mjs",
+    "build:clean": "npm run build -- --clean",
     "pack": "npm run build && npm pack",
     "gen": "tsx ./scripts/generate-definitions.ts && prettier --write src/definitions/**/*.ts",
     "gen:client:modes": "tsx ./scripts/client-nodegraph/build-client-node-mode-data.ts",
