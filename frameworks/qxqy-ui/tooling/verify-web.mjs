@@ -21,11 +21,13 @@ export async function verifyWeb(project,out) {
     if(!browser)throw Error('Set QXQY_BROWSER to a local Chrome or Edge executable')
     process.env.QXQY_BROWSER=browser
   }
-  const clients=[],record={fp,states:[],images:[]}
+  const clients=[],record={fp,states:[],images:[],navigation:[]}
   mkdirSync(dest,{recursive:true})
   async function open(name){
     const profile=mkdtempSync(join(tmpdir(),'qxqy-lantern-'+name+'-'))
-    const b=await startTestBrowser(profile,['--disable-background-networking','--disable-extensions',
+    // Separate, disposable browser profiles. Avoid running three software GL
+    // compositors for an entirely 2D scene on a Windows machine without a GPU.
+    const b=await startTestBrowser(profile,['--disable-gpu','--disable-background-networking','--disable-extensions',
       '--disable-renderer-backgrounding','--disable-background-timer-throttling'])
     clients.push(b)
     const cdp=(method,params)=>b.send(method,params,b.sessionId)
@@ -58,10 +60,14 @@ export async function verifyWeb(project,out) {
       record.images.push(file)
     }
     async function visit(url) {
-      await b.navigate(url)
+      const start=Date.now(),entry={name,where:url.startsWith('file:')?'offline':'loopback'}
+      record.navigation.push(entry)
+      const response=await b.navigate(url)
+      if(response?.errorText)throw Error(name+' navigation '+response.errorText)
       await b.wait('document.readyState==="complete"&&!!document.querySelector("#game")?.dataset.phase')
       assert.equal(await b.evaluate('document.querySelector("meta[name=lua-fp]").content'),fp)
       assert(await b.evaluate('document.getElementById("alert").hidden'))
+      entry.loadMs=Date.now()-start
     }
     async function step(){
       const {steps}=await state()
@@ -81,11 +87,12 @@ export async function verifyWeb(project,out) {
     await a.wait({phase:'play',mode:'solo',steps:0})
     await a.shot('offline')
     await a.step()
-    await a.click(1346,667)
+    await a.press('undo')
     await a.wait({steps:0})
     await a.b.send('Input.dispatchKeyEvent',{type:'keyDown',key:'h',code:'KeyH'},a.b.sessionId)
     await a.b.wait('Number(document.querySelector("#game").dataset.hint)>0')
     await a.resize(720,1280)
+    // Keep one explicit coordinate probe for the rotated portrait transform.
     await a.click((1-69/900)*720,1388/1600*1280)
     await a.wait({dialog:'menu'})
     assert.equal(await a.b.evaluate('!!document.querySelector("[data-op=host]")'),false)
@@ -126,25 +133,27 @@ export async function verifyWeb(project,out) {
       exit.then(()=>{throw Error('room failed '+errors.slice(-700))}),
       new Promise((_,reject)=>{setTimeout(()=>reject(Error('Room startup timeout')),15000).unref()})])
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
+    // Bring up the two blank profiles before starting any live room clock.
+    const b=await open('P2')
+    const c=await open('P3')
     await a.visit(url)
-    await a.click(1388,69);await a.wait({dialog:'menu'})
-    await a.click(800,635);await a.wait({phase:'lobby',seat:1,rev:1})
+    await a.press('menu');await a.wait({dialog:'menu'})
+    await a.press('host');await a.wait({phase:'lobby',seat:1,rev:1})
     const invite=await a.b.evaluate('location.href')
     assert.match(invite,/\?room=[0-9a-f]{8}$/)
-    const b=await open('P2')
     await b.visit(invite)
     await b.wait({phase:'lobby',seat:2,rev:2})
     await a.wait({rev:2})
-    await a.click(598,536);await b.wait({rev:3})
-    await b.click(598,536);await a.wait({rev:4})
+    await a.press('coop');await b.wait({rev:3})
+    await b.press('coop');await a.wait({rev:4})
     await a.shot('vote')
-    await a.click(800,695)
+    await a.press('start')
     await b.wait({phase:'play',mode:'coop',turn:1,rev:5})
     await a.wait({phase:'play',mode:'coop',turn:1,rev:5})
     assert(!await b.b.evaluate('document.querySelector("[data-op=tile1]")!==null'))
     await b.shot('waiting')
     assert(await b.b.evaluate('!!document.querySelector("[data-op=mark1]")'))
-    await b.click(584,235)
+    await b.press('mark1')
     await a.wait({turn:1,steps:0,rev:6})
     await b.wait({turn:1,steps:0,rev:6})
     assert(!await b.b.evaluate('!!document.querySelector("[data-op=mark1]")'))
@@ -158,7 +167,7 @@ export async function verifyWeb(project,out) {
     }
     await a.wait({phase:'end'});await b.wait({phase:'end'})
     await b.shot('won')
-    await a.click(943,562)
+    await a.press('next')
     await b.wait({phase:'lobby',level:2})
     await a.wait({phase:'lobby',level:2})
     let rev=Number((await a.state()).rev)
@@ -168,25 +177,24 @@ export async function verifyWeb(project,out) {
     assert.equal(JSON.parse((await a.state()).wire).at(-1)[4],'race')
     await a.press('start')
     await b.wait({phase:'play',mode:'race',turn:1,rev:++rev})
-    const c=await open('P3')
     await c.visit(invite)
     await c.wait({phase:'play',mode:'race',seat:3,rev:++rev})
     assert(!await c.b.evaluate('!!document.querySelector("[data-op^=tile],[data-op^=mark]")'))
     await c.shot('late')
     await a.wait({rev})
-    await a.click(728,235)
+    await a.press('tile2')
     await b.wait({turn:2,rev:++rev})
-    await b.click(728,235)
+    await b.press('tile2')
     await a.wait({turn:1,rev:++rev})
-    await a.click(1388,69);await a.wait({phase:'play',mode:'solo'})
+    await a.press('leave');await a.wait({phase:'play',mode:'solo'})
     await b.wait({phase:'end',host:2,rev:++rev})
     await b.shot('incomplete')
     assert(!await b.b.evaluate('!!document.querySelector("[data-op=next]")'))
-    await b.click(800,562)
+    await b.press('again')
     await c.wait({phase:'lobby',host:2,rev:++rev})
-    await c.click(1301,707);await c.wait({mode:'solo'})
+    await c.press('leave');await c.wait({mode:'solo'})
     await b.wait({phase:'lobby',host:2,rev:++rev})
-    await b.click(1301,707);await b.wait({phase:'play',mode:'solo'})
+    await b.press('leave');await b.wait({phase:'play',mode:'solo'})
     assert.equal(errors,'')
     writeFileSync(join(dest,'web.json'),JSON.stringify(record,null,2)+'\n')
     console.log('PASS browser',fp,record.states.length,'states; offline, portrait, three clients, mark, coop, race, late watch, incomplete, migration')
@@ -199,7 +207,7 @@ export async function verifyWeb(project,out) {
         return await b.evaluate('({...document.querySelector("#game").dataset})')
       }catch{return null}
     }))
-    writeFileSync(join(dest,'failure.json'),JSON.stringify({observed,record,errors},null,2)+'\n')
+    writeFileSync(join(dest,'failure.json'),JSON.stringify({observed,record,errors,error:err.message},null,2)+'\n')
     throw err
   }finally{
     await Promise.all(clients.map(b=>b.close()))
