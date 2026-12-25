@@ -52,16 +52,18 @@ function paint(i,...n){
 }
 const vm=bridge(__GAME_LUA__,{
   paint,send:(...args)=>network.send(...args),service:op=>network.service(op),
-  record:(i,n)=>{try{localStorage.setItem(storage+i,String(n))}catch{}},
+  record:(i,n,stars)=>{try{localStorage.setItem(storage+i,JSON.stringify([n,stars]))}catch{}},
 })
 const online=location.protocol==='http:'&&location.hostname==='127.0.0.1'
 network=client(vm)
 const [title,kind,seed]=vm('boot',online)
-storage='lantern:'+title+':'+kind+':'+seed+':'
+storage='lantern:v2:'+title+':'+kind+':'+seed+':'
 try{
   for(let i=1;i<=6;i++){
-    const n=Number(localStorage.getItem(storage+i))
-    if(Number.isInteger(n)&&n>0&&n<100)vm('best',i,n)
+    const entry=JSON.parse(localStorage.getItem(storage+i))
+    if(!Array.isArray(entry))continue
+    const [n,stars]=entry
+    if(Number.isInteger(n)&&n>0&&n<100&&[1,2,3].includes(stars))vm('best',i,n,stars)
   }
 }catch{}
 scene=true
@@ -132,11 +134,11 @@ function refresh(){
 }
 function loop(now) {
   if(now-last<1000/40&&nodes.length&&!pressed){ requestAnimationFrame(loop);return }
-  const [length,dirty,phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach]=vm('frame',Math.max(0,(now-last)/1000))
+  const [length,dirty,phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome]=vm('frame',Math.max(0,(now-last)/1000))
   last=now
   nodes.length=length
   if(dirty){
-    Object.assign(canvas.dataset,{phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach})
+    Object.assign(canvas.dataset,{phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome})
     refresh()
   }
   context.drawImage(sky,0,0)

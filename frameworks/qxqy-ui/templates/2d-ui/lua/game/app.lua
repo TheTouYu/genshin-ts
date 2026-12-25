@@ -3,7 +3,7 @@ local App={}
 function App.new(theme,Rules,Room,V,options)
   local opts=options or {}
   local A={r=Room.localGame(theme,Rules,'solo',1),t=0,dirty=true}
-  local u={focus=1,me=1,online=opts.online,best=opts.best or {},idle=0}
+  local u={focus=1,me=1,online=opts.online,best=opts.best or {},medals={},idle=0}
   A.u=u
   local function clear()
     u.watch,u.hint,u.note,u.dialog,u.pulse,u.keyboard=nil,nil,nil,nil,nil,false
@@ -18,12 +18,12 @@ function App.new(theme,Rules,Room,V,options)
   end
   function A.localGame(mode,level)
     A.r=Room.localGame(theme,Rules,mode,level)
-    u.me=1
+    u.me,u.assisted=1,false
     clear()
   end
   function A.network(seat)
     A.r=Room.new(theme,Rules)
-    u.me=seat
+    u.me,u.assisted=seat,false
     clear()
   end
   local function acknowledge(p,op,before,power)
@@ -32,7 +32,10 @@ function App.new(theme,Rules,Room,V,options)
     clear()
     if r.phase=='play' and not r.offline then u.watch=inspecting end
     local i=tonumber(op:match('^tile(%d+)$'))
-    if not i then return end
+    if not i then
+      if op=='again' or op=='next' then u.assisted=false end
+      return
+    end
     local s=r.side[p]
     local b=r.boards[s]
     local visible=u.watch or r.side[u.me] or r.side[r.turn]
@@ -49,9 +52,13 @@ function App.new(theme,Rules,Room,V,options)
         elseif b.score<before then A.notify('熄灭  '..(before-b.score)) end
       end
     end
-    if r.offline and r.mode=='solo' and b.status=='win' and (not u.best[r.level] or b.used<u.best[r.level]) then
-      u.best[r.level]=b.used
-      if opts.record then opts.record(r.level,b.used) end
+    if r.offline and r.mode=='solo' and b.status=='win' then
+      local stars=Rules.stars(b,u.assisted)
+      local old=u.medals[r.level] or 0
+      if stars>old or (stars==old and b.used<(u.best[r.level] or 100)) then
+        u.best[r.level],u.medals[r.level]=b.used,stars
+        if opts.record then opts.record(r.level,b.used,stars) end
+      end
     end
   end
   -- One accepted event increases the revision exactly once.
@@ -113,6 +120,7 @@ function App.new(theme,Rules,Room,V,options)
       if u.watch and u.watch~=s then return A.notify('切回自己一队再操作') end
       if r.mode=='race' then return A.notify('对决中不提供提示') end
       u.hint,u.note=Rules.hint(b),nil
+      if r.mode=='solo' and u.hint then u.assisted=true end
       A.dirty=true
       return
     end
@@ -155,15 +163,16 @@ function App.new(theme,Rules,Room,V,options)
     end
   end
   local function animated(n)
-    return n[10]~='' or (u.pulse and n[11]==u.pulse)
+    return n[10]~='' or (u.pulse and (n[11]==u.pulse or n[11]==A.r.boards[1].link[u.pulse]))
   end
   -- One time function for both renderers. Moving strokes stay inside their tile.
   local function pose(n)
     local fx,t=n[10],A.t
     local k,x,y,w,h,color,a,txt,size=table.unpack(n)
     local i=u.pulse
-    if i and n[11]==i then
+    if i and (n[11]==i or n[11]==A.r.boards[1].link[i]) then
       local b=A.r.boards[1]
+      i=n[11]
       local pitch=576/b.n
       local cx=800+((i-1)%b.n-(b.n-1)/2)*pitch
       local cy=451+(math.floor((i-1)/b.n)-(b.n-1)/2)*pitch

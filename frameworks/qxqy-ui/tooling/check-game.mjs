@@ -33,6 +33,10 @@ export async function checkGame(project,{fast=false}={}){
   })
   if(!lua)throw Error('Lua 5.3 required. Set LUA_BIN or install lua53.')
   run('logic',lua,['tests/play.lua'])
+  if(existsSync(join(dir,'tests/decisions.lua'))){
+    run('decisions',lua,['tests/decisions.lua'])
+    report.checks.decisions=JSON.parse(report.checks.decisions.replace(/^PASS\s+/,''))
+  }
   packWeb(dir)
   run('room',process.execPath,['tests/room.mjs'])
   report.webReadyMs=Date.now()-started

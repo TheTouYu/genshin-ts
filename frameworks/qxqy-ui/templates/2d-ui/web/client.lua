@@ -6,7 +6,7 @@ function boot(hasHost)
   Art=nil
   return Theme.title,Theme.kind,Theme.seed
 end
-function best(i,n) game.u.best[i]=n end
+function best(i,n,stars) game.u.best[i],game.u.medals[i]=n,stars end
 function network(p) game.network(p) end
 function leave() game.localGame('solo',1) end
 function inform(text) game.notify(text) end
@@ -20,5 +20,6 @@ function frame(dt)
   local r=game.r
   local b=r.boards[1]
   return n,true,r.phase,r.mode or '',r.rev,r.turn or 0,game.u.me,r.level,game.u.dialog or '',
-    game.u.hint or 0,b and b.used or 0,game.u.pulse or 0,r.host or 0,game.u.coach or 0
+    game.u.hint or 0,b and b.used or 0,game.u.pulse or 0,r.host or 0,game.u.coach or 0,
+    game.u.medals[r.level] or 0,game.u.assisted or false,b and b.status or ''
 end

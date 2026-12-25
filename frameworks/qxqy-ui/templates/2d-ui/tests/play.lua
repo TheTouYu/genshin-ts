@@ -113,6 +113,16 @@ for _,kind in ipairs{'route','flip'} do
   assert(loss.boards[1].status=='loss' and loss.winner==0)
   move(loss,1,'next',false);move(loss,1,'again',true)
   assert(loss.phase=='play' and loss.boards[1].used==0)
+  -- A blue win is provisional until gold has had exactly the same number of turns.
+  local contest=round(theme,2,'race')
+  local a,b=table.unpack(contest.boards)
+  while a.status=='play' do
+    move(contest,1,'tile'..assert(Rules.hint(a)),true)
+    assert(contest.phase=='play' and contest.turn==2 and a.used==b.used+1)
+    move(contest,2,'tile1',true)
+    assert(a.used==b.used)
+  end
+  assert(contest.winner==1 and contest.phase=='end')
 end
 
 local function inspect(game)
@@ -155,7 +165,13 @@ for lv=1,Rules.levels do
   assert(not a.u.pulse)
   tap('undo');assert(a.r.boards[1].used==0)
   while a.r.phase=='play' do tap('hint');tap('tile'..a.u.hint) end
-  assert(a.u.best[lv] and not inspect(a).tile1)
+  assert(a.u.best[lv] and a.u.medals[lv]==1 and not inspect(a).tile1)
+  tap('again');assert(not a.u.assisted)
+  while a.r.phase=='play' do tap('tile'..Rules.hint(a.r.boards[1])) end
+  assert(a.u.medals[lv]==3)
+  tap('again')
+  while a.r.phase=='play' do tap('hint');tap('tile'..a.u.hint) end
+  assert(a.u.medals[lv]==3,'assisted run displaced independent best')
   tap('next')
 end
 tap('menu');tap('race')

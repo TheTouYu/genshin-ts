@@ -65,10 +65,10 @@ export async function verifyWeb(project,out) {
     }
     async function step(){
       const {steps}=await state()
-      await click(1346,576)
+      await press('hint')
       await b.wait('Number(document.querySelector("#game").dataset.hint)>0')
       const {hint}=await state(),i=Number(hint)-1
-      await click(584+i%4*144,235+Math.floor(i/4)*144)
+      await press('tile'+hint)
       await wait({steps:Number(steps)+1})
       return i+1
     }
@@ -91,6 +91,24 @@ export async function verifyWeb(project,out) {
     assert.equal(await a.b.evaluate('!!document.querySelector("[data-op=host]")'),false)
     await a.shot('portrait')
     await a.resize(1600,900)
+    await a.press('level1')
+    await a.wait({level:1,dialog:'',assisted:false})
+    const solution=[]
+    while((await a.state()).phase==='play'&&solution.length<8)solution.push(await a.step())
+    await a.wait({phase:'end',medal:1,assisted:true,outcome:'win'})
+    await a.press('again')
+    await a.wait({steps:0,assisted:false})
+    for(let i=0;i<solution.length;i++){
+      await a.press('tile'+solution[i])
+      await a.wait({steps:i+1})
+    }
+    await a.wait({phase:'end',medal:3,assisted:false,outcome:'win'})
+    await a.shot('three-stars')
+    await a.visit(pathToFileURL(join(root,'index.html')).href+'?reload=1')
+    await a.wait({phase:'play',steps:0,medal:3})
+    await a.press('menu');await a.wait({dialog:'menu'})
+    await a.press('level3');await a.wait({level:3})
+    await a.shot('linked')
     server=spawn(process.execPath,[join(root,'room.cjs')],{windowsHide:true,stdio:['ignore','pipe','pipe']})
     exit=once(server,'exit')
     server.stderr.on('data',v=>errors+=v)

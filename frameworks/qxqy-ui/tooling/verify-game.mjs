@@ -97,9 +97,35 @@ export async function verifyGame(project,out,{quick=false}={}) {
           click('tile'+Number(/\bhint=(\d+)/.exec(last())[1]))
         }
         assert.match(last(),/lantern end solo/)
+        assert.match(last(),/status=win medal=1 /)
         shot('result')
         click('next');assert.match(last(),/lv=2 turn=1 used=0/)
+        for(let level=2;level<=6;level++){
+          if(level!==2){click('menu');click('level'+level)}
+          assert(last().includes('lv='+level+' turn=1 used=0'))
+          shot('stage-'+level,level===6)
+          click('hint')
+          const choice=Number(/\bhint=(\d+)/.exec(last())[1])
+          assert(choice>0)
+          click('tile'+choice)
+          assert(last().includes('used=1 ')&&last().endsWith('fx='+choice))
+          shot('stage-'+level+'-fx',false)
+          click('undo')
+          assert.match(last(),/used=0 /)
+        }
+        click('menu');shot('chapters')
+        click('level1')
+        for(let k=0;k<9&&!last().includes('lantern end');k++)click('tile1')
+        assert.match(last(),/lantern end solo .*status=loss /)
+        shot('loss')
+        click('again')
+        assert.match(last(),/lantern play solo lv=1 turn=1 used=0 .*status=play /)
       }
+      for(const t of logs()){
+        const m=/\blive=(\d+)/.exec(t)
+        if(m)evidence.maxControls=Math.max(evidence.maxControls,Number(m[1]))
+      }
+      assert(evidence.maxControls<3600)
       assert.deepEqual(logs().filter(t=>/error|attempt to |stack traceback|native UI failure|listen fail/i.test(t)),[])
       console.log('PASS',fp,canvasId,last())
     } finally {

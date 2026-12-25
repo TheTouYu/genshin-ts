@@ -137,6 +137,8 @@ function V.draw(r,u,Room)
   local side=u.watch or r.side[who] or (r.side[r.turn] or 1)
   local board=r.boards[side] or r.boards[1]
   local route=board.kind=='route'
+  local coupled=next(board.link)~=nil
+  local rose=0xffff96cf
   local title=names[r.theme.world][r.level]
   local turn=r.mode=='solo' and '单人' or (r.offline and '同屏' or ('你是 P'..u.me))..'  ·  '..modes[r.mode]
   local myTurn=r.offline or r.turn==u.me
@@ -206,6 +208,12 @@ function V.draw(r,u,Room)
       star(x,y,pitch*.19,active and 0xffff9637 or P.edge,active and 'light' or '')
       group=0
     end
+    if board.link[i] then
+      local a,d=x-h/2+21,y-h/2+21
+      rect(a,d,26,26,P.night,45)
+      rect(a,d,21,21,rose,45)
+      put('fourstar',a,d,18,18,P.night,0,'light')
+    end
     if u.hint==i or u.coach==i or (u.focus==i and u.keyboard) then
       local tint=(u.hint==i or u.coach==i) and gold or white
       for s=-1,1,2 do
@@ -240,8 +248,11 @@ function V.draw(r,u,Room)
       local inspecting=r.side[who] and r.side[who]~=side
       button(inspecting and '回到本队' or '查看另队','switch',1346,576,238,true)
       button('玩法','help',1346,667,238,false)
-    elseif myTurn then button('提示','hint',1346,576,238,true) end
+    elseif myTurn then button('提示','hint',1346,576,238,false) end
     if r.mode=='solo' then
+      cap(1346,491,245,54,P.night)
+      star(1257,490,22,gold)
+      text(u.assisted and '指引中  ·  一星' or (board.par..' 步内独立三星'),1360,489,20,cream,202)
       button('撤一步','undo',1346,667,238,false)
       button('重新开始','retry',1346,758,238,false)
     elseif #r.boards==1 then button('玩法','help',1346,667,238,false) end
@@ -253,6 +264,7 @@ function V.draw(r,u,Room)
   cap(800,137,math.max(252,r.mode=='solo' and 252 or 590),48,P.night)
   text(status,800,135,r.mode=='solo' and 23 or 22,cream,580)
   local hint=route and '点按航道旋转，让光从罗盘流向星星' or '点花翻转十字范围，点亮所有花灯'
+  if coupled then hint=route and '粉钻相连，转动一格，另一格也会转' or '点任一粉钻，两处十字一起翻转' end
   if r.mode~='solo' and not myTurn then hint='轮到 P'..r.turn..' 操作' end
   if suggest then hint='点一格给 P'..r.turn..' 提建议，不消耗步数' end
   if r.mark then hint='P'..r.mark.p..' 建议点亮青色四角标记的格子' end
@@ -274,17 +286,22 @@ function V.draw(r,u,Room)
       if #r.boards==2 then won=r.winner==side and not r.reason end
       local result=(r.winner==1 and '蓝队获胜' or r.winner==2 and '金队获胜' or '旗鼓相当')
       if #r.boards==1 then result=won and (route and '灯塔已点亮' or '繁花盛开') or '步数用尽' end
+      local stars=r.mode=='solo' and r.rules.stars(board,u.assisted) or (won and 3 or 0)
       for j=-1,1 do
         put('fivestar',800+103*j,283+math.abs(j)*23,80,80,
-          (won and j+2<=math.min(3,1+board.limit-board.used)) and gold or P.edge,15*j,'light')
+          j+2<=stars and gold or P.edge,15*j,j+2<=stars and 'light' or '')
       end
       text(r.reason or result,800,396,42,cream,598)
       local record=r.reason and '重新集结后再出发' or string.format('第 %d 关    ·    %d 步    ·    点亮 %d / %d',r.level,board.used,board.score,board.total)
       if #r.boards==2 and not r.reason then record='蓝队  '..r.boards[1].score..'     ·     金队  '..r.boards[2].score end
+      if r.mode=='solo' and won then
+        record=string.format('第 %d 关   ·   %d 步   ·   ',r.level,board.used)..
+          (stars==3 and '独立三星' or ('不用提示，'..board.par..' 步内三星'))
+      end
       text(record,800,464,25,P.pale,560)
       if r.offline then
         button('再来一次','again',657,562,236,not won)
-        if won or #r.boards==2 then button('下一关','next',943,562,236,true)
+        if won or #r.boards==2 then button(r.level==r.rules.levels and '从头挑战' or '下一关','next',943,562,236,true)
         else button('换模式','menuEnd',943,562,236,false) end
         button('返回选关','home',800,653,236,false)
       else
@@ -302,7 +319,7 @@ function V.draw(r,u,Room)
       text(route and '罗盘和星星固定。点按其他格顺时针转。' or '重复点同一格，可以还原这次变化。',800,407,26,P.pale,588)
       text(r.offline and '合作轮流走，对决双方的步数机会相同。' or
         '合作时等待方可标记一格，行动方决定走哪格。',800,461,25,P.pale,588)
-      text('步数用尽前点亮所有目标即可。',800,515,26,P.pale,588)
+      text('第 3 关起粉钻联动。单人使用提示得一星。',800,515,24,P.pale,588)
       button('继续','close',800,626,276,true)
     else
       text('选择旅程',800,249,42,cream)
@@ -311,7 +328,9 @@ function V.draw(r,u,Room)
         dot(a,341,68,r.level==j and gold or P.edge)
         dot(a,341,63,r.level==j and cream or P.face)
         text(j,a,340,27,r.level==j and ink or white,66)
-        if u.best[j] then text(u.best[j]..'步',a,389,17,gold,82) end
+        if u.best[j] then
+          for k=1,3 do put('fivestar',a+(k-2)*17,388,16,16,k<=u.medals[j] and gold or P.edge) end
+        end
         hit('level'..j,a,341,73,73)
       end
       button('同屏合作','coop',663,444,242,false)
@@ -325,6 +344,10 @@ function V.draw(r,u,Room)
   elseif u.pulse then
     local x,y=point(u.pulse)
     for j=1,12 do star(x,y,15,j%3==0 and white or gold,'burst'..j) end
+    if board.link[u.pulse] then
+      x,y=point(board.link[u.pulse])
+      for j=1,9 do star(x,y,19,rose,'burst'..j) end
+    end
     for j=1,#board.tiles do
       if u.lit[j] then
         local xx,yy=point(j)

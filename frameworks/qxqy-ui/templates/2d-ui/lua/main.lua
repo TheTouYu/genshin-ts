@@ -18,7 +18,9 @@ local Platform,Render,Layers=module('ui/platform'),module('ui/render'),module('u
 local P,bg,ui,app,scale
 local last={}
 local function newRenderer()
-  return Render.new{platform=P,layers=Layers,maxInstances=3600}
+  -- Both renderers share the platform counter. Enforce this template's actual
+  -- ceiling and record measured peak separately, including HUDs and modals.
+  return Render.new{platform=P,layers=Layers,maxInstances=3600,warnAt=1}
 end
 local function native(j,kind,x,y,w,h,color,a,txt,size)
   local text,hit=kind=='text',kind=='hit'
@@ -53,10 +55,11 @@ local function draw()
     if reset then ui.clear() end
     ui.apply(nextList)
     last=nextList
-    assert(#ui.issues()==0 and #P.failures()==0,'native UI failure')
+    assert(#ui.issues()==0 and #P.failures()==0 and P.liveCount()<3600,'native UI failure')
     local r=app.r
     print('lantern '..r.phase..' '..r.mode..' lv='..r.level..' turn='..r.turn..
       ' used='..r.boards[1].used..' score='..r.boards[1].score..' nodes='..count..' live='..P.liveCount()..
+      ' status='..r.boards[1].status..' medal='..(app.u.medals[r.level] or 0)..
       ' hint='..(app.u.hint or 0)..' fx='..(app.u.pulse or 0))
   else
     ui.spawn(nextList)
