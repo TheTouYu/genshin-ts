@@ -12,6 +12,8 @@ if ! command -v node >/dev/null 2>&1; then
   echo "   装 node 后重新 git commit；不要用 git commit --no-verify 绕过（文档治理红线）。"
   exit 1
 fi
+node scripts/check-windows-paths.mjs
+
 rc=0
 node scripts/py.mjs scripts/doc_health.py --staged || rc=$?
 

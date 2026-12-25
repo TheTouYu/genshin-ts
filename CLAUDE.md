@@ -24,7 +24,7 @@
 npm run build                        # tsc 编译（prebuild：ambient 守卫 → 清空 dist.tmp 并从 dist 播种；
                                       #   成功后 dist.tmp→dist。增量缓存见「类型与运行时单副本」节，改一个文件约 7~8 秒）
 node dist/src/cli/gsts.js --config <cfg> --noinject   # 客户端图编译必须用 dist CLI（npx tsx src/cli ⇒ IR 恒 []、假绿）
-npm run build:clean                  # 精确构建（先删 dist + 增量缓存再全量，约 66 秒；发布/交付用）
+npm run build:clean                  # 在暂存目录全量构建，资源完整后才替换 dist，失败保留原版本
 npm test                             # 构建 + 生成测试用例 + 完整 GIA 测试配置（--noinject）
 npm run quicktest                    # 构建后直接执行已有测试（快速验证）
 npm run dev                          # gsts CLI 增量开发模式

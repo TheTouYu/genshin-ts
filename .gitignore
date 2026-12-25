@@ -152,3 +152,14 @@ tools/ys-editor/.scratch/
 
 # luac 编译产物（`luac -p` / `luac -o` 的默认落点；2026-11-26 加）
 luac.out
+
+# Transactional build and deterministic test outputs. Keep scratch source visible.
+/.gsts-build.lock
+/dist.tmp/
+/dist.previous/
+/.scratch/qax-bgm/dist/
+/workspace/tetris/.scratch/l0-manifest.txt
+/workspace/tetris/docs/cur-game.png
+/workspace/tetris/docs/cur-dual.png
+/workspace/tetris/device-package/deploy-quick.log
+!tests/fixtures/sim-import/container.gia

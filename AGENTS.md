@@ -3,7 +3,7 @@
 > 本文件与根 `CLAUDE.md` 每会话注入；行为纪律放此处，架构/命令/代码边界见 `CLAUDE.md`，领域规则按表加载。
 > **运行环境**：本机自 2026-11-25 起为 **Win11**——仓库 Python 件一律 `node scripts/py.mjs <脚本>`；提交钩子经它找 Python（提交零设置）；
 > 新机器首次就绪：`bash scripts/install-git-hooks.sh` ＋ `node scripts/setup-win-esbuild.mjs`；PKC 与 `cmdmon` 在 Win11 尚不可用（命令见 `CLAUDE.md`）。
-> **现役仓库（2026-12-01）**：`<hostRoot>`；旧 `<hostRoot>` 只读。
+> **现役仓库**以当前目录的 `git rev-parse --show-toplevel` 为准。历史镜像只读。
 
 ## 项目愿景（2026-08-14 用户定义，详见 docs/project-vision.md）
 
@@ -109,6 +109,8 @@
 - 写回 `.gil`/`Save_Level` 前必须加载 `genshin-ts-asset-operations` / `static-gil-model-builder` 技能，按其安全写回流程执行（SHA 锁定 → 候选回读 → 安全门 → 写回 → 回读 → Temp 同步），不凭记忆绕过。
 
 ## 安全与 Git
+
+- **主工作目录**保留在 master，日常开发使用独立工作树。开工前先检查 `git worktree list` 和 `git status -sb`。工具链变更先在独立目录验证，归档、合并和验收见 [工作树维护规范](docs/maintenance/worktree-policy.md)。
 
 - **自主提交范围（2026-08-22 用户授权固化）**：普通代码/文档/技能/知识库/样例（examples）的小改动，完成一个独立小点即可主动 `git commit`——commit message 写清范围，**只精确暂存本次相关文件**，不扫进无关的遗留改动（提交前 `git status --short` 核对）。
 - **仍需用户明确确认**：切换/合并/rebase/cherry-pick 分支；重置/还原/删除/清理文件；覆盖无法解释的工作树变化；以及下方游戏文件破坏性操作。
