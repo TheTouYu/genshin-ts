@@ -1,5 +1,6 @@
-local root=os.getenv('QxqyUiRoot') or '.'
-local M=dofile(root..'/lua/qxqy_ui/lesson.lua')
+local root=arg[0]:match('^(.*[/\\])') or './'
+if not arg[0]:match('verify%.lua$') then root=root..'../lua/qxqy_ui/' end
+local M=dofile(root..'lesson.lua')
 local function make()
  local g={score=0}
  return M.new({read=function(v)return v.score end,goal=2,life=.85,release=.72,recover=1.1,rescue=3.8},g),g
@@ -38,7 +39,7 @@ assert(M.span(0,.2,.4)==0 and M.span(1,.2,.4)==1)
 local x,y=M.arc(.5,0,10,20,20,4)
 near(x,14);near(y,15);near(M.pop(0),0);near(M.pop(1),1)
 print('lesson: pass real progress, error recovery, two rapid awards, 15/30/60/120 Hz')
-local choice=dofile(root..'/lua/qxqy_ui/choice.lua')
+local choice=dofile(root..'choice.lua')
 local function sample(values)
  return choice.measure({'a','b','c'},function(k)return values[k],values[k] end,2)
 end

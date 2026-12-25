@@ -283,6 +283,11 @@ function resolveTemplate(name) {
     const shared = [
       ...['platform','render','view_layers'].map(n => ['lua/ui/'+n+'.lua','lua/qxqy_ui/'+n+'.lua']),
       ['lua/game/art.lua','art/sea.lua'],
+      // Source tools for the maker. The game only bundles components it actually uses.
+      ['kit/lesson.lua','lua/qxqy_ui/lesson.lua'],
+      ['kit/choice.lua','lua/qxqy_ui/choice.lua'],
+      ['kit/verify.lua','tests/lesson_test.lua'],
+      ['docs/FIRST-MINUTE.md','templates/first-minute.md'],
     ]
     for (const [dest,rel] of shared) {
       const file = path.join(base,rel), key = path.normalize(dest)
@@ -323,6 +328,7 @@ const AGENTS = (name) => `# ${name} · 工程规则
 
 ## 开工顺序
 1. 先读 \`docs/CURRENT.md\`；全新游戏加载 \`game-from-scratch\`，已有游戏按当前任务加载必要技能，不重走创建流程。
+${templateName==='2d-ui'?'   首局先读 docs/FIRST-MINUTE.md。用 lua53 kit/verify.lua 验引导与方案对照工具。先交首个主动选择与再遇，再批量扩关。':''}
 2. 每阶段按表加载资产 / 节点图 / 真机技能，不凭记忆猜命令；完整输出落文件，单次返回≤6000字符，未变化材料不重复全文读取。
 3. 每条写回命令后跟 \`list/inspect\` 回读。模拟器、浏览器与真机按各自证据报告。需要真机交付时继续核对设备实跑。
 ${profileName==='2d-review'?`4. 收到反馈，在 docs/PLAYTEST.md 记录现象和原始输入。完成一轮用 task-retrospective 复盘，按需用 dsh-session-history 追溯前后轮。先添失败例，修正后重放。跨题材复验有效才用 skill-creator 回灌宿主。宿主路径按 .agents/skills.lock.json 的 mainRepo 解析，见 ${REPO}/frameworks/qxqy-ui/templates/README.md。` : ''}
