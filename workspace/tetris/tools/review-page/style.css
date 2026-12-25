@@ -86,6 +86,15 @@ footer{font-size:13px;color:#647670;border-top:1px solid var(--line);margin-top:
 .case{grid-template-columns:1.06fr 1fr;background:#fffef8;border:1px solid var(--line);padding:clamp(20px,3.4vw,54px);border-radius:24px;align-items:center}
 .case h2,.reading h2{margin:.35em 0 .6em}
 .case p{max-width:45em}
+.spaceTitle{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;color:var(--muted);font-size:13px;margin:19px 0 5px}
+#spaceReadout{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;text-align:center}
+#spaceReadout small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+#spaceReadout b{display:block;border-radius:6px;padding:3px 0;background:#e9ede5;font-size:15px}
+#spaceReadout .warn b{box-shadow:inset 0 -3px #f9804c}
+#spaceReadout .current b{background:#224d52;color:white}
+#afterMove{margin:10px 0 0}
+#moves{gap:7px}
+#moves button{padding:9px 13px;font-size:14px}
 .seg{display:inline-flex;gap:3px;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:15px;background:#f3f4ed}
 .seg button,#frameTabs button{border:0;font-size:14px}
 .seg button[aria-pressed=true],#frameTabs [aria-pressed=true]{background:#133e39;color:white}

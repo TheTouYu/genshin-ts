@@ -14,6 +14,7 @@ import {checkReview} from './review-links.mjs'
 import {referenceSet} from './review-page/reference.mjs'
 import {rebuild} from './review-page/rebuild.mjs'
 import {bundle} from './review-page/bundle.mjs'
+import {choices} from './review-page/choices.mjs'
 
 const root=dirname(fileURLToPath(import.meta.url))
 const ui=join(root,'../../../frameworks/qxqy-ui')
@@ -59,6 +60,7 @@ export async function createShowcase(tide,grove,folder,rebuilt=false){
   for(const i of [0,1])for(const name of ['browser/P1-linked','native/mobile-16-9-result','native/pc-16-9-race'])sample(i,name)
   const reference={rebuilt,manifest}
   notes['frames.json']=JSON.stringify(reference,null,2)+'\n'
+  notes['decisions.json']=JSON.stringify(choices(),null,2)+'\n'
   const data=JSON.stringify({stock,chapters,notes,frames,images,reference,batches,measurements,samples}).replace(/</g,'\\u003c')
   const app=buildSync({entryPoints:[join(root,'review-page/app.mjs')],write:false,platform:'browser',
       tsconfigRaw:'{}',bundle:true,minify:true,charset:'utf8',target:'es2022'}).outputFiles[0].text

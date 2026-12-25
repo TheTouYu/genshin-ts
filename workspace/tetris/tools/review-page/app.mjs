@@ -101,34 +101,47 @@ $('zip').onclick=()=>download(textZip(live.files),live.brief.title+'-'+live.fp+'
 $('brief').onclick=()=>download(new Blob([notes['one-line.md']],{type:'text/markdown;charset=utf-8'}),'一句话制作任务.md')
 $('notes').onclick=()=>download(textZip(notes),'review-3.0.zip')
 
-const cases=[
-  {title:'明明满血，为什么输？',before:'第 16 块，已救回 13 / 14 颗星，能量正好 40。潮水将岩层继续往上推。你会把爆发留到下一块吗？',
-   time:'29.4',op:'按 Q 释放爆发',hp:[1000,1000],
-   explain:['剩下整条血也会输。涨潮把岩层推到了顶端。','能量由 40 降为 0。先处理眼前的危险，沿用原操作，撑过了原本会失败的一拍。'],
-   later:['下一次先看水位和最高一列。','再让原策略重新选落点，第 17 块胜，14 星，剩 650 点生命。']},
-  {title:'挪一格，能救回这盘吗？',before:'第 33 块，已救回 11 / 14 颗星。当前瞄准第 5 列，马上要落定了。现在只给一手。',time:'60.3',op:'按 D 右移一格',hp:[0,330],
-   explain:['瞄准仍在第 5 列。潮水耗尽了生命。','瞄准从第 5 列变为第 6 列。维持原来的后续按键，生命还剩 330。'],
-   later:['下一次先比较两列落点。','再让原策略重新选择，第 38 块胜，14 星，剩 724 点生命。']},
+const decisions=JSON.parse(notes['decisions.json']).rows
+const facts=[
+  {title:'明明满血，为什么输？',intro:'再过一块，岩层要上涨两行。你会把爆发留到下一块吗？',
+    wait:'虽然还有整条血，第 7、8 列顶部只有 0 和 1 行空间。潮水抬高两行，岩层触顶。',
+    Q:'爆发清出了空间。第 7、8 列顶部现在空出 7 和 2 行，避开这次涨潮。',
+    D:'这次右移没有移开，瞄准仍在第 5 列。第 7 列已经顶满，涨潮后仍输。',
+    W:'准星转到了第 6 列，高处的岩层没有清掉。满血也扛不住这次涨潮。'},
+  {title:'准星相同，结果相同吗？',intro:'马上直落。第 5 列只空出三行。下一块还有地方进场吗？',
+    wait:'下一块入场受阻，触顶一次扣完了 330 点生命。此时仍是第 11 潮，没有发生新的潮伤。',
+    Q:'只有 14 点能量，爆发需要 40 点。没能清出空间，下一块入场受阻，扣完了 330 点生命。',
+    D:'瞄准第 6 列，整块移到了第 6、7 列，还能下落 5 行。下一块得以进场。',
+    W:'也瞄准第 6 列，但左侧仍占着第 5 列，能下落 0 行。下一块进不来，触顶扣完了 330 点生命。'}
 ]
 let current=0
-function showCase(i,alt){
+function showCase(i,key){
   current=i
-  const c=cases[i],h=c.hp[alt]
+  const c=facts[i],r=decisions.find(d=>d.seed===i+5&&d.key===key),safe=r.status==='play'
   for(const b of all('#seeds button'))press(b,+b.dataset.seed===i)
-  press($('wait'),alt===0);press($('change'),alt===1)
+  for(const b of all('#moves button'))press(b,b.dataset.key===key)
   $('caseTitle').textContent=c.title
-  $('caseIntro').textContent=c.before
-  $('change').textContent=c.op
-  $('switchNote').textContent=c.time+' 秒　/　'+(alt?c.op:'同样等 0.1 秒')
-  $('caseState').textContent=(alt?'存活':'失败')+'　'+h+' 血'
-  $('hp').style.width=h/10+'%'
-  $('caseExplain').textContent=c.explain[alt]
-  $('caseAfter').textContent=c.later[alt]
+  $('caseIntro').textContent='第 '+r.turn+' 块，已救回 '+r.stars+' / 14 颗星。剩 '+r.hp+' 血，能量 '+r.energy+' / 40。'+c.intro
+  $('switchNote').textContent=r.at+' 秒　/　'+all('#moves button').find(b=>b.dataset.key===key).textContent
+  $('caseState').textContent=(safe?'存活':'失败')+'　'+r.life+' 血'
+  $('hp').style.width=r.life/10+'%'
+  $('caseExplain').textContent=c[key]
+  $('afterMove').textContent='准星 '+r.aim+' → '+r.target+' 列　可再落 '+r.drop+' 行　能量 '+r.after+' / 40。'+(r.space.some(n=>n<2)?'橙线标出不足两行的列。':'')
+  $('spaceReadout').replaceChildren(...r.space.map((free,j)=>{
+    const a=document.createElement('div'),amount=document.createElement('b'),col=document.createElement('small')
+    if(r.footprint.includes(j+1))a.classList.add('current')
+    if(free<2)a.classList.add('warn')
+    amount.textContent=free;col.textContent=j+1;a.append(amount,col)
+    a.title='第 '+(j+1)+' 列，顶部 '+free+' 行为空'+(r.footprint.includes(j+1)?'，当前方块覆盖此列':'')
+    return a
+  }))
+  const original=r.suffix==='X'?'直落':'左移四次再直落'
+  $('caseAfter').textContent='之后仍按原计划'+original+'。'+(safe?'若让原策略重新选择落点，第 '+r.pieces+' 块获胜，'+r.saved+' 星，剩 '+r.remaining+' 点生命。':
+    (i===0?'试试先腾出两行。':'比较右移与旋转后的覆盖列。'))
 }
-for(const b of all('#seeds button'))b.onclick=()=>showCase(+b.dataset.seed,0)
-$('wait').onclick=()=>showCase(current,0)
-$('change').onclick=()=>showCase(current,1)
-showCase(0,0)
+for(const b of all('#seeds button'))b.onclick=()=>showCase(+b.dataset.seed,'wait')
+for(const b of all('#moves button'))b.onclick=()=>showCase(current,b.dataset.key)
+showCase(0,'wait')
 for(const [title,detail] of [
   ['玩法先过“撤掉它”这一关','原局、原步数、原操作。只关掉双机关，旧解法就会失效。前两关故意不放机关，先教基础动作。'],
   ['整幅构图，实战里看','先给棋盘和操作让出空间。灯塔与鳐鱼、林鹿与灯屋留在两侧。最后用最挤的一关检查手机上的字和按钮。'],

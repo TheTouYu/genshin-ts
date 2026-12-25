@@ -40,6 +40,10 @@ def verify(directory, bundle):
     docs = unpack(directory/'review-3.0.zip')
     assert docs == {k: v.encode() for k, v in kit['notes'].items()}
     assert json.loads(docs['frames.json']) == kit['reference']
+    cases = json.loads(docs['decisions.json'])['rows']
+    assert len(cases) == 8 and [r['key'] for r in cases if r['outcome'] == 'win'] == ['Q', 'D']
+    assert [(r['key'], r['drop'], r['source']) for r in cases if r['target'] == 6 and r['seed'] == 6] == [
+        ('D', 5, '-'), ('W', 0, 'spawn')]
     assert docs == {k[7:]: v for k, v in files.items() if k.startswith('review/')}
     assert docs['one-line.md'] == (directory/'一句话制作任务.md').read_bytes()
     demo = unpack(directory/status['zip'])

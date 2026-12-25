@@ -205,12 +205,19 @@ try{
   const observations=await record(fp)
   await press('nav a[href="#review"]')
   await b.wait('!document.querySelector("#review").hidden')
-  await press('#change')
-  assert((await state('document.getElementById("caseAfter").textContent')).includes('650'))
-  await press('[data-seed="1"]')
-  assert((await state('document.getElementById("caseState").textContent')).includes('0 血'))
-  await press('#change')
-  assert((await state('document.getElementById("caseState").textContent')).includes('330'))
+  for(const seed of [0,1]){
+    await press('[data-seed="'+seed+'"]')
+    for(const key of ['wait','W','Q','D']){
+      await press('[data-key="'+key+'"]')
+      const safe=key===(seed===0?'Q':'D')
+      assert.equal(await state('document.getElementById("caseState").textContent'),
+        (safe?'存活':'失败')+'　'+(seed?(safe?330:0):1000)+' 血')
+      const details=await state('document.getElementById("afterMove").textContent')
+      if(seed===1&&(key==='D'||key==='W'))assert(details.includes('5 → 6')&&details.includes(key==='D'?'5 行':'0 行'))
+      if(safe)assert((await state('document.getElementById("caseAfter").textContent')).includes(seed?'724':'650'))
+      assert.equal(await state('document.getElementById("spaceReadout").children.length'),10)
+    }
+  }
   await capture('case')
   await press('#read')
   await b.wait('document.getElementById("reader").open')

@@ -53,7 +53,7 @@
 </section>
 <section id="review" class="page" hidden>
   <div class="intro"><div class="flag"><span>02</span> 从方块大战到下一款</div><h1>让下一手，值得想<span>。</span></h1>
-    <p>方块大战经历过一次重要的否决。拿掉角色技能，旧样机仍能通十关。后来我们把问题缩小到一手，看看局面变了，选择会不会跟着变。</p>
+    <p>早期样机拿掉角色技能，仍能通十关。后来我们换了一个问题。局面变了，哪一手才能救回来？</p>
   </div>
   <div class="case">
     <div class="caseleft">
@@ -61,7 +61,10 @@
       <h2 id="caseTitle"></h2>
       <div class="seg" id="seeds"><button data-seed="0">种子 5</button><button data-seed="1">种子 6</button></div>
       <p id="caseIntro"></p>
-      <div class="choices"><button id="wait">等 0.1 秒</button><button id="change"></button></div>
+      <div id="moves" class="choices" role="group" aria-label="选择插入的动作"><button data-key="wait">等 0.1 秒</button><button data-key="Q">Q 爆发</button><button data-key="D">D 右移</button><button data-key="W">W 旋转</button></div>
+      <div class="spaceTitle"><span>动作后 · 各列顶部空行</span><span>深色为当前覆盖列</span></div>
+      <div id="spaceReadout"></div>
+      <p id="afterMove" class="micro"></p>
     </div>
     <div class="caseright" aria-live="polite">
       <div id="switchNote"></div>
@@ -71,7 +74,7 @@
       <div class="line" id="caseAfter"></div>
     </div>
   </div>
-  <p class="micro caption">以上切换展示实测回放读数。两次操作共用相同前缀与耗时，先沿原输入核实能否活过这一手，之后才让策略自主继续。共试了 184 种输入与时机组合，未改变正式多人规则。</p>
+  <p class="micro caption">这里切换的是隔离冒险试验的 Lua 回放读数。每盘有四个选项，插入时间相同。先保留原输入查能否活过这一手，再另看允许策略调整的结果。另扫了 184 种输入与时机组合。正式多人规则未改。</p>
   <h2>哪些经验已经进了下一款</h2>
   <div class="topics" id="advice"></div>
   <div class="reading">
