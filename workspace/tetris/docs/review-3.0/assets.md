@@ -83,7 +83,7 @@ node tools/reuse-audit.mjs --check
 ```powershell
 $sample = '.scratch/sysretro-1225-ab81'
 node tools/iteration.mjs --archive --audit "$sample/sealed"
-node tools/review-batches.mjs $sample .scratch/iteration-1798177685651-24780 <海港工程> <森林工程> --check
+node tools/review-batches.mjs $sample .scratch/iteration-1798177685651-24780 <海港工程> <森林工程> "$sample/route-3ed531f9-r2" "$sample/flip-2ef0e9d5-r2" --check
 ```
 
 重建自己的本地证据用 `node qxqy/run-l0.mjs`、`node qxqy/quick-matrix.mjs --list` 后按[工作约定](../../AGENTS.md)完整跑适用层级。复盘目录不提交玩家日志、绝对路径清单或截图全集。新增正式链接先精确暂存再运行复用核对。

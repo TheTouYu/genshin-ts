@@ -21,10 +21,12 @@ test('distinct board families, deterministic seed and local instructions',()=>{
   assert.match(themeSource(two),/kind='flip'/)
   assert.match(parseBrief('在海边翻灯').world,/sea/)
   assert.equal(parseBrief('在森林中接通光路').world,'forest')
+  assert.equal(parseBrief('在森林旋转航道').world,'forest')
 })
 test('declines unimplemented mechanics, contradictory modes and unsafe title inputs',()=>{
   for(const s of ['','给我做跑酷','在海港旋转航道，再加上射击','翻灯同时也要连通管道',
-    '仅限单人，森林翻灯','做《<img>》航道游戏',"做《a'b》翻灯", '十字翻灯\nabc'])
+    '仅限单人，森林翻灯','做《<img>》航道游戏',"做《a'b》翻灯", '十字翻灯\nabc',
+    '航道《名字','《两个》《标题》翻灯','森林与海港翻灯','异机十字翻灯','只要单人航道'])
     assert.throws(()=>parseBrief(s),s)
 })
 test('fresh output required, no writes on dry run or rejection',()=>{

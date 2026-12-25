@@ -19,6 +19,9 @@ export function packWeb(project){
   const notices=new Map()
   function bundle(entry,platform,define){
     const r=buildSync({entryPoints:[join(dir,'web',entry)],platform,bundle:true,write:false,
+      // Only explicit .mjs inputs. Parent tsconfig options (e.g. alwaysStrict)
+      // must not change the bytes of an extracted game or alter module lookup.
+      tsconfigRaw:'{}',
       metafile:true,nodePaths:[join(sim,'node_modules')],target:'es2022',charset:'utf8',
       logLevel:'silent',minify:true,legalComments:'inline',define})
     for(const key of Object.keys(r.metafile.inputs)){

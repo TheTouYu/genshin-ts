@@ -618,10 +618,10 @@
       "world": "sea",
       "seed": 55560,
       "prompt": "做一款《潮汐引灯》，在月夜海港旋转航道点亮灯塔，支持单人、合作和对决。",
-      "run": "496f4387-1798180850164",
+      "run": "496f4387-1798182373733",
       "fp": "496f4387",
-      "webReadyMs": 2321,
-      "totalMs": 33978,
+      "webReadyMs": 2369,
+      "totalMs": 30960,
       "checks": {
         "logic": "PASS\t1536\tboards\t10538\thint steps\t365\tUI states\t693\tpeak foreground\tcoop & race 2-8",
         "decisions": [
@@ -668,7 +668,7 @@
           "states": 57
         }
       },
-      "reportSha256": "83b512cfbf03cca7746861d7162f72173089c75fbc2c2c2a7e93db499737bbc2",
+      "reportSha256": "945852d94ca8eb9e14f7b85ddc8c3825a430b74c84667f3f3b58479d1d5292c8",
       "webSha256": "491de4092a76d36b9b9b29f04bc4ea75d335d891648505b63ad409f2955a545d"
     },
     {
@@ -677,10 +677,10 @@
       "world": "forest",
       "seed": 49142,
       "prompt": "做一款《萤火森语》，在暮色森林用十字翻灯唤醒花朵，支持合作、对决和观战。",
-      "run": "15714024-1798180884858",
+      "run": "15714024-1798182404912",
       "fp": "15714024",
-      "webReadyMs": 2216,
-      "totalMs": 32066,
+      "webReadyMs": 2031,
+      "totalMs": 29984,
       "checks": {
         "logic": "PASS\t1536\tboards\t10538\thint steps\t215\tUI states\t640\tpeak foreground\tcoop & race 2-8",
         "decisions": [
@@ -727,8 +727,126 @@
           "states": 52
         }
       },
-      "reportSha256": "3c4cf2331c4d28f5a1971cf21c519f7082798bbe3f6b58fcf6aa82b3c3038fcd",
+      "reportSha256": "36ebc6916d57192e18c1a4ecfe7eaefa5a29f700129dadebe153c746b0468106",
       "webSha256": "e81b9c9908a787a5e556673c77f2a83c40c24fe7e5ae3f9dc20af8966c28a140"
+    },
+    {
+      "title": "林间星路",
+      "kind": "route",
+      "world": "forest",
+      "seed": 55507,
+      "prompt": "做一款《林间星路》，在森林旋转光路，支持合作和对决。",
+      "run": "c8f9f194-1798182435483",
+      "fp": "c8f9f194",
+      "webReadyMs": 2469,
+      "totalMs": 30394,
+      "checks": {
+        "logic": "PASS\t1536\tboards\t10538\thint steps\t330\tUI states\t681\tpeak foreground\tcoop & race 2-8",
+        "decisions": [
+          {
+            "kind": "route",
+            "solved": 768,
+            "steps": 7082,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 0
+          },
+          {
+            "kind": "flip",
+            "solved": 768,
+            "steps": 3456,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 3
+          },
+          {
+            "kind": "route",
+            "solved": 6,
+            "steps": 50,
+            "intro": 2,
+            "linkOffWins": 0,
+            "changed": 4,
+            "blindWins": 0
+          }
+        ],
+        "room": "PASS loopback 8 seats, 9th denied, stale, double click, spoof, watch, leave, migration, rejoin, incomplete, reset",
+        "simulator": {
+          "canvases": [
+            "pc-16-9",
+            "mobile-16-9"
+          ],
+          "images": 18,
+          "inputs": 114,
+          "peak": 3092
+        },
+        "browser": {
+          "images": 10,
+          "states": 57
+        }
+      },
+      "reportSha256": "fa517b004a144d72679fda86ddc53160d12df075f1c8919169510a39a5a91ca1",
+      "webSha256": "6d8f6ebaa11011a1a3fa1714a7bf4dd551ade2bbdc6b5d9cb853635659c2fbac"
+    },
+    {
+      "title": "潮声花灯",
+      "kind": "flip",
+      "world": "sea",
+      "seed": 62363,
+      "prompt": "做一款《潮声花灯》，在海边十字翻灯，支持单人、合作和观战。",
+      "run": "24eaae39-1798182466145",
+      "fp": "24eaae39",
+      "webReadyMs": 2180,
+      "totalMs": 29942,
+      "checks": {
+        "logic": "PASS\t1536\tboards\t10538\thint steps\t215\tUI states\t652\tpeak foreground\tcoop & race 2-8",
+        "decisions": [
+          {
+            "kind": "route",
+            "solved": 768,
+            "steps": 7082,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 0
+          },
+          {
+            "kind": "flip",
+            "solved": 768,
+            "steps": 3456,
+            "intro": 256,
+            "linkOffWins": 0,
+            "changed": 512,
+            "blindWins": 3
+          },
+          {
+            "kind": "flip",
+            "solved": 6,
+            "steps": 27,
+            "intro": 2,
+            "linkOffWins": 0,
+            "changed": 4,
+            "blindWins": 0
+          }
+        ],
+        "room": "PASS loopback 8 seats, 9th denied, stale, double click, spoof, watch, leave, migration, rejoin, incomplete, reset",
+        "simulator": {
+          "canvases": [
+            "pc-16-9",
+            "mobile-16-9"
+          ],
+          "images": 18,
+          "inputs": 108,
+          "peak": 3063
+        },
+        "browser": {
+          "images": 10,
+          "states": 52
+        }
+      },
+      "reportSha256": "143cfe985af2610c5b34fe3ef24e699b07333ab18498f20646faa83cf55ad775",
+      "webSha256": "a7acce3873e2b3ff12fdb99064b0f8eca2bf7aaf303ca3dc61f156c1198e3fd2"
     }
   ]
 }
