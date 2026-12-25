@@ -114,7 +114,7 @@ node tools/review-batches.mjs $sample .scratch/iteration-1798177685651-24780 <�
 
 [十关模拟器实按](../../tools/tide-p0/school/route.mjs)本轮跑通十关、29 张图，独立进度到挑战。需要本机已有的 `.scratch/mega-cook-1224/play/assets/`，本机盘点 153 件、63,672,804 字节，不能宣称随仓库可重建。可移植的是[十条输入](../../tools/tide-p0/school/routes.txt)及其等时逻辑检查。共享体力、命中和挥空另用独立的武器检查。
 
-从宿主根复核框架、技能和新增账本。失败账本无范围参数时会涉及其他游戏、设备和环境，以下只跑六项。完整项目与快速模式的区别看[生成手册](../../../../frameworks/qxqy-ui/templates/README.md)。
+从宿主根复核框架、技能和新增账本。账本不指定范围会涉及其他游戏、设备和环境。最后三行分别跑 6 个新增条目的正反例、4 个旧工具的隔离反例、全仓命令登记静态审计。完整项目与快速模式的区别看[生成手册](../../../../frameworks/qxqy-ui/templates/README.md)。
 
 ```powershell
 lua53 frameworks/qxqy-ui/tests/run_all.lua
@@ -122,4 +122,6 @@ node frameworks/qxqy-ui/tooling/check-shared.mjs
 node scripts/py.mjs scripts/skills-health.py
 node .agents/skills/agents-md-auditor/scripts/audit.mjs
 node scripts/py.mjs tools/failure-ledger check --ids F-20261225-102 F-20261225-103 F-20261225-104 F-20261225-105 F-20261225-106 F-20261225-107
+node scripts/py.mjs scripts/tests/instrument-failures.py
+node scripts/py.mjs tools/failure-ledger check --audit-inject
 ```
