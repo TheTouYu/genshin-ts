@@ -100,6 +100,8 @@ SCAN_DEFAULT_MAX_SIZE_MB = 25  # scan/todos 默认跳过压缩 >25MB 的怪物�
 _NICE = ["nice", "-n", "19"] if shutil.which("nice") else []
 _IONICE = ["ionice", "-c3"] if shutil.which("ionice") else []
 ZSTD_PREFIX = _NICE + _IONICE + ["zstd", "-d", "-c"]
+if not shutil.which("zstd"):
+    ZSTD_PREFIX = ["node", str(Path(__file__).with_name("read-frames.mjs"))]
 
 
 def _resolve_cache_dir() -> Path:
@@ -155,17 +157,23 @@ def stream_lines(zstd_path: Path):
     v3：zstd 套 nice19+ionice-idle，避免扫描把整机拖卡。"""
     if not zstd_path.exists():
         return
+    if zstd_path.suffix == ".jsonl":
+        with zstd_path.open("rb") as source:
+            yield from source
+        return
     p = subprocess.Popen(
         ZSTD_PREFIX + [str(zstd_path)],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
     )
     deadline = time.monotonic() + file_timeout_sec(zstd_path)
     try:
         for line in p.stdout:
             if time.monotonic() > deadline:
                 p.kill()
-                return
+                raise TimeoutError("session decode timed out: " + zstd_path.name)
             yield line
+        if p.wait() != 0:
+            raise RuntimeError("failed to decode " + zstd_path.name)
     finally:
         try:
             p.stdout.close()
@@ -908,6 +916,7 @@ def cmd_dialog(path_str, tail_n, grep, full, max_len, since_min=0, newest=0,
         ring = deque(maxlen=keep)          # 无 --grep：环形缓冲只留最后 K 条（大文件内存友好）
         matched = []                        # 有 --grep：全量收集命中（封顶护栏）
         n = {"U": 0, "A": 0}
+        dialog_users = set()
 
         def _emit(kind, tm, txt):
             if pat:
@@ -929,9 +938,14 @@ def cmd_dialog(path_str, tail_n, grep, full, max_len, since_min=0, newest=0,
                 created[0] = data.get("createdAt")
             elif tp == "session/title" and not title[0]:
                 title[0] = data.get("title")
-            elif tp == "user/message":
+            elif tp in ("user/message", "agent/inbox/spliced"):
                 if (data.get("source") or {}).get("kind") != "user":
                     continue
+                mid = data.get("id")
+                if mid and mid in dialog_users:
+                    continue
+                if mid:
+                    dialog_users.add(mid)
                 txt = "".join(x[1] for x in parse_content(data.get("content")) if x[0] == "text").strip()
                 if txt:
                     n["U"] += 1
