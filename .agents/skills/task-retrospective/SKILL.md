@@ -5,7 +5,7 @@ description: 完成一波任务后的系统性复盘与自我进化（含修复�
 
 # 任务复盘与流程改进
 
-> 最近校验：2026-12-01。入口只负责选路；历史判据见 [完整流程](references/full-workflow.md)。
+> 2026-12-25 校验。[完整流程](references/full-workflow.md)
 
 ## 先确定边界，再选最短闭环
 
@@ -43,7 +43,7 @@ node scripts/session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边�
 
 ## 游戏复盘
 
-把纠偏落实到可玩的下一款。固定输入只撤一个机制，保留无该机制的对照，换题材与规则再跑。用 [两游戏复核](../../../frameworks/qxqy-ui/templates/README.md) 区分工具结果和真人判断。
+按[两游戏复核](../../../frameworks/qxqy-ui/templates/README.md)区分原局、修后、迁移与真人判断。固定输入只撤一项，保留未引入该机制的对照。查死因要找当帧事件和表现相同、原因不同的反例。
 
 ## 按需加载的详细规程
 

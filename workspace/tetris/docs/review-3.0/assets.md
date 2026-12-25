@@ -60,6 +60,28 @@
 
 **不外带**　角色专属内容、玩家资料、音乐、商业标识、地图与真实资源 ID、外置脚本目录、真实存档及临时材料，均不自动进入新游戏。两套新作只用了新绘场景、程序图形、短音效与可复用代码。
 
+## 重建工坊与复查下载件
+
+已收到离线包时，解压后打开 `index.html` 即可。资料、现场画面和游戏已在包里。编辑器、模拟器、开发技能不随包复制。动作回放是两盘试验的八个确定读数，完整数据和命令在包内 `review/decisions.json`。记录只收录主动开启的单人盘面，离开关卡或手动停止即收尾。缺步拒绝导出，首步时间包含等待。复测操作和原句会跟着包走，分享前请检查。
+
+从仓库重做用[工坊入口](../../tools/review-showcase.mjs)。需要可用的 Lua 5.3、Node、Git、浏览器、模拟器以及[原依赖](../../../../frameworks/qxqy-ui/templates/README.md)。下面命令从本项目目录开始。`$dest` 所在父目录需可写，目标为宿主仓库外的新目录。在此期间保持源码与提交不变。
+
+```powershell
+$dest = Join-Path ([IO.Path]::GetTempPath()) ('studio-' + [guid]::NewGuid().ToString('N'))
+node tools/review-showcase.mjs --rebuild $dest
+node tools/review-page/verify.mjs "$dest/index.html" "$dest/check"
+Push-Location ../..
+node scripts/py.mjs workspace/tetris/tools/review-page/verify-exports.py "$dest/check" "$dest/game-studio-3.0.zip"
+Pop-Location
+```
+
+1. [空目录重建](../../tools/review-page/rebuild.mjs)从两条原句建 `tide`、`grove`，各跑完整生成。另跑 `node qxqy/shot-style.mjs all cur --fresh --out=<目录>/style` 和 `gift together six` 三组。单独的教学局不依赖此命令。原正式盘指纹或网页内容变化会中止这份历史复盘的组装，变更项目应另作记录。
+2. [画面核对](../../tools/review-page/reference.mjs)区分初批构图和带摘要的回放，保留画布、版本和接收者。重建图标明“重建采集”，历史统计仍指本轮的 `batches.json`。一次仓库外重建两款三件运行文件与原件分别一致，三组 22 张图的分组摘要也一致。三组不能外推完整回归。
+3. [浏览器验收](../../tools/review-page/verify.mjs)实按工坊、第五句、两个记录包、八个动作、两套七项对照、全图与正文。不同宽度及操作共留 15 张图。[包核对](../../tools/review-page/verify-exports.py)读取真实下载，核 CRC、运行文件、29 张原帧与记录所属项目。当前[离线包](../../tools/review-page/bundle.mjs)只封入工坊、说明、摘要、12 份资料和两份 29 件工程。评语样本只在验收目录。
+4. 要独立复跑，解压 `check/observation-*-L1.zip` 或 `L3.zip` 到不同空目录，在每个目录运行 `lua53 tests/observed.lua` 和 `lua53 tests/play.lua`。第五句普通包另作完整 `check-game.mjs`，比对网页、房间程序和启动脚本。只对自己生成和检查过的代码运行这些命令。
+
+保留原件时也可用 `node tools/review-showcase.mjs <海港工程> <森林工程> <新网页> <新资料包> --reference <原始采集目录> --bundle <新离线包>`。默认只接收当次两个编号、八张现场图和原回放摘要。用重建后同一版本的新采集重排页面时，明确加 `--rebuilt`，不能把新批次标成原批。
+
 ## 复算与维护
 
 以下从 `workspace/tetris` 执行。需要本机 Node 24、Lua 5.3 和 Git 对应历史。图形回放依赖已配置的千星模拟器。中间结果另取新目录。
@@ -71,6 +93,8 @@ lua53 tools/tide-p0/checks.lua --sweep
 lua53 tools/tide-p0/school/checks.lua
 lua53 tools/tide-p0/school/strike-check.lua
 lua53 tools/tide-p0/counterplay.lua --scan
+lua53 tools/tide-p0/causes.lua
+lua53 tools/tide-p0/counterplay.lua --choices
 node --test tools/review-30.test.mjs tools/review-batches.test.mjs tools/iteration.test.mjs
 node tools/iteration.mjs --check
 node tools/reuse-audit.mjs --check
