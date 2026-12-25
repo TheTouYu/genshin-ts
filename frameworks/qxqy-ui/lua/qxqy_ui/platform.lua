@@ -19,7 +19,7 @@
 local M = {}
 
 -- 每个模板需要什么能力才接受（其余探测到即销毁）。缺省 'any'。
-local DEFAULT_ACCEPTS = { cell = 'image', hit = 'cursor', stext = 'text' }
+local DEFAULT_ACCEPTS = { pulse = 'animation', cell = 'image', hit = 'cursor', stext = 'text' }
 
 -- 文字拟合（引擎语义）：requiredHeight = 1.2f×行数 + (0.25f+4)；放不下时 fits=false、
 -- visibleLineCount=0 —— 真机表现是**整条一个字都不画**（本项目踩过：移动端字号未缩放而
@@ -65,7 +65,7 @@ local function mockNode(spec, kind, parent, seq)
     __kind = kind, __seq = seq, __children = {}, __cursors = {}, __keys = {},
     sizeDeltaX = 0, sizeDeltaY = 0,
     anchoredPositionX = 0, anchoredPositionY = 0,
-    visible = true, name = nil,
+    visible = true, active = true, name = nil,
   }
   if kind == 'image' then n.imageColor = 0 end
   if kind == 'text' then n.text = '' n.fontSize = 16 n.fontColor = 0 end
@@ -78,7 +78,9 @@ local function mockNode(spec, kind, parent, seq)
   function n.SetAnchorMin(self, x, y) self.anchorMinX, self.anchorMinY = x, y end
   function n.SetAnchorMax(self, x, y) self.anchorMaxX, self.anchorMaxY = x, y end
   function n.SetPivot(self, x, y) self.pivotX, self.pivotY = x, y end
+  function n.SetLocalScale(self, x, y, z) self.localScaleX,self.localScaleY,self.localScaleZ=x,y,z end
   function n.SetVisible(self, v) self.visible = v end
+  function n.SetActive(self, v) self.active = v end
   -- ===== 同级排序（2026-11-02 修：此前这四个是**空函数**）=====
   -- 事故：这两个方法原本写成 `function n.SetAsLastSibling() end`（空函数、无返回值），
   -- 于是「调了没反应」被记成「本引擎 SetAsLastSibling 是空操作」，并写进了
@@ -251,6 +253,12 @@ M.new = function(spec)
   local function accept(tplKey, ctl)
     local need = accepts[tplKey] or 'any'
     if need == 'any' then return true end
+    if need == 'animation' then
+      local ok,valid=pcall(function()
+        return type(ctl.PlayAnimation)=='function' and type(ctl.StopAnimation)=='function'
+      end)
+      return ok and valid
+    end
     local image, cursor, text = P.cap(ctl)
     if need == 'image' then return image end
     if need == 'cursor' then return cursor and not image end
@@ -283,7 +291,15 @@ M.new = function(spec)
     if cached then
       local ok, ctl = pcall(function() return game.InstantiateClientUIControl(cached, parent) end)
       if ok and ctl then return register(ctl), cached end
-      S.guidOf[tplKey] = nil
+      -- 本局已经成功使用的模板不会在切画面时改号。暂时拒建时保留缓存并交给
+      -- 下一次绘制重试，避免在同一帧为每个碎片重复扫描 375 个候选编号。
+      S.stats.deferred=(S.stats.deferred or 0)+1
+      if not S.stats.firstDeferred then
+        S.stats.firstDeferred=liveCount
+        record('inst:'..tplKey,'cached guid='..cached..' live='..liveCount..' created='..S.stats.inst..
+          ' result='..(ok and 'nil' or tostring(ctl):sub(1,120)))
+      end
+      return nil,nil
     end
     local cands = templates[tplKey] or {}
     -- 🔴 v6.22 诊断（真机文字全灭第二次返工的产物）：**候选表为空**和**候选被试完**是两回事，
@@ -319,6 +335,8 @@ M.new = function(spec)
     -- ⚠ v6.22：上限必须覆盖**真机实际模板区**。原区间只到 1073742180，而实测
     -- 文字模板是 1073742202、容器模板 1073742210（真机日志 rec45/rec44）⇒ 探测失败时
     -- 兜底扫描永远扫不到它们。这类"区间写死"的兜底只能当最后保险，主路径必须靠候选表命中。
+    -- 可选动效不可在模板缺失时整段探测，避免启动时反复创建非动效控件。
+    if tplKey=='pulse' then record('inst:pulse','missing animation template') return nil end
     local ranges = { { 1073741825, 1073741999 }, { 1073742100, 1073742299 } }
     for r = 1, #ranges do
       local rg = ranges[r]
@@ -350,6 +368,7 @@ M.new = function(spec)
         end
       end
       ctl.__parent = nil
+      S.seqOf[ctl] = nil
       return true
     end
     local ok, err = pcall(function() game.DestroyClientUIControl(ctl) end)
@@ -380,10 +399,12 @@ M.new = function(spec)
   end
 
   -- 真机方法签名严格：SetVisible 收 2 个实参会报 bad argument（尾 nil 也算一个）⇒ 按实参个数分发
-  function P.call(ctl, method, a, b)
+  function P.call(ctl, method, a, b, c)
     if not ctl then return false end
     local ok, err
-    if b ~= nil then
+    if c ~= nil then
+      ok, err = pcall(function() ctl[method](ctl, a, b, c) end)
+    elseif b ~= nil then
       ok, err = pcall(function() ctl[method](ctl, a, b) end)
     elseif a ~= nil then
       ok, err = pcall(function() ctl[method](ctl, a) end)
@@ -458,7 +479,8 @@ M.new = function(spec)
 
   function P.setImage(ctl, kindName, sourceName)
     if not ctl then return false end
-    local id = IMAGE_PRIMITIVES[kindName] or IMAGE_PRIMITIVES.rect
+    local numeric = type(kindName)=='number' and kindName>0 and kindName%1==0
+    local id = numeric and kindName or IMAGE_PRIMITIVES[kindName] or IMAGE_PRIMITIVES.rect
     local src = sourceName or 'StaticReference'
     local enumT = (type(Enum) == 'table' and Enum.ImageSource) or nil
     local ok, err

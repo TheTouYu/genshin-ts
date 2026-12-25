@@ -46,7 +46,7 @@ end
 
 local files = {
   'view_kit_test', 'scenes_test', 'app_test', 'platform_test',
-  'view_node_lint_test', 'view_node_cover_test',
+  'view_node_lint_test', 'view_node_cover_test', 'backdrop_test', 'flow_test', 'recovery_test',
 }
 local fail = 0
 for _, name in ipairs(files) do

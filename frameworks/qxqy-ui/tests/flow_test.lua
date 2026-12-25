@@ -1,21 +1,6 @@
---[[==========================================================================
- tests-lua/flow_test.lua —— 跨屏集成流（真实 view_* 模块 + 场景栈 + mock 引擎）
- 跑法：cd /home/h/genshin-ts/workspace/tetris && lua5.3 tests-lua/flow_test.lua
-
- 为什么要有这条：单模块测试证明"每个屏自己画得对"，证明不了**屏与屏之间**。
- 历史 bug 绝大多数是跨屏的（帮助页盖住棋盘、结算卡盖住触控键、退出浮层后底层
- 没回来、pad 键在结算页又冒出来）。这里把真实模块按场景栈拼起来跑一遍。
-
- 要证明：
-   F1 标题 → 对局：棋盘节点建起来，且没有残留的标题节点
-   F2 对局 → 说明页：说明页在上（层号更高），棋盘仍在场（opaque 截断时只剩说明页）
-   F3 说明页 → 对局：pop 之后棋盘回来（exit 重放前一屏），节点数回到原值
-   F4 对局 → 结算：结算节点出现，且**不出现 pad 家族名字**（缺陷③的跨屏复发守卫）
-   F5 实例预算：整条流里任何时刻在场实例 < 430（真机上限）
-   F6 每一屏的 lint 都是 0 issue（层序/对比度/文字高度/遮挡）
-   F7 结算页两种 style 都能出（text/pill），且设备互斥
-========================================================================]]
-
+-- 跨屏集成。只用框架自带模块，合成棋盘/说明/结算夹具，真实渲染器和场景栈。
+-- 430 是本测试选定的预警配置。具体项目按实际画布与设备另测。
+-- 从仓库根运行 lua53 frameworks/qxqy-ui/tests/run_all.lua。
 local ROOT = os.getenv('QxqyUiRoot') or os.getenv('TETRIS_ROOT') or '.'
 local function load(path) return assert(loadfile(ROOT .. '/' .. path))() end
 
@@ -25,13 +10,7 @@ local vnode = load('lua/qxqy_ui/view_node.lua')
 local renderM = load('lua/qxqy_ui/render.lua')
 local scenesM = load('lua/qxqy_ui/scenes.lua')
 local appM = load('lua/qxqy_ui/app.lua')
-local configM = load('lua/qxqy_ui/config.lua')
 local kitM = load('lua/qxqy_ui/view_kit.lua')
-local boardM = load('lua/qxqy_ui/view_board.lua')
-local helpM = load('lua/qxqy_ui/view_help.lua')
-local settleM = load('lua/qxqy_ui/view_settle.lua')
-
-local CFG = configM
 local pass, fail = 0, 0
 local function ok(cond, name, extra)
   if cond then pass = pass + 1 print('PASS  ' .. name)
@@ -52,12 +31,40 @@ local A = appM.new { platform = P, render = R, scenes = S, layers = layers,
   log = function(m) logs[#logs + 1] = m end }
 local V = vnode.new { layers = layers }
 local KIT = kitM.new { layers = layers }
-local VB = boardM.new { config = CFG }
-local VH = helpM.new { config = CFG, layers = layers, kit = KIT }
-local VS = settleM.new { config = CFG, layers = layers, kit = KIT }
+local VB, VH, VS = {}, {}, {}
+local function grid(nx,ny,w,h,prefix)
+  local a={}
+  for i=1,nx*ny do
+    a[i]={key=prefix..i,layer='card',tpl='cell',color=0xFF1A1D26,
+      pos={((i-1)%nx-(nx-1)/2)*w,((ny-1)/2-math.floor((i-1)/nx))*h},size={w-1,h-1}}
+  end
+  return a
+end
+function VB.board() return grid(10,20,24,24,'cell') end
+function VH.help(o)
+  local width,height=table.unpack(o.canvas)
+  local a=grid(20,12,width*.04,height*.05,'sample')
+  local btn=KIT.button{key='close',label='继续',y=-height*.4,ink=0xFFFFFFFF,fill=0xFF1A1D26,
+    keyLabel=o.device=='pc' and 'Q' or nil}
+  for _,n in ipairs(btn) do a[#a+1]=n end
+  return a
+end
+function VS.settle(o)
+  local a={KIT.text{key='status',text=o.title,y=120}}
+  for j,action in ipairs({'Restart','Home','Detail'}) do
+    local key=({'R','V','Q'})[j]
+    local btn=KIT.button{key='result'..key,x=(j-2)*300,label=action,
+      ink=0xFFFFFFFF,fill=0xFF1A1D26,on={CursorClick=o['on'..action]},
+      keyLabel=(o.device=='pc' and o.style=='text') and key or nil}
+    for _,n in ipairs(btn) do
+      if n.tpl=='hit' then n.name='hotSettle'..key end
+      a[#a+1]=n
+    end
+  end
+  return a
+end
 
 -- 一个"屏幕"= 一份节点描述；切屏时用快照重放实现 exit
-local function snap() return S.view() end
 local MODE = 'casual'
 
 -- ===== F1 标题 → 对局 =====
@@ -88,30 +95,30 @@ A.register {
 -- app 已收缩为"覆盖屏记账 + 基础层注册表"，不再驱动渲染（见 app.lua 文件头）。
 -- 本文件测的是**场景栈 + 渲染**的跨屏流程，直接驱动 scenes/render 即可，语义不变。
 ok(S.push('title') == true, 'F1.0 启动标题屏')
-local titleLive = R.live()
 R.apply(S.view())
-local playNodes = S.push('play') and R.apply(S.view())
+assert(S.push('play'))
+R.apply(S.view())
 ok(R.get('titleCard') == nil and R.get('titleText') == nil, 'F1.1 进对局后标题节点被销毁（不残留）')
 ok(R.get('cell1') ~= nil and R.get('cell200') ~= nil, 'F1.2 棋盘 200 格建起来')
 ok(R.get('hudScore') ~= nil, 'F1.3 HUD 文本在场')
 local playLive = R.live()
 
 -- ===== F2 对局 → 说明页 =====
-local beforeHelp = snap()
-S.push('help')
+S.register{name='help',opaque=true,view=function()return VH.help{canvas={1280,720},device='pc'}end}
+assert(S.push('help'))
 -- 说明页是 heavy scene：必须先 clear（实例上限），再 apply
 R.clear()
 ok(R.live() == 0, 'F2.0 clear 之后在场实例归零', R.live())
-local helpNodes = VH.help { canvas = { 1280, 720 }, device = 'pc', page = 1, pages = 1 }
+local helpNodes = S.view()
 R.apply(helpNodes)
 ok(R.live() > 100, 'F2.1 说明页节点全部建成', R.live())
 local helpIssues = V.lint(helpNodes)
 ok(#helpIssues == 0, 'F2.2 说明页 lint 0 issue', #helpIssues > 0 and helpIssues[1].msg or '')
 
 -- ===== F3 说明页 → 对局（exit 重放前一屏）=====
-S.pop()
+assert(S.pop()=='help' and S.topName()=='play')
 R.clear()
-R.apply(beforeHelp)
+R.apply(S.view())
 ok(R.get('cell1') ~= nil, 'F3.1 退回后棋盘回来了')
 ok(R.live() == playLive, 'F3.2 退回后在场景数回到原值', R.live() .. ' vs ' .. playLive)
 
@@ -147,7 +154,6 @@ local settleIssues = V.lint(settleNodes)
 ok(#settleIssues == 0, 'F4.3 结算页 lint 0 issue', #settleIssues > 0 and settleIssues[1].msg or '')
 
 -- ===== F5 实例预算 =====
-local maxLive = math.max(playLive, R.live() + 0)
 ok(playLive < 430, 'F5.1 对局屏在场实例 < 430', playLive)
 ok(#helpNodes + playLive > 430, 'F5.2 说明页+对局会超 430 ⇒ 必须先 clear（这条证明守卫必要性）',
   #helpNodes .. '+' .. playLive)
@@ -180,7 +186,7 @@ local pillNodes = VS.settle {
   title = '游戏结束', score = 1, best = 1, lines = 0, drops = 0, level = 1,
   onRestart = function() end, onHome = function() end, onDetail = function() end,
 }
-ok(#textNodes ~= #pillNodes, 'F7.1 text/pill 两种形态节点数不同（真分叉）',
+ok(#textNodes ~= #pillNodes, 'F7.1 桌面键帽增加节点数',
   #textNodes .. ' vs ' .. #pillNodes)
 local mobileText = VS.settle {
   canvas = { 1280, 720 }, device = 'mobile', mode = MODE, style = 'text',

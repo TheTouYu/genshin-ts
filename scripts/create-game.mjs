@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 import {parseBrief,checkTarget,themeSource} from '../frameworks/qxqy-ui/tooling/game-brief.mjs'
 import {checkGame} from '../frameworks/qxqy-ui/tooling/check-game.mjs'
+import {checkShared} from '../frameworks/qxqy-ui/tooling/check-shared.mjs'
 
 const scripts=dirname(fileURLToPath(import.meta.url))
 const repo=dirname(scripts),framework=join(repo,'frameworks','qxqy-ui')
@@ -20,6 +21,7 @@ if(values.help){
 }
 if(positionals.length!==1)throw Error('请用双引号给出一句话，查看 --help。')
 const brief=parseBrief(positionals[0])
+checkShared()
 const dir=checkTarget(repo,values.dir?resolve(values.dir):join(dirname(repo),brief.slug))
 const bootstrap=(...args)=>JSON.parse(execFileSync(process.execPath,
   [join(scripts,'bootstrap-game.mjs'),'--dir',dir,'--json',...args],

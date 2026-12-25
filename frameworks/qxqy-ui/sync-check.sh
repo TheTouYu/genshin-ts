@@ -14,7 +14,8 @@ FW="$ROOT/frameworks/qxqy-ui/lua/qxqy_ui"
 REF="$ROOT/workspace/tetris/lua/tetris"
 MODE="${1:-check}"
 
-MODULES="platform view_layers view_node render scenes app view_kit"
+MODULES="$(node "$ROOT/frameworks/qxqy-ui/tooling/check-shared.mjs" --list)" || exit 2
+[[ -n "$MODULES" ]] || exit 2
 
 drift=0
 for m in $MODULES; do
@@ -25,7 +26,7 @@ for m in $MODULES; do
   if ! cmp -s "$a" "$b"; then
     drift=$((drift+1))
     if [ "$MODE" = "--sync" ]; then
-      cp "$b" "$a"
+      cp "$b" "$a" || exit 1
       echo "synced $m.lua  (reference -> framework)"
     else
       echo "DRIFT  $m.lua  ($(diff -u "$b" "$a" | grep -c '^[+-]' ) changed lines)"
@@ -35,7 +36,8 @@ done
 
 if [ "$MODE" = "--sync" ]; then
   echo "== sync done; 请跑 frameworks/qxqy-ui/tests/run_all.lua 确认仍绿 =="
-  exit 0
+  node "$ROOT/frameworks/qxqy-ui/tooling/check-shared.mjs"
+  exit $?
 fi
 
 if [ "$drift" -eq 0 ]; then

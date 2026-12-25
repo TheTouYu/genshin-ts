@@ -19,6 +19,8 @@ if (args[0] === '--check') {
   const tracked = new Set(names('--cached', '--', '.'))
   const {checkRoutes}=await import('./iteration.mjs')
   console.log('Iteration routes',checkRoutes(undefined,tracked))
+  const {checkShared}=await import('../../../frameworks/qxqy-ui/tooling/check-shared.mjs')
+  console.log('Shared modules',checkShared())
   const links = new Set(['docs/REUSE.md'])
   for (const [, href] of readFileSync(index, 'utf8').matchAll(/\]\(([^)]+)\)/g)) {
     if (/^(?:https?:|#)/.test(href)) continue
