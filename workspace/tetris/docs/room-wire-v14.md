@@ -61,7 +61,8 @@
 - **观战者（spectator）**：`specMask` / `activity=3`，可同时在 `pendingJoinMask` 等下一局；不在 `players`，不参与准备/重开/回厅表决。`JOIN` b=1 进入观战；b=0 在 VOTE 加入参赛，在 PLAY/RUN/SETTLE 转观战并记 `pendingJoinMask`。接受邀请、单机预约同理。
 - **单机成员**：`activity=1`，可收非阻挡邀请；选择“本局后加入”只写 `pendingJoinMask`，不抢当前局。`START` 并入 `pendingJoinMask`，`RESTART` 再并入 `nextRoundMask`（均按 pid 升序追加到 ord，最多 8）。
 - 单场不变式：任一时刻至多一场；42 OPEN 在已有场时回 66 `REJECT(42,1)`，不改当前局。旧轮次靠动作里的 `round` 和快照 `round` 隔离。
-- 分组：`stage` 0 无 /1 VOTE /2 PLAY /3 RUN /4 SETTLE；`mode` 0 合作 /1 对抗。合作全在队 1；对抗队 1 为 ord 前 `floor(n/2)` 项（n<2 取 n）。队内每 2 人一组，相对奇数位=行动手、偶数位=旋转手；奇数尾/1v1 为单人全控。离场只压缩 ord，不重排剩余人。
+- `stage` 0 无 /1 VOTE /2 PLAY /3 RUN /4 SETTLE。`mode` 0 合作 /1 对抗。合作全在队 1。对抗队 1 为 ord 前 `floor(n/2)` 项（n<2 取 n）。离场只压缩 ord，不重排剩余人。
+- 元素局按 [core_room.assignments](../lua/tetris/core_room.lua) 的有序名单分组。合作 1–8 人对应 1、2、3、3、3、3、4、4 组，对抗每队最多 2 组。超出独控位后从队首依次配对，前者行动，后者旋转，其余单人全控。合作 2 人各控一块，4 人为一对共操加两人独控。[core_arena](../lua/tetris/core_arena.lua) 的未启用 combat 兼容入口仍优先两人一组。社交路由核对 [scr_arena.groupOfPlayer](../lua/tetris/scr_arena.lua) 的 elements 参数。
 
 ### v10.17 个人偏好（候选）
 

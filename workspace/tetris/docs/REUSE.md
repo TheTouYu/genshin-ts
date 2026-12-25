@@ -7,6 +7,8 @@
 
 ## 收到反馈后先缩小复测范围
 
+跨项目复用从[房间信号](room-wire-v14.md)、[元素规则](element-reactions-v1.md)和[开局教学](quick-play.md)开始。宿主 `frameworks/game-studio/README.md` 和同目录 `battle.lua` 提供八项离线用例。在已初始化的独立工作室项目运行 `node game.mjs find battle` 查共操、信号、元素图标和引导，`node game.mjs icons` 查图标变体，`node game.mjs test battle` 跑本工程关联 L0。服务端图与地图只作来源核对。
+
 五款游戏[逐帧复盘、试验边界与复跑方式](review-3.0/film-study.md)。[从录屏按时间戳取帧](../tools/film-study/measure.py)和[生成本地观察页](../tools/film-study/build.mjs)。[六关加每日题](../tools/tide-p0/school/try-garden.cmd)和[直接试今日花圃](../tools/tide-p0/school/try-today.cmd)属于独立模拟。先用[布局验算](../tools/tide-p0/school/layout-check.lua)或[候选与反例](../tools/tide-p0/school/garden-check.lua)查选择，再跑[首局与录片](../tools/tide-p0/school/study-run.mjs)、[连续关卡](../tools/tide-p0/school/garden-run.mjs)、[本机集章](../tools/tide-p0/school/daily-test.mjs)的相关项。
 
 3.0 的[系统复盘](review-3.0/README.md)列出已推翻的判断、下一轮验证和异题试玩结果。找可用模块看[资产清单](review-3.0/assets.md)。复算分别用[工程与规则](../tools/review-30.mjs)、[批次与交付凭据](../tools/review-batches.mjs)。收尾 `--check` 会[核对历史覆盖和链接](../tools/review-links.mjs)。
