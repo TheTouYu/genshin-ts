@@ -1,6 +1,12 @@
 // Replay only accepted, ordered operations. Delayed responses may overlap.
 export function client(call) {
   let current=null,joining=false
+  const recent=[]
+  function trace(...entry){
+    recent.push(entry)
+    if(recent.length>16)recent.shift()
+    document.getElementById('game').dataset.wire=JSON.stringify(recent)
+  }
   const emit=(...args)=>call(...args)
   const notice=text=>emit('inform',text)
   async function post(path,data){
@@ -16,11 +22,12 @@ export function client(call) {
       if(reply.from>seat.from)throw Error('事件序列不连续')
       for(let k=seat.from-reply.from;k<reply.events.length;k++){
         const [ok]=emit('event',...reply.events[k])
+        trace('receive',seat.from+1,...reply.events[k],ok)
         if(!ok)throw Error('客户端状态不一致')
         seat.from++
       }
     }
-    if(reply.error)notice(reply.error)
+    if(reply.error){trace('reject',seat.from,reply.error);notice(reply.error)}
   }
   function stop(report) {
     const seat=current
@@ -59,22 +66,23 @@ export function client(call) {
     }finally{joining=false}
   }
   async function send(op,rev) {
-    if(!current||current.busy)return
+    trace('send',rev,op,current?.busy===rev)
+    if(!current||current.busy===rev)return
     const seat=current
-    seat.busy=true
+    seat.busy=rev
     try{
       const {id,token,from}=seat
       attach(seat,await post('move',{id,token,op,rev,from}))
     }catch{
       if(current===seat)notice('暂未收到回执，请等待同步')
-    }finally{seat.busy=false}
+    }finally{if(seat.busy===rev)seat.busy=null}
   }
   function service(op){
     if(op==='host')join()
     if(op==='share'&&current){
       const w=window.open(location.href,'_blank')
       if(w)w.opener=null
-      else notice('请把本页地址粘贴到新窗口')
+      else queueMicrotask(()=>notice('请把本页地址粘贴到新窗口'))
     }
     if(op==='leave')queueMicrotask(()=>stop(true))
   }

@@ -91,6 +91,7 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
   if(!e.isPrimary)return
   const op=pick(e)
+  canvas.dataset.click=[pressed,op].join('/')
   if(op&&op===pressed)vm('input',op)
   pressed=null
   if(e.pointerType!=='mouse')hover=null
@@ -123,12 +124,14 @@ function refresh(){
       actions.append(b)
     }
     existing.delete(op)
+    b.dataset.center=n[1]+','+n[2]
     b.textContent=nodes.find(m=>m[0]==='text'&&Math.abs(m[1]-n[1])<3&&Math.abs(m[2]-n[2])<3)?.[7]||
       (op.startsWith('tile')?'格子 '+op.slice(4):op)
   }
   for(const b of existing.values())b.remove()
 }
 function loop(now) {
+  if(now-last<1000/40&&nodes.length&&!pressed){ requestAnimationFrame(loop);return }
   const [length,dirty,phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach]=vm('frame',Math.max(0,(now-last)/1000))
   last=now
   nodes.length=length

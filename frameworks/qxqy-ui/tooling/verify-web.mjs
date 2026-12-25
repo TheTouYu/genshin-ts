@@ -44,6 +44,13 @@ export async function verifyWeb(project,out) {
       for(const type of ['mouseMoved','mousePressed','mouseReleased'])
         await cdp('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1})
     }
+    async function press(op){
+      const key=JSON.stringify(op)
+      const coords=await b.evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.dataset.op==='+key+')?.dataset.center')
+      assert(coords,'missing target '+op)
+      await click(...coords.split(',').map(Number))
+      assert.equal((await state()).click,op+'/'+op)
+    }
     async function shot(label){
       const file=name+'-'+label+'.png'
       const {data}=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true})
@@ -65,7 +72,7 @@ export async function verifyWeb(project,out) {
       await wait({steps:Number(steps)+1})
       return i+1
     }
-    return {b,wait,visit,state,click,shot,step,resize}
+    return {b,wait,visit,state,click,press,shot,step,resize}
   }
   let server,exit,errors=''
   try{
@@ -108,10 +115,16 @@ export async function verifyWeb(project,out) {
     await a.wait({phase:'play',mode:'coop',turn:1,rev:5})
     assert(!await b.b.evaluate('document.querySelector("[data-op=tile1]")!==null'))
     await b.shot('waiting')
+    assert(await b.b.evaluate('!!document.querySelector("[data-op=mark1]")'))
+    await b.click(584,235)
+    await a.wait({turn:1,steps:0,rev:6})
+    await b.wait({turn:1,steps:0,rev:6})
+    assert(!await b.b.evaluate('!!document.querySelector("[data-op=mark1]")'))
+    await a.shot('suggestion')
     for(let i=1;i<=7;i++){
       const [who,other]=i%2?[a,b]:[b,a]
       await who.step()
-      await other.wait({steps:i,rev:5+i})
+      await other.wait({steps:i,rev:6+i})
       if((await who.state()).phase==='end')break
       await other.wait({turn:i%2+1})
     }
@@ -120,13 +133,46 @@ export async function verifyWeb(project,out) {
     await a.click(943,562)
     await b.wait({phase:'lobby',level:2})
     await a.wait({phase:'lobby',level:2})
-    await a.click(1301,707);await a.wait({phase:'play',mode:'solo'})
-    await b.wait({phase:'lobby',host:2})
+    let rev=Number((await a.state()).rev)
+    await a.press('race');await b.wait({rev:++rev})
+    assert.equal(JSON.parse((await b.state()).wire).at(-1)[4],'race')
+    await b.press('race');await a.wait({rev:++rev})
+    assert.equal(JSON.parse((await a.state()).wire).at(-1)[4],'race')
+    await a.press('start')
+    await b.wait({phase:'play',mode:'race',turn:1,rev:++rev})
+    const c=await open('P3')
+    await c.visit(invite)
+    await c.wait({phase:'play',mode:'race',seat:3,rev:++rev})
+    assert(!await c.b.evaluate('!!document.querySelector("[data-op^=tile],[data-op^=mark]")'))
+    await c.shot('late')
+    await a.wait({rev})
+    await a.click(728,235)
+    await b.wait({turn:2,rev:++rev})
+    await b.click(728,235)
+    await a.wait({turn:1,rev:++rev})
+    await a.click(1388,69);await a.wait({phase:'play',mode:'solo'})
+    await b.wait({phase:'end',host:2,rev:++rev})
+    await b.shot('incomplete')
+    assert(!await b.b.evaluate('!!document.querySelector("[data-op=next]")'))
+    await b.click(800,562)
+    await c.wait({phase:'lobby',host:2,rev:++rev})
+    await c.click(1301,707);await c.wait({mode:'solo'})
+    await b.wait({phase:'lobby',host:2,rev:++rev})
     await b.click(1301,707);await b.wait({phase:'play',mode:'solo'})
     assert.equal(errors,'')
     writeFileSync(join(dest,'web.json'),JSON.stringify(record,null,2)+'\n')
-    console.log('PASS browser',fp,record.states.length,'states; offline, portrait, two clients, coop win, next, migration')
+    console.log('PASS browser',fp,record.states.length,'states; offline, portrait, three clients, mark, coop, race, late watch, incomplete, migration')
     return record
+  }catch(err){
+    const observed=await Promise.all(clients.map(async(b,i)=>{
+      try{
+        const shot=await b.send('Page.captureScreenshot',{format:'png',fromSurface:true},b.sessionId)
+        writeFileSync(join(dest,'P'+(i+1)+'-stop.png'),Buffer.from(shot.data,'base64'))
+        return await b.evaluate('({...document.querySelector("#game").dataset})')
+      }catch{return null}
+    }))
+    writeFileSync(join(dest,'failure.json'),JSON.stringify({observed,record,errors},null,2)+'\n')
+    throw err
   }finally{
     await Promise.all(clients.map(b=>b.close()))
     if(server){if(server.exitCode===null&&server.signalCode===null)server.kill();await exit}

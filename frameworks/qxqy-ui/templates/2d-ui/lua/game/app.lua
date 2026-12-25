@@ -65,7 +65,10 @@ function App.new(theme,Rules,Room,V,options)
     elseif what=='act' then ok,why=Room.act(r,p,op,rev)
     else return false,'事件不存在' end
     if ok then
-      if what=='act' then acknowledge(p,op,before,power)
+      if what=='act' and op:match('^mark') then
+        u.note,u.hint=nil,nil
+        A.dirty=true
+      elseif what=='act' then acknowledge(p,op,before,power)
       else
         if r.phase~='play' then clear() end
         A.dirty=true
@@ -132,7 +135,10 @@ function App.new(theme,Rules,Room,V,options)
     if key=='right' and i%n~=0 then i=i+1 end
     if key=='up' and i>n then i=i-n end
     if key=='down' and i<=n*(n-1) then i=i+n end
-    if key=='enter' then A.input('tile'..i) end
+    if key=='enter' then
+      local help=not r.offline and r.mode=='coop' and r.turn~=u.me and r.side[u.me]
+      A.input((help and 'mark' or 'tile')..i)
+    end
     u.focus=i
     u.keyboard=true
     A.dirty=true

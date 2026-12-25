@@ -111,7 +111,7 @@ function V.draw(r,u,Room)
     frame(800,453,714,634)
     text('好友房间   ·   第 '..r.level..' 关',800,199,40,cream)
     local a,b=Room.tally(r)
-    text('合作 '..a..' 票     对决 '..b..' 票    ·    平票合作',800,264,23,P.pale,620)
+    text('合作 '..a..' 票     对决 '..b..' 票    ·    平票可改选',800,264,23,P.pale,620)
     for p=1,r.theme.capacity do
       local x,y=572+((p-1)%4)*152,340+math.floor((p-1)/4)*91
       local here,me=r.members[p],p==u.me
@@ -140,6 +140,7 @@ function V.draw(r,u,Room)
   local title=names[r.theme.world][r.level]
   local turn=r.mode=='solo' and '单人' or (r.offline and '同屏' or ('你是 P'..u.me))..'  ·  '..modes[r.mode]
   local myTurn=r.offline or r.turn==u.me
+  local suggest=not myTurn and r.mode=='coop' and r.side[who] and not r.mark
   banner(r.theme.title)
   if r.mode~='solo' then
     turn=turn..'   '..(r.side[who] and ('P'..r.turn..' 行动') or '观战')
@@ -212,7 +213,15 @@ function V.draw(r,u,Room)
         rect(x+s*(h/2-4),y,8,h,tint,0,'guide')
       end
     end
-    if play and myTurn and (r.mode~='race' or r.side[who]==side) then hit('tile'..i,x,y,h,h) end
+    if r.mark and r.mark.i==i then
+      for dx=-1,1,2 do for dy=-1,1,2 do
+        local a,d=x+dx*(h/2-12),y+dy*(h/2-12)
+        dot(a,d,21,P.night)
+        star(a,d,20,P.gem,'guide')
+      end end
+    end
+    if play and myTurn and (r.mode~='race' or r.side[who]==side) then hit('tile'..i,x,y,h,h)
+    elseif play and suggest then hit('mark'..i,x,y,h,h) end
   end
   -- Compact objective panel below the illustration, out of the left thumb corner.
   local x=243
@@ -245,6 +254,8 @@ function V.draw(r,u,Room)
   text(status,800,135,r.mode=='solo' and 23 or 22,cream,580)
   local hint=route and '点按航道旋转，让光从罗盘流向星星' or '点花翻转十字范围，点亮所有花灯'
   if r.mode~='solo' and not myTurn then hint='轮到 P'..r.turn..' 操作' end
+  if suggest then hint='点一格给 P'..r.turn..' 提建议，不消耗步数' end
+  if r.mark then hint='P'..r.mark.p..' 建议点亮青色四角标记的格子' end
   if myTurn and r.side[who]~=side then hint='观察中，切回本队棋盘即可行动' end
   if u.coach then hint=route and '试试金框里的航道，让光流向星星' or '试试金框里的花，邻花也会跟着翻转' end
   if u.hint then hint=route and '旋转金框中的航道' or '试试金框里的花灯' end
@@ -289,7 +300,8 @@ function V.draw(r,u,Room)
       text('玩法',800,264,38,cream)
       text(route and '金色航道已通电，银色航道待连接。' or '花瓣发亮时，再碰一次就会熄灭。',800,353,26,P.pale,570)
       text(route and '罗盘和星星固定。点按其他格顺时针转。' or '重复点同一格，可以还原这次变化。',800,407,26,P.pale,588)
-      text('合作轮流走，对决双方的步数机会相同。',800,461,26,P.pale,588)
+      text(r.offline and '合作轮流走，对决双方的步数机会相同。' or
+        '合作时等待方可标记一格，行动方决定走哪格。',800,461,25,P.pale,588)
       text('步数用尽前点亮所有目标即可。',800,515,26,P.pale,588)
       button('继续','close',800,626,276,true)
     else

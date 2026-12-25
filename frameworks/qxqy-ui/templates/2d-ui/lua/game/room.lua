@@ -9,7 +9,8 @@ local function nextSeat(r,after,active,side)
 end
 local function open(r)
   r.phase,r.votes,r.side,r.boards,r.turn='lobby',{},{},{},nil
-  r.winner,r.reason,r.last=0,nil,nil
+  r.winner,r.reason,r.last,r.mark=0,nil,nil,nil
+  r.mode=nil
 end
 function M.new(theme,rules)
   local r={theme=theme,rules=rules,rev=0,members={},round=0,level=1}
@@ -30,6 +31,7 @@ function M.leave(r,p)
   if not r.members[p] then return false end
   local active=r.side[p]
   r.members[p],r.side[p],r.votes[p]=nil,nil,nil
+  if r.mark and (p==r.mark.p or r.turn==p) then r.mark=nil end
   if p==r.host then r.host=nextSeat(r,p) end
   if not r.host then open(r)
   elseif active and r.phase=='play' then
@@ -52,7 +54,7 @@ local function start(r,mode,level)
   r.boards={r.rules.board(r.theme,level)}
   if mode=='race' then r.boards[2]=r.rules.board(r.theme,level) end
   r.round,r.mode,r.phase,r.side,r.level,r.past=r.round+1,mode,'play',{},level,{}
-  r.winner,r.reason,r.last=0,nil,nil
+  r.winner,r.reason,r.last,r.mark=0,nil,nil,nil
   local n=0
   for i=1,r.theme.capacity do
     if r.members[i] and r.votes[i] and r.votes[i]~='watch' then
@@ -101,6 +103,7 @@ function M.act(r,p,op,revision)
       if p~=r.host then return false,'等待房主开始' end
       local a,b=M.tally(r)
       if a+b<2 then return false,'还需两人选择参赛' end
+      if a==b then return false,'票数相同，商量后可以改票' end
       start(r,b>a and 'race' or 'coop',r.level)
     else return false,'请先选择玩法' end
   elseif r.phase=='end' then
@@ -113,6 +116,16 @@ function M.act(r,p,op,revision)
     if r.offline then start(r,r.mode,r.level) else open(r) end
   else
     if not r.side[p] then return false,'观战中，可在下一局加入' end
+    local suggestion=tonumber(tostring(op):match('^mark(%d+)$'))
+    if suggestion then
+      if r.mode~='coop' or r.offline or p==r.turn or r.mark then return false,'这一手已有安排' end
+      local b=r.boards[1]
+      if not b.tiles[suggestion] or (b.kind=='route' and (b.targets[suggestion] or suggestion==b.start)) then
+        return false,'请标记可转动的航道'
+      end
+      r.mark={p=p,i=suggestion}
+      return accept(r)
+    end
     if p~=r.turn then return false,'等待队友或对手行动' end
     local b=r.boards[r.side[p]]
     if op=='undo' and r.mode~='solo' then return false,'联机不撤步' end
@@ -120,6 +133,7 @@ function M.act(r,p,op,revision)
     local ok,why=r.rules.action(b,i)
     if not ok then return false,why end
     r.last={p=p,i=i,side=r.side[p]}
+    r.mark=nil
     advance(r,p)
   end
   return accept(r)
