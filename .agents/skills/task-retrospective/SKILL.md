@@ -41,6 +41,10 @@ node scripts/session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边�
 | 足球部署后状态同步 | node examples/football/scripts/sync-release-status.mjs <证据目录> --write-docs | release-context＋候选/部署/实际回读证明驱动10处；旧票30兼容9处；重复零变更 |
 | 工具回归 | node --test scripts/tests/process-assets.test.mjs | 计时重叠、精确提交、失败钩子、状态生成与过期证据拒绝 |
 
+## 游戏复盘
+
+把纠偏落实到可玩的下一款。固定输入只撤一个机制，保留无该机制的对照，换题材与规则再跑。用 [两游戏复核](../../../frameworks/qxqy-ui/templates/README.md) 区分工具结果和真人判断。
+
 ## 按需加载的详细规程
 
 | 当前要做什么 | 打开完整流程的章节 |

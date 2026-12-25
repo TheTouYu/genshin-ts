@@ -7,6 +7,8 @@ description: 新建千星沙箱（Genshin-TS）游戏工程时，用「目录链
 
 ## 一条命令
 
+收到一句玩法时先按 [制作与验收](../../../frameworks/qxqy-ui/templates/README.md) 选路。匹配的原型直接用 `node scripts/create-game.mjs "原句"`，已含建工程、自测、原生构建、网页与本机房间。定制开发可用下方普通入口。2D 模板加 `--template 2d-ui`，玩法在 `lua/game/`，工具链调用宿主路径，技能通过链接共享。
+
 ```bash
 # 在 genshin-ts 主仓库根目录
 node scripts/bootstrap-game.mjs --name my-game                 # 默认 2d 套件，建在主仓库同级目录
@@ -36,7 +38,7 @@ node scripts/bootstrap-game.mjs --relink --dir <工程>   # 断链/搬家/目标
 
 ## 地图所有权（硬规则，2026-12-01 事故）
 
-新工程**必须有自己的地图**，不能用、更不能写别人工程的地图：
+本地试玩允许地图字段为空。需要写地图时，先核授权，工程必须有自己的地图。
 
 ```bash
 node ./bin/gsts.mjs maps:create --name "<工程名>"          # 记下返回的 map id
@@ -52,11 +54,11 @@ node scripts/assert-map-owner.mjs --map-id <id> --dir <工程> # 每次写地图
 ## 规则
 
 1. **目标不能放在主仓库内部**（会递归）；脚本会拒。
-2. **已有真实目录不覆盖**：`--force` 只重链「指向不对的链接」，不删真实目录。
-3. 工程 git **只提交** `.agents/skills.lock.json`；`.agents/skills/` 已在 `.gitignore` 里。
+2. 模板默认跳过已有文件。`--force` 还可覆盖模板同名文件，勿用来刷新已编辑的工程。
+3. 工程保留源码、文档和 `.agents/skills.lock.json`。链接目录 `.agents/skills/` 已在 `.gitignore` 里。
 4. 要改技能 → 改主仓库并提交 → 各工程 `--check` 会报 HEAD 漂移（预期），链接本身已生效。
 5. 新增技能要进套件 → 改脚本 `PROFILES` + 重跑 bootstrap（已有工程用 `--relink` 也可，但新技能列表以脚本为准）。
-6. Windows 删链接用 `cmd /c rmdir <path>`（`Remove-Item` 在非交互会话会失败）；POSIX 用 `rm`。
+6. 修链接先只读核对 `--check`。涉及删除先核授权与真实目标，勿递归清理。
 7. 不要用 `cp -r` 验证「复制会怎样」——会顺着链接递归自我复制（实测路径爆炸）。
 
 ## 故障速查
