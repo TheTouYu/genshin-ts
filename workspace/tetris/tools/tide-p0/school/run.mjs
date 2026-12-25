@@ -38,12 +38,12 @@ canvas.focus()
 window.__qxqyPlayRenderer=renderer
 window.__qxqySession=play
 </script></html>`
-export async function launch({port=0,profile=join(workRoot,'unlocked.txt'),...options}={}){
+export async function launch({port=0,study=false,profile=join(workRoot,study?'study-'+process.pid+'-'+Date.now()+'.txt':'unlocked.txt'),...options}={}){
  const readLevel=()=>{
    const lv=existsSync(profile)?Number(readFileSync(profile,'utf8')):1
    return Number.isInteger(lv)&&lv>0&&lv<=11?lv:1
  }
- const {archive,imageAssets,fp}=assemble({unlocked:readLevel(),...options})
+ const {archive,imageAssets,fp}=assemble({unlocked:readLevel(),study,...options})
  const workspace=join(workRoot,'run-live-'+process.pid)
  const initialPath='adventure.save.json'
  mkdirSync(workspace,{recursive:true})
@@ -65,7 +65,8 @@ export async function launch({port=0,profile=join(workRoot,'unlocked.txt'),...op
  return {...app,fp,workspace,url:app.url+'/adventure'}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const app=await launch({port:Number(process.env.ADVENTURE_PORT||0)})
+ const layout=process.argv.find(v=>v.startsWith('--layout='))?.slice(9)
+ const app=await launch({port:Number(process.env.ADVENTURE_PORT||0),study:process.argv.includes('--study'),layout})
  console.log('方块大战 · 萌芽之旅  '+app.fp+'\n'+app.url)
  if(process.argv.includes('--open')){
    const cmd=process.platform==='win32'?'explorer.exe':process.platform==='darwin'?'open':'xdg-open'

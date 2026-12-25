@@ -38,3 +38,17 @@ assert(M.span(0,.2,.4)==0 and M.span(1,.2,.4)==1)
 local x,y=M.arc(.5,0,10,20,20,4)
 near(x,14);near(y,15);near(M.pop(0),0);near(M.pop(1),1)
 print('lesson: pass real progress, error recovery, two rapid awards, 15/30/60/120 Hz')
+local choice=dofile(root..'/lua/qxqy_ui/choice.lua')
+local function sample(values)
+ return choice.measure({'a','b','c'},function(k)return values[k],values[k] end,2)
+end
+local a=sample{a=2,b=0}
+local b=sample{a=0,b=2}
+local old,new=choice.reversal(a,b)
+assert(old=='a' and new=='b')
+assert(not choice.reversal(a,sample{a=2,b=1,c=2}))
+assert(not choice.reversal(a,sample{b=2,c=1}))
+assert(not pcall(sample,{a=2,b=2}))
+assert(not pcall(sample,{a=1,b=0}))
+assert(not pcall(choice.measure,{1,2},function(k)return k,3-k end,2))
+print('choice: pass changed rewards, forced move, flat scores, unreachable and wrong forecast')

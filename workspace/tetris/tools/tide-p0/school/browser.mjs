@@ -7,7 +7,8 @@ import {readFileSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const {startTestBrowser}=await via('web/test/browser-helper.mjs')
 const profile=join(workRoot,'smoke-'+process.pid+'-'+Date.now()+'.txt')
-const app=await launch({profile})
+const study=process.argv.includes('--study')
+const app=await launch({profile,study})
 let b
 try{
  b=await startTestBrowser(app.workspace,['--disable-background-networking','--disable-extensions'])
@@ -41,7 +42,9 @@ try{
  }
  console.log(app.fp,app.url)
  await nav()
+ if(study)await waitLog('study/start 1 attack')
  await click();await waitLog('progress=1')
+ if(study){await click();await waitLog('study/retry attack aim=4 target=2 progress=1 left=1')}
  await key('A');await waitLog('key=left ok=1 target=3')
  await key('A');await waitLog('key=left ok=1 target=2')
  await click();await waitLog('bud/unlocked 2')

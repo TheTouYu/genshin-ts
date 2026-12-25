@@ -4,6 +4,9 @@ local PT=require('lua/tetris/platform')
 local Render=require('lua/tetris/render')
 local Layers=require('lua/tetris/view_layers')
 local firstLevel=1
+local study=false
+local Study=study and require('lua/tetris/ad_director')
+local cue,cover
 local C=require('lua/tetris/ad_chapter')
 local Actions=require('lua/tetris/ad_actions')
 local View=require('lua/tetris/ad_view')
@@ -30,6 +33,7 @@ local function enter(n)
  n=n or s.level
  if n>s.unlocked or not C.list[n] then return end
  s.level=n;s.g=C.create(n);s.team=s.g.team
+ if study then s.study=true;Study.start(s) end
  s.fresh=true;s.last=nil;s.newLevel=nil;s.message=nil
  go('battle')
 end
@@ -37,9 +41,10 @@ local function release(k,cancel)
  local was=s.held[k]
  s.held[k]=nil
  if s.finger==k then s.finger=nil end
- if was and s.page=='battle' then Actions.release(s.g,k,cancel) end
+ if was and s.page=='battle' then Actions.release(s.g,k,cancel or study and Study.cancel(s,k)) end
 end
 local function press(k)
+ if s.cross then return end
  if s.held[k] then return end
  local g,page=s.g,s.page
  s.finger=k;s.held[k]={t=0,next=.245}
@@ -55,7 +60,8 @@ local function press(k)
   elseif k=='teach' then enter();go('pause')
   elseif k=='map' then s.message=nil;go('map')
   elseif k=='next' or k=='hard' and page=='result' and s.age>.35 then
-   enter(s.level+(g.status=='win' and s.level<#C.list and 1 or 0))
+   local n=s.level+(g.status=='win' and s.level<#C.list and 1 or 0)
+   if s.lesson and not s.lesson.skipped and n~=s.level then Study.bridge(s,n) else enter(n) end
   end
  elseif page=='battle' and g.status=='play' then
   if k=='pause' or k=='help' or k=='back' then
@@ -63,6 +69,7 @@ local function press(k)
    go('pause');return
   end
   if k=='restart' then enter();return end
+  if study and Study.block(s,k) then return end
   s.fresh=false
   Actions.press(g,k)
  end
@@ -75,6 +82,8 @@ function OnStart()
  local root=script.object;root.showCursor=true;script:EnableUpdate(true)
  P=PT.new{game=game,root=root,templates=CFG.TPL_GUIDS}
  D=Render.new{platform=P,layers=Layers,log=print}
+ if study then cue=Render.new{platform=P,layers=Layers,log=print} end
+ if study then cover=Render.new{platform=P,layers=Layers,log=print} end
  local w,h=P.canvas()
  s.scale=math.min(w/1600,h/900);dirty=true;elapsed=0
  local A=Render.new{platform=P,layers=Layers,log=print}
@@ -87,6 +96,12 @@ function OnStart()
 end
 local function settle(g)
  if g.status=='win' then
+  if s.lesson then
+   s.awards=s.awards or {}
+   s.earned=g.lesson.cue.score(g)
+   s.awards[s.level]=math.max(s.earned,s.awards[s.level] or 0)
+   print('study/award '..s.level..' earned='..s.earned..' best='..s.awards[s.level])
+  end
   s.score[s.level]=math.min(s.score[s.level] or g.count,g.count)
   if s.level==s.unlocked and s.level<#C.list then
    s.unlocked=s.level+1;s.newLevel=s.unlocked
@@ -101,7 +116,9 @@ function OnUpdate(dt)
  dt=math.min(.12,dt)
  s.time=s.time+dt;s.age=s.age+dt;elapsed=elapsed+dt
  local ev=s.events;s.events={}
+ if study then Study.origin(s) end
  for _,e in ipairs(ev) do dirty=true;if e[2] then press(e[1]) else release(e[1],e[3]) end end
+ if study then Study.transition(s,dt,enter) end
  local g=s.g
  if s.page=='battle' then
   for k,h in pairs(s.held) do
@@ -116,6 +133,7 @@ function OnUpdate(dt)
   local hadFx=#g.fx>0 or #g.c.fx>0
   local wasNote=g.notes>0 or g.flash>0 or g.hurt>0 or g.pulse>0
   if not s.fresh then g:step(dt);Actions.sync(g) end
+  if study then Study.update(s,dt) end
   if py~=(g.p and g.p.y) or g.b.rev~=version or wasNote~=(g.notes>0 or g.flash>0 or g.hurt>0 or g.pulse>0) then dirty=true end
   if s.last~=g.count then
    s.last=g.count
@@ -128,8 +146,12 @@ function OnUpdate(dt)
    dirty=true
   elseif not s.fresh and (elapsed>.22 or elapsed>.088 and (g.skills.charging or hadFx or #g.fx>0 or #g.c.fx>0)) then dirty=true end
  end
+ if study and s.page~='battle' and s.age-dt<(s.page=='result' and s.lesson and .59 or .19) then dirty=true end
+ local rebuilt=dirty
+ local nodes
  if dirty then
-  local nodes=View.draw(s,post)
+  nodes=View.draw(s,post)
+  if study then Study.panel(s,nodes) end
   screen.draw('adv/'..s.page,nodes,false)
   if s.page=='battle' and s.controls~=D.stats().created then
    s.controls=D.stats().created
@@ -146,9 +168,12 @@ function OnUpdate(dt)
   if s.report~=s.page then s.report=s.page;print('adv/draw '..s.page..' nodes='..#nodes..' live='..D.live()) end
   dirty=false;elapsed=0
  end
+ if study then Study.glide(s,D,nodes);Study.paint(s,cue,rebuilt);Study.curtain(s,cover) end
  screen.animate(s.time,CFG.QUICK.actors.fps,false)
 end
 function OnDestroy()
+ if cue then cue.clear() end
+ if cover then cover.clear() end
  for _,pool in ipairs(readyPools) do pool.show('off',nil) end
  if D then D.clear() end
 end

@@ -160,6 +160,8 @@ local function battle(s,u)
   if f.kind=='score' or f.kind=='hit' and f.board==2 or s.page=='result' then table.remove(a.combat.fx,j) end
  end
  a.padActions={'left','right','rot','soft','hard','hold','skill'}
+ local guided=s.lesson and not s.lesson.skipped
+ if guided then a.padActions={'left','right'} end
  a.colorOf=function(t) return t end
  a.myGroup.charge=sk.energy[id];a.myGroup.chargeMax=40
  a.myGroup.cd=0;a.myGroup.skillLeft=0
@@ -183,12 +185,14 @@ local function battle(s,u)
   rect('adStageSep',454,63,1.7,23,0xffdda950)
   text('adStageLabel',514,63,120,d.title,21,ink)
   T.rim('mission',800,40,379,49)
-  text('missionName',800,40,357,d.task..'     '..g.progress..' / '..d.total,22,ink)
+  if guided and s.page=='battle' then text('missionName',732,40,182,d.task,22,ink)
+  else text('missionName',800,40,357,d.task..'     '..g.progress..' / '..d.total,22,ink) end
   if d.beat then
    T.rim('progress',1352,65,181,56)
    text('progressText',1352,65,168,g.beat..' 块后涨潮',22,(g.safe or g.ward) and ink or g.beat==1 and 0xffcf4c32 or ink)
   else
    button('guideHelp',1338,65,153,56,'教程  H',false,23)
+   if guided then button('skipStudy',1144,65,166,56,'收起引导',false,21) end
   end
   text('usesLabel',70,203,88,'出手',20,ink)
   for j=1,2 do
@@ -198,8 +202,10 @@ local function battle(s,u)
    rect('useFill'..j,x,203,12,12,active and 0xffffcd44 or 0xfff8f5e9,false,nil,45)
    if active then T.star('useLight'..j,x,203,14,paper) end
   end
-  rect('useSep',157,203,1,19,0xffe6cfa5)
-  text('teamQ',214,203,110,'Q  '..sk.energy[id]..'/40',20,ink)
+  if not guided then
+   rect('useSep',157,203,1,19,0xffe6cfa5)
+   text('teamQ',214,203,110,'Q  '..sk.energy[id]..'/40',20,ink)
+  end
   if s.level==1 then return end
   local x,y,r=1146,589,55
   halo('adTalent',x,y,2*r,2*r,q.pressed=='talent')
@@ -243,6 +249,7 @@ local function battle(s,u)
  end
  for _,n in ipairs(r) do u.nodes[#u.nodes+1]=n end
  marksOnBoard(s,u)
+ if guided then return end
  local hint,col=C.hint(g)
  if col and col~=g:aim() and g:top(col) then
   local x,y=pt(col,g:top(col))

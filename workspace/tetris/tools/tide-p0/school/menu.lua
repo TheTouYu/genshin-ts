@@ -20,15 +20,42 @@ local function map(s,u)
   local key='stage'..i
   u.im(key..'panel',open and 39 or 38,x,y,361,59)
   u.t(key..'name',string.format('%02d    %s',i,d.title),x-36,y-2,218,21,open and paper or teal)
-  u.t(key..'state',done and '重温' or open and '挑战' or '未开启',x+104,y-2,105,18,open and gold or umber)
+  local stars=s.awards and s.awards[i]
+  u.t(key..'state',stars and stars..' / 2' or done and '重温' or open and '挑战' or '未开启',x+104,y-2,93,18,open and gold or umber)
+  if stars then u.im(key..'gem',90,x+150,y,26,26) end
   u.hit(key,x,y,350,58)
  end
  u.btn('back','返 回',800,702,201,false)
+end
+local function prize(s,u)
+ local g=s.g;local d=g.lesson;local book=d.cue
+ local full=s.earned==2
+ local nextRoom=C.list[s.level+1]
+ battle(s,u)
+ u.box('veilMenu',800,450,1600,900,0xad042729)
+ u.im('modal',43,800,462,708,573)
+ u.im('modalcrest',136,800,179,124,124)
+ u.t('notice',full and book.badge or '连结成功',800,277,483,39,ink)
+ u.t('summary',string.format('第 %d 关   ·   %s',s.level,d.title),800,329,481,22,umber)
+ for i=1,2 do
+  local x=800+(i-1.5)*117
+  u.box('medalrim'..i,x,415,91,91,0xffefd49e,true)
+  u.box('medalbase'..i,x,415,87,87,i<=s.earned and 0xfffff1cf or 0xffe9edeb,true)
+  u.im('medal'..i,90,x,415,85,85,i<=s.earned and 0xffffffff or 0x4483a3a2)
+ end
+ u.t('tally',book.unit..'   '..s.earned..' / 2',800,496,460,24,ink)
+ u.box('divider',800,531,521,2,0x66d1a55b)
+ u.t('nextUp',full and '下一关   ·   '..nextRoom.title or '再试一次   ·   一击双星',800,567,545,22,umber)
+ u.t('learned',full and book.next or '横条同时盖住水格和两颗星，再按 E',800,607,617,23,ink)
+ u.btn('map','选 关',594,683,151,true)
+ u.btn('restart',full and '再玩一次' or '再试一次',779,683,187,full)
+ u.btn('next','下一关   X',993,683,198,not full)
 end
 local function overlay(s,u)
  local g=s.g
  local win=g.status=='win'
  local pause=s.page=='pause'
+ if s.lesson and win and not pause then return prize(s,u) end
  local d=g.lesson
  local nextRoom=C.list[s.level+1]
  local recruit=win and nextRoom and nextRoom.size>d.size and nextRoom.size

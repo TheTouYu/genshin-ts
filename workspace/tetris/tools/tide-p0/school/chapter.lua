@@ -33,11 +33,15 @@ local function replenish(g)
  elseif lv==8 then rain(g,4);rain(g,8) end
 end
 C.list={
- room('初见绽放','让水格绽放',2,1,1,{'.w.w......','.#.##.###.','###.#.####','####.###.#'},{still=true},
+ room('初见绽放','让水格绽放',2,1,1,{'.w.w......','.#.##.###.','###.#.####','####.###.#'},{still=true,
+  cue={action='attack',aim='对准水格',fire='轻点棋盘，让水格开花',again='用 A / D 瞄准另一滴水',won='两朵花都开了！',
+   score=function(g)return g.progress end,unit='绽放',badge='双生之花',next='用一滴水，同时救出两颗星'}},
   '金框格是准星。用纳西妲给蓝色水格附草，长出草原核。',
   '用 A、D 移动方块来瞄准。鼠标在棋盘上点一下就能出手。',
   '先找蓝色水纹，瞄准它再点左键。落一块会补水。'),
- room('叶脉相连','触发连结共鸣',1,1,1,{'..w.##....','.#.#.##.#.','##.###.###','####...###'},{still=true,stars={{5,18},{6,18}}},
+ room('叶脉相连','触发连结共鸣',1,1,1,{'..w.##....','.#.#.##.#.','##.###.###','####...###'},{still=true,stars={{5,18},{6,18}},
+  cue={action='skill',aim='盖住水格',fire='按 E，连结水格和岩石',won='岩层破开了！',
+   score=function(g)return math.min(2,g.saved) end,unit='救星',badge='一击双星',next='让落点的虚影接住浮星'}},
   '战技会连接方块覆盖的列。一列发生反应，其他列就会破岩。',
   '让横条同时盖住水格和金星上方，再按 E。打通上方就能救星。',
   '让水格留在方块下方，没有反应时按 X 落定再试。'),
@@ -108,6 +112,18 @@ function C.target(g,slot)
   if y and g.E.at(g.b,y,j,slot) and (not dist or math.abs(x-j)<dist) then nearest=j;dist=math.abs(x-j) end
  end
  return nearest
+end
+-- One layer breaks in every OTHER linked column. Predict only visible, directly exposed stars.
+function C.linkReward(g,col)
+ local stars={}
+ if g.lesson.id~=2 or g.count>0 then return end
+ local covered={}
+ for _,j in ipairs(g:profile())do covered[j]=true end
+ if not covered[col] then return end
+ for _,p in ipairs(g.stars) do
+  if p.x~=col and covered[p.x] and g:roof(p)==1 then stars[#stars+1]=p end
+ end
+ return stars
 end
 -- Search only legal moves on a copy of the current piece. Never advance the real field.
 -- A tip that aims at a column without testing the full footprint can point at a blocked star.

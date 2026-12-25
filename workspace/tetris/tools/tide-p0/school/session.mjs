@@ -27,7 +27,14 @@ class LocalAssets extends ImageAssetStore {
  get(id,opts){return this.entries.has(id)?Promise.resolve(this.entries.get(id)):super.get(id,opts)}
  metadata(id,opts){return this.entries.has(id)?Promise.resolve({meta:null,raw:null}):super.metadata(id,opts)}
 }
-export function assemble({main='main.lua',modules=['ui','view','rules','skills','menu','marks','actions','chapter'],unlocked=1,extra={},assets=resolve(workRoot,'../play/assets'),verbose=false}={}){
+export function assemble({main='main.lua',modules=['ui','view','rules','skills','menu','marks','actions','chapter'],unlocked=1,extra={},assets=resolve(workRoot,'../play/assets'),verbose=false,study=false,layout}={}){
+ if(study)modules=[...modules,'lesson','director']
+ if(layout!==undefined){
+   assert(study&&/^[.*w]{10}$/.test(layout),'--layout requires --study and ten cells . * w')
+   execFileSync('lua53',[join(here,'layout-check.lua'),layout],{cwd:resolve(here,'../../..'),windowsHide:true})
+   modules=[...modules,'layout']
+   unlocked=2
+ }
  const read=f=>{
    const p=resolve(here,f)
    execFileSync('luac5.3',['-p',p],{windowsHide:true})
@@ -40,7 +47,7 @@ export function assemble({main='main.lua',modules=['ui','view','rules','skills',
    ;({studio}=buildStudio())
  }finally{console.log=original}
  for(const name of modules){
-   const file=(name==='rules'||name==='skills'?'../':'')+name+'.lua'
+   const file=name==='lesson'?'../../../../../frameworks/qxqy-ui/lua/qxqy_ui/lesson.lua':(name==='rules'||name==='skills'?'../':'')+name+'.lua'
    studio.patch({op:'addScript',expectedRevision:studio.get().version,path:'lua/tetris/ad_'+name+'.lua',name:'ad_'+name,source:read(file)})
  }
  const archive=studio.archiveData()
@@ -107,6 +114,11 @@ export function assemble({main='main.lua',modules=['ui','view','rules','skills',
  assert(mounted&&mounted.controlId==='n1')
  assert(Number.isInteger(unlocked)&&unlocked>=1&&unlocked<=11)
  mounted.source=read(main).replace('local firstLevel=1','local firstLevel='+unlocked)
+ if(study){
+   mounted.source=mounted.source.replace('local study=false','local study=true')
+   assert(mounted.source.includes('local study=true'))
+   if(layout!==undefined)mounted.source="require('lua/tetris/ad_layout')(require('lua/tetris/ad_chapter'),'"+layout+"')\n"+mounted.source
+ }
  const root=archive.assets.server.root.children.find(a=>a.id==='n1')
  root.children=[]
  archive.assets.server.selectedId='n1'
