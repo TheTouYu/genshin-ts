@@ -117,6 +117,7 @@ async function main(){
     return hits.length?hits.slice(0,5).map(details):'未命中。运行 node game.mjs list，再按关键词查主仓库和记忆河流。'
   }
   if(action==='doctor')return doctor(args.join(' '))
+  if(action==='clients')return node([join(here,'clients.cjs'),dir],dir)
   if(action==='history')return history(catalog.find(c=>c.id===args[0]),args[1],args.slice(2).join(' '))
   const s=current()
   if(action==='share')return share(dir,args[0])
@@ -133,6 +134,6 @@ async function main(){
     if(!c?.test)throw Error('无方块大战测试别名，查 find 的验收入口')
     return node(['qxqy/run-l0.mjs',c.test],roots.T)
   }
-  throw Error('list | find 关键词 | doctor [查询] | take 组件 | test 组件 | room | history 组件 codex/dsh [关键词] | share 文件')
+  throw Error('list | find 关键词 | doctor [查询] | clients | take 组件 | test 组件 | room | history 组件 codex/dsh [关键词] | share 文件')
 }
 try{out(await main())}catch(e){console.error(e.message);process.exitCode=1}

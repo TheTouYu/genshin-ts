@@ -16,6 +16,7 @@
 | `node game.mjs find "音乐 续播"` | 查真源、依赖、接线说明、测试、经验和原项目桶。可用完整功能词或英文短名 |
 | `node game.mjs find "足球 造物 物理"` | 同查客户端造物算力、仲裁与装配，先读足球 CURRENT.md |
 | `node game.mjs doctor "多人房间观战"` | 检查项目链接、模块差异与两桶路由，再实际跑联邦检索。不传词只做快检 |
+| `node game.mjs clients` | 用本机 Codex app-server 与 DSH Desktop 的文件系统技能提供器分别检查本项目。仅使用发现接口，不发起模型对话 |
 | `node game.mjs take music sfx save wall collection` | 提取并运行七份业务源码的离线用例。2D 初始已有，3D 按需。保留本地修改 |
 | `node game.mjs test music` | 定向运行原版播放器回归，其他条目见 find 的 test 字段 |
 | `node game.mjs history music codex 选` | 按复盘绑定的主会话回查用户原话，最多展示五条。仅列明的本地档案 |
@@ -49,5 +50,7 @@
 3. 先查共享桶相关旧文与词汇，再用 memo_write 的 folder 指定 core，写明实测、例外、触发条件和动作，给唯一 operationId。纠错走 memo_update / memo_supersede。私有进度和具体授权留在项目桶。收尾用另一个工程的 find、doctor 复查。记忆、源码、自动用例、真机和玩家反馈分别报告。
 
 ## 维护
+
+在宿主根跑 `node frameworks/game-studio/clients.cjs "<独立空目录>" "<2D项目>" "<3D项目>"`，分别验收全局入口和初始化后的实际列表。用 `node frameworks/game-studio/acceptance.mjs "<2D验收工程>" "<3D验收工程>"` 复核原生记忆门控、两桶隔离、按名检索、受保护目录和本机回灌。使用刚生成的验收工程；测试把样例卡放进独立的临时目录。DSH 安装位置变更可设 STUDIO_DSH_ROOT，GameForge 套件可设 QXQY_FORGE。只检查链接时跑 `node frameworks/game-studio/install.mjs --check`。
 
 宿主 `frameworks/game-studio/lessons.json` 保存首批十条共享经验原文。用现有记忆河流插件创建独立工作区，原生 memo-inherit.mjs 增量挂父桶。换机需恢复父桶或从原文经记忆河流重新入库。旧项目仅提供参考。插件路径可设 QXQY_MEMO_RIVER，足球仓库可设 QXQY_FOOTBALL，本机回灌目录可设 QXQY_GAME_SHELF。

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {basename,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {mkdtempSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs'
-import {catalog,here,host,node,json,sha} from './library.mjs'
+import {catalog,here,host,node,sha} from './library.mjs'
 
 if(process.argv.length!==4)throw Error('node acceptance.mjs <2D workspace> <3D workspace>')
 const a=resolve(process.argv[2]),b=resolve(process.argv[3])
@@ -17,6 +17,13 @@ assert.notEqual(first.memory.project,next.memory.project)
 assert.equal(first.memory.core,next.memory.core)
 assert.ok(first.memory.hits.length&&next.memory.hits.length)
 assert.equal(first.skills,next.skills)
+assert.equal(first.map,null)
+assert.equal(next.map,null)
+assert.equal(first.memory.gate,true)
+assert.equal(next.memory.gate,true)
+assert.ok(first.memory.hits.some(t=>String(t).includes('音乐')))
+assert.ok(next.memory.hits.some(t=>String(t).includes('物理')))
+assert.ok(!first.memory.parents.includes(next.memory.project)&&!next.memory.parents.includes(first.memory.project))
 assert.ok(first.tests.includes('music'))
 console.log('PASS scopes',first.memory,next.memory)
 for(const row of catalog)assert.equal(cmd(b,'find',row.id)[0].id,row.id)
