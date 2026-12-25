@@ -12,7 +12,7 @@ local function status(g)
  local aim=g:aim()
  if not aim then return nil end
  local cols=g:profile()
- local linked=g.lesson.cue.action=='skill'
+ local linked=g.lesson.cue.action=='skill' or g.lesson.cue.action=='mix' and (g.handBloom or 0)>0
  local diff=col-aim
  if linked then diff=col-math.min(cols[#cols],math.max(cols[1],col)) end
  return {col=col,x=x,y=y,aim=aim,diff=diff,ready=diff==0,turn=cols[1]+diff<1 or cols[#cols]+diff>10}
@@ -38,6 +38,23 @@ function D.block(s,k)
   lesson.skipped=true;print('study/skip progress='..g.progress);return true
  end
  local q=status(g)
+ if lesson.book.action=='mix' then
+  local why
+  if k=='attack' then
+   if (g.handBloom or 0)>0 then why='已开花，把另一滴水留给 E'
+   elseif not q or q.col~=q.aim then why='金框对准蓝色水格再点' end
+  elseif k=='skill' then
+   local covered=0
+   for _,col in ipairs(g:profile())do
+    local row=g:top(col)
+    if row and g.E.at(g.b,row,col,6) then covered=covered+1 end
+   end
+   if g.skills.echoes then why='连结成功，再瞄准另一滴水'
+   elseif covered==0 then why='横条盖住一滴水才能共鸣'
+   elseif covered>1 then why='盖住两滴了，给点射留一滴' end
+  end
+  if why then lesson:deny();lesson.reason=why;return true end
+ end
  -- An exploratory input cannot spend the only practice charge. Moves are always real.
  if k=='attack' and lesson.book.action=='skill' or k==lesson.book.action and (not q or not q.ready) then
   lesson:deny()
@@ -120,10 +137,10 @@ local function response(u,l,e)
    u.box(k..'spark'..j,x,y,16-j*2,16-j*2,tint(0xffbf30,.87-j*.1),true)
   end
   local x,y=M.arc(M.smooth(f),e.x,e.y,845,41,158)
-  u.im(k..'seed',90,x,y,40,40)
+  u.im(k..'seed',C.look and 136 or 90,x,y,40,40)
  else
   local r=M.span(t,l.land,.24)
-  u.im(k..'flash',90,845,41,34+36*r,34+36*r,tint(0xffffff,1-r))
+  u.im(k..'flash',C.look and 136 or 90,845,41,34+36*r,34+36*r,tint(0xffffff,1-r))
  end
 end
 -- Fast path: only this very small foreground changes every tick.
@@ -139,12 +156,12 @@ function D.paint(s,renderer,rebuilt)
  local moving=q and not q.ready
  local instruction
  local count=l:landed(l.land)
- u.im('goalStar',90,845,41,32,32)
+ u.im('goalStar',C.look and 136 or 90,845,41,32,32)
  u.t('goalCount',count..' / '..g.lesson.total,903,40,79,22,U.ink)
  if phase=='done' then instruction=book.won
  elseif phase=='confirm' then instruction=nil
  elseif phase=='try' and moving then instruction=book.again
- elseif not q or g.skills.uses==0 or s.level==2 and g.skills.cd[1]>0 then
+ elseif not q or g.skills.uses==0 or g.lesson.id==2 and g.skills.cd[1]>0 then
   instruction=C.hint(g);help=false
  elseif moving then
   local diff=q.diff
@@ -153,8 +170,8 @@ function D.paint(s,renderer,rebuilt)
   if q.turn then instruction='按 W 旋转，腾出移动空间' end
  else instruction=book.fire end
  if g.skills.charging then instruction='松开左键，让水格绽放' end
- if s.level==2 and q and q.ready and phase=='retry' then instruction='试试右侧的 E 战技' end
- if s.level==2 and q and q.ready and g.status=='play' and phase~='retry' then
+ if book.action=='skill' and q and q.ready and phase=='retry' then instruction='试试右侧的 E 战技' end
+ if book.action=='skill' and q and q.ready and g.status=='play' and phase~='retry' then
   local stars=C.linkReward(g,q.col)
   if stars then
    instruction=#stars>0 and '按 E 共鸣，可救 '..#stars..' 颗星' or '按 E 能过关，但救不到星'
@@ -167,6 +184,17 @@ function D.paint(s,renderer,rebuilt)
     u.im('hop'..i,90,xx,yy-31*4*t*(1-t),23,23)
    end
   end
+ end
+ if book.recall and g.status=='play' then
+  if l.idle<3.8 and phase~='retry' then
+   help=false
+   if moving or book.action=='skill' then instruction=nil end
+  else l.hinted=true end
+ end
+ if book.action=='mix' and g.status=='play' then
+  help=false
+  instruction=phase=='retry' and l.reason or phase~='confirm' and C.hint(g) or nil
+  if not q and g.p then instruction='水用完了，按 R 重新开始' end
  end
  if help and q and not q.turn then
   local wave=(1+math.sin(l.clock*5.2))*.5

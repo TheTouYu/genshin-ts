@@ -206,7 +206,8 @@ local function battle(s,u)
    rect('useSep',157,203,1,19,0xffe6cfa5)
    text('teamQ',214,203,110,'Q  '..sk.energy[id]..'/40',20,ink)
   end
-  if s.level==1 then return end
+  if C.owned then button('chooseSkin',1145,266,162,51,C.look and '换回金星' or '佩戴露珠',false,20) end
+  if d.id==1 then return end
   local x,y,r=1146,589,55
   halo('adTalent',x,y,2*r,2*r,q.pressed=='talent')
   T.rim('adERim',x,y,2*r,2*r)
@@ -264,14 +265,16 @@ local function battle(s,u)
  if show then
   local intro=({'点一下左键，给水格附草','左移一格，让水格在横条下','右移一格，让蓝圈变绿',
     '点一下左键，先给岩石挂水','按 E，留下三次潮雨','长按左键，等到二段再松开',
-    '点射蓝色水格，冻结水面','点射原核，沿这列破岩','按 E，救出金星回能','按 E，提前救星抵挡潮伤','每四块涨潮，救星保命'})[s.level]
+    '点射蓝色水格，冻结水面','点射原核，沿这列破岩','按 E，救出金星回能','按 E，提前救星抵挡潮伤','每四块涨潮，救星保命'})[d.id]
+  if d.cue and (d.cue.recall or d.cue.action=='mix') then intro=d.task end
   u.im('lessonBand',139,800,317,357,65)
   u.t('lessonNow',intro,800,315,319,20,ink)
   u.avatar('coach',id,800,252,58,true)
   hint=({'金框是准星  ·  A / D 移动方块','横条覆盖的列，按 E 可以一起连结','A / D 移动    W 旋转    X 直落',
     '2 哥伦比娅挂水    1 纳西妲附草','离场后每落一块，潮雨触发一次','高空长按约一秒，重击消耗 40 体力',
     '落点贴住冰面，按 X 就能砸碎它','草加水生成原核，雷击能引爆','能量满 40 点，按 Q 释放爆发',
-    '挖开金星上方的岩层，用落点接蓝圈','每消一行，所有星井少一层岩石'})[s.level]
+    '挖开金星上方的岩层，用落点接蓝圈','每消一行，所有星井少一层岩石'})[d.id]
+  if d.cue and (d.cue.recall or d.cue.action=='mix') then hint=C.hint(g) end
  end
  local fields={}
  for _,p in ipairs({{'rain','潮雨'},{'lotus','冰莲'},{'garden','草殿'},{'vines','蕴种'},{'storm','冰雨'}}) do

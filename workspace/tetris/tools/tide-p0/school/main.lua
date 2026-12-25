@@ -56,6 +56,7 @@ local function press(k)
   elseif k=='back' or k=='help' then go(g.status=='play' and 'pause' or 'result') end
  elseif page=='pause' or page=='result' then
   if k=='restart' then enter()
+  elseif k=='home' then enter(1)
   elseif (k=='back' or k=='resume' or k=='help') and page=='pause' then go('battle')
   elseif k=='teach' then enter();go('pause')
   elseif k=='map' then s.message=nil;go('map')
@@ -69,6 +70,9 @@ local function press(k)
    go('pause');return
   end
   if k=='restart' then enter();return end
+  if k=='chooseSkin' and C.owned then
+   C.look=not C.look;print('garden/look '..tostring(C.look));return
+  end
   if study and Study.block(s,k) then return end
   s.fresh=false
   Actions.press(g,k)
@@ -96,11 +100,15 @@ function OnStart()
 end
 local function settle(g)
  if g.status=='win' then
+  if g.lesson.daily then C.award() end
   if s.lesson then
    s.awards=s.awards or {}
    s.earned=g.lesson.cue.score(g)
    s.awards[s.level]=math.max(s.earned,s.awards[s.level] or 0)
    print('study/award '..s.level..' earned='..s.earned..' best='..s.awards[s.level])
+   if g.lesson.cue.recall then
+    print('garden/recall '..s.level..' hint='..tostring(s.lesson.hinted or false)..' skip='..tostring(s.lesson.skipped or false)..' retries='..s.lesson.misses)
+   end
   end
   s.score[s.level]=math.min(s.score[s.level] or g.count,g.count)
   if s.level==s.unlocked and s.level<#C.list then

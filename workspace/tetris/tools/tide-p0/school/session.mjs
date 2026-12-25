@@ -27,7 +27,12 @@ class LocalAssets extends ImageAssetStore {
  get(id,opts){return this.entries.has(id)?Promise.resolve(this.entries.get(id)):super.get(id,opts)}
  metadata(id,opts){return this.entries.has(id)?Promise.resolve({meta:null,raw:null}):super.metadata(id,opts)}
 }
-export function assemble({main='main.lua',modules=['ui','view','rules','skills','menu','marks','actions','chapter'],unlocked=1,extra={},assets=resolve(workRoot,'../play/assets'),verbose=false,study=false,layout}={}){
+export function assemble({main='main.lua',modules=['ui','view','rules','skills','menu','marks','actions','chapter'],unlocked=1,extra={},assets=resolve(workRoot,'../play/assets'),verbose=false,study=false,layout,day,claimed=false,stamps=0}={}){
+ if(day!==undefined){
+   assert(study&&layout===undefined&&Number.isSafeInteger(day)&&day>=0&&day<100000&&unlocked<=7)
+   assert(Number.isSafeInteger(stamps)&&stamps>=0)
+   modules=[...modules,'garden','garden-bank']
+ }
  if(study)modules=[...modules,'lesson','director']
  if(layout!==undefined){
    assert(study&&/^[.*w]{10}$/.test(layout),'--layout requires --study and ten cells . * w')
@@ -118,6 +123,7 @@ export function assemble({main='main.lua',modules=['ui','view','rules','skills',
    mounted.source=mounted.source.replace('local study=false','local study=true')
    assert(mounted.source.includes('local study=true'))
    if(layout!==undefined)mounted.source="require('lua/tetris/ad_layout')(require('lua/tetris/ad_chapter'),'"+layout+"')\n"+mounted.source
+   if(day!==undefined)mounted.source="require('lua/tetris/ad_garden')(require('lua/tetris/ad_chapter'),require('lua/tetris/ad_garden-bank'),"+day+","+Boolean(claimed)+","+stamps+")\n"+mounted.source
  }
  const root=archive.assets.server.root.children.find(a=>a.id==='n1')
  root.children=[]
