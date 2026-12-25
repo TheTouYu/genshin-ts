@@ -9,7 +9,7 @@ import { unionMs } from './session-cost-report.mjs'
 
 // Headers establish the tree, including children started on a different date.
 // Read one rollout at a time. No raw prompts, commands, outputs or paths in the report.
-async function *rows(path) {
+export async function *rows(path) {
   const source = createReadStream(path)
   let stream = source
   if (path.endsWith('.zst')) {

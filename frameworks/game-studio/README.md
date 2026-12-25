@@ -18,10 +18,31 @@
 | `node game.mjs doctor "多人房间观战"` | 检查项目链接、模块差异与两桶路由，再实际跑联邦检索。不传词只做快检 |
 | `node game.mjs clients` | 用本机 Codex app-server 与 DSH Desktop 的文件系统技能提供器分别检查本项目。仅使用发现接口，不发起模型对话 |
 | `node game.mjs take music sfx save wall collection` | 提取并运行七份业务源码的离线用例。2D 初始已有，3D 按需。保留本地修改 |
+| `node game.mjs find battle` | 列出下方八项。也可直接查“双人共操”“信号交换”“元素图标”“引导设计” |
+| `node game.mjs take battle` | 旧工作室工程或 3D 按需补齐 15 个模块并运行八项用例。遇到改过的同名文件会在复制前停止。新 2D 自动带齐，和前五项共用 core_discovery，合计 21 个模块 |
+| `node game.mjs icons` | 从本地组件或宿主读取 7 种基础元素与 22 条反应。列依次为类型、名称、原生编号、变体、组合。基础元素只有前三列 |
+| `node game.mjs test battle` | 从目录枚举原作相关的 16 组 L0 测试。`doctor` 另测项目内提取的源码 |
 | `node game.mjs test music` | 定向运行原版播放器回归，其他条目见 find 的 test 字段 |
 | `node game.mjs history music codex 选` | 按复盘绑定的主会话回查用户原话，最多展示五条。仅列明的本地档案 |
 | `node game.mjs history physics dsh` | 定向查原工程最近一次 DSH 对话。再加关键词查近期五份，预算 30 MB。材料只用于核对意图 |
 | `node game.mjs room` | 用本机模拟器依赖构建 2D 模板网页并测本机八席房间。生成文件会重建，改动写在源码中 |
+
+## 方块大战的多人、元素与引导
+
+`node game.mjs find opening` 的 example 指向宿主 `frameworks/game-studio/battle.lua`，其中每个同名函数都是最小调用。单取一项用 `node game.mjs take opening`。用 `node game.mjs history opening codex 引导` 看玩家当时卡在哪里，用 `node game.mjs history icons codex 元素` 看规则取舍。会话支持原始和压缩两种本地档案。
+
+| 入口 | 设计问题与接线 | 最小反例 |
+|---|---|---|
+| coop | 先让玩家看懂自己、伙伴和能按的动作。取有序 players 的 assignments，为每组绑定活动对象。元素合作 2–3 人各控一块，4 人才有一对共操。其他游戏自定每盘独控上限 | 稀疏席号不会换错搭档。同盘对象只忽略自己的碰撞 |
+| signal | 发送适配器绑定实际身份。房间 60–63 凑齐同版。30 输入、31 补同步到房主，32 增量、33 全量、36 终局到参与端和观战端。20 单独判结算。53→69 是队内标记，54→70 是房间消息 | 旁观者可补帧，不能操作或替队友标记。丢包重请，旧轮迟到不改变当前局 |
+| sync | 房主结算，镜像只推进表现。持续状态、附着、事件、追踪、统计、活动块用 9–14 子包。由 encode 发出，apply 还原 | 同一拍多个命中仍可区分。重连后保留产物和变体，重放不重复结算 |
+| icons | rect 返回可写节点，view_element.icon 写入 StaticReference。浅底保留，附着余量调图标透明度，同格错位，多格共用重心徽记 | 同格创建顺序颠倒不换位。103026 的 0、1、2 分别为绽放、超绽放、烈绽放，回查要带 variant |
+| reaction | 从配对、已有状态和余量决定反应，按同一个结算事件接动效、声音和发现 | 先有草原核再遇火会烈绽放，直接草火相遇会燃烧 |
+| opening | 只提示本人能做的一手。用真实缺口练旋转、右移、直落。队内教学再核对搭档、收件人、场次、轮次和版本，重发绝对姿态 | 误落不清行。丢第一包、双方交错操作、终态重发后各端只成功一次 |
+| discovery | 本盘有效事件按 kind 合并为 16 种说明。先发现，等时停结束再提示，看详情才消未读，存档还原 | 对手盘和观战不解锁。重复快照不重复弹，重新开局保留已读 |
+| charge | 历史满充能浮层。由本作控制权限、跨阈值、已读和退出。传入真实数值和按键 | 手机不出现键盘提示，关闭回调只触发一次 |
+
+这些编号和动作来自原作。新项目用自己的信号定义、原生资源和存档字段。服务端图、完整对局及美术布局从 files 读源码参考。离线用例覆盖 Lua 和本地中继，真实服务端另查图与 f22 日志，客户端另查 f23。第一关撤掉提示后换一次场景，验证玩家能否自己再做对。
 
 ## 接入顺序
 
@@ -53,4 +74,4 @@
 
 在宿主根跑 `node frameworks/game-studio/clients.cjs "<独立空目录>" "<2D项目>" "<3D项目>"`，分别验收全局入口和初始化后的实际列表。用 `node frameworks/game-studio/acceptance.mjs "<2D验收工程>" "<3D验收工程>"` 复核原生记忆门控、两桶隔离、按名检索、受保护目录和本机回灌。使用刚生成的验收工程；测试把样例卡放进独立的临时目录。DSH 安装位置变更可设 STUDIO_DSH_ROOT，GameForge 套件可设 QXQY_FORGE。只检查链接时跑 `node frameworks/game-studio/install.mjs --check`。
 
-宿主 `frameworks/game-studio/lessons.json` 保存首批十条共享经验原文。用现有记忆河流插件创建独立工作区，原生 memo-inherit.mjs 增量挂父桶。换机需恢复父桶或从原文经记忆河流重新入库。旧项目仅提供参考。插件路径可设 QXQY_MEMO_RIVER，足球仓库可设 QXQY_FOOTBALL，本机回灌目录可设 QXQY_GAME_SHELF。
+宿主 `frameworks/game-studio/lessons.json` 保存 18 条共享经验原文。用现有记忆河流插件创建独立工作区，原生 memo-inherit.mjs 增量挂父桶。换机需恢复父桶或从原文经记忆河流重新入库。旧项目仅提供参考。插件路径可设 QXQY_MEMO_RIVER，足球仓库可设 QXQY_FOOTBALL，本机回灌目录可设 QXQY_GAME_SHELF。

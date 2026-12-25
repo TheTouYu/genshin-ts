@@ -5,8 +5,7 @@ import {homedir} from 'node:os'
 import {existsSync,readFileSync,readdirSync,realpathSync,mkdirSync,writeFileSync,statSync,lstatSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
-import {createInterface} from 'node:readline'
-import {createReadStream} from 'node:fs'
+import {rows as sessionRows} from '../../scripts/review-sessions.mjs'
 
 export const here=dirname(fileURLToPath(import.meta.url)),host=resolve(here,'../..')
 export const read=p=>readFileSync(p,'utf8')
@@ -34,7 +33,7 @@ function checked(dir,rel){
 }
 export function share(dir,rel){
   const {id,topic,use,files,evidence}=json(safe(dir,rel))
-  if(typeof id!=='string'||!/^[a-z][a-z0-9-]{2,55}$/.test(id)||catalog.some(c=>c.id===id))throw Error('请用独立英文短名')
+  if(typeof id!=='string'||!/^[a-z][a-z0-9-]{2,55}$/.test(id)||catalog.some(c=>c.id===id||c.group===id))throw Error('请用独立英文短名')
   for(const val of [topic,use,evidence])if(typeof val!=='string'||!val.trim()||val.length>500)throw Error('需要 topic、use、evidence')
   if(!Array.isArray(files)||files.length<2||files.length>12||!files.some(f=>f.startsWith('tests/'))||!files.some(f=>!f.startsWith('tests/')))throw Error('请附 2–12 个来源，含测试和实现或设计')
   const hashes=files.map(rel=>checked(dir,rel))
@@ -57,10 +56,12 @@ export function library(){
   return [...catalog,...extra]
 }
 export function find(query){
-  const words=query.toLowerCase().split(/[\s,，、]+/).filter(Boolean)
+  const words=query.toLowerCase().split(/[\s,，、。？?!]+/).filter(Boolean)
   return library().map(c=>{
     const terms=[c.id,...c.topic.toLowerCase().split(/\s+/)]
-    const score=words.reduce((n,w)=>n+(w===c.id?100:terms.some(t=>w===t)?12:terms.some(t=>w.includes(t)||t.includes(w))?4:0),0)
+    // Specific phrases such as “信号交换” should beat generic substring matches such as “多人”.
+    const score=words.reduce((n,w)=>n+(w===c.id?100:Math.max(...terms.map(t=>
+      w===t?16:w.includes(t)?Math.min(15,4+t.length):t.includes(w)?3:0))),0)
     return {c,score}
   }).filter(v=>v.score).sort((a,b)=>b.score-a.score).map(v=>v.c)
 }
@@ -68,6 +69,7 @@ export function details(c){
   const base=c.custom?c.origin:roots[c.origin]
   return {id:c.id,topic:c.topic,mode:c.custom?'已登记的项目经验，未独立验收':c.kit.length?'可提取源码，需接入':'参考实现与方法',
     use:c.use,source:base,files:c.files.map(f=>join(base,f)),memo:c.folder||folders[c.origin],
+    ...(c.group==='battle'&&!c.custom?{example:join(here,'battle.lua'),take:'node game.mjs take '+c.id,verify:'node game.mjs test '+c.id}:{}),
     lesson:c.custom?c.evidence:lessons[c.lesson-1].content,history:c.thread||null,kit:c.kit,test:c.test||null}
 }
 export async function history(c,kind,keyword=''){
@@ -81,12 +83,11 @@ export async function history(c,kind,keyword=''){
   }
   if(!c.thread)throw Error('该项没有绑定 Codex 主会话，改用 history '+c.id+' dsh')
   const root=join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions','2026','12')
-  const matches=readdirSync(root,{recursive:true}).filter(f=>f.includes(c.thread)&&f.endsWith('.jsonl'))
+  const matches=readdirSync(root,{recursive:true}).filter(f=>f.includes(c.thread)&&/\.jsonl(?:\.zst)?$/.test(f))
   if(matches.length!==1)throw Error('未定位唯一 Codex 源，查 docs/review-3.0/sources.md')
-  const stream=createReadStream(join(root,matches[0]))
   const result=[]
   let count=0
-  for await(const line of createInterface({input:stream,crlfDelay:Infinity})){
+  for await(const line of sessionRows(join(root,matches[0]))){
     if(!line.includes('UserMessage'))continue
     const {type,payload:p}=JSON.parse(line)
     if(type!=='event_msg'||p.type!=='item_completed'||p.item?.type!=='UserMessage')continue
@@ -103,7 +104,7 @@ export function take(dir,ids){
     if(!c?.kit.length)throw Error('该项仅查阅，或已随模板提供。先 find '+id)
     for(const k of c.kit)modules.set(k,join(roots.T,'lua/tetris',k+'.lua'))
   }
-  if(!modules.size)throw Error('take music sfx save wall collection')
+  if(!modules.size)throw Error('take music sfx save wall collection battle')
   const dest=join(dir,'kit','reuse')
   if(existsSync(join(dir,'kit')))safe(dir,'kit')
   mkdirSync(dest,{recursive:true})

@@ -16,8 +16,16 @@ node "$HOME/.dsh/skills/game-workspace-bootstrap/scripts/start.mjs" init
 自定义用户目录时用本技能所在目录的 `scripts/start.mjs` 绝对路径。已初始化则原地复检。已有内容先读自身 AGENTS 和 CURRENT，不另起目录。若宿主内发起新建，按用户指定的独立目标运行。共享安装由宿主 `node frameworks/game-studio/install.mjs` 管理。
 
 1. 读生成的 AGENTS、docs/CURRENT.md 和 docs/STUDIO.md。核对两桶、链接、样例测试与空地图。`node game.mjs doctor "本作关键玩法"` 实查共享经验。搜索未命中时用共享桶及案例桶主动补证。读取历史只取证，沿用当前授权。
-2. 收到玩法继续完成。先 `node game.mjs find "功能词"`。按输出读取源码、证据及测试；`node game.mjs history music codex` 或 `node game.mjs history physics dsh` 定向查用户原话。2D 的 kit/reuse 有音乐、音效、存档、动态层与解锁源码，独立用例通过后按本作接线。3D 用 take 按需取。足球造物、多人协议只读参考，另建本作身份和绑定。
+2. 收到玩法继续完成。先 `node game.mjs find "功能词"` 查源码、证据及测试。`node game.mjs history opening codex` 或 `node game.mjs history physics dsh` 可查用户原话。2D 的 kit/reuse 有音乐、音效、存档、动态层和解锁源码。3D 按需 take。另建本作身份和绑定。
 3. 当前会话若未刷新技能列表，直接读取工程 `.agents/skills/game-from-scratch/SKILL.md`，按其实际链接目标解析引用。先做原创、能试玩的一次选择。海港、森林仅供工程测试。每轮按 docs/STUDIO.md 完成项目日记、最小反例和分享；跨项目证实的共性经验用 memo_write 的 folder 指向 .agents/studio.json 的 core，私有细节留在本桶。
+
+## 多人、元素与引导
+
+遇到这些需求先 `node game.mjs find battle`。新 2D 已含八项，旧工作室工程或 3D 可 `node game.mjs take battle`。读结果中 example 的同名函数，按需要接线并改成当前游戏的规则。
+
+- 多人先用 coop 明确每人的操作权和伙伴，再用 signal、sync 划分输入、队内提示、观战、补帧与结算。复测越权、错轮、丢包和重放。
+- 元素先 `node game.mjs icons` 查编号和变体，再按 reaction 的结算事件驱动反馈和图鉴。
+- opening 用真实动作教会第一手，discovery 首次遇到才教，charge 是历史浮层。撤掉提示再验能否独立完成。`node game.mjs doctor` 验本地模块，`node game.mjs test battle` 验原作离线回归。另验本作服务端和设备。
 
 ## 旧工程维护
 

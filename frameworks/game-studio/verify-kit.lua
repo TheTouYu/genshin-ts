@@ -66,4 +66,8 @@ function tests.wall()
   for frame=1,30 do step(frame/30,function(id)assert(ids[id]) m=m+1 end) end
   assert(count>0 and m>0 and n==count)
 end
+local here=arg[0]:match('^(.*[/\\])') or ''
+local battle=assert(loadfile(here..'battle.lua'))(arg[1]=='--icons' and arg[2] or nil)
+if arg[1]=='--icons' then battle.index(true);return end
+for id,test in pairs(battle.tests) do assert(not tests[id]);tests[id]=test end
 for _,id in ipairs(arg)do assert(tests[id],id)() print('PASS',id) end

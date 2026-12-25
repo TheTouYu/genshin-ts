@@ -282,5 +282,204 @@
     "test": "",
     "lesson": 10,
     "thread": "01a2a66c-44e0"
+  },
+  {
+    "id": "coop",
+    "topic": "2D多人 多人设计 双人共操 共操 同盘多块 同盘 操作分工 多人协作 座次 队友 权限 行动手 旋转手",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_room.lua",
+      "lua/tetris/core_arena_board.lua",
+      "lua/tetris/core_board.lua",
+      "lua/tetris/core_arena.lua",
+      "lua/tetris/view_arena.lua",
+      "tests-lua/room_v14_test.lua",
+      "tests-lua/arena_fuzz_test.lua",
+      "tests-lua/arena_v14_test.lua",
+      "docs/multiplayer-rules-v1.md"
+    ],
+    "kit": [
+      "core_room",
+      "core_arena_board",
+      "core_board"
+    ],
+    "use": "按玩家顺序调 assignments，按组绑定同盘对象与输入。先独控再组队，观战无操作热区。",
+    "test": "room_v14",
+    "lesson": 11,
+    "thread": "01a27ed4-93d3",
+    "group": "battle"
+  },
+  {
+    "id": "signal",
+    "topic": "2D多人信号 信号交换 信号 通信 信号传递 节点图通信 Lua通信 房主权威 状态同步 线协议 位打包 断线 丢包恢复 队内标记 快捷消息 队友提醒 表情",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_room.lua",
+      "lua/tetris/core_arena_wire.lua",
+      "lua/tetris/scr_arena.lua",
+      "lua/tetris/scr_room.lua",
+      "lua/tetris/scr_social.lua",
+      "server-v14/src/run.ts",
+      "server-v14/src/graph.ts",
+      "server-v14/src/tick.ts",
+      "docs/room-wire-v14.md",
+      "tests-lua/sync_relay.lua",
+      "tests-lua/sync_v14_test.lua",
+      "tools/room_log.py"
+    ],
+    "kit": [
+      "core_room",
+      "core_arena_wire",
+      "scr_arena"
+    ],
+    "use": "由发送适配器填实际玩家；房间版本、比赛序号、教学版本分别校验。测试中继只验证协议。",
+    "test": "sync_v14",
+    "lesson": 12,
+    "thread": "01a281a7-1adf",
+    "group": "battle"
+  },
+  {
+    "id": "sync",
+    "topic": "元素同步 元素信号 增量同步 镜像同步 状态增量 全量快照 追击 飘字 丢包重同步 同步事件",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_element_wire.lua",
+      "lua/tetris/core_element.lua",
+      "lua/tetris/scr_arena.lua",
+      "tests-lua/element_wire_test.lua",
+      "tests-lua/element_slots_test.lua",
+      "docs/room-wire-v14.md"
+    ],
+    "kit": [
+      "core_element_wire",
+      "core_element"
+    ],
+    "use": "把 encode 的五字载荷交给 signal 的比赛外层路由。镜像 apply 后只推进表现时间。",
+    "test": "element_wire",
+    "lesson": 13,
+    "thread": "01a281a7-1adf",
+    "group": "battle"
+  },
+  {
+    "id": "icons",
+    "topic": "图标 图标复用 元素图标 元素反应图标 元素反应图标复用 原生图标 图标变体 透明度 图标锚点 附着表现 StaticReference",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_element.lua",
+      "lua/tetris/view_element.lua",
+      "lua/tetris/view_element_fx.lua",
+      "tests-lua/element_view_test.lua",
+      "tests-lua/element_area_test.lua",
+      "tests-lua/element_fx_test.lua",
+      "docs/element-reactions-v1.md"
+    ],
+    "kit": [
+      "core_element",
+      "view_element",
+      "view_element_fx"
+    ],
+    "use": "node game.mjs icons 实读 ID、variant 与组合。rect 回调返回可写节点。按图标透明度、固定槽位和区域重心表现。",
+    "test": "element_view",
+    "lesson": 14,
+    "thread": "01a281a7-1adf",
+    "group": "battle"
+  },
+  {
+    "id": "reaction",
+    "topic": "元素反应 反应规则 元素附着 元素组合 反应链 连锁反应 优先级 元素消耗 反应特效 蒸发 融化 扩散 结晶 超导 激化 超载 冻结 感电 燃烧 绽放 超激化 蔓激化 碎冰 超绽放 烈绽放",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_element.lua",
+      "lua/tetris/core_board.lua",
+      "lua/tetris/view_element_fx.lua",
+      "lua/tetris/audio.lua",
+      "tests-lua/element_gauge_test.lua",
+      "tests-lua/element_air_test.lua",
+      "tests-lua/reaction_audio_test.lua",
+      "docs/element-reactions-v1.md",
+      "qxqy/element-duel.mjs"
+    ],
+    "kit": [
+      "core_element",
+      "core_board"
+    ],
+    "use": "从 reaction、put、land 跟到真实事件和余量，再接图标、图鉴、音效与同步。",
+    "test": "element_gauge",
+    "lesson": 15,
+    "thread": "01a281a7-1adf",
+    "group": "battle"
+  },
+  {
+    "id": "opening",
+    "topic": "实战开局引导 操作教学 实战引导 新手引导 首块引导 双人教学 协作引导 多人协作式教学 多人引导 强引导 引导设计 引导",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_opening.lua",
+      "lua/tetris/core_board.lua",
+      "lua/tetris/core_element.lua",
+      "lua/tetris/core_room.lua",
+      "lua/tetris/view_quick_guide.lua",
+      "lua/tetris/scr_quick.lua",
+      "tests-lua/quick_play_test.lua",
+      "server-v14/src/run.ts",
+      "docs/quick-play.md"
+    ],
+    "kit": [
+      "core_opening",
+      "core_board",
+      "core_element",
+      "core_room",
+      "view_quick_guide"
+    ],
+    "use": "以真实首块验证移动、旋转、四消和融化。故意丢包再补发，只有实际完成才通过。",
+    "test": "quick_play",
+    "lesson": 16,
+    "thread": "01a27ed4-93d3",
+    "group": "battle"
+  },
+  {
+    "id": "discovery",
+    "topic": "图鉴 图鉴解锁 首次发现 发现式学习 元素教学 反应图鉴 元素反应引导 未读 解锁引导 教学提示",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_discovery.lua",
+      "lua/tetris/core_element.lua",
+      "lua/tetris/view_quick_guide.lua",
+      "lua/tetris/scr_quick.lua",
+      "tests-lua/element_discovery_test.lua",
+      "tests-lua/guide_archive_test.lua",
+      "docs/element-reactions-v1.md"
+    ],
+    "kit": [
+      "core_discovery",
+      "core_element",
+      "view_quick_guide"
+    ],
+    "use": "按事件所属棋盘发现，确认查看详情后标记已读。回放、观战、时停、跨局读档分别验证。",
+    "test": "element_discovery",
+    "lesson": 17,
+    "thread": "01a281a7-1adf",
+    "group": "battle"
+  },
+  {
+    "id": "charge",
+    "topic": "满充能 满充能引导 技能提示 满能量 情境引导 技能引导 浮层 触屏引导",
+    "origin": "T",
+    "files": [
+      "lua/tetris/view_charge_guide.lua",
+      "lua/tetris/view_kit.lua",
+      "lua/tetris/view_layers.lua",
+      "tests-lua/view_charge_guide_test.lua",
+      "lua/tetris/core_mp_skill.lua"
+    ],
+    "kit": [
+      "view_charge_guide",
+      "view_kit",
+      "view_layers"
+    ],
+    "use": "历史浮层范例。调用方按本作权限、阈值和已读状态触发，替换旧角色文案，检查键鼠与手机提示。",
+    "test": "view_charge_guide",
+    "lesson": 18,
+    "group": "battle"
   }
 ]

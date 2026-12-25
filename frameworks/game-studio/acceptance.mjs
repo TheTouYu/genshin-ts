@@ -28,6 +28,26 @@ assert.ok(first.tests.includes('music'))
 console.log('PASS scopes',first.memory,next.memory)
 for(const row of catalog)assert.equal(cmd(b,'find',row.id)[0].id,row.id)
 console.log('PASS catalog',catalog.length)
+const battle=['coop','signal','sync','icons','reaction','opening','discovery','charge']
+const routes=['2D多人','信号交换','元素同步','元素图标','元素反应','引导设计','图鉴','满充能']
+assert.deepEqual(cmd(a,'find','battle').map(c=>c.id),battle)
+for(const [i,id] of battle.entries()){
+  assert.ok(first.tests.includes('PASS\t'+id),id)
+  assert.equal(cmd(b,'find',routes[i])[0].id,id)
+}
+const combined=cmd(a,'find','2D多人的设计和信号交换，以及元素反应的图标复用和引导设计').map(c=>c.id)
+for(const id of ['coop','signal','icons','reaction','opening'])assert.ok(combined.includes(id),id)
+const icons=invoke(a,'icons')
+assert.equal(icons,invoke(b,'icons'))
+assert.equal(icons.split(/\r?\n/).length,29)
+assert.equal(icons.match(/\t103026\t[012]\t/g)?.length,3)
+for(const [query,term] of [['信号交换 房主权威 输入转发 服务端节点图','信号交换'],['元素反应图标复用 变体 绽放','图标'],
+  ['双人教学 开局引导 旋转手','开局引导'],['图鉴解锁 首次发现','图鉴']]){
+  const m=cmd(a,'doctor',query).memory
+  assert.ok(m.gate&&m.hits.some(t=>t.includes(term)),term)
+}
+assert.match(invoke(a,'test','battle'),/L0 PASS\s+16\/16/)
+console.log('PASS battle: bootstrap, Chinese lookup, 29 icons, native recall, L0')
 const userFile=join(a,'lua/game/rules.lua'),before=sha(userFile)
 node([join(host,'.agents/skills/game-workspace-bootstrap/scripts/start.mjs'),'init'],a)
 assert.equal(sha(userFile),before)
@@ -39,6 +59,16 @@ for(const d of ['docs','tests','.agents'])mkdirSync(join(fixture,d))
 writeFileSync(join(fixture,'.agents/studio.json'),JSON.stringify({project:first.memory.project}))
 writeFileSync(join(fixture,'.agents/skills.lock.json'),JSON.stringify({mainRepo:host}))
 const tool=(...args)=>node([join(here,'studio.mjs'),...args],fixture)
+const extracted=JSON.parse(tool('take','battle'))
+assert.equal(extracted.modules.length,15)
+assert.deepEqual(JSON.parse(tool('take','battle')),extracted)
+assert.equal(tool('icons'),icons)
+const local=join(fixture,'kit/reuse/core_element.lua')
+appendFileSync(local,'\n-- local customization\n')
+const modified=sha(local)
+assert.throws(()=>tool('take','battle'),/本地实现已变更/)
+assert.equal(sha(local),modified)
+console.log('PASS battle: upgrade, re-entry and local edit protection')
 writeFileSync(join(fixture,'tests/replay.lua'),'return true\n')
 const source=join(fixture,'docs/case.md')
 writeFileSync(source,'fixture\n')

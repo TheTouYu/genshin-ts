@@ -11,6 +11,10 @@ const boot=join(host,'scripts/bootstrap-game.mjs')
 const state=join(dir,'.agents/studio.json'),lock=join(dir,'.agents/skills.lock.json')
 const out=data=>console.log(typeof data==='string'?data:JSON.stringify(data,null,2))
 const added=catalog.filter(r=>r.kit.length).map(c=>c.id)
+const battle=catalog.filter(c=>c.group==='battle')
+const battleIds=battle.map(c=>c.id)
+const battleTests=[...new Set(battle.flatMap(c=>c.files)
+  .filter(f=>/^tests-lua\/\w+_test\.lua$/.test(f)).map(f=>basename(f,'.lua')))]
 const checkKit=ids=>run(process.env.LUA53||'lua53',[join(here,'verify-kit.lua'),...ids],dir)
 function write(rel,txt){writeFileSync(join(dir,rel),txt,{flag:'wx'})}
 function inside(root,target){const rel=relative(root,target);return !(isAbsolute(rel)||rel==='..'||rel.startsWith('..'+sep))}
@@ -21,7 +25,8 @@ function entryGuide(mem){
     '1. 首次先看 docs/STUDIO.md。收到任务先 node game.mjs find "功能词"，按给出的真源、测试和记忆桶查证。技能路径按所属 SKILL.md 的真实路径解析；宿主由 .agents/skills.lock.json 的 mainRepo 定位。',
     '2. 从 .agents/skills/game-from-scratch/SKILL.md 进入。若当前会话技能列表尚未刷新，直接读链接文件。样例仅供回归。先提出一个玩家能做出不同后果的操作，制作原创新画面与即时反馈，再撤提示、隔关重用。',
     '3. 本地组件位于 kit/reuse，按需接线。所有旧项目、链接的共享工具链和历史地图只读。图、信号、玩家、存档在本项目重新定义。任何地图写入另核所有权和授权。',
-    '4. 每次有效迭代执行 docs/STUDIO.md 的回灌步骤，记录失败用例、证据层和适用范围。收轮运行 node game.mjs doctor。'
+    '4. 做多人、元素或引导先查 node game.mjs find battle。node game.mjs icons 列图标。2D 已带这些模块，其他工程可用 node game.mjs take battle。原项目回归用 node game.mjs test battle。',
+    '5. 每次有效迭代执行 docs/STUDIO.md 的回灌步骤，记录失败用例、证据层和适用范围。收轮运行 node game.mjs doctor。'
   ].join('\n')+'\n'
 }
 function current(){
@@ -30,6 +35,8 @@ function current(){
 }
 function checkSources(){
   const errors=[]
+  if(!battleTests.length||new Set(catalog.map(c=>c.id)).size!==catalog.length)errors.push('catalog')
+  for(const c of battle)if(!battleTests.includes(c.test+'_test'))errors.push('test '+c.id)
   for(const c of catalog){
     const a=details(c)
     if(!a.lesson)errors.push('lesson '+c.id)
@@ -113,6 +120,7 @@ async function main(){
   if(action==='audit')return {refs:checkSources(),cards:catalog.length}
   if(action==='list')return library().map(c=>c.id+'  '+c.topic)
   if(action==='find'){
+    if(args.join(' ')==='battle')return battle.map(details)
     const hits=find(args.join(' '))
     return hits.length?hits.slice(0,5).map(details):'未命中。运行 node game.mjs list，再按关键词查主仓库和记忆河流。'
   }
@@ -120,20 +128,27 @@ async function main(){
   if(action==='clients')return node([join(here,'clients.cjs'),dir],dir)
   if(action==='history')return history(catalog.find(c=>c.id===args[0]),args[1],args.slice(2).join(' '))
   const s=current()
+  if(action==='icons'){
+    const local=['view_element','core_element'].every(k=>existsSync(join(dir,'kit/reuse',k+'.lua')))
+    const root=local?'kit/reuse/':join(roots.T,'lua/tetris')+'/'
+    return checkKit(['--icons',root])
+  }
   if(action==='share')return share(dir,args[0])
   if(action==='take'){
-    const modules=take(dir,args)
-    return {modules,tests:checkKit(args)}
+    const ids=[...new Set(args.flatMap(id=>id==='battle'?battleIds:[id]))]
+    const modules=take(dir,ids)
+    return {modules,tests:checkKit(ids)}
   }
   if(action==='room'&&!s.three){
     out(node(['frameworks/qxqy-ui/tooling/pack-web.mjs',dir]))
     return node(['tests/room.mjs'],dir)
   }
   if(action==='test'){
+    if(args[0]==='battle')return node(['qxqy/run-l0.mjs','--only='+battleTests.join(',')],roots.T)
     const c=catalog.find(c=>c.id===args[0])
     if(!c?.test)throw Error('无方块大战测试别名，查 find 的验收入口')
     return node(['qxqy/run-l0.mjs',c.test],roots.T)
   }
-  throw Error('list | find 关键词 | doctor [查询] | clients | take 组件 | test 组件 | room | history 组件 codex/dsh [关键词] | share 文件')
+  throw Error('list | find 关键词 | doctor [查询] | clients | icons | take 组件或battle | test 组件或battle | room | history 组件 codex/dsh [关键词] | share 文件')
 }
 try{out(await main())}catch(e){console.error(e.message);process.exitCode=1}
