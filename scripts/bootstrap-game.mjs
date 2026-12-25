@@ -4,7 +4,7 @@
 // 用法：
 //   node scripts/bootstrap-game.mjs --name my-game [--dir <path>] [--profile 2d|min]
 //        [--skills a,b,c] [--with-tools] [--no-git] [--force] [--dry-run] [--json]
-//        [--template <name>]   # 从 frameworks/qxqy-ui/templates/<name>/ 或 <repo>/templates/<name>/ 复制骨架
+//        [--template <name>]   # 模板 2d-ui 自带可玩的海港初始关与对应框架源码
 //   node scripts/bootstrap-game.mjs --check [--dir <path>]     # 校验链接与锁文件
 //   node scripts/bootstrap-game.mjs --relink [--dir <path>]    # 断链/主仓库搬家后重建链接
 //
@@ -271,17 +271,30 @@ function resolveTemplate(name) {
   const all = listTemplates()
   const hit = all.find((t) => t.name === name)
   if (!hit) {
-    fail('找不到模板 ' + name + '；可用模板：' + (all.length ? all.map((t) => t.name).join(' / ') : '(无，S3 才提供 templates/<name>/)'))
+    fail('找不到模板 ' + name + '；可用模板：' + (all.length ? all.map((t) => t.name).join(' / ') : '(无)'))
   }
   const files = walkFiles(hit.dir)
   if (!files.length) fail('模板 ' + name + ' 是空目录（' + hit.dir + '）；模板至少要有一个文件，否则 bootstrap 后等于没装')
-  return { name, dir: hit.dir, files: files.map((f) => path.relative(hit.dir, f)) }
+  const sources = new Map(files.map(f => [path.relative(hit.dir, f),f]))
+  if (name === '2d-ui') {
+    const base = path.join(REPO,'frameworks','qxqy-ui')
+    const shared = [
+      ...['platform','render','view_layers'].map(n => ['lua/ui/'+n+'.lua','lua/qxqy_ui/'+n+'.lua']),
+      ['lua/game/art.lua','art/sea.lua'],
+    ]
+    for (const [dest,rel] of shared) {
+      const file = path.join(base,rel), key = path.normalize(dest)
+      if (!fs.existsSync(file) || sources.has(key)) fail('模板依赖缺失或重复 ' + key)
+      sources.set(key,file)
+    }
+  }
+  return { name, dir: hit.dir, files: [...sources.keys()], sources }
 }
 
 function copyTemplate(dir, tpl) {
   const rows = []
   for (const rel of tpl.files) {
-    const src = path.join(tpl.dir, rel)
+    const src = tpl.sources.get(rel)
     const dst = path.join(dir, rel)
     if (fs.existsSync(dst) && !force) { rows.push(['skip', rel]); continue }
     fs.mkdirSync(path.dirname(dst), { recursive: true })
@@ -342,7 +355,7 @@ const README = (name) => `# ${name}
 ## 目录
 
 \`\`\`
-${withToolchain ? 'game/' : 'src/'}    玩法/客户端 Lua 或 TS 源码${withToolchain ? '（src/ 是共享工具链链接，不放玩法）' : ''}
+${templateName === '2d-ui' ? 'lua/' : withToolchain ? 'game/' : 'src/'}    玩法/客户端 Lua 或 TS 源码${withToolchain ? '（src/ 是共享工具链链接，不放玩法）' : ''}
 docs/   设计、规格、复盘
 tests/  无头用例
 \`\`\`
@@ -364,7 +377,7 @@ const CURRENT = (name) => `# ${name} · 当前入口
 - 本页记录当前目标、权威证据、下一步与授权边界；每轮更新，不依赖历史全文。
 - 全新项目：加载 game-from-scratch 按阶段推进；已有项目：按任务加载必要技能，不自动建图。
 - 地图登记以 ../.agents/project.json 为准；尚无mapId时先请求当轮建图授权，不使用其他项目地图。
-- 技能通过目录链接共享；共享工具链目录不放玩法源码。启用 --with-toolchain 时，玩法放 game/；否则放 src/。
+- 技能通过目录链接共享。共享工具链目录不放玩法源码。${templateName === '2d-ui' ? '玩法见 lua/game/，客户端入口见 lua/main.lua，项目自测用 lua53 tests/play.lua。' : '启用 --with-toolchain 时，玩法放 game/，否则放 src/。'}
 - 自检：node "${REPO}/scripts/bootstrap-game.mjs" --check --dir .
 - 修改与写回按对应技能执行；真实写回需当轮授权、候选验证、备份、实际回读及Temp同步。
 - 编译/结构/离线测试/真机行为分开报告；≤6000字符/次，日志明细落文件。

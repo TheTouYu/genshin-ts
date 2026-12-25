@@ -39,3 +39,21 @@ for (const toolchain of [false, true]) test(`new project and rerun preserve cont
   assert.equal(readFileSync(current, 'utf8'), 'custom current\n')
   assert.equal(readFileSync(agents, 'utf8'), 'custom agents\n')
 })
+
+test('2d-ui copies shared controls, one landscape and a tested entry without replacing edits', () => {
+  const dir=join(mkdtempSync(join(tmpdir(),'gsts-ui-template-')),'game')
+  const args=['--name','harbor','--dir',dir,'--no-git','--template','2d-ui']
+  run([...args,'--dry-run'])
+  assert(!existsSync(dir))
+  run(args)
+  run(['--check','--dir',dir])
+  const data=p=>readFileSync(join(dir,p),'utf8')
+  assert(data('lua/main.lua').includes('OnStart()'))
+  assert.match(data('docs/CURRENT.md'),/lua\/game/)
+  assert.equal(data('lua/ui/platform.lua'),readFileSync(join(root,'frameworks/qxqy-ui/lua/qxqy_ui/platform.lua'),'utf8'))
+  assert.equal(data('lua/game/art.lua'),readFileSync(join(root,'frameworks/qxqy-ui/art/sea.lua'),'utf8'))
+  assert(data('tests/play.lua').length>0)
+  writeFileSync(join(dir,'lua/game/theme.lua'),'-- user theme\n')
+  run(args)
+  assert.equal(data('lua/game/theme.lua'),'-- user theme\n')
+})
