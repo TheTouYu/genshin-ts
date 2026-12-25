@@ -44,6 +44,10 @@ node --test tools/iteration.test.mjs
 
 ### 初版基线
 
+**最后一手诊断**　`lua53 tools/tide-p0/counterplay.lua` 按[两个失败现场](../tools/tide-p0/counterplay.lua)分别插入一次操作与 0.1 秒等待。比较同一旧输入后缀能否活到原终局，再独立比较同一策略续玩的结局。加 `--scan` 枚举两局最后四手，每手 23 种按键与时机组合。调整的是诊断输入，不改游戏规则。
+
+**整轮复算**　`node tools/review-30.mjs --check` 从冻结提交列出受管文件，核对历史汇总并重放上述探针、72 个挑战样本、10 关教学和 5 类武器。见[取数工具](../tools/review-30.mjs)、[快照](review-3.0/measurements.json)和[负例](../tools/review-30.test.mjs)。变更试验后用 `--out .scratch/新文件.json` 另存，保留旧基线。
+
 在项目目录运行 `lua53 tools/tide-p0/checks.lua`，用同一开局核对翻转前后的瞄准列、高低蓄力、换人顺序、落点接星及两种通关路线。[输入与断言](../tools/tide-p0/checks.lua)调用[摆放策略](../tools/tide-p0/probe.lua)、[棋盘与潮汐规则](../tools/tide-p0/rules.lua)及[四人技能](../tools/tide-p0/skills.lua)。附加 `--sweep` 可对比 12 个种子，分别输出种子、策略、结局、落块、总星、消行、生命、浮星、爆发和无目标手数。先验证四种策略原样重放与原局的时间、得分和结局等八项一致。对 team 按键屏蔽 m、M、E、Q 时，旧 stripped 连同这些动作的时间一起删掉，timed 保留原等待和按住时长。两者均保留换人，不计无目标手数。结果用于核对固定路线对角色的依赖，无法推断真人胜率。此试验独立于正式入口，无需地图、素材和网页模拟器。
 
 ## 宣传视频

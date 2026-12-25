@@ -77,7 +77,7 @@ local function placement(g)
  end
  return best
 end
-local function play(seed,mode,pause)
+local function play(seed,mode,pause,decision)
  local g=new(seed)
  local sk=g.skills
  local record,timeline={},{}
@@ -93,6 +93,28 @@ local function play(seed,mode,pause)
   if not g:aim() then return end
   local dx=x-g:aim()
   run(string.rep(dx>0 and 'D' or 'A',math.abs(dx)))
+ end
+ -- Optional diagnostics only. Any continuation still uses the same placement policy.
+ -- The wait twin preserves the exact step boundaries of the omitted command.
+ local function intervene(turn,phase)
+  if not decision or decision.turn~=turn or decision.phase~=phase or g.status~='play' then return end
+  local key=decision.key
+  assert(key:match('^[WADFGmMEQ]$'))
+  local function sample()
+   return {piece=g.count,aim=g:aim(),hp=g.hp,stars=g.saved,time=g.time,hero=g.hero,
+     energy=sk.energy[g.hero],bursts=sk.bursts,sky=g.sky and g.sky.x,beat=g.beat}
+  end
+  decision.before=sample()
+  decision.index=#timeline+1
+  if decision.wait then
+   local function wait(seconds)
+    timeline[#timeline+1]=seconds
+    g:step(seconds)
+   end
+   if key=='m' or key=='M' then wait(key=='m' and 2/30 or 32/30);wait(1/30)
+   else wait(.1) end
+  else run(key) end
+  decision.after=sample()
  end
  local empty=0
  for turn=1,48 do
@@ -110,6 +132,7 @@ local function play(seed,mode,pause)
   if #g.stars==0 and not g.sky then empty=empty+1 end
   local target,low=g.entrance,100
   for _,z in ipairs(g.stars) do if g:roof(z)<low then low=g:roof(z);target=z.x end end
+  intervene(turn,'start')
   if mode=='team' or mode=='roots' then
    if sk.energy[2]>=40 and g.beat==1 then run('2Q') end
    if sk.energy[4]>=40 then run('4Q') end
@@ -137,7 +160,12 @@ local function play(seed,mode,pause)
    if sk.cd[3]==0 then run('E') end
    run(sk.stamina>=40 and 'M' or 'm')
   end
-  if g.status=='play' then run(placement(g)..'X') end
+  intervene(turn,'aim')
+  if g.status=='play' then
+   run(placement(g))
+   intervene(turn,'drop')
+   run('X')
+  end
  end
  local out=table.concat(record)
  return g,out,empty,timeline

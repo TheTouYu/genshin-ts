@@ -1,0 +1,313 @@
+{
+  "inventory": {
+    "baseline": "bfd0b55c",
+    "commits": 587,
+    "months": {
+      "2026-12": 274,
+      "2026-11": 106,
+      "2026-10": 207
+    },
+    "files": 2327,
+    "assets": {
+      ".scratch": {
+        "files": 74,
+        "tree": "5e50a90b34ededfbdfc92442af68725d7ac946f4c4f259205dd2405c21c884dc"
+      },
+      ".": {
+        "files": 2,
+        "tree": "e69fd65f537c27ab1f96591e4ad10dd9014ed070d47ec87af49d958db1c06f6f"
+      },
+      "art": {
+        "files": 58,
+        "tree": "0bdfa8ffef5bbc5d7a8b10a686e112af36eef4589370c33282e2346b8cd7afc8"
+      },
+      "device-package": {
+        "files": 53,
+        "tree": "a23f6ae6a35ef3116c59088f168d64ac079e8216d82d7c3888e7569e75644022"
+      },
+      "docs": {
+        "files": 1639,
+        "tree": "214198bcfeb360520f534269499502f45078934674a33d7aaf40f6e96537c0ca"
+      },
+      "lua": {
+        "files": 102,
+        "tree": "51b356829dc007c27c0c23bcb8e91798e47ab2d9723c4bfd656ff9913c3390a8"
+      },
+      "qxqy": {
+        "files": 70,
+        "tree": "4ccb1e3c5b7b698ecf99c2a91e5ed84f7e8833304d4946a62cb8a115f1ecee57"
+      },
+      "server-v14": {
+        "files": 28,
+        "tree": "ac9d5570523a127896b55ddc04ac876e89a12951b6ab3bf54a4cb77b71a08e5e"
+      },
+      "sfx-web": {
+        "files": 8,
+        "tree": "f2a85470b97b48490ac380692d23e42270310ec22ff5540dd18aeb1e962d7795"
+      },
+      "tests-lua": {
+        "files": 129,
+        "tree": "caeddfae03e53effe9a471e3b12338649b5936d5c50727af455da797fac0286d"
+      },
+      "tests": {
+        "files": 98,
+        "tree": "4c83d0a71f1ded99699b253ceeea4316560d23cef57e5fa701d1026123d2baaa"
+      },
+      "tools": {
+        "files": 66,
+        "tree": "29026330e345338fe00257edc47adefb662d973e7a48b73a0979e313c4eab502"
+      }
+    },
+    "retros": [
+      "docs/retro-20261207-mp-round3.md",
+      "docs/retro-20261209-mp-t14-server-graph-gap.md",
+      "docs/retro-20261211-deploy-latency.md",
+      "docs/retro-20261214-confirmation-view.md",
+      "docs/retro-v1000-20261218.md",
+      "docs/retro-v1016-wallpaper.md",
+      "docs/retro-v14-20261214.md",
+      "docs/retro-v650-20261130.md",
+      "docs/retro-v651-20261130.md",
+      "docs/retro-v662-20261201.md",
+      "docs/retro-v666-incident-20261201.md",
+      "docs/retro-v800-20261217.md",
+      "docs/retro-v810-20261217.md",
+      "docs/retro-v900-20261218.md",
+      "docs/v2-feedback-retro.md"
+    ]
+  },
+  "history": {
+    "roots": 11,
+    "sources": 79,
+    "users": 165,
+    "afterFirstComplete": 128,
+    "complete": 85,
+    "aborted": 2,
+    "unclosed": 1,
+    "invalidTimes": 0,
+    "activeMs": 133705897,
+    "machineMs": 66457613,
+    "commandMs": 49942081,
+    "compactionMs": 7119212,
+    "remainingMs": 62404314,
+    "commands": 7435,
+    "nonzero": 490,
+    "truncated": 95,
+    "compactions": 62,
+    "excludedHistoryEvents": 3887,
+    "compactionOnlyMs": 4843970,
+    "machineDuringCompactionMs": 2275242
+  },
+  "experiments": {
+    "result": {
+      "plain": {
+        "wins": [],
+        "piecesOnWins": 0,
+        "stars": 66
+      },
+      "ice": {
+        "wins": [
+          7,
+          8,
+          12
+        ],
+        "piecesOnWins": 76,
+        "stars": 117
+      },
+      "roots": {
+        "wins": [
+          1,
+          2,
+          3,
+          4,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "piecesOnWins": 223,
+        "stars": 164
+      },
+      "team": {
+        "wins": [
+          1,
+          2,
+          3,
+          4,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "piecesOnWins": 207,
+        "stars": 165
+      },
+      "stripped": {
+        "wins": [],
+        "piecesOnWins": 0,
+        "stars": 7
+      },
+      "timed": {
+        "wins": [],
+        "piecesOnWins": 0,
+        "stars": 7
+      }
+    },
+    "agreement": {
+      "sharedWins": 10,
+      "teamFaster": 4,
+      "rootsFaster": 0,
+      "ties": 6,
+      "deltaPieces": 16,
+      "clockSensitiveSeeds": [
+        2,
+        3,
+        7,
+        8
+      ]
+    },
+    "lessons": [
+      {
+        "lv": 1,
+        "title": "初见绽放",
+        "goal": 2,
+        "pieces": 0,
+        "remaining": [
+          0,
+          2,
+          2,
+          0,
+          1
+        ]
+      },
+      {
+        "lv": 2,
+        "title": "叶脉相连",
+        "goal": 1,
+        "pieces": 0,
+        "remaining": [
+          1,
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "lv": 3,
+        "title": "接住星光",
+        "goal": 2,
+        "pieces": 2,
+        "remaining": [
+          2,
+          2,
+          2,
+          2,
+          0
+        ]
+      },
+      {
+        "lv": 4,
+        "title": "雨后的芽",
+        "goal": 1,
+        "pieces": 0,
+        "remaining": [
+          0,
+          1,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "lv": 5,
+        "title": "离场留雨",
+        "goal": 2,
+        "pieces": 2,
+        "remaining": [
+          2,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "lv": 6,
+        "title": "远空霜华",
+        "goal": 2,
+        "pieces": 0,
+        "remaining": [
+          0,
+          2,
+          2,
+          0,
+          2
+        ]
+      },
+      {
+        "lv": 7,
+        "title": "冰下的光",
+        "goal": 2,
+        "pieces": 1,
+        "remaining": [
+          0,
+          2,
+          2,
+          0,
+          1
+        ]
+      },
+      {
+        "lv": 8,
+        "title": "雷鸣破土",
+        "goal": 2,
+        "pieces": 1,
+        "remaining": [
+          0,
+          2,
+          1,
+          0,
+          1
+        ]
+      },
+      {
+        "lv": 9,
+        "title": "借星回能",
+        "goal": 1,
+        "pieces": 0,
+        "remaining": [
+          1,
+          0,
+          1,
+          0,
+          1
+        ]
+      },
+      {
+        "lv": 10,
+        "title": "第一道潮",
+        "goal": 5,
+        "pieces": 6,
+        "remaining": [
+          3,
+          1,
+          3,
+          1,
+          3
+        ]
+      }
+    ],
+    "weapons": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  }
+}
