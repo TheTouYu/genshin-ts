@@ -11,6 +11,10 @@
 
 ## 已落地（DONE）
 
+### 2026-12-25 方块大战与一句话游戏
+
+- F-20261225-102 至 107 已有六个检查和故障用例。限定账本复测见 953ec83bf。异题证据 9cc776010，方法见[2D 反馈判据](../game-engine-knowledge/2d-ui-feedback.md)。
+
 ### 2026-09-03 UI 票04 语义化 List + 玩家改动识别 v1（加严全量核验，commits f8b5c8b..ccfb071）
 
 - 实现：`ui/src` 语义层（list/anchor/diff）+ `assets:ui` 接线；**全量核验**：80 快照 127/127 断言 + 真 CLI 80/80 FAIL=0。
@@ -113,6 +117,11 @@
 - `205b88f` cases/node-copy/graph-var-add ops + 图变量注册/Str 变体 Set/DoubleBranch 语义闭合
 
 ## 未落地（OPEN）
+
+### O-2026-12-25-01 游戏反馈判据入树及玩家验证【OPEN】
+
+- PKC pending-capture。查询及全局 doctor 都报 locked PKC runtime is missing。恢复后先查重复，再录[等时屏蔽、跨端回执、过期证据](../game-engine-knowledge/2d-ui-feedback.md)，回查并登记条目号。
+- 设备实跑按[交接首节](../../workspace/tetris/docs/HANDOFF-multiplayer-20261205.md)追踪。两款生成工程的真人首步、机关理解与主动重开待观察。未把双画布和本机房间外推到异机。
 
 ### O-2026-11-26-01 足球载体跟随：位移与施放连续性、整链门禁接入【OPEN】
 
