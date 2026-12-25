@@ -42,7 +42,6 @@ function A.sync(g)
    g.rescueId=e.id
    g.tideMsg={text='堆到顶了  ·  生命减 '..e.amount,good=false,expires=g.time+3}
    g.hurt=.8
-   if g.hp<=0 then g.reason='堆到顶端，生命耗尽' end
    print('bud/rescue hp='..g.hp..' cost='..e.amount)
   end
  end

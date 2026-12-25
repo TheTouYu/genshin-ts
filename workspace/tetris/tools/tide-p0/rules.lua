@@ -109,11 +109,16 @@ function R:heal(n)
   E.fx(self.c,'heal',1,1,{amount=gain,el=6})
  end
 end
-local function damage(g,n)
+local function fatal(g,hp,source)
+ if hp>0 and g.b.hp==0 then g.fatal={source=source,cost=hp,time=g.time,wave=g.wave} end
+end
+local function damage(g,n,source)
  local b=g.b
+ local before=b.hp
  local loss=min(b.shield or 0,n)
  b.shield=(b.shield or 0)-loss
  b.hp=max(0,b.hp-n+loss);b.rev=b.rev+1
+ fatal(g,before,source)
  g.losses=g.losses+1
  g.hurt=.8
 end
@@ -222,7 +227,7 @@ local function rise(g)
    g.averted=true
    return
   end
-  damage(g,150)
+  damage(g,150,'surge')
   for y=1,4 do for x=1,10 do g:erase(x,y) end end
   g.surge=true
  end
@@ -276,7 +281,7 @@ end
 local function tide(g)
  local shield=g.safe or g.ward
  g.safeAtTide=shield;g.averted=false;g.surge=false
- if not shield then damage(g,g.lesson and 120 or 235) end
+ if not shield then damage(g,g.lesson and 120 or 235,'tide') end
  g.sky=nil
  g.wave=g.wave+1
  g.zone=min(3,1+g.wave//3)
@@ -319,6 +324,7 @@ local function tide(g)
  forecast(g)
 end
 local function frame(g,dt)
+ g.fatal=nil
  g.time=g.time+dt
  for _,k in ipairs{'hurt','flash','notes','pulse'} do g[k]=max(0,g[k]-dt) end
  for i=#g.fx,1,-1 do local f=g.fx[i];f.t=f.t+dt;if f.t>f.d then table.remove(g.fx,i) end end
@@ -351,8 +357,14 @@ local function frame(g,dt)
   g.history[#g.history+1]={n=g.count,saved=g.saved,hp=g.b.hp,lines=g.b.cleared,wave=g.wave,hero=g.hero}
  end
  g.hp=g.b.hp;g.lines=g.b.cleared
+ if g.hp>0 then g.fatal=nil end
  if g.status=='play' and (not ok or g.f.over or g.b.hp<=0 or a._active.result) then
-  g.status='loss';g.reason=g.hp<=0 and (g.lesson and '生命耗尽' or '潮水耗尽了生命') or '井口被封住了'
+  local source=g.fatal and g.fatal.source
+  g.status='loss'
+  if g.hp>0 then g.reason='井口被封住了'
+  elseif source=='spawn' then g.reason='堆到顶端，生命耗尽'
+  elseif source=='tide' and not g.lesson then g.reason='潮水耗尽了生命'
+  else g.reason='生命耗尽' end
  end
  return accepted,why
 end
@@ -391,6 +403,14 @@ function R.new(seed,team,lesson)
   -- Per-match adapters only. All locks, reactions, gravity, hold restrictions and natural charge use core_arena.
   local combat={}
   for key,v in pairs(E) do combat[key]=v end
+  -- A blocked spawn can exhaust health between tides. Observe the actual
+  -- charge inside this match; a previous rescue effect can still be visible.
+  combat.rescue=function(c,i)
+    local before=c.boards[i].hp
+    local result=E.rescue(c,i)
+    if i==1 then fatal(self,before,'spawn') end
+    return result
+  end
   combat.clear=function(c,i,rows)
     if i==1 and #rows>0 then clear(self,rows) end
     E.clear(c,i,rows)

@@ -88,7 +88,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     const lua=process.env.LUA_BIN||(process.platform==='win32'?'lua53':'lua5.3')
     const probe=(file,...args)=>run(lua,'tools/tide-p0/'+file+'.lua',...args)
     sample.experiments=summarize(probe('checks','--sweep'),probe('school/checks'),probe('school/strike-check'))
-    const counter=probe('counterplay')
+    const counter=probe('counterplay','--choices')
+    assert.equal(counter.split(/\r?\n/).filter(row=>row.startsWith('CHOICE\t')).length,8)
+    assert.match(probe('causes'),/PASS causes:/)
     assert.match(counter,/PASS terminal decisions/)
     if(!values.out&&!values.check)console.error(counter.trim())
   }
