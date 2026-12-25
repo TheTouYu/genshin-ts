@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {moduleFingerprint,buildTag} from './buildtag.mjs'
 import {quickSuites} from './quick-play.mjs'
+import {checkPictures} from './quick-evidence.mjs'
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const params=process.argv.slice(2)
@@ -41,19 +42,9 @@ async function worker(){
       const child=spawn(process.execPath,args,{cwd:root,windowsHide:true,stdio:['ignore',file,file]})
       entry.status=await new Promise((done,fail)=>{child.once('error',fail);child.once('close',done)})
       assert.equal(entry.status,0,'review '+suite+'.log')
-      const data=JSON.parse(fs.readFileSync(join(folder,'quick.json'),'utf8'))
-      assert.equal(data.fp,fp)
       assert.equal(moduleFingerprint(root).fp,fp)
       assert.equal(buildTag(root),tag)
-      assert(data.pictures.length>0,'no evidence')
-      for(const p of data.pictures){
-        assert.equal(p.fp,fp)
-        assert.deepEqual(p.clipped,[])
-        assert(p.chat.w>0&&p.chat.h>0&&p.chat.pixels===p.chat.w*p.chat.h&&!p.chat.hits.length,p.file)
-        assert(fs.statSync(join(folder,p.file)).size>3000,p.file)
-      }
-      entry.n=data.pictures.length
-      entry.peak=Math.max(...data.pictures.map(p=>p.controls))
+      Object.assign(entry,checkPictures(folder,fp,suite))
     }catch(err){
       entry.error=String(err).slice(0,240)
     }finally{fs.closeSync(file)}

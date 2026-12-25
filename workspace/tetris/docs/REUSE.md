@@ -5,6 +5,23 @@
 > 最近校验：2026-12-25
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
+## 收到反馈后先缩小复测范围
+
+从[问题与用例路由](../tools/iteration.mjs)开始。先看计划，再运行。需要模拟器时沿用下文的本机配置。这里不创建地图，也不改变正式玩法。
+
+```powershell
+node tools/iteration.mjs --list
+node tools/iteration.mjs input space
+node tools/iteration.mjs health --l0
+node tools/iteration.mjs pair --run --jobs=2
+node tools/iteration.mjs pair --audit .scratch/<上条产生的新目录>
+node --test tools/iteration.test.mjs
+```
+
+- 13 类入口覆盖 37 组现役回放。可多选去重。共操的首轮为 4 个 L0 和 2 组 L1。新增用例时把主归属加到路由，`node tools/reuse-audit.mjs --check` 会查漏组、重复和未受管路径。定向首轮不替代完整 L0、界面 L2 或引擎 L3。
+- [精确单测](../qxqy/run-l0.mjs)拒绝缺名与重名。[回放核对](../qxqy/quick-evidence.mjs)查结果、版本、图数、峰值、PNG、裁字和聊天预留，并对每组清单和图片按顺序留摘要。见[反例](../tools/iteration.test.mjs)。旧批次加 `--archive` 仅供复盘，缺摘要会单列。未指定主题时核对完整清单。审计不会执行证据目录内的命令。
+- 同一源码仍须比对用例、依赖、资源和画布。用例或环境变化时重跑对应组。对话线索见[3.0 来源表](review-3.0/sources.md)。试玩结论另核操作者和设备记录。
+
 ## 潮汐星井单人玩法试验
 
 ### 武器动作与命中

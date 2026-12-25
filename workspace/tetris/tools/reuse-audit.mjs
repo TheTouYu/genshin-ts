@@ -17,6 +17,8 @@ function names(...args) {
 if (args[0] === '--check') {
   const index = resolve(root, 'docs/REUSE.md')
   const tracked = new Set(names('--cached', '--', '.'))
+  const {checkRoutes}=await import('./iteration.mjs')
+  console.log('Iteration routes',checkRoutes(undefined,tracked))
   const links = new Set(['docs/REUSE.md'])
   for (const [, href] of readFileSync(index, 'utf8').matchAll(/\]\(([^)]+)\)/g)) {
     if (/^(?:https?:|#)/.test(href)) continue
