@@ -17,14 +17,15 @@ description: 完成一波任务后的系统性复盘与自我进化（含修复�
 
 ## 耗时复盘的直接入口（用户说慢、审查效率、量化时间时）
 
-Codex会话在 ~/.codex/sessions/YYYY/MM/DD/；已知会话ID直接定位。多代理用下面的收集器冻结首个已完成任务，原始记录留本机，只输出聚合。
+Codex 会话在 ~/.codex/sessions/YYYY/MM/DD/。跨轮复盘用下列首行，目录覆盖主会话与子会话的日期，ID 前缀须唯一。单个任务冻结才用第二行。对话、命令正文留本机。
 
 ~~~powershell
+node scripts/review-sessions.mjs <日期目录> <主ID前缀1> [主ID前缀2 ...] # 含 .jsonl.zst，Node 24
 node scripts/collect-task-data.mjs <会话日期目录> <主会话ID> <证据目录>
 node scripts/session-cost-report.mjs <rollout.jsonl> <输出前缀> [阶段边界.json] # 单会话/阶段细看
 ~~~
 
-- 主/子代理工具与后台命令统一求区间并集；用子代理本地ordinal排除继承的父历史。
+- 区间按主轮取并集，排除子代理继承记录。afterFirstComplete 非零须回读后续纠偏。无终点只计事件，不估时。
 - remainingMs是未归属的模型/编排时间，不称为已测量的思考时间。非零命令包含预期未命中，逐条定性。
 - 阶段边界随工件状态变更点切，保存JSON便于复算；原始会话留本机，只提交聚合时间与必要命令摘要。
 - 完整输出直接落文件；只返回计数、耗时和失败摘要。读前限定章节/行数，已读技能恢复时只核差异。
