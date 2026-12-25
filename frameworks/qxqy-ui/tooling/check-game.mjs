@@ -1,8 +1,8 @@
 // @status: active (2026-12-25; self-contained production artifact + graded verification)
 import {spawnSync} from 'node:child_process'
-import {createHash} from 'node:crypto'
+import {inputs,seal,readReport} from './review-game.mjs'
 import {join,resolve} from 'node:path'
-import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
+import {mkdirSync,writeFileSync,existsSync} from 'node:fs'
 import {build} from './build.mjs'
 import {packWeb} from './pack-web.mjs'
 import {verifyGame} from './verify-game.mjs'
@@ -17,8 +17,9 @@ export async function checkGame(project,{fast=false}={}){
   const {fp}=moduleFingerprint(dir)
   const runId=fp+'-'+started
   const out=join(dir,'evidence',runId)
-  mkdirSync(out,{recursive:true})
-  const report={schema:1,fp,runId,checks:{},artifacts:{},native:false,device:false}
+  mkdirSync(join(dir,'evidence'),{recursive:true})
+  mkdirSync(out)
+  const report={schema:2,fp,runId,inputs:inputs(dir),checks:{},artifacts:{},native:false,device:false}
   function run(k,bin,args){
     const p=spawnSync(bin,args,{cwd:dir,encoding:'utf8',windowsHide:true,timeout:60_000})
     writeFileSync(join(out,k+'.log'),[p.stdout,p.stderr].filter(Boolean).join('\n'))
@@ -51,14 +52,9 @@ export async function checkGame(project,{fast=false}={}){
     report.checks.browser={images:w.images.length,states:w.states.length}
   }
   if(moduleFingerprint(dir).fp!==fp)throw Error('Inputs changed while checking')
-  const artifacts=['index.html','room.cjs','play-room.cmd']
-  if(!fast)artifacts.push(report.native.save,report.native.gia)
-  for(const file of artifacts){
-    const bytes=readFileSync(join(dir,file))
-    report.artifacts[file]={bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}
-  }
   report.totalMs=Date.now()-started
-  writeFileSync(join(out,'result.json'),JSON.stringify(report,null,2)+'\n')
+  seal(dir,report)
+  readReport(dir,runId)
   console.log('[evidence]',join(out,'result.json'),report.totalMs+'ms')
   return report
 }

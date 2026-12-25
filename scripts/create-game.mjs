@@ -47,6 +47,7 @@ writeFileSync(theme,themeSource(brief))
 if(brief.world!=='sea')copyFileSync(join(framework,'art',brief.world+'.lua'),file('lua/game/art.lua'))
 writeFileSync(file('brief.json'),JSON.stringify(brief,null,2)+'\n',{flag:'wx'})
 const run='node "'+join(framework,'tooling/check-game.mjs')+'" .'
+const audit='node "'+join(framework,'tooling/review-game.mjs')+'" .'
 const start=[
   '# '+brief.title,
   '',
@@ -60,6 +61,8 @@ const start=[
   '## 继续制作',
   '',
   '在项目目录运行 `lua53 tests/play.lua`，改规则后用 `'+run+'` 重新生成并检查。只要快速试玩时加 `--fast`。检查以 `evidence/<本次编号>/result.json` 为准，旧文件不会自动成为新证据。',
+  '',
+  '核对最近一轮用 `'+audit+'`。它会对照工程、验收脚本、入口依赖、交付物和截图。玩家观察填在 [试玩记录](docs/PLAYTEST.md)，不要把自动过关记作真人觉得好玩。',
   '',
   '先读 [当前状态](docs/CURRENT.md) 和 [生成配置](brief.json)。关卡与操作在 lua/game/rules.lua，席位与结算在 room.lua，界面在 view.lua，时间和输入在 app.lua。浏览器只负责显示和传输，修改规则请先改 Lua。',
   '',
@@ -85,6 +88,21 @@ const current=report=>[
   '',
 ].join('\n')
 writeFileSync(file('docs/CURRENT.md'),current())
+writeFileSync(file('docs/PLAYTEST.md'),[
+  '# '+brief.title+' · 首次试玩记录',
+  '',
+  '一轮只改变一项。先观察无讲解的第一盘。用匿名编号，不写身份、设备账号或房间地址。',
+  '',
+  '| 本轮编号与画布 | 第一次有效操作前的停顿 | 误解与实际输入 | 反馈后改变了哪一步 | 还想再来吗，为什么 |',
+  '|---|---|---|---|---|',
+  '| 待真人试玩 | | | | |',
+  '',
+  '1. 玩家第一次点了哪里。能否说清目标、剩余步数和提示的代价。',
+  '2. 第三关能否预判粉钻另一端的变化。有人加入、观战或离开时，能否说出谁该动、自己能做什么。',
+  '3. 记录能复现的关卡、种子和输入。在 tests/ 补一例，先让旧版失败。修正后重放同一输入，并保留原有成功路径。',
+  '4. 用另一种规则、另一幅背景再测。只有确实可迁移的做法才回写宿主框架。把反例、适用范围和下一次失效条件写进项目当前状态。',
+  '',
+].join('\n'),{flag:'wx'})
 const report=await checkGame(dir,{fast:values.fast})
 writeFileSync(file('docs/CURRENT.md'),current(report))
 console.log('OK',brief.title,dir)
