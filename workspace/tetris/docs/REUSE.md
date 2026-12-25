@@ -7,6 +7,8 @@
 
 ## 收到反馈后先缩小复测范围
 
+3.0 的[系统复盘](review-3.0/README.md)列出已推翻的判断、下一轮验证和异题试玩结果。找可用模块看[资产清单](review-3.0/assets.md)。复算分别用[工程与规则](../tools/review-30.mjs)、[批次与交付凭据](../tools/review-batches.mjs)。收尾 `--check` 会[核对历史覆盖和链接](../tools/review-links.mjs)。
+
 从[问题与用例路由](../tools/iteration.mjs)开始。先看计划，再运行。需要模拟器时沿用下文的本机配置。这里不创建地图，也不改变正式玩法。
 
 ```powershell

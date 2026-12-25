@@ -80,7 +80,7 @@ lua/tetris/view_skill.lua 旧版技能区。现役界面从 view_quick.lua 进�
 
 | 要看什么 | 读哪份 |
 |---|---|
-| 文档目录和历史反馈 | `docs/INDEX.md` 旧表仅供历史导航。追溯 3.0 的反馈见 `docs/review-3.0/sources.md` |
+| 3.0 系统复盘、反馈和可复用资产 | `docs/review-3.0/README.md`。新游戏从宿主 `frameworks/qxqy-ui/templates/README.md` 按一句话制作。旧 `docs/INDEX.md` 仅供历史导航 |
 | 复用工具、回归用例、实验收尾 | `docs/REUSE.md` |
 | v14 线协议、成员与参赛者、同步诊断 | `docs/room-wire-v14.md` |
 | 多人玩法/开局流程 | `docs/multiplayer-rules-v1.md` 首节覆盖旧版冲突条目，协议见 `docs/room-wire-v14.md` |
