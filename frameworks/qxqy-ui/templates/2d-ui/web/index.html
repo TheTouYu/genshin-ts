@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#091731">
+<meta name="referrer" content="no-referrer">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#091731;height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:grid;place-items:center;background:radial-gradient(ellipse,#1c4268,#071126 80%);color:#fff3d6;font:500 18px system-ui}
+canvas{display:block;position:absolute;top:50%;left:50%;width:min(100vw,177.77778vh);height:min(100vh,56.25vw);transform:translate(-50%,-50%);touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+@media (orientation:portrait){canvas{width:min(100vh,177.77778vw);height:min(100vw,56.25vh);transform:translate(-50%,-50%) rotate(90deg)}}
+#alert{z-index:1;padding:20px;background:#122543;border-radius:18px;max-width:90vw}
+#actions{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<canvas id="game" width="1600" height="900" tabindex="0" aria-label="__TITLE__，按方向键选择格子，空格确认，Tab 切换按钮"></canvas>
+<div id="actions" aria-label="操作"></div>
+<div id="alert" role="alert">正在点灯…</div>
+<script>window.addEventListener('error',function(e){const n=document.getElementById('alert');n.hidden=false;n.textContent='启动或运行出错，'+e.message})</script>
+<script>/*__CLIENT__*/</script>
+</body>
+</html>

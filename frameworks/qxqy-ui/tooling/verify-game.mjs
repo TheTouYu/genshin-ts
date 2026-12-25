@@ -8,7 +8,7 @@ import {moduleFingerprint} from './buildtag.mjs'
 
 export async function verifyGame(project,out,{quick=false}={}) {
   const root=resolve(project), dest=resolve(out)
-  const sim=resolveSimRoot().root
+  const sim=resolveSimRoot(process.env.QXQY_SIMULATOR).root
   const {createStudio}=await import(simUrl(sim,'studio/index.js'))
   const {flattenScenePaint,renderPaintPng}=await import(simUrl(sim,'studio/host-png.js'))
   const {fp}=moduleFingerprint(root)

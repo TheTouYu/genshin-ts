@@ -109,7 +109,7 @@ function V.draw(r,u,Room)
   if r.phase=='lobby' then
     banner(r.theme.title)
     frame(800,453,714,634)
-    text('好友房间',800,199,40,cream)
+    text('好友房间   ·   第 '..r.level..' 关',800,199,40,cream)
     local a,b=Room.tally(r)
     text('合作 '..a..' 票     对决 '..b..' 票    ·    平票合作',800,264,23,P.pale,620)
     for p=1,r.theme.capacity do
@@ -126,9 +126,10 @@ function V.draw(r,u,Room)
     text(r.host==u.me and '你是房主，至少两人投票参赛' or '选择玩法后，等待房主开局',800,618,24,cream,590)
     if u.me==r.host then button('开始游戏','start',800,695,268,true)
     else star(800,691,41,gold,'light') end
-    button('邀请好友','share',305,707,230,false)
+    button('加开一席','share',305,707,230,false)
     button('离开房间','leave',1301,707,230,false)
-    text(u.note or '',800,828,25,cream,740)
+    cap(800,827,690,62,P.night)
+    text(u.note or '点「加开一席」在本机开启另一个窗口',800,826,25,cream,660)
     return list
   end
 

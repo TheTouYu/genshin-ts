@@ -1,0 +1,139 @@
+// @status: active (2026-12-25; exercise the exported file and online tabs via real input)
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {createInterface} from 'node:readline'
+import {join,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {mkdirSync,writeFileSync,existsSync,mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {resolveSimRoot,simUrl,isMain} from './paths.mjs'
+import {moduleFingerprint} from './buildtag.mjs'
+
+export async function verifyWeb(project,out) {
+  const root=resolve(project), dest=resolve(out), sim=resolveSimRoot(process.env.QXQY_SIMULATOR).root
+  const {fp}=moduleFingerprint(root)
+  const {startTestBrowser}=await import(simUrl(sim,'web/test/browser-helper.mjs'))
+  if(!process.env.QXQY_BROWSER){
+    const browser=['C:/Program Files/Google/Chrome/Application/chrome.exe',
+      'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+      '/usr/bin/chromium','/usr/bin/google-chrome'].find(existsSync)
+    if(!browser)throw Error('Set QXQY_BROWSER to a local Chrome or Edge executable')
+    process.env.QXQY_BROWSER=browser
+  }
+  const clients=[],record={fp,states:[],images:[]}
+  mkdirSync(dest,{recursive:true})
+  async function open(name){
+    const profile=mkdtempSync(join(tmpdir(),'qxqy-lantern-'+name+'-'))
+    const b=await startTestBrowser(profile,['--disable-background-networking','--disable-extensions',
+      '--disable-renderer-backgrounding','--disable-background-timer-throttling'])
+    clients.push(b)
+    const cdp=(method,params)=>b.send(method,params,b.sessionId)
+    const resize=(width,height)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
+    await resize(1600,900)
+    const state=()=>b.evaluate('({...document.querySelector("#game").dataset})')
+    async function wait(conditions){
+      try{
+        const all=Object.entries(conditions).map(([k,v])=>'d.'+k+'==='+JSON.stringify(String(v)))
+        await b.wait('(()=>{const d=document.getElementById("game").dataset;return '+all.join('&&')+'})()')
+      }catch(err){throw Error(name+' waiting for '+JSON.stringify(conditions)+' saw '+JSON.stringify(await state())+' '+err.message)}
+      assert(await b.evaluate('document.getElementById("alert").hidden'))
+      record.states.push({name,...await state()})
+    }
+    async function click(x,y){
+      for(const type of ['mouseMoved','mousePressed','mouseReleased'])
+        await cdp('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1})
+    }
+    async function shot(label){
+      const file=name+'-'+label+'.png'
+      const {data}=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true})
+      writeFileSync(join(dest,file),Buffer.from(data,'base64'))
+      record.images.push(file)
+    }
+    async function visit(url) {
+      await b.navigate(url)
+      await b.wait('document.readyState==="complete"&&!!document.querySelector("#game")?.dataset.phase')
+      assert.equal(await b.evaluate('document.querySelector("meta[name=lua-fp]").content'),fp)
+      assert(await b.evaluate('document.getElementById("alert").hidden'))
+    }
+    async function step(){
+      const {steps}=await state()
+      await click(1346,576)
+      await b.wait('Number(document.querySelector("#game").dataset.hint)>0')
+      const {hint}=await state(),i=Number(hint)-1
+      await click(584+i%4*144,235+Math.floor(i/4)*144)
+      await wait({steps:Number(steps)+1})
+      return i+1
+    }
+    return {b,wait,visit,state,click,shot,step,resize}
+  }
+  let server,exit,errors=''
+  try{
+    const a=await open('P1')
+    await a.visit(pathToFileURL(join(root,'index.html')).href)
+    await a.wait({phase:'play',mode:'solo',steps:0})
+    await a.shot('offline')
+    await a.step()
+    await a.click(1346,667)
+    await a.wait({steps:0})
+    await a.b.send('Input.dispatchKeyEvent',{type:'keyDown',key:'h',code:'KeyH'},a.b.sessionId)
+    await a.b.wait('Number(document.querySelector("#game").dataset.hint)>0')
+    await a.resize(720,1280)
+    await a.click((1-69/900)*720,1388/1600*1280)
+    await a.wait({dialog:'menu'})
+    assert.equal(await a.b.evaluate('!!document.querySelector("[data-op=host]")'),false)
+    await a.shot('portrait')
+    await a.resize(1600,900)
+    server=spawn(process.execPath,[join(root,'room.cjs')],{windowsHide:true,stdio:['ignore','pipe','pipe']})
+    exit=once(server,'exit')
+    server.stderr.on('data',v=>errors+=v)
+    const [url]=await Promise.race([once(createInterface({input:server.stdout}),'line'),
+      exit.then(()=>{throw Error('room failed '+errors.slice(-700))}),
+      new Promise((_,reject)=>{setTimeout(()=>reject(Error('Room startup timeout')),15000).unref()})])
+    assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
+    await a.visit(url)
+    await a.click(1388,69);await a.wait({dialog:'menu'})
+    await a.click(800,635);await a.wait({phase:'lobby',seat:1,rev:1})
+    const invite=await a.b.evaluate('location.href')
+    assert.match(invite,/\?room=[0-9a-f]{8}$/)
+    const b=await open('P2')
+    await b.visit(invite)
+    await b.wait({phase:'lobby',seat:2,rev:2})
+    await a.wait({rev:2})
+    await a.click(598,536);await b.wait({rev:3})
+    await b.click(598,536);await a.wait({rev:4})
+    await a.shot('vote')
+    await a.click(800,695)
+    await b.wait({phase:'play',mode:'coop',turn:1,rev:5})
+    await a.wait({phase:'play',mode:'coop',turn:1,rev:5})
+    assert(!await b.b.evaluate('document.querySelector("[data-op=tile1]")!==null'))
+    await b.shot('waiting')
+    for(let i=1;i<=7;i++){
+      const [who,other]=i%2?[a,b]:[b,a]
+      await who.step()
+      await other.wait({steps:i,rev:5+i})
+      if((await who.state()).phase==='end')break
+      await other.wait({turn:i%2+1})
+    }
+    await a.wait({phase:'end'});await b.wait({phase:'end'})
+    await b.shot('won')
+    await a.click(943,562)
+    await b.wait({phase:'lobby',level:2})
+    await a.wait({phase:'lobby',level:2})
+    await a.click(1301,707);await a.wait({phase:'play',mode:'solo'})
+    await b.wait({phase:'lobby',host:2})
+    await b.click(1301,707);await b.wait({phase:'play',mode:'solo'})
+    assert.equal(errors,'')
+    writeFileSync(join(dest,'web.json'),JSON.stringify(record,null,2)+'\n')
+    console.log('PASS browser',fp,record.states.length,'states; offline, portrait, two clients, coop win, next, migration')
+    return record
+  }finally{
+    await Promise.all(clients.map(b=>b.close()))
+    if(server){if(server.exitCode===null&&server.signalCode===null)server.kill();await exit}
+  }
+}
+if(isMain(import.meta.url)){
+  const [project,out]=process.argv.slice(2)
+  if(!project||!out)throw Error('node verify-web.mjs <project> <evidence dir>')
+  await verifyWeb(project,out)
+}
