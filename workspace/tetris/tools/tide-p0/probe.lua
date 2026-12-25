@@ -7,11 +7,14 @@ local function new(seed)
  g.skills=S.new(g)
  return g
 end
-local function execute(g,command)
+local function execute(g,command,muted)
  local s=g.skills
  if g.status~='play' then return end
  if command=='m' or command=='M' then
-  s:press('attack');g:step(command=='m' and 2/30 or 32/30);s:release('attack')
+  if not muted then s:press('attack') end
+  g:step(command=='m' and 2/30 or 32/30)
+  if not muted then s:release('attack') end
+ elseif muted then -- keep the original post-input delay below
  elseif command:match('%d') then s:press('hero'..command)
  elseif command=='E' or command=='Q' then s:press(command=='E' and 'skill' or 'burst')
  else g:input(({W='rot',X='hard',D='right',A='left',F='hold',G='hold2'})[command]) end
@@ -77,12 +80,13 @@ end
 local function play(seed,mode,pause)
  local g=new(seed)
  local sk=g.skills
- local record={}
+ local record,timeline={},{}
  local function run(a)
   for k in a:gmatch('.') do
    if g.status~='play' then return end
    execute(g,k)
    record[#record+1]=k
+   timeline[#timeline+1]=k
   end
  end
  local function to(x)
@@ -93,10 +97,13 @@ local function play(seed,mode,pause)
  local empty=0
  for turn=1,48 do
   if g.status~='play' then break end
-  if pause then g:step(pause) end
+  if pause then g:step(pause);timeline[#timeline+1]=pause end
   if g.status~='play' then break end
   local p=g.p
-  for i=1,68 do if p or g.status~='play' then break end;g:step(.1);p=g.p end
+  for i=1,68 do
+   if p or g.status~='play' then break end
+   g:step(.1);p=g.p;timeline[#timeline+1]=.1
+  end
   if g.status~='play' then break end
   assert(p,'No playable piece')
 
@@ -133,12 +140,21 @@ local function play(seed,mode,pause)
   if g.status=='play' then run(placement(g)..'X') end
  end
  local out=table.concat(record)
- return g,out,empty
+ return g,out,empty,timeline
 end
-local function replay(inputs,mask,seed)
+local function replay(inputs,mask,seed,keepTime)
  local g=new(seed)
- for k in inputs:gmatch('.') do
-  if k:match('[XADWFG]') or not mask or not mask[k] then execute(g,k) end
+ if type(inputs)=='string' then
+  local list={}
+  for k in inputs:gmatch('.') do list[#list+1]=k end
+  inputs=list
+ end
+ for _,k in ipairs(inputs) do
+  if type(k)=='number' then g:step(k)
+  else
+   local muted=not k:match('[XADWFG]') and mask and mask[k]
+   if not muted or keepTime then execute(g,k,muted) end
+  end
   if g.status~='play' then break end
  end
  return g

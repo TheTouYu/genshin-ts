@@ -56,8 +56,7 @@ for slot=1,4 do
  local v=t.new(1);local active=1
  for k in keys:gmatch('.') do
   if k:match('%d') then active=tonumber(k) end
-  if active~=slot or not k:match('[mMEQ]') then t.execute(v,k)
-  else v:step(k=='M' and 1.1 or .1) end
+  t.execute(v,k,active==slot and k:match('[mMEQ]'))
   if v.status~='play' then break end
  end
  print('mute kit in slot',slot,v.status,v.saved,v.count,v.hp)
@@ -65,17 +64,28 @@ end
 local alt='WDDDDXWDDDDXDDXDDXAAAAXWWAXWXWWWAXAAXWDDXWAAAAAXAAXDDDDXWAAXWWWDDDDDXAAAAXWDDDXWDDDXWWAAA2QXWDXWDDD4QXDDXWAA2EXWWD1mXDXWWWDDDD2QXWWDDDDEXXA4QXWDDDD1mXWWWAAAXAAA2EXWAAAQXAX'
 local other=play(alt)
 assert(other.status=='win' and other.saved==14 and other.count==34 and other.lines==9 and other.caught==10)
-local slow=t.play(1,'team',3.5)
+local slow,_,_,slowInputs=t.play(1,'team',3.5)
 assert(slow.status=='win' and slow.count==24 and slow.saved==14 and math.floor(slow.time)==117)
+local function same(g,inputs,seed)
+ local clone=t.replay(inputs,nil,seed,true)
+ for _,k in ipairs{'status','time','count','saved','hp','caught','lines','hero'} do
+  assert(clone[k]==g[k],'replay differs at '..seed..' '..k)
+ end
+end
+same(slow,slowInputs,1)
 print('relay and deliberate',other.count,other.lines,slow.count,slow.time)
 if arg[1]=='--sweep' then
  for seed=1,12 do
   for _,mode in ipairs({'plain','ice','roots','team'}) do
-   local g,seq,empty=t.play(seed,mode)
+   local g,seq,empty,inputs=t.play(seed,mode)
+   same(g,inputs,seed)
    print(seed,mode,g.status,g.count,g.saved,g.lines,g.hp,g.caught,g.skills.bursts,empty)
    if mode=='team' then
     local v=t.replay(seq,{m=true,M=true,E=true,Q=true},seed)
     print(seed,'stripped',v.status,v.count,v.saved,v.lines,v.hp,v.caught,v.skills.bursts)
+    local z=t.replay(inputs,{m=true,M=true,E=true,Q=true},seed,true)
+    print(seed,'timed',z.status,z.count,z.saved,z.lines,z.hp,z.caught,z.skills.bursts)
+    if g.status=='win' then assert(z.status~='win','check kit dependency at seed '..seed) end
    end
   end
  end

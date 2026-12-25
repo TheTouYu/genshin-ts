@@ -1,10 +1,12 @@
 // Open a separate simulator. Never attach tests to the player's session or progress file.
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
-import {writeFileSync} from 'node:fs'
+import {readFileSync,writeFileSync} from 'node:fs'
 import {open} from './session.mjs'
 const work='route-'+process.pid
-const routes=['mAAm','AE','DXAAX','m1m','E1XX','MM','mXDDDmm','mXDDD1m4m','EQ','E4mAXDXAXDXAXDDX']
+const routes=readFileSync(new URL('./routes.txt',import.meta.url),'utf8').trimEnd().split(/\r?\n/)
+assert.equal(routes.length,10)
+for(const seq of routes) assert.match(seq,/^[mM1234XADSWFGEQK]+$/)
 const p=await open({work})
 const getLogs=async()=> (await p.get()).logs.map(l=>l.text)
 const last=async key=>(await getLogs()).filter(l=>l.startsWith(key)).at(-1)

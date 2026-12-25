@@ -2,7 +2,7 @@
 
 > 状态：项目维护入口；下表是已复跑的工具，不是要求提交全部实验的清单。
 > 来源：受管代码、默认回归、模拟器回放及冻结样本；现场版本与原件位置见[交接首节](HANDOFF-multiplayer-20261205.md)。
-> 最近校验：2026-12-24
+> 最近校验：2026-12-25
 > 适用范围：`workspace/tetris`，v14 单房单场。除注明外，命令在本项目目录执行。均不部署。
 
 ## 潮汐星井单人玩法试验
@@ -21,13 +21,13 @@
 
 [关卡](../tools/tide-p0/school/chapter.lua)按绽放、连结、接星、换人、后台、二段、碎冰、超绽放、爆发、涨潮排列。第 1、4、6、8 关依次加入纳西妲、哥伦比娅、甘雨、刻晴，第 11 关保留 14 星挑战。回看旧关时使用该关原定队伍。[操作回执](../tools/tide-p0/school/actions.lua)按实际结算记入 `bud/input`，其中 `ok` 表示操作是否生效，`progress` 是完成目标数。诊断蓄力时同时读取松手时长、档位、体力与剩余出手。关卡内预置水格延长附着时间时要同时限定元素量。提示直落时用整块投影检查接触。
 
-- `lua53 tools/tide-p0/school/checks.lua` 走[正反输入](../tools/tide-p0/school/checks.lua)，覆盖十关、14 星挑战、体力、失败和重试条件。
+- `lua53 tools/tide-p0/school/checks.lua` 走[正反输入](../tools/tide-p0/school/checks.lua)，与模拟器共用[十关输入](../tools/tide-p0/school/routes.txt)，每行一关。保留按住、释放间隔、落定和同步的时序，分别屏蔽普攻与重击、技能与爆发、换人、全部角色操作、水平移动与直落。对照列给出结局和目标进度。第 3 关只教接星，去掉角色操作仍应过关。第 10 关同样处理只达 1/5。变更关卡时先解释哪项选择变了，再更新对应断言。另测 14 星挑战、体力、失败和重试条件。
 - `node tools/tide-p0/school/route.mjs` 经[模拟器回放](../tools/tide-p0/school/route.mjs)逐关操作，截图与日志保留在 `.scratch/mega-cook-1224/bud/route-<进程号>/`。检查截字和锁定入口，遇到断言失败查看同目录的 logs.json。
 - `node tools/tide-p0/school/browser.mjs` 经[网页实测](../tools/tide-p0/school/browser.mjs)检查鼠标点射、键盘横移、刷新和进度文件。以上仅核验可达性与反馈，难度和趣味仍需玩家测试。
 
 ### 初版基线
 
-在项目目录运行 `lua53 tools/tide-p0/checks.lua`，用同一开局核对翻转前后的瞄准列、高低蓄力、换人顺序、落点接星及两种通关路线。[输入与断言](../tools/tide-p0/checks.lua)调用[摆放策略](../tools/tide-p0/probe.lua)、[棋盘与潮汐规则](../tools/tide-p0/rules.lua)及[四人技能](../tools/tide-p0/skills.lua)。附加 `--sweep` 可对比 12 个种子，分别输出种子、策略、结局、落块、总星、消行、生命、浮星、爆发和无目标手数。stripped 只重放原落块和换人，不计无目标手数。结果用于核对决策差异，无法推断真人胜率。此试验独立于正式入口，无需地图、素材和网页模拟器。
+在项目目录运行 `lua53 tools/tide-p0/checks.lua`，用同一开局核对翻转前后的瞄准列、高低蓄力、换人顺序、落点接星及两种通关路线。[输入与断言](../tools/tide-p0/checks.lua)调用[摆放策略](../tools/tide-p0/probe.lua)、[棋盘与潮汐规则](../tools/tide-p0/rules.lua)及[四人技能](../tools/tide-p0/skills.lua)。附加 `--sweep` 可对比 12 个种子，分别输出种子、策略、结局、落块、总星、消行、生命、浮星、爆发和无目标手数。先验证四种策略原样重放与原局的时间、得分和结局等八项一致。对 team 按键屏蔽 m、M、E、Q 时，旧 stripped 连同这些动作的时间一起删掉，timed 保留原等待和按住时长。两者均保留换人，不计无目标手数。结果用于核对固定路线对角色的依赖，无法推断真人胜率。此试验独立于正式入口，无需地图、素材和网页模拟器。
 
 ## 宣传视频
 

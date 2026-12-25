@@ -9,22 +9,33 @@ local A=require('lua/tetris/ad_actions')
 local report=print
 print=function()end -- Exercise the same entry as the game without printing each action.
 local keys={X='hard',A='left',D='right',S='soft',W='rot',F='hold',G='hold2',E='skill',Q='burst',K='dash'}
-local function send(g,ch)
+local function send(g,ch,muted)
  if ch=='m' or ch=='M' then
-  A.press(g,'attack')
+  if not muted then A.press(g,'attack') end
   g:step(ch=='M' and 1.12 or .05)
-  A.release(g,'attack')
- else A.press(g,keys[ch] or 'hero'..ch) end
+  if not muted then A.release(g,'attack') end
+ elseif not muted then A.press(g,keys[ch] or 'hero'..ch) end
  g:step(ch=='X' and .55 or .07)
  A.sync(g)
 end
-local function play(lv,seq)
+local function play(lv,seq,mask)
  local g=C.create(lv)
-
- for ch in seq:gmatch('.') do send(g,ch) end
+ for ch in seq:gmatch('.') do send(g,ch,mask and ch:match(mask)) end
  return g
 end
-local routes={'mAAm','AE','DXAAX','m1m','E1XX','MM','mXDDDmm','mXDDD1m4m','EQ','E4mAXDXAXDXAXDDX'}
+local routes={}
+for line in io.lines(d..'school/routes.txt') do
+ local seq=line:gsub('\r$','')
+ assert(seq:match('^[mM1234XADSWFGEQK]+$'),'invalid teaching route')
+ routes[#routes+1]=seq
+end
+assert(#routes==10)
+-- Preserve each hold, settle and sync even when the command is silenced.
+local masks={'[mM]','[EQ]','[1234]','[mMEQ1234]','[ADX]'}
+-- Explicit negative control per lesson. Level 3 teaches placement alone.
+local expected={{0,2,2,0,1},{1,0,1,0,0},{2,2,2,2,0},{0,1,0,0,1},{2,0,0,0,0},
+ {0,2,2,0,2},{0,2,2,0,1},{0,2,1,0,1},{1,0,1,0,1},{3,1,3,1,3}}
+report('lesson','title','baseline','goal','pieces','noAttack','noEQ','noSwitch','noKit','noMove')
 
 for i,seq in ipairs(routes) do
  local g=C.create(i)
@@ -42,7 +53,15 @@ for i,seq in ipairs(routes) do
  assert(g.status=='win' and g.progress==g.lesson.total,i)
  assert(not g.misses,'unexpected failed input '..i)
  assert(i==10 and g.wave==1 or i<10 and g.wave==0)
- report(i,g.lesson.title,g.status,g.progress,g.count)
+ local comparisons={}
+ for j,mask in ipairs(masks) do
+  local variant=play(i,seq,mask)
+  comparisons[j]=variant.status..'/'..variant.progress
+  local goal=expected[i][j]
+  assert(variant.progress==goal and variant.status==(goal==g.progress and 'win' or 'play'),
+   'lesson '..i..' mute '..mask..' got '..comparisons[j]..' expected progress '..goal)
+ end
+ report(i,g.lesson.title,g.status,g.progress,g.count,table.unpack(comparisons))
 end
 for i=1,4 do
  local g=C.create(i);local y=g.p.y
