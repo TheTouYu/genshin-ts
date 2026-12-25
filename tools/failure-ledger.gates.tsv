@@ -67,3 +67,9 @@ gil-header-selftest	python3 tools/gil-header-check.py --selftest	GIL 头部长�
 lookd-idle-exit	python3 tools/ys-editor/tests/lookd-idle-exit.selftest.py	常驻服务闲置**退出进程**（用户令 30 分钟没人用就退）：退出码 0 / 退出原因出声带峰值 RSS / 在途请求不被抢占 / 阈值 0 可关；治「只调 empty_cache 就宣称释放了显存」	fast	
 doc-health-utf8	node scripts/py.mjs scripts/doc_health.py --selftest-utf8	文档门禁子进程输出编码自测：子进程 UTF-8 输出中文、调用者编码环境任意（默认 / PYTHONIOENCODING=utf-8 / gbk）都必须原样读回 FAIL 文本；旧实现（subprocess text=True 按系统 GBK 解码）在 utf-8 用例抛 UnicodeDecodeError 必须被抓到（治 2026-11-25 Win11 三次提交钩子读取线程异常、真 FAIL 文本会丢）	fast
 hook-python-resolve	node scripts/py.mjs --check	提交钩子可运行性：本机必须解析到 >=3.9 的 Python（GSTS_PYTHON → python3/python/py -3 → DSH 运行时），否则 127 并给指引（治 2026-11-25 Win11 钩子写死 python3 拦下全部提交；注入用例 node scripts/py.mjs --selftest）	fast
+review-turns	node --test --test-name-pattern=overlap scripts/tests/review-sessions.test.mjs	统计跨轮窗口、继承记录、重叠和压缩归档	fast
+tetris-routes	node workspace/tetris/tools/iteration.mjs --check	每个现役回放都有且只有一个首选主题	fast
+tetris-replay	node workspace/tetris/tools/review-30.mjs --check	同输入时间轴、原挑战与十关教学对照，需 Lua 5.3 和冻结提交	slow
+ui-shared	node frameworks/qxqy-ui/tooling/check-shared.mjs	生成新项目和复用审计前查七个共享模块	fast
+game-starter	node --test scripts/tests/bootstrap-context.test.mjs	空目录、复跑保留本地编辑、复盘技能与普通工程分开	fast
+game-transfer	node --test --test-name-pattern=two frameworks/qxqy-ui/tests/review-game.test.mjs	两种规则和两幅背景都通过，快速模式和纯换皮不能证明迁移	fast

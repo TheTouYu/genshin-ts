@@ -26,6 +26,7 @@
   tools/failure-ledger list [--class X] [--status open]
   tools/failure-ledger dashboard [--json]
   tools/failure-ledger check            # 真跑每个被引用的 gate（去重），任何 FAIL → 退出码 1
+  tools/failure-ledger check --ids F-20261225-102 F-20261225-103  # 只检查列出的条目，含反例
 退出码: 0 正常 / 1 check 有 FAIL / 2 用法或数据错误
 """
 import argparse
@@ -86,7 +87,7 @@ def cmd_add(a):
                           a.get('prevention') or '', a.get('gate') or '', a.get('inject') or '',
                           a['status'], a.get('note') or '']))
     newfile = not os.path.exists(LEDGER)
-    with open(LEDGER, 'a', encoding='utf-8') as fh:
+    with open(LEDGER, 'a', encoding='utf-8', newline='\n') as fh:
         if newfile:
             fh.write('\t'.join(COLS) + '\n')
         fh.write('\t'.join(row[c] for c in COLS) + '\n')
@@ -147,7 +148,7 @@ def cmd_dashboard(a):
     return 0
 
 
-def audit_inject(gates_all):
+def audit_inject(gates_all, entries=None):
     """静态审计：不执行任何门禁，只回答「注入用例到底能不能证明东西」。
 
     三类（2026-10-22 加，起因是发现 72 条里 15 条的 inject 就是 gate 命令本身）：
@@ -156,7 +157,7 @@ def audit_inject(gates_all):
       · 无注入     空 ⇒ 本来就是 unproven
     只比命令串（去空白归一），不执行——判内容必须跑起来才知道，那是 check 全量的活。
     """
-    rows = [r for r in load() if r['status'] == 'prevented']
+    rows = [r for r in (load() if entries is None else entries) if r['status'] == 'prevented']
     real, fake, missing = [], [], []
     for r in rows:
         inj = ' '.join((r.get('inject') or '').split())
@@ -211,13 +212,29 @@ def cmd_check(a):
     不能证明"它真能拦住这条账目对应的错误"。注入用例 = 主动造一次故障，门禁必须报红。
     """
     gates_all = read_gates()
+    rows = load()
+    if a.get('ids'):
+        ids = set(a['ids'])
+        rows = [r for r in rows if r['id'] in ids]
+        if (len(ids) != len(a['ids']) or len(rows) != len(ids)
+                or {r['id'] for r in rows} != ids or any(r['status'] != 'prevented' for r in rows)):
+            print('错误：--ids 要求每条记录存在、唯一且已绑定防线', file=sys.stderr)
+            return 2
+        if a.get('fast'):
+            print('错误：--ids 不能再按 --fast 过滤', file=sys.stderr)
+            return 2
+        for row in rows:
+            names = [n.strip() for n in row['gate'].split(',')]
+            if not all(gates_all.get(n, {}).get('command') for n in names):
+                print('错误：缺少门禁命令 ' + row['id'], file=sys.stderr)
+                return 2
+        print('限定范围（非全仓） ' + ' '.join(r['id'] for r in rows), flush=True)
     if a.get('audit_inject', False):
-        return audit_inject(gates_all)
+        return audit_inject(gates_all, rows)
     gates = gates_all
     if a.get('fast', False):
         gates = {k: v for k, v in gates_all.items() if (v.get('tier') or 'fast') != 'slow'}
     skipped = 0
-    rows = load()
     used_gates, fails, unproven, inject_fail, fake = [], 0, 0, 0, 0
     inj_done, inj_seen = {}, set()          # 注入用例按命令去重（见下）
     env_skipped_gates = set()               # 因环境前提缺失而没跑的 gate（多账目共享同一 gate 时要能被后续行看到）
@@ -320,6 +337,9 @@ def cmd_check(a):
     print('LEDGER-TIMING total=%.1fs top=%s' % (time.time() - _t_start,
                                                 ' | '.join('%s %.1fs' % (k, v / 1000.0)
                                                            for k, v in _top)))
+    if a.get('ids') and skipped:
+        print('指定条目中存在未运行的门禁', file=sys.stderr)
+        return 1
     print('LEDGER-RESULT gates=%d skipped=%d gate_fail=%d unproven=%d fake_inject=%d '
           'inject_fail=%d verdict=%s'
           % (len(used_gates), skipped, fails, unproven, fake, inject_fail,
@@ -342,6 +362,7 @@ def main():
     a3.add_argument('--json', action='store_true')
     a3.set_defaults(func=cmd_dashboard)
     a4 = sub.add_parser('check')
+    a4.add_argument('--ids', nargs='+', help='按完整 ID 检查指定防线与反例，缺失、重复或 open 报错')
     a4.add_argument('--fast', action='store_true', help='只跑 tier=fast 的 gate（快检）')
     a4.add_argument('--audit-inject', action='store_true',
                     help='静态审计注入用例（不执行任何门禁）：空 inject / 假 inject（== gate 命令）')
