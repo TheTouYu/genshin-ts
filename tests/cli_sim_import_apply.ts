@@ -15,12 +15,11 @@ import {
 } from '../src/cli/sim_import.js'
 import { parseRoot9 } from '../ui/src/record.js'
 
-const GIA = 'workspace/flower-tea/device-package/花间茶会-整合包.gia'
+const GIA = process.env.GSTS_SIM_IMPORT_FIXTURE ?? 'tests/fixtures/sim-import/container.gia'
 const BASE = 'evidence/2026-10-29-server-control-group/raw/r3-layout.gil'
 const EDITOR = 'evidence/2026-10-29-server-control-group/raw/r4-gia-import.gil'
 if (!existsSync(GIA) || !existsSync(BASE) || !existsSync(EDITOR)) {
-  console.log('CLI sim:import apply test SKIPPED (证据文件不在)')
-  process.exit(0)
+  throw new Error('sim:import required fixture missing: ' + GIA + ' or reference GIL')
 }
 
 const giaBytes = new Uint8Array(readFileSync(GIA))

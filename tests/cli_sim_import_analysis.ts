@@ -72,16 +72,16 @@ assert.equal(drift.selfHeal, true, 'discover marker detected')
 assert.equal(drift.templates[0].candidate?.id, 500, 'prim remaps to target prim')
 
 // ── 5) 端到端差分：导入前 / 导入后 两条真实快照，模板栏必须翻转
-const GIA = 'workspace/flower-tea/device-package/花间茶会-整合包.gia'
+const GIA = process.env.GSTS_SIM_IMPORT_FIXTURE ?? 'tests/fixtures/sim-import/container.gia'
 const RAW = 'evidence/2026-10-29-server-control-group/raw'
 const before = `${RAW}/r3-layout.gil`
 const after = `${RAW}/r6-swap.gil`
 if (!existsSync(GIA) || !existsSync(before) || !existsSync(after)) {
-  console.log('CLI sim:import analysis test SKIPPED (证据文件不在，跳过端到端段)')
+  throw new Error('sim:import required fixture missing: ' + GIA + ' or reference GIL')
 } else {
   const gia = decodeGia(new Uint8Array(readFileSync(GIA)))
   assert.equal(gia.scripts.length, 1, 'flower-tea package carries exactly one script')
-  assert.ok(gia.scripts[0].source.length > 1000, 'script source captured for drift scan')
+  assert.ok(gia.scripts[0].source.includes('T.tpl'), 'script source captured for drift scan')
 
   const tplNames = gia.nodes.filter((n) => n.which === 70).map((n) => n.name)
   assert.deepEqual(tplNames, ['prim', 'label', 'hit'], 'three client control templates')

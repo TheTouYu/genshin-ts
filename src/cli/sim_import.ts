@@ -34,6 +34,8 @@ import { resyncMap } from './maps.js'
 import { saveLevelDirOf, syncGilToTemp } from './gil_paths.js'
 import {
   externalLuaDestOf,
+  normalizeScriptPath,
+  parseScriptRegistry,
   registerScriptInPayload,
   updateScriptInPayload
 } from './gil_scripts.js'
@@ -229,7 +231,7 @@ export function decodeGia(bytes: Uint8Array): GiaPackage {
       scripts.push({
         id: Number(mapping.id ?? 0),
         name: String(mapping.name ?? ''),
-        path: String(mapping.file_path ?? ''),
+        path: String(mapping.filePath ?? mapping.file_path ?? ''),
         sourceBytes: Buffer.byteLength(source, 'utf8'),
         source
       })
@@ -306,16 +308,32 @@ export function extractUiGuids(source: string): number[] {
   return [...found].sort((a, b) => a - b)
 }
 
-/** 解析脚本里 `T.tpl = { prim = 1073742105, ... }` 这类模板 GUID 声明 */
+// Simulator packages use scalar T.tpl entries or a list of candidate IDs per TPL_GUIDS key.
+// Only replace IDs declared in these tables. Comments and unrelated numeric constants stay intact.
+function visitTemplates(source: string, map: (key: string, guid: number) => number): string {
+  return source.replace(/--[^\n]*|\b(?:tpl|tpl_guids)\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\}/gi, (table) => {
+    if (table.startsWith('--')) return table
+    const offset = table.indexOf('{') + 1
+    return table.slice(0, offset) + table.slice(offset).replace(
+      /--[^\n]*|\b([A-Za-z_]\w*)\s*=\s*(\{[^{}]*\}|\d{9,}\b)/g,
+      (entry: string, key?: string) => {
+        if (!key) return entry
+        return entry.replace(/--[^\n]*|\b\d{9,}\b/g, (id) =>
+          id.startsWith('--') ? id : String(map(key, Number(id))))
+      }
+    )
+  })
+}
+
 export function extractTemplateEntries(source: string): Array<{ key: string; guid: number }> {
   const out: Array<{ key: string; guid: number }> = []
-  for (const m of source.matchAll(/\btpl\s*=\s*\{([^}]*)\}/g)) {
-    for (const kv of m[1].matchAll(/([A-Za-z_]\w*)\s*=\s*(\d{9,})/g)) {
-      out.push({ key: kv[1], guid: Number(kv[2]) })
-    }
-  }
+  visitTemplates(source, (key, guid) => {
+    out.push({ key, guid })
+    return guid
+  })
   return out
 }
+
 
 /** 第三条链路：脚本 GUID ↔ 模板 ID 漂移分析 */
 export function analyzeScriptDrift(
@@ -745,7 +763,8 @@ export function applyGiaPackage(
   targetBytes: Uint8Array,
   options: ApplyGiaOptions = {}
 ): ApplyGiaResult {
-  const meta = new Map(decodeGia(giaBytes).nodes.map((node) => [node.guid, node]))
+  const pkg = decodeGia(giaBytes)
+  const meta = new Map(pkg.nodes.map((node) => [node.guid, node]))
   const wire = decodeGiaWire(giaBytes)
   const groupWire = wire.find((item) => item.which === 21)
   if (!groupWire) throw new Error('[error] GIA 里没有服务端控件组（which=21），本包不含 UI 模板')
@@ -758,32 +777,71 @@ export function applyGiaPackage(
   if (templateWires.length === 0) throw new Error('[error] GIA 里没有客户端控件模板（which=70）')
 
   const notes: string[] = []
-  const pkg = decodeGia(giaBytes)
-  const script = pkg.scripts[0]
-  const scriptIdMap = new Map<number, number>()
-  let registered: { guid: number; name: string; filePath: string; sourceBytes: number } | undefined
-  let finalSource = script ? String(script.source ?? '') : ''
+  const scriptGuidMap = new Map<number, number>()
+  const registeredScripts: Array<{
+    guid: number
+    name: string
+    filePath: string
+    source: string
+    sourceBytes: number
+  }> = []
   let working = targetBytes
   const remaps: Array<{ key: string; from: number; to: number }> = []
 
-  if (script) {
-    let source = String(script.source ?? '')
-    // ① 先落模板拿 idMap 才能重映射脚本；顺序上先算 idMap 不现实（要读目标图记录），
-    //    所以这里先登记脚本拿新 guid，模板 idMap 之后再做文本替换。
+  // Resolve package-relative paths before touching the in-memory registry. Renaming a module
+  // silently would break require() and could overwrite a different file on Windows.
+  const seen = new Set<string>()
+  const existing = new Map(parseScriptRegistry(payloadOf(working)).map((s) => [s.filePath.toLowerCase(), s.filePath]))
+  for (const item of pkg.scripts) {
+    const source = item.source
+    const fallback = item.name || 'main'
+    const filePath = normalizeScriptPath(item.path || (fallback.endsWith('.lua') ? fallback : fallback + '.lua'))
+    if (filePath.split('/').some((part) => !part || part === '.' || /[<>:"|?*\x00-\x1f]|[. ]$/.test(part) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
+      throw new Error('[error] invalid script path: ' + filePath)
+    }
+    const key = filePath.toLowerCase()
+    if (seen.has(key) || (existing.has(key) && existing.get(key) !== filePath)) {
+      throw new Error('[error] script path collision: ' + filePath)
+    }
+    if (scriptGuidMap.has(item.id)) throw new Error('[error] duplicate script GUID: ' + item.id)
+    seen.add(key)
+
     const reg = registerScriptInPayload(payloadOf(working), {
-      name: script.name || 'main',
-      filePath: script.path || 'main.lua',
+      name: item.name || 'main',
+      filePath,
       source
     })
     working = wrapPayload(reg.payload, working)
-    registered = {
+    scriptGuidMap.set(item.id, reg.entry.guid)
+    registeredScripts.push({
       guid: reg.entry.guid,
       name: reg.entry.name,
       filePath: reg.entry.filePath,
+      source,
       sourceBytes: Buffer.byteLength(source, 'utf8')
-    }
+    })
     if (reg.dedupApplied) notes.push(`脚本重名/重路径已去重 → ${reg.entry.name} / ${reg.entry.filePath}`)
-    for (const guid of mountGuidsIn(nodeWire.content)) scriptIdMap.set(guid, reg.entry.guid)
+  }
+  const first = registeredScripts.find((item) => item.filePath.endsWith(`/main.lua`)) ?? registeredScripts[0]
+  const registered =
+    first !== undefined
+      ? {
+          guid: first.guid,
+          name: first.name,
+          filePath: first.filePath,
+          sourceBytes: first.sourceBytes
+        }
+      : undefined
+  if (registeredScripts.length > 1) notes.push(`脚本登记 ${registeredScripts.length} 个（整合包全量）`)
+
+  // 挂载槽 f74 里的脚本 GUID（组/节点/模板都扫）→ 新 GUID
+  const scriptIdMap = new Map<number, number>()
+  for (const wireItem of [groupWire, nodeWire, ...templateWires]) {
+    for (const guid of mountGuidsIn(wireItem.content)) {
+      const mapped = scriptGuidMap.get(guid) ?? (pkg.scripts.length === 1 ? first?.guid : undefined)
+      if (mapped !== undefined) scriptIdMap.set(guid, mapped)
+    }
   }
 
   const imported = importGiaContainerTemplate(working, {
@@ -802,25 +860,27 @@ export function applyGiaPackage(
 
   // ③ 脚本里的模板 GUID → 新 ID（不重映射 = 运行时 probe 全 FAIL + discover 兜底可能扫不到）
   let final = imported.bytes
-  if (registered && options.remapScript !== false) {
-    const entries = extractTemplateEntries(String(script?.source ?? ''))
-    let patched = String(script?.source ?? '')
-    for (const entry of entries) {
-      const to = imported.idMap.get(entry.guid)
-      if (to === undefined || to === entry.guid) continue
-      patched = patched.split(String(entry.guid)).join(String(to))
-      remaps.push({ key: entry.key, from: entry.guid, to })
+  if (registeredScripts.length > 0 && options.remapScript !== false) {
+    // Only apply this import's ID map. A previous import may already have a same-name template.
+    for (const item of registeredScripts) {
+      const patched = visitTemplates(item.source, (key, from) => {
+        const to = imported.idMap.get(from)
+        if (to === undefined || to === from) return from
+        remaps.push({ key, from, to })
+        return to
+      })
+
+      if (patched !== item.source) {
+        const reg = updateScriptInPayload(payloadOf(final), { guid: item.guid, source: patched })
+        final = wrapPayload(reg.payload, final)
+        item.source = patched
+        if (registered?.guid === item.guid) registered.sourceBytes = Buffer.byteLength(patched, 'utf8')
+      }
     }
     if (remaps.length > 0) {
-      const reg = updateScriptInPayload(payloadOf(final), {
-        guid: registered.guid,
-        source: patched
-      })
-      final = wrapPayload(reg.payload, final)
-      finalSource = patched
       notes.push(`脚本模板 GUID 已重映射 ${remaps.length} 处`)
     } else {
-      notes.push('脚本里没有可按名字对上新 ID 的模板 GUID（未重映射）')
+      notes.push('脚本里没有可对上本次导入 ID 的模板 GUID（未重映射）')
     }
   }
 
@@ -847,17 +907,12 @@ export function applyGiaPackage(
     ...(instanceGroupId !== undefined ? { instanceGroupId } : {}),
     ...(instanceNodeId !== undefined ? { instanceNodeId } : {}),
     ...(registered ? { script: registered } : {}),
-    scripts:
-      registered !== undefined
-        ? [
-            {
-              guid: registered.guid,
-              name: registered.name,
-              filePath: registered.filePath,
-              source: finalSource
-            }
-          ]
-        : [],
+    scripts: registeredScripts.map((item) => ({
+      guid: item.guid,
+      name: item.name,
+      filePath: item.filePath,
+      source: item.source
+    })),
     remaps,
     notes
   }
@@ -995,8 +1050,11 @@ function runApply(giaBytes: Uint8Array, gia: GiaPackage, options: ApplyCliOption
       `落地: 模板组 ${result.groupId} · 容器节点 ${result.nodeId} · ` +
         `控件模板 ${result.templateIds.join(',')}`
     )
-    if (result.script) {
-      options.log(`脚本: ${result.script.name} guid=${result.script.guid}（${result.script.sourceBytes} B）`)
+    if (result.scripts.length > 0) {
+      options.log(
+        `脚本: ${result.scripts.length} 个（${result.scripts.map((s) => s.name).join(', ')}）` +
+          ` · 首个 ${result.scripts[0].name}（${Buffer.byteLength(result.scripts[0].source, 'utf8')} B）`
+      )
     }
     for (const remap of result.remaps) {
       options.log(`重映射 ${remap.key}: ${remap.from} → ${remap.to}`)
