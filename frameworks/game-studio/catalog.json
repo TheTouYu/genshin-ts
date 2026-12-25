@@ -1,0 +1,286 @@
+[
+  {
+    "id": "forge",
+    "topic": "GameForge 千星 蓝图 资产管线 装配 拟合",
+    "origin": "G",
+    "files": ["qianxing/README.md", "qianxing/shapefit", "qianxing/knowledge", "qianxing/plan.mjs", "qianxing/verify"],
+    "kit": [],
+    "use": "查已安装 GameForge 的素材、蓝图、拟合与验证入口。先读计划和依赖，按现役宿主校验，原项目写回脚本仅作历史参考。",
+    "test": "",
+    "lesson": 9
+  },
+  {
+    "id": "design",
+    "topic": "美术风格 视觉 音频 难度曲线 体验验收 失败案例",
+    "origin": "G",
+    "files": ["docs/ART-PIPELINE.md", "docs/DIFFICULTY.md", "docs/EXPERIENCE-ACCEPTANCE.md", "docs/FAILURE-CASES.md", "docs/AUDIO-VIDEO-PIPELINE.md"],
+    "kit": [],
+    "use": "先看体验反例和验收，再按真实千星 UI、输入和设备约束选用。Canvas 示例只取设计思路。",
+    "test": "",
+    "lesson": 1
+  },
+  {
+    "id": "music",
+    "topic": "音乐播放器 选曲 续播 歌单 BGM",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_music.lua",
+      "lua/tetris/view_quick_music.lua",
+      "lua/tetris/music_catalog.lua",
+      "tools/music-select.mjs",
+      "tests-lua/music_test.lua",
+      "docs/REUSE.md"
+    ],
+    "kit": [
+      "core_music",
+      "view_quick_music"
+    ],
+    "use": "M.new(tracks,send,pid,now,log,archive)。换成本作授权曲目与独立传输。固定槽映射，按席回执；先验停止和跨席恢复。",
+    "test": "music",
+    "lesson": 5,
+    "thread": "01a2a094-d380"
+  },
+  {
+    "id": "sfx",
+    "topic": "音效 试听 去重 SFX",
+    "origin": "T",
+    "files": [
+      "lua/tetris/audio.lua",
+      "sfx-web/choice.json",
+      "tests-lua/reaction_audio_test.lua",
+      "sfx-web/serve.py"
+    ],
+    "kit": [
+      "audio"
+    ],
+    "use": "Audio.new{game=adapter,frameOf=clock}。映射自己的引擎音效。确认事件后播放，远程用轮次和序号去重。",
+    "test": "reaction_audio",
+    "lesson": 5,
+    "thread": "01a2a094-d380"
+  },
+  {
+    "id": "wall",
+    "topic": "动态壁纸 场景 图层 动画绘制 头像",
+    "origin": "T",
+    "files": [
+      "lua/tetris/view_panorama.lua",
+      "lua/tetris/view_panorama_fx.lua",
+      "lua/tetris/core_wallpaper.lua",
+      "tests-lua/quick_panorama_test.lua",
+      "docs/retro-v1016-wallpaper.md"
+    ],
+    "kit": [
+      "view_panorama_fx",
+      "core_wallpaper"
+    ],
+    "use": "复用局部动效绘制回调与解锁算法，按新画布自制原画、锚点和角色键。检查静态层零重建与停止状态。",
+    "test": "quick_panorama",
+    "lesson": 4,
+    "thread": "01a29bf0-637e"
+  },
+  {
+    "id": "save",
+    "topic": "玩家存档 存取 归档 迁移 权益",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_discovery.lua",
+      "lua/tetris/core_wallpaper.lua",
+      "tests-lua/guide_archive_test.lua",
+      "tests-lua/quick_wallpaper_test.lua"
+    ],
+    "kit": [
+      "core_discovery",
+      "core_wallpaper"
+    ],
+    "use": "storage(send,pid,now,log,validateProfile,music) 四字段是旧协议。重定义本作字段、信号、读写权限和格式版本；空档、断线和旧档分别测。",
+    "test": "guide_archive",
+    "lesson": 6
+  },
+  {
+    "id": "collection",
+    "topic": "收集 养成 皮肤 角色 好感 青睐",
+    "origin": "T",
+    "files": [
+      "lua/tetris/core_affinity.lua",
+      "lua/tetris/core_wallpaper.lua",
+      "tests-lua/quick_affinity_test.lua"
+    ],
+    "kit": [
+      "core_affinity",
+      "core_wallpaper"
+    ],
+    "use": "迁移余额与解锁分开，按游戏有效事件计分；定义本作的消费与挂机条件。",
+    "test": "quick_affinity",
+    "lesson": 6
+  },
+  {
+    "id": "art",
+    "topic": "拟合 图片 美术 画面 贴图 图元",
+    "origin": "T",
+    "files": [
+      "tools/fit-quick.mjs",
+      "tests-lua/quick_art_test.lua",
+      "docs/REUSE.md"
+    ],
+    "kit": [],
+    "use": "使用自有素材按画布拟合，复核图元预算、裁切、热区和开局。原脚本会写原工程，在新项目适配后运行。",
+    "test": "quick_art",
+    "lesson": 4,
+    "thread": "01a29bf0-637e"
+  },
+  {
+    "id": "ui",
+    "topic": "UI 布局 渲染 控件 屏幕",
+    "origin": "H",
+    "files": [
+      "frameworks/qxqy-ui/lua/qxqy_ui/render.lua",
+      "frameworks/qxqy-ui/lua/qxqy_ui/platform.lua",
+      "frameworks/qxqy-ui/lua/qxqy_ui/view_layers.lua",
+      "frameworks/qxqy-ui/templates/README.md"
+    ],
+    "kit": [],
+    "use": "2D 初始化已带 lua/ui。按创建序分层、共享坐标系和命中框，测手机与桌面画布。",
+    "test": "",
+    "lesson": 4
+  },
+  {
+    "id": "lesson",
+    "topic": "动效 动画 引导 反馈 转场 新手",
+    "origin": "H",
+    "files": [
+      "frameworks/qxqy-ui/lua/qxqy_ui/lesson.lua",
+      "frameworks/qxqy-ui/templates/first-minute.md",
+      "frameworks/qxqy-ui/tests/lesson_test.lua"
+    ],
+    "kit": [],
+    "use": "2D 工程已附 kit/lesson.lua。用真实目标增量驱动，先演示再撤提示，计分动画与规则分离。",
+    "test": "",
+    "lesson": 1
+  },
+  {
+    "id": "levels",
+    "topic": "关卡 学习曲线 百关 每日奖励 回访 复玩",
+    "origin": "T",
+    "files": [
+      "tools/tide-p0/school/garden.lua",
+      "tools/tide-p0/school/garden-bank.lua",
+      "tools/tide-p0/school/garden-check.lua",
+      "tools/tide-p0/school/daily-test.mjs",
+      "docs/review-3.0/film-study.md"
+    ],
+    "kit": [],
+    "use": "只取关卡试验方法。接 kit/choice.lua，测收益反转，日常重复领和跨日分开，日章不能充当正式账号权益。",
+    "test": "",
+    "lesson": 2
+  },
+  {
+    "id": "room",
+    "topic": "多人 联机 观战 房间 断线 重连 同步 结算",
+    "origin": "T",
+    "files": [
+      "docs/room-wire-v14.md",
+      "docs/room-v14-20261214.md",
+      "docs/multiplayer-rules-v1.md",
+      "tests-lua/room_v14_test.lua",
+      "server-v14",
+      "docs/retro-v14-20261214.md"
+    ],
+    "kit": [],
+    "use": "本机模板先验身份归属与重连。千星服务端另立自己的协议、权威图、绑定和负载预算。",
+    "test": "room_v14",
+    "lesson": 7
+  },
+  {
+    "id": "physics",
+    "topic": "物理 造物 运算 循环 客户端节点图 足球",
+    "origin": "F",
+    "files": [
+      "CURRENT.md",
+      "src-fb3/kit-decision.ts",
+      "src-fb3/kit-status.ts",
+      "src-fb3/kit-loop.ts",
+      "src-fb3/kit-render.ts",
+      "knowledge/LESSONS.md"
+    ],
+    "kit": [],
+    "use": "先读 CURRENT，按决策、状态、技能循环、表现顺序跟踪。复用 15 Hz 的计算模式，重建实体、图和信号，不拷贝 ID。",
+    "test": "",
+    "lesson": 8
+  },
+  {
+    "id": "input",
+    "topic": "客户端 节点图 技能 触屏 蓄力 输入 传球",
+    "origin": "F",
+    "files": [
+      "CURRENT.md",
+      "src-fb3/kit-listen.ts",
+      "lua/fb-input.lua",
+      "knowledge/TOOLS.md"
+    ],
+    "kit": [],
+    "use": "输入手势发意图，监听图复核，核对节点在目标图类型可用，分开测取消与释放。",
+    "test": "",
+    "lesson": 8
+  },
+  {
+    "id": "judge",
+    "topic": "足球 多人 服务端 裁判 仲裁 对抗 判胜",
+    "origin": "F",
+    "files": [
+      "CURRENT.md",
+      "src-fb3/match-srv.ts",
+      "design/MULTIPLAYER-CORE.md",
+      "evidence/20261224-windcup/README.md"
+    ],
+    "kit": [],
+    "use": "单一裁判认实际触球，按终场状态冻结；证据区分写回和设备上对抗。",
+    "test": "",
+    "lesson": 7
+  },
+  {
+    "id": "model",
+    "topic": "元件 复杂造物 装配 建模 GIL",
+    "origin": "H",
+    "files": [
+      ".agents/skills/static-gil-model-builder/SKILL.md",
+      ".agents/skills/genshin-ts-asset-operations/SKILL.md",
+      ".agents/skills/client-nodegraph-development/SKILL.md"
+    ],
+    "kit": [],
+    "use": "配合 physics 案例核对装配层次和运算配置。只读参考，重建本项目的实体关系。",
+    "test": "",
+    "lesson": 8
+  },
+  {
+    "id": "graph",
+    "topic": "编译 DSL 节点图 分支 回读 日志",
+    "origin": "H",
+    "files": [
+      ".agents/skills/dsl-nodegraph-development/SKILL.md",
+      ".agents/skills/gil-node-graph-reading/SKILL.md",
+      "docs/composite-library/README.md",
+      "docs/game-engine-knowledge/debug-log-format.md"
+    ],
+    "kit": [],
+    "use": "先查复合节点，查条件分支、广播计时器、图变量清零，再按真实帧值判断。",
+    "test": "",
+    "lesson": 9
+  },
+  {
+    "id": "review",
+    "topic": "复盘 效率 迭代 历史 案例 发布",
+    "origin": "T",
+    "files": [
+      "docs/review-3.0/README.md",
+      "docs/review-3.0/sources.md",
+      "docs/review-3.0/assets.md",
+      "docs/review-3.0/film-study.md",
+      "tools/iteration.mjs"
+    ],
+    "kit": [],
+    "use": "先查既有失败例和被否决设计。用定向最小回放验证，交付分层报告。",
+    "test": "",
+    "lesson": 10,
+    "thread": "01a2a66c-44e0"
+  }
+]

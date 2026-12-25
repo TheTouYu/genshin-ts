@@ -1,31 +1,27 @@
 ---
 name: game-workspace-bootstrap
-description: 新建千星沙箱（Genshin-TS）游戏工程时，用「目录链接」把主仓库技能套件挂到新工程，并生成 AGENTS/README/.gitignore/锁文件的一键流程；以及链接断了、主仓库搬家、技能迭代后的自检与修复。当用户说「新建游戏工程/开新项目/把技能配好/别复制技能/链接技能/检查技能链接」，或 `game-from-scratch` 阶段 0 需要立工程时使用。
+description: 在 Codex 或 DSH 的空文件夹新建千星游戏、初始化游戏项目、继承游戏核心能力或挂载技能时使用。也用于游戏项目自检、资产检索、回灌与断链修复。支持 2D UI 和 3D 原生节点图，自动连接私有记忆与共享经验。
 ---
 
-# 游戏工程引导（技能挂链接，不复制）
+# 在当前目录初始化千星游戏
 
-## 一条命令
+用户要开游戏、在空目录给出一句玩法或要求初始化时，保留当前工作目录。先看当前目录和隐藏文件。宿主外的独立空目录直接运行以下一条 PowerShell 命令。默认 2D，原生物理、造物和 3D 游戏在末尾加 `--3d`。可选 `--title "游戏名"`，默认取目录名。使用 Codex 或 DSH 的任一入口，二者共用同一实现。
 
-收到一句玩法时先按 [制作与验收](../../../frameworks/qxqy-ui/templates/README.md) 选路。匹配的原型直接用 `node scripts/create-game.mjs "原句"`，已含建工程、自测、原生构建、网页与本机房间。定制开发可用下方普通入口。2D 模板加 `--template 2d-ui`，玩法在 `lua/game/`，工具链调用宿主路径，技能通过链接共享。
-
-```bash
-# 在 genshin-ts 主仓库根目录
-node scripts/bootstrap-game.mjs --name my-game                 # 默认 2d 套件，建在主仓库同级目录
-node scripts/bootstrap-game.mjs --name my-game --with-tools    # 连 tools/ 一起挂（真机脚本要用）
-node scripts/bootstrap-game.mjs --name my-game --title "游戏正式名" --with-toolchain # 拆仓复用编译器
-node scripts/bootstrap-game.mjs --name my-game --profile min   # 只要 6 个最小技能
-node scripts/bootstrap-game.mjs --name my-game --profile 2d-review --template 2d-ui # 15 个制作技能加 4 个工程与复盘技能
+```powershell
+node "$HOME/.codex/skills/game-workspace-bootstrap/scripts/start.mjs" init
+# DSH 入口等价
+node "$HOME/.dsh/skills/game-workspace-bootstrap/scripts/start.mjs" init
 ```
 
-产出：工程目录（`src/ docs/ tests/`；`--with-toolchain` 时玩法用 `game/`，`src/` 是共享链接）+ `docs/CURRENT.md` 短入口 + `AGENTS.md` + `README.md` + `.gitignore`
-+ `.agents/skills.lock.json` + `.agents/skills/*`（**junction / symlink**）+ `git init -b main`。
+自定义用户目录时用本技能所在目录的 `scripts/start.mjs` 绝对路径。已初始化则原地复检。已有内容先读自身 AGENTS 和 CURRENT，不另起目录。若宿主内发起新建，按用户指定的独立目标运行。共享安装由宿主 `node frameworks/game-studio/install.mjs` 管理。
 
-## 为什么必须用链接
+1. 读生成的 AGENTS、docs/CURRENT.md 和 docs/STUDIO.md。核对两桶、链接、样例测试与空地图。`node game.mjs doctor "本作关键玩法"` 实查共享经验。搜索未命中时用共享桶及案例桶主动补证。读取历史只取证，沿用当前授权。
+2. 收到玩法继续完成。先 `node game.mjs find "功能词"`。按输出读取源码、证据及测试；`node game.mjs history music codex` 或 `node game.mjs history physics dsh` 定向查用户原话。2D 的 kit/reuse 有音乐、音效、存档、动态层与解锁源码，独立用例通过后按本作接线。3D 用 take 按需取。足球造物、多人协议只读参考，另建本作身份和绑定。
+3. 当前会话若未刷新技能列表，直接读取工程 `.agents/skills/game-from-scratch/SKILL.md`，按其实际链接目标解析引用。先做原创、能试玩的一次选择。海港、森林仅供工程测试。每轮按 docs/STUDIO.md 完成项目日记、最小反例和分享；跨项目证实的共性经验用 memo_write 的 folder 指向 .agents/studio.json 的 core，私有细节留在本桶。
 
-- 技能只在主仓库维护一份，**改完立刻对所有工程生效**，不会出现「三份副本哪个是新的」。
-- 复制会让同一技能出现两份实体，违反「同名技能只准一份」的红线；副本还会随迭代漂移、无人回收。
-- 锁文件只记录 `mainRepo / mainHead / profile / skills`，用来**检测漂移和复现**，不是副本。
+## 旧工程维护
+
+下面命令从宿主运行，目标用实际工程绝对路径。脚手架默认 15 项，2d-review 为 19 项，studio 为 31 项。链接指向同一份源，修改后其他工程立即可见。锁文件用于对照版本。宿主 HEAD 变化先对照差异，保留当前分支。
 
 ## 自检与修复
 
@@ -35,7 +31,7 @@ node scripts/bootstrap-game.mjs --relink --dir <工程>   # 断链/搬家/目标
 ```
 
 `--check` 的六类判据：不是链接（被复制/被删）、链接目标不符、目标里没有 `SKILL.md`、
-多出未登记条目、主仓库 HEAD 漂移（技能内容已更新，要复现就 checkout 到锁的 commit）、主仓库搬家。
+多出未登记条目、主仓库 HEAD 漂移（与锁定快照比较）、主仓库搬家。
 
 ## 地图所有权（硬规则，2026-12-01 事故）
 
@@ -52,28 +48,6 @@ node scripts/assert-map-owner.mjs --map-id <id> --dir <工程> # 每次写地图
 - 事故实证：独立重建模型把服务端图注入到方块大战的生产地图 `1073741834`，还 `assets:signals update`
   改了 `tetris_settle` 的参数——用户的游戏被别的项目改坏。
 
-## 规则
+## 原件保护
 
-1. **目标不能放在主仓库内部**（会递归）；脚本会拒。
-2. 模板默认跳过已有文件。`--force` 还可覆盖模板同名文件，勿用来刷新已编辑的工程。
-3. 工程保留源码、文档和 `.agents/skills.lock.json`。链接目录 `.agents/skills/` 已在 `.gitignore` 里。
-4. 要改技能 → 改主仓库并提交 → 各工程 `--check` 会报 HEAD 漂移（预期），链接本身已生效。
-5. 新增技能要进套件 → 改脚本 `PROFILES` + 重跑 bootstrap（已有工程用 `--relink` 也可，但新技能列表以脚本为准）。
-6. 修链接先只读核对 `--check`。涉及删除先核授权与真实目标，勿递归清理。
-7. 不要用 `cp -r` 验证「复制会怎样」——会顺着链接递归自我复制（实测路径爆炸）。
-
-## 故障速查
-
-| 症状 | 处理 |
-|---|---|
-| `--check` 报「不是链接」 | 被复制或删了 → `--relink` |
-| 报「链接目标不符」 | 主仓库目录移动过 → `--relink` |
-| 报「主仓库 HEAD 变了」 | 期望行为（技能已更新）；要复现旧行为就 checkout 到锁的 commit |
-| 技能名不存在 | 主仓库 `.agents/skills/<name>` 没有 `SKILL.md`，先建技能 |
-| 游戏工程里技能改了没生效 | 检查是不是被复制成实体目录；`lstat` 应是符号链接 |
-
-## 与其它技能的衔接
-
-- 工程立好先读 `docs/CURRENT.md`：全新游戏进入 `game-from-scratch` 阶段0；已有游戏按当前任务加载，不自动重建地图。重复执行保留既有AGENTS/README/CURRENT；游戏专用预检不复制到任意新游戏。
-- 技能体积与合并式落盘 → `skill-creator` + `scripts/skills-budget.mjs`。
-- 同名技能副本审计 → `agents-md-auditor`。
+先 --check，再对照故障目标。--relink 只重挂原锁列表。需要替换损坏链接时先核实际路径和删除许可。默认重跑保留既有模板；--force 会覆盖，需单独确认。联动改变共享技能前读 skill-creator 和技能体积检查规则。

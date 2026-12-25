@@ -50,6 +50,10 @@ const PROFILES = {
 
 PROFILES['2d-review'] = [...PROFILES['2d'], 'game-workspace-bootstrap', 'task-retrospective',
   'dsh-session-history', 'skill-creator']
+PROFILES.studio = [...PROFILES['2d-review'], 'genshin-ts-project-adapter', 'miliastra-knowledge',
+  'image-css-builder', 'image-svg-builder', 'gui-world-state', 'gui-annotation',
+  'gui-state-machine', 'gui-text-collect', 'editor-incremental-gia-investigator',
+  'diff-capture-cli-builder', 'document-governance', 'task-prompt-builder']
 const args = process.argv.slice(2)
 const has = (k) => args.includes(k)
 const val = (k, d = null) => {
