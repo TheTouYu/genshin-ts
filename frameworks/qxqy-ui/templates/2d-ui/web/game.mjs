@@ -1,5 +1,6 @@
 import {bridge} from './bridge.mjs'
 import {client} from './session.mjs'
+import {makeCues} from './cues.mjs'
 const canvas=document.getElementById('game')
 const context=canvas.getContext('2d',{alpha:false})
 const sky=document.createElement('canvas')
@@ -50,7 +51,9 @@ function paint(i,...n){
   if(!scene)shape(layer,n)
   else nodes[i-1]=n
 }
+const audio=makeCues(canvas)
 const vm=bridge(__GAME_LUA__,{
+  cue:audio.play,
   paint,send:(...args)=>network.send(...args),service:op=>network.service(op),
   record:(i,n,stars)=>{try{localStorage.setItem(storage+i,JSON.stringify([n,stars]))}catch{}},
 })
@@ -81,6 +84,7 @@ function pick(e){
 }
 canvas.onpointerdown=e=>{
   if(e.button||!e.isPrimary)return
+  audio.enable()
   canvas.focus({preventScroll:true})
   canvas.setPointerCapture(e.pointerId)
   pressed=pick(e)
@@ -100,9 +104,11 @@ canvas.onpointerup=e=>{
 }
 canvas.onpointerleave=()=>hover=null
 canvas.onpointercancel=()=>{pressed=null;hover=null}
+canvas.onpointercancel=()=>{pressed=null;hover=null}
 const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
   a:'left',d:'right',w:'up',s:'down',' ':'enter',Enter:'enter',h:'hint',z:'undo',Escape:'escape'}
 window.addEventListener('keydown',e=>{
+  audio.enable()
   if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
   const k=keys[e.key]
   if(k&&(!e.repeat||!['enter','undo','escape'].includes(k))){
@@ -134,11 +140,11 @@ function refresh(){
 }
 function loop(now) {
   if(now-last<1000/40&&nodes.length&&!pressed){ requestAnimationFrame(loop);return }
-  const [length,dirty,phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome]=vm('frame',Math.max(0,(now-last)/1000))
+  const [length,dirty,phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome,sound]=vm('frame',Math.max(0,(now-last)/1000))
   last=now
   nodes.length=length
   if(dirty){
-    Object.assign(canvas.dataset,{phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome})
+    Object.assign(canvas.dataset,{phase,mode,rev,turn,seat,level,dialog,hint,steps,pulse,host,coach,medal,assisted,outcome,sound})
     refresh()
   }
   context.drawImage(sky,0,0)

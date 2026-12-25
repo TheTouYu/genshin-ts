@@ -74,7 +74,7 @@ function OnStart()
   local w,h=P.canvas()
   scale=math.min(w/1600,h/900)
   bg,ui=newRenderer(),newRenderer()
-  app=App.new(Theme,Rules,Room,View)
+  app=App.new(Theme,Rules,Room,View,{cue=module('ui/cues').new(game)})
   local art=View.landscape(module('game/art'))
   local nodes={}
   for j,n in ipairs(art) do

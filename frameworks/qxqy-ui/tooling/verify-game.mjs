@@ -62,6 +62,8 @@ export async function verifyGame(project,out,{quick=false}={}) {
       evidence.canvases.push(canvasId)
       shot('first')
       click('hint')
+      const audio=id=>studio.playGet().audio.recent.filter(a=>Number(a.audioId)===id).length
+      assert.equal(audio(50887),1,'one hint sound')
       const hinted=Number(/\bhint=(\d+)/.exec(last())?.[1])
       assert(hinted>0,'hint did not respond')
       shot('hint',false)
@@ -82,6 +84,15 @@ export async function verifyGame(project,out,{quick=false}={}) {
       assert.match(last(),/used=0 /)
       click('menu')
       shot('modes')
+      click('sound')
+      click('close')
+      const muted=audio(50887)
+      click('hint')
+      assert.equal(audio(50887),muted,'a muted hint played')
+      click('menu')
+      click('sound')
+      assert(audio(50940)>0,'unmute cue missing')
+      evidence.cues=(evidence.cues||[]).concat({canvasId,checked:['hint','mute','unmute']})
       click('coop');assert.match(last(),/play coop/)
       click('hint')
       click('tile'+Number(/\bhint=(\d+)/.exec(last())[1]))
@@ -98,6 +109,7 @@ export async function verifyGame(project,out,{quick=false}={}) {
         }
         assert.match(last(),/lantern end solo/)
         assert.match(last(),/status=win medal=1 /)
+        assert(audio(50917)>0,'missing completion sound')
         shot('result')
         click('next');assert.match(last(),/lv=2 turn=1 used=0/)
         for(let level=2;level<=6;level++){
@@ -126,7 +138,7 @@ export async function verifyGame(project,out,{quick=false}={}) {
         if(m)evidence.maxControls=Math.max(evidence.maxControls,Number(m[1]))
       }
       assert(evidence.maxControls<3600)
-      assert.deepEqual(logs().filter(t=>/error|attempt to |stack traceback|native UI failure|listen fail/i.test(t)),[])
+      assert.deepEqual(logs().filter(t=>/error|attempt to |stack traceback|native UI failure|listen fail|cue unavailable/i.test(t)),[])
       console.log('PASS',fp,canvasId,last())
     } finally {
       writeFileSync(join(dest,canvasId+'-log.txt'),logs().join('\n')+'\n')

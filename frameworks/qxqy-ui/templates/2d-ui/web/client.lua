@@ -1,7 +1,7 @@
 -- Each module above this bridge is a direct copy of the native build's source.
 local game
 function boot(hasHost)
-  game=App.new(Theme,Rules,Room,View,{online=hasHost,service=service,send=send,record=record})
+  game=App.new(Theme,Rules,Room,View,{online=hasHost,service=service,send=send,record=record,cue=cue})
   for i,n in ipairs(View.landscape(Art)) do paint(i,table.unpack(n)) end
   Art=nil
   return Theme.title,Theme.kind,Theme.seed
@@ -21,5 +21,5 @@ function frame(dt)
   local b=r.boards[1]
   return n,true,r.phase,r.mode or '',r.rev,r.turn or 0,game.u.me,r.level,game.u.dialog or '',
     game.u.hint or 0,b and b.used or 0,game.u.pulse or 0,r.host or 0,game.u.coach or 0,
-    game.u.medals[r.level] or 0,game.u.assisted or false,b and b.status or ''
+    game.u.medals[r.level] or 0,game.u.assisted or false,b and b.status or '',game.u.sound
 end

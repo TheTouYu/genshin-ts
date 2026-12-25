@@ -3,8 +3,15 @@ local App={}
 function App.new(theme,Rules,Room,V,options)
   local opts=options or {}
   local A={r=Room.localGame(theme,Rules,'solo',1),t=0,dirty=true}
-  local u={focus=1,me=1,online=opts.online,best=opts.best or {},medals={},idle=0}
+  local u={focus=1,me=1,online=opts.online,best=opts.best or {},medals={},idle=0,sound=true}
   A.u=u
+  local heard=-1
+  local function cue(event)
+    if not (u.sound and opts.cue) or heard==A.t then return end
+    heard=A.t
+    local ok,why=pcall(opts.cue,event)
+    if not ok and not u.cueError then u.cueError=tostring(why) end
+  end
   local function clear()
     u.watch,u.hint,u.note,u.dialog,u.pulse,u.keyboard=nil,nil,nil,nil,nil,false
     u.idle,u.lit,u.coach=A.t,nil,nil
@@ -34,12 +41,19 @@ function App.new(theme,Rules,Room,V,options)
     local i=tonumber(op:match('^tile(%d+)$'))
     if not i then
       if op=='again' or op=='next' then u.assisted=false end
+      if op=='undo' then cue('back') end
       return
     end
     local s=r.side[p]
     local b=r.boards[s]
     local visible=u.watch or r.side[u.me] or r.side[r.turn]
     if r.offline or visible==s then
+      if r.phase=='end' then
+        cue(r.winner==0 and 'dim' or 'finish')
+      elseif b.link[i] then cue('pair')
+      elseif b.score>before then cue('lit')
+      elseif b.score<before then cue('dim')
+      else cue('move') end
       if r.offline and r.mode=='race' and r.phase=='play' then
         A.notify('换手，轮到 P'..r.turn)
       else
@@ -73,6 +87,7 @@ function App.new(theme,Rules,Room,V,options)
     else return false,'事件不存在' end
     if ok then
       if what=='act' and op:match('^mark') then
+        cue('mark')
         u.note,u.hint=nil,nil
         A.dirty=true
       elseif what=='act' then acknowledge(p,op,before,power)
@@ -87,6 +102,11 @@ function App.new(theme,Rules,Room,V,options)
     u.coach,u.idle=nil,A.t
     A.dirty=true
     local r=A.r
+    if op=='sound' then
+      u.sound=not u.sound
+      if u.sound then cue('lit') end
+      return
+    end
     local p=r.offline and r.turn or u.me
     local s=r.side[p] or r.side[r.turn] or 1
     local b=r.boards[u.watch or s]
@@ -120,6 +140,7 @@ function App.new(theme,Rules,Room,V,options)
       if u.watch and u.watch~=s then return A.notify('切回自己一队再操作') end
       if r.mode=='race' then return A.notify('对决中不提供提示') end
       u.hint,u.note=Rules.hint(b),nil
+      cue('mark')
       if r.mode=='solo' and u.hint then u.assisted=true end
       A.dirty=true
       return

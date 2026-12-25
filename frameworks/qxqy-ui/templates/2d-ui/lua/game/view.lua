@@ -106,6 +106,9 @@ function V.draw(r,u,Room)
     end
     text(title,800,57,42,cream,348)
   end
+  local function sound(x,y)
+    button(u.sound and '音效开' or '音效关','sound',x,y,172,false)
+  end
   if r.phase=='lobby' then
     banner(r.theme.title)
     frame(800,453,714,634)
@@ -128,6 +131,7 @@ function V.draw(r,u,Room)
     else star(800,691,41,gold,'light') end
     button('加开一席','share',305,707,230,false)
     button('离开房间','leave',1301,707,230,false)
+    sound(1301,613)
     cap(800,827,690,62,P.night)
     text(u.note or '点「加开一席」在本机开启另一个窗口',800,826,25,cream,660)
     return list
@@ -256,6 +260,7 @@ function V.draw(r,u,Room)
       button('撤一步','undo',1346,667,238,false)
       button('重新开始','retry',1346,758,238,false)
     elseif #r.boards==1 then button('玩法','help',1346,667,238,false) end
+    if not r.offline then sound(1346,758) end
   end
   local status=turn
   if #r.boards==2 then
@@ -340,6 +345,7 @@ function V.draw(r,u,Room)
       if u.online then button('创建房间','host',800,635,300,true)
       else text('同屏时，请轮流操作',800,634,23,P.pale) end
       button('继续','close',1239,689,164,false)
+      sound(1239,594)
     end
   elseif u.pulse then
     local x,y=point(u.pulse)

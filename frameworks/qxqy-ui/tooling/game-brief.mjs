@@ -27,7 +27,7 @@ export function parseBrief(text) {
   return {schema:1,prompt,title,world,kind,seed,slug:kind+'-'+key.slice(0,8),
     action:route?'顺时针旋转一段航道，让光从起点流到每颗星。':'点花翻转十字范围，在有限步数内点亮全部花灯。',
     modes:['单人','同屏双人','本机 2–8 席轮流合作或对决','中途观战'],
-    defaults:['六关','原生图元背景','静音','不创建或写入地图']}
+    defaults:['六关','原生图元背景','可关短音效，无配乐','不创建或写入地图']}
 }
 export function checkTarget(repo,dir) {
   const full=resolve(dir)
