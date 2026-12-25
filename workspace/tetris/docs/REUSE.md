@@ -7,6 +7,8 @@
 
 ## 收到反馈后先缩小复测范围
 
+五款游戏[逐帧复盘、试验边界与复跑方式](review-3.0/film-study.md)。[从录屏按时间戳取帧](../tools/film-study/measure.py)和[生成本地观察页](../tools/film-study/build.mjs)。[六关加每日题](../tools/tide-p0/school/try-garden.cmd)和[直接试今日花圃](../tools/tide-p0/school/try-today.cmd)属于独立模拟。先用[布局验算](../tools/tide-p0/school/layout-check.lua)或[候选与反例](../tools/tide-p0/school/garden-check.lua)查选择，再跑[首局与录片](../tools/tide-p0/school/study-run.mjs)、[连续关卡](../tools/tide-p0/school/garden-run.mjs)、[本机集章](../tools/tide-p0/school/daily-test.mjs)的相关项。
+
 3.0 的[系统复盘](review-3.0/README.md)列出已推翻的判断、下一轮验证和异题试玩结果。找可用模块看[资产清单](review-3.0/assets.md)。复算分别用[工程与规则](../tools/review-30.mjs)、[批次与交付凭据](../tools/review-batches.mjs)。收尾 `--check` 会[核对历史覆盖和链接](../tools/review-links.mjs)。
 
 一句话生成、原局换手、两款七项对照、试玩记录和下轮任务用[离线工坊](../tools/review-showcase.mjs)。`node tools/review-showcase.mjs --rebuild <仓库外新目录>` 从两句原文重建，命令和依赖见[资产清单](review-3.0/assets.md)。隔离冒险试验用 [四类结算归因](../tools/tide-p0/causes.lua) 与 `lua53 tools/tide-p0/counterplay.lua --choices` 复查瞄准列相同但落点不同的反例。

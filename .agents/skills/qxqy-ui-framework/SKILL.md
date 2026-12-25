@@ -8,6 +8,7 @@ description: 千星 2D 声明式 UI 的搭建与排障。做紧凑小游戏、�
 先读 [框架](../../../frameworks/qxqy-ui/README.md)。新游戏按[一句话制作与验收](../../../frameworks/qxqy-ui/templates/README.md)生成或做定制玩法。参考实现为 `workspace/tetris`。原生模板用平台适配器接引擎，浏览器共用规则和图元。
 
 - 写屏必查 [文字、热区与 L1–L6](references/node-checks.md)。动效实点后验启动、峰值、收尾和底图复用。
+- 引导和关卡用[首局与小关](../../../frameworks/qxqy-ui/templates/first-minute.md)。`lesson.lua` 按玩法回执撤提示，入账跟随实际到达。`choice.lua` 验证两种操作换局面后收益反转。弹窗、出手、跨关分别取时，父节点随锚点移动，重试直达原局。
 - 查层序、复现、替身边界、真机分叉看 [§7–8.9](references/simulator-checks.md)。
 - 做多画布、底图、复用判据、框架同步看 [§8.10–9](references/layout-contracts.md)。先跑 `node frameworks/qxqy-ui/tooling/check-shared.mjs` 和 `lua53 frameworks/qxqy-ui/tests/run_all.lua`。
 
