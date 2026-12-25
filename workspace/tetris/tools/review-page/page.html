@@ -10,7 +10,7 @@
 <body>
 <header><div class="shell bar">
   <a class="brand" href="#make"><svg width="39" height="39" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="17" height="17" rx="4" fill="#063f37"/><rect x="21" y="1" width="17" height="17" rx="4" fill="#ff7749"/><rect x="1" y="21" width="17" height="17" rx="4" fill="#ffbf38"/><path d="M29.5 19 Q31.5 27.5 40 29.5 Q31.5 31.5 29.5 40 Q27.5 31.5 19 29.5 Q27.5 27.5 29.5 19" fill="#007e65"/></svg>方块大战 <span>3.0</span></a>
-  <nav aria-label="页面"><a href="#make">做一局</a><a href="#review">看复盘</a><a href="#proof">查实测</a></nav>
+  <nav aria-label="页面"><a href="#make">做一局</a><a href="#review">看复盘</a><a href="#compare">对照 3.0</a><a href="#proof">查实测</a></nav>
   <div class="local"><i></i> 离线工作台</div>
 </div></header>
 <main class="shell">
@@ -79,8 +79,43 @@
     <div class="action-column"><button class="primary" id="read">阅读完整复盘</button><button id="notes">下载复盘资料 ZIP</button><button id="brief">保存一句话制作任务</button></div>
   </div>
 </section>
+<section id="compare" class="page" hidden>
+  <div class="intro">
+    <div class="flag"><span>03</span> 方块大战与两款新游戏</div>
+    <h1>这一步，看得懂吗<span>？</span></h1>
+    <p>用同一个问题看两幅实测画面。点图可放大。玩法与手感请先试玩，未观察的项目可以留空。</p>
+  </div>
+  <div class="benchNav">
+    <div id="dimensions" class="choices" role="group" aria-label="对照问题"></div>
+    <div id="whichGame" class="seg" role="group" aria-label="选择一款新游戏"><button>潮汐引灯</button><button>萤火森语</button></div>
+  </div>
+  <div class="pair">
+    <figure><figcaption><strong>方块大战 3.0</strong><span id="sourceLeft"></span></figcaption>
+      <button id="bigLeft" class="enlarge"><img id="viewLeft" alt="方块大战"></button><p id="leftLabel"></p></figure>
+    <figure><figcaption><strong id="compareGame"></strong><span id="sourceRight"></span></figcaption>
+      <button id="bigRight" class="enlarge"><img id="viewRight" alt="新游戏"></button><p id="rightLabel"></p></figure>
+  </div>
+  <div id="stages" class="seg" role="group" aria-label="动作的先后状态" hidden></div>
+  <section class="judge">
+    <div>
+      <h2 id="question"></h2>
+      <p id="whatToTry"></p>
+      <div id="verdicts" class="choices" role="group" aria-label="本项判断">
+        <button data-verdict="close">已接近</button><button data-verdict="gap">还有差距</button>
+        <button data-verdict="retest">要试玩再看</button><button data-verdict="">留空</button>
+      </div>
+    </div>
+    <div>
+      <label for="why">哪一刻让你这么判断？</label>
+      <textarea id="why" maxlength="500" rows="2" placeholder="可选。写下看到什么、怎么操作、预期与实际差在哪里。请勿填写个人信息。"></textarea>
+      <div class="firstrow"><span id="judged" aria-live="polite"></span><button id="toTask" disabled>导出下轮任务</button></div>
+    </div>
+  </section>
+  <p class="micro" id="benchSource"></p>
+  <p class="micro">这里比较的是两份示例工程。评语只在当前页面，刷新会清除。导出收录两款的已填项、画面来源和复测建议，不自动改规则。静帧不代表音效、连线表现或实机手感。</p>
+</section>
 <section id="proof" class="page" hidden>
-  <div class="intro"><div class="flag"><span>03</span> 复测原帧与数据</div><h1>证据到哪一步<span>？</span></h1>
+  <div class="intro"><div class="flag"><span>04</span> 复测原帧与数据</div><h1>证据到哪一步<span>？</span></h1>
   <p>下图均来自实际操作后的画面。切换游戏和状态，比较首次输入、反馈、后期关卡、等待和旁观。</p></div>
   <div class="proofgrid">
     <div class="gallery">
@@ -91,7 +126,7 @@
     </div>
     <aside><div class="flag">方块大战　/　客户端</div><div class="stats" id="stats"></div><p>逻辑、模拟回放和现场构图都已复查。模拟器不执行真实服务端图，也看不到官方聊天本体。本轮未重新部署或验证真机。</p><a href="#review">查看方法与局限 →</a></aside>
   </div>
-  <h2>四份生成与重建记录</h2>
+  <h2>四份生成与重建记录 · 2026.12.25</h2>
   <div class="table" id="records"></div>
   <p class="micro">时间从工程、素材和依赖就绪后启动检查算起，包含逻辑与本机房间测试。网页可玩后继续跑原生模拟和三窗口操作。首次海港任务中断过，表中列交付复测。未计创作、安装、排错或写入凭据耗时。</p>
   <div class="strip">

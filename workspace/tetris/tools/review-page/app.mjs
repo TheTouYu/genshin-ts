@@ -1,8 +1,9 @@
 // @status: active (2026-12-25; self-contained Chinese game maker and review)
 import {portableGame,textZip} from '../../../../frameworks/qxqy-ui/tooling/portable-game.mjs'
 import {recording} from './record.mjs'
+import {comparison} from './compare.mjs'
 const $=id=>document.getElementById(id)
-const {stock,samples,measurements,notes,chapters,frames,batches}=JSON.parse($('kit').textContent)
+const {stock,samples,measurements,notes,chapters,frames,batches,images,reference}=JSON.parse($('kit').textContent)
 const all=sel=>[...document.querySelectorAll(sel)]
 const scene={sea:'海港',forest:'森林'},type={route:'旋转连通',flip:'十字翻灯'}
 const labels=b=>scene[b.world]+' · '+type[b.kind]
@@ -15,7 +16,7 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
 function tab(){
-  const name=['make','review','proof'].find(k=>'#'+k===location.hash)||'make'
+  const name=['make','review','compare','proof'].find(k=>'#'+k===location.hash)||'make'
   if(name!=='make')log.stop()
   document.body.classList.remove('theater')
   expand(false)
@@ -25,6 +26,7 @@ function tab(){
     else a.removeAttribute('aria-current')
   }
   if(name==='proof')gallery()
+  if(name==='compare')compare()
   window.scrollTo(0,0)
 }
 window.addEventListener('hashchange',tab)
@@ -158,9 +160,9 @@ for(const b of all('[data-close]'))b.onclick=()=>b.closest('dialog').close()
 let sample=0,pic=0
 function gallery(){
   const s=samples[sample],f=frames[pic]
-  $('shot').src=f.images[sample]
+  $('shot').src=images[f.images[sample]]
   $('shot').alt=s.title+' · '+f.title
-  $('shotCaption').textContent=f.origin+'　/　'+s.fp+'　·　'+f.caption
+  $('shotCaption').textContent=(reference.rebuilt?'重新采集　':'')+f.origin+'　/　'+s.fp+'　·　'+f.caption
   for(const [i,b] of all('#frameTabs button').entries())press(b,i===pic)
   for(const b of all('#gallerytabs button'))press(b,+b.dataset.sample===sample)
 }
@@ -171,7 +173,9 @@ for(const [i,f] of frames.entries()){
   b.onclick=()=>{pic=i;gallery()}
   $('frameTabs').append(b)
 }
-$('largeShot').onclick=()=>{$('full').src=$('shot').src;$('full').alt=$('shot').alt;$('photo').showModal()}
+const zoom=el=>{$('full').src=el.src;$('full').alt=el.alt;$('photo').showModal()}
+$('largeShot').onclick=()=>zoom($('shot'))
+const compare=comparison({download,zoom,images,reference,samples:samples.slice(0,2)})
 function tableRow(t,...items){
   const tr=document.createElement('tr')
   for(const value of items){

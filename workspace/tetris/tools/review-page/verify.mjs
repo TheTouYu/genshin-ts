@@ -120,6 +120,46 @@ async function record(fp){
   await press('#logBook [data-close]')
   return {loss,stopped}
 }
+async function assess(){
+  await press('nav a[href="#compare"]')
+  await b.wait('!document.querySelector("#compare").hidden&&document.getElementById("toTask").disabled')
+  const loaded=()=>b.wait('["viewLeft","viewRight"].every(k=>{const im=document.getElementById(k);return im.complete&&im.naturalWidth>=1200})')
+  for(let game=1;game<=2;game++){
+    await press('#whichGame button:nth-child('+game+')')
+    for(let i=1;i<=7;i++){
+      await press('#dimensions button:nth-child('+i+')')
+      await loaded()
+      assert((await state('document.getElementById("sourceLeft").textContent')).includes('917fab84'))
+      assert((await state('document.getElementById("sourceRight").textContent')).includes(game===1?'496f4387':'15714024'))
+      const count=i===2?2:i===3?3:0
+      assert.equal(await state('document.getElementById("stages").children.length'),count)
+      for(let j=1;j<=count;j++){
+        await press('#stages button:nth-child('+j+')')
+        await loaded()
+      }
+      if(game===1&&i===1)await capture('compare')
+      if(game===2&&i===3){
+        await capture('reaction')
+        await press('#bigLeft')
+        await b.wait('document.getElementById("photo").open')
+        await press('#photo [data-close]')
+        await press('#verdicts [data-verdict="gap"]')
+        await press('#why')
+        await cdp('Input.insertText',{text:'自动测试，非真人意见。保留三帧的先后关系。'})
+      }
+      if(game===1&&i===5)await press('#verdicts [data-verdict="retest"]')
+    }
+  }
+  await press('#dimensions button:nth-child(3)')
+  assert((await state('document.getElementById("why").value')).startsWith('自动测试'))
+  assert.equal(await state('document.getElementById("judged").textContent'),'两款共填 2 / 14 项')
+  await download('#toTask','next-round.zip')
+  await resize(390,844)
+  await state('window.scrollTo(0,0)')
+  await capture('compare-mobile')
+  await resize(1536,960)
+  await state('window.scrollTo(0,0)')
+}
 async function enter(text){
   const s=JSON.stringify(text)
   await state('(()=>{const f=document.getElementById("sentence");f.focus();f.select()})()')
@@ -180,6 +220,7 @@ try{
   await press('#reader [data-close]')
   await download('#notes','review-3.0.zip')
   await download('#brief','.md')
+  await assess()
   await press('nav a[href="#proof"]')
   await b.wait('document.querySelector("#shot").naturalWidth>0')
   for(let n=1;n<=2;n++){

@@ -4,12 +4,16 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
+import {parseArgs} from 'node:util'
 import assert from 'node:assert/strict'
 import {checkedKit} from '../../../frameworks/qxqy-ui/tooling/checked-kit.mjs'
 import {portableGame,textZip} from '../../../frameworks/qxqy-ui/tooling/portable-game.mjs'
 import {readReport} from '../../../frameworks/qxqy-ui/tooling/review-game.mjs'
 import {render} from './review-page/reader.mjs'
 import {checkReview} from './review-links.mjs'
+import {referenceSet} from './review-page/reference.mjs'
+import {rebuild} from './review-page/rebuild.mjs'
+import {bundle} from './review-page/bundle.mjs'
 
 const root=dirname(fileURLToPath(import.meta.url))
 const ui=join(root,'../../../frameworks/qxqy-ui')
@@ -25,7 +29,7 @@ const drawings=[
   ['观战','browser/P3-late','本机对决 · 第三窗','中途加入可以看两队，但不能代替操作。'],
   ['退场','browser/P2-incomplete','本机对决 · 第二窗','原房主离开，接任者回到房间，本局不能跳到下一关。'],
 ]
-export async function createShowcase(tide,grove){
+export async function createShowcase(tide,grove,folder,rebuilt=false){
   checkReview()
   const stock=await checkedKit([tide,grove])
   const sets=[tide,grove].map(p=>readReport(resolve(p)))
@@ -42,16 +46,20 @@ export async function createShowcase(tide,grove){
     const result=await portableGame(stock,s.prompt)
     assert.equal(result.fp,s.fp)
     assert.equal(digest(result.files['index.html']),s.webSha256)
-    if(i<sets.length)assert.equal(s.run,sets[i].report.runId)
+    if(i<sets.length){
+      assert.equal(sets[i].brief.prompt,s.prompt)
+      assert.equal(sets[i].report.fp,s.fp)
+      if(!rebuilt)assert.equal(s.run,sets[i].report.runId)
+    }
   }
+  const {images,manifest,sample}=referenceSet(folder,batches,sets,rebuilt)
   const frames=drawings.map(([title,f,origin,caption])=>({
-    title,origin,caption,images:sets.map(({out,report})=>{
-      const name=f+'.png',bytes=readFileSync(join(out,name))
-      assert.equal(digest(bytes),report.files[name].sha256)
-      return 'data:image/png;base64,'+bytes.toString('base64')
-    }),
+    title,origin,caption,images:sets.map((_,i)=>sample(i,f)),
   }))
-  const data=JSON.stringify({stock,chapters,notes,frames,batches,measurements,samples}).replace(/</g,'\\u003c')
+  for(const i of [0,1])for(const name of ['browser/P1-linked','native/mobile-16-9-result','native/pc-16-9-race'])sample(i,name)
+  const reference={rebuilt,manifest}
+  notes['frames.json']=JSON.stringify(reference,null,2)+'\n'
+  const data=JSON.stringify({stock,chapters,notes,frames,images,reference,batches,measurements,samples}).replace(/</g,'\\u003c')
   const app=buildSync({entryPoints:[join(root,'review-page/app.mjs')],write:false,platform:'browser',
       tsconfigRaw:'{}',bundle:true,minify:true,charset:'utf8',target:'es2022'}).outputFiles[0].text
   const html=read(join(root,'review-page/page.html')).replace('/*STYLES*/',()=>read(join(root,'review-page/style.css')))
@@ -60,10 +68,25 @@ export async function createShowcase(tide,grove){
   return {html,notes,stock}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [tide,grove,output,archive]=process.argv.slice(2)
-  if(!output)throw Error('node tools/review-showcase.mjs <checked sea game> <checked forest game> <new.html> [new.zip]')
-  const {html,notes}=await createShowcase(tide,grove)
+  const {positionals,values}=parseArgs({allowPositionals:true,options:{
+    reference:{type:'string'},rebuild:{type:'string'},rebuilt:{type:'boolean'},bundle:{type:'string'},
+  }})
+  let [tide,grove,output,archive]=positionals,folder=values.reference
+  if(values.rebuild){
+    assert(!positionals.length&&!folder&&!values.rebuilt,'--rebuild requires only a new directory')
+    const generated=rebuild(values.rebuild,JSON.parse(read(join(dir,'batches.json'))).samples)
+    folder=generated.folder
+    tide=generated.games[0]
+    grove=generated.games[1]
+    output=join(folder,'index.html')
+    archive=join(folder,'review-3.0.zip')
+  }
+  if(!output||!folder||positionals.length>4)
+    throw Error('node tools/review-showcase.mjs --rebuild <new dir> | <sea> <forest> <new.html> [new.zip] --reference <captures> [--rebuilt]')
+  const {html,notes,stock}=await createShowcase(tide,grove,folder,!!values.rebuild||!!values.rebuilt)
   writeFileSync(resolve(output),html,{flag:'wx'})
   if(archive)writeFileSync(resolve(archive),new Uint8Array(await textZip(notes).arrayBuffer()),{flag:'wx'})
+  const portable=values.bundle||(values.rebuild&&join(folder,'game-studio-3.0.zip'))
+  if(portable)await bundle(resolve(portable),html,notes,stock)
   console.log('Ready',output,'bytes',Buffer.byteLength(html),'sha256',digest(html))
 }

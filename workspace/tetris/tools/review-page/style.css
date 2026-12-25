@@ -141,6 +141,30 @@ article blockquote p{margin:0}
 #photo{background:#112b32;padding:12px;text-align:right;border:none}
 #photo button{color:white;margin:0 0 10px;border:0}
 #full{display:block;max-width:90vw;max-height:81vh;object-fit:contain}
+.benchNav,.pair figcaption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.benchNav .seg,.benchNav .choices{margin:0}
+.pair,.judge{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,36px)}
+.pair{margin:20px 0 6px}
+.pair figure{min-width:0;margin:0}
+.pair figcaption{margin:0 0 9px}
+.pair strong{font-weight:800;font-size:17px}
+.pair span,#judged{font-size:13px;color:var(--muted)}
+.pair p{margin-top:8px;font-size:14px}
+.enlarge{width:100%;display:block;border:0;border-radius:12px;overflow:hidden;margin:0;padding:0;cursor:zoom-in;background:#051930}
+.enlarge img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+#stages{display:flex;width:max-content;margin:8px auto 20px}
+#dimensions,#verdicts{flex-wrap:wrap}
+.judge{background:#e8eee4;padding:22px 26px;margin:12px 0 15px;border-radius:17px}
+.judge h2{font-size:23px;margin:2px 0 10px}
+.judge p{font-size:14px}
+.judge button,.benchNav button{font-size:14px;padding:9px 14px;border-color:#a9bdb1}
+#toTask{background:var(--ink);color:white;border-color:var(--ink)}
+#toTask:hover:not(:disabled){background:var(--green)}
+#why{min-height:74px;font-size:15px;margin:6px 0 9px;padding:8px 12px}
+@media(min-width:901px){
+#compare .intro{margin:24px 0 18px}
+#compare h1{font-size:clamp(35px,3.2vw,54px);margin:.14em 0}
+}
 #logBook{width:min(95%,560px)}
 .book{padding:18px 5% 22px}
 .book p{margin:11px 0 0;line-height:1.65;font-size:14px}
@@ -173,6 +197,11 @@ article blockquote p{margin:0}
 }
 @media(max-width:900px){
 .local{display:none}.bar{min-height:66px}nav{justify-content:end;margin-left:1em}
+.pair,.judge{grid-template-columns:1fr;gap:12px}
+.pair figcaption{margin:0 0 6px}
+.benchNav button,.judge button,.pair p{font-size:13px}
+.benchNav button,.judge button{padding:7px 10px}
+.judge{padding:18px}.judge h2{font-size:19px}
 .workbench,.proofgrid,.case,.reading{grid-template-columns:1fr;gap:20px}
 .shell{width:min(92%,800px)}
 form{display:grid;grid-template-columns:1fr auto;gap:10px 14px;align-items:stretch}
@@ -187,7 +216,11 @@ aside{margin-top:0}.case{padding:22px}.gallery{width:100%}
 @media(max-width:570px){
 .bar{flex-wrap:wrap;justify-content:center;padding-top:16px;gap:10px}.brand{font-size:19px}.brand svg{width:30px;height:30px}
 nav{flex-basis:100%;justify-content:center;margin:0 0 12px}
-nav a{font-size:14px;padding:6px 17px}
+nav a{font-size:14px;padding:6px 9px}
+nav{gap:3px}
+.pair figcaption{gap:4px}.pair strong{font-size:15px}.pair span{font-size:12px}
+.pair p{margin:5px 0}.benchNav .choices{gap:5px}
+#dimensions button{font-size:12px;padding:7px 6px}
 .intro{margin:22px 0 14px}.intro p{font-size:14px}
 h1{font-size:35px}.flag{font-size:12px}
 form{gap:8px;grid-template-columns:1fr}
